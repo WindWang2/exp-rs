@@ -3,6 +3,7 @@
 - captured: 2026-12-26 晚（本地时间）；`origin/master` = `8e5b6a3688e7c1130277ece256f0b22bb0d8bb0e`
 - `git log --oneline 8e5b6a368..origin/master` → **空**（基线自 GOAL 捕获以来零漂移）
 - `gh auth status` → OK（WindWang2）；API 偶发 TLS timeout/EOF，重试后成功（GOAL 预案内）
+- **时点说明**：到「定向复现」为止的各节是 2026-12-26 裁决时点（#2883 合入前）的快照，原样保留；#2883 合入后的重基线、#2882 的现状与重验结果见文末 **「B. 重基线」**。现状以 `docs/development/master-residuals.md` 为准。
 
 ## 开放 PR 清单（执行时点实测）
 
@@ -263,7 +264,7 @@ environment stamping / test_buildci_w6b_55 tier labels / #6560 QSS
 
 > 追加预存失败归因 …: test_cn_products gf1_pms `hasFwhmNm` … 与 test_cn_product_fixtures cbers4_mux_inpe.xml B1 band lookup nullptr。两者均属 band registry/fixture 数据不同步领域 …
 
-## 覆盖度矩阵（tripwire 证据；hunk 级明细见 DECISIONS.md D-003/D-005）
+## 覆盖度矩阵（tripwire 证据；2026-12-26 裁决时点快照，hunk 级明细见 DECISIONS.md D-003/D-005）
 
 | 项 | master 线索（TRIAGE 移交原文） | #2882 | #2883 | 剩余缺口 |
 | --- | --- | --- | --- | --- |
@@ -301,10 +302,57 @@ environment stamping / test_buildci_w6b_55 tier labels / #6560 QSS
 
 **核销候选检查**：8 项无一"本机通过"——不存在 `closed-as-passing` 项。R3a 的全绿属"单元族本就无该覆盖"而非核销（TRIAGE 原文语义）。
 
-## 移交清单（后续接手从这里继续）
+## 移交清单（2026-12-26 时点记录；已被台账「接手清单」取代，保留以供追溯）
 
 1. **#2882 × #2883 五处语义对立**（DECISIONS.md D-005）：两 PR 后合者必须先裁决 R2-SliceD verdict、R6 矩阵轴形状、R8 拒绝块形状、R4 身份读法，并注意 #2882 的 R3 opt-in 不修 case2 根因（Offline 残余）。
 2. **R6 ADR 缺口（本 Mission 唯一实质剩余物）**：两 PR 都没有落 `docs/adr/` 台账；#2883 的 D-010 是其 planning 目录内的决策记录。**无论哪个 PR 合入，接手者都应补写 benchmark 词表 ADR 固化 truth-only 语义**（若采 #2883 读法）。ADR 编号实况（Phase 0 `ls docs/adr`）：最高 0218；**0213 撞号**（`0213-run-history-record.md` 与 `0213-session-resilience.md`，AGENTS.md 的 README 映射未覆盖此新增撞号）；**0215、0216 空号**——取号时先补撞号登记或取第一个空号 0215。
 3. **R7 读法分歧**：#2883 选"注册表官方编号权威、fixture oracle 更新"；GOAL 默认倾向"别名解析层（未知降级 unknown，绝不猜测）"。若 INPE 官方文档裁决最终可得，别名层仍是更诚实的终态；在此之前 fixture-oracle 路线可接受（TRIAGE 批次 6 已裁决注册表侧 W2b-03 纠正为真）。
 4. **合并序建议**：#2883（14:50Z，语义裁决型，覆盖面大）与 #2882（11:30Z，处置账目型）冲突面 ≥ 10 文件（且已见同点位独立修复：R1b 的三处 include 两 PR 各自添加）。无论谁先合，另一方必须 rebase 并按 D-005 逐点裁决，禁止机械取侧。
 5. **R3 机制勘误（对 TRIAGE narrowing 的修正）**：master 源码复核（`src/core/network/qgsblockingnetworkrequest.cpp:241-300`）证明主线程 blocking fetch 停在 `authRequestBufferNotEmpty.wait()`（QWaitCondition，不泵主线程事件环；`QEventLoop` 在下载线程内）——主线程 `QTcpServer` 永不 accept，故 Offline。TRIAGE 线索怀疑的 `#2846`（b3d04a206e，仅改 `network_probe.cpp` 字节预算）是**错归因**。#2883 的 fixture 线程化针对的正是真机制。
+
+---
+
+## B. 重基线（#2883 合入后；2026-12-27）
+
+### 事实
+
+- `git fetch origin --prune` → `origin/master` = `343362fdc4`；`8e5b6a3688..origin/master` 含 `9117f5d06d Merge pull request #2883`，其后另有 swarm 修复 PR（#2916、#2954）。241 个文件变更（`src` 172，其中头文件 3）。
+- open PRs（`gh pr list --state open`）：**#2882** `zcode/master-test-burndown-202612`；#2917 `zcode/local-gate-green-202612`（GOAL 所指的 01 track，仍未合入）；#2984 `devin/swarm-fix-i18n-zh-cn-context`。
+- **#2882 现状**（2026-12-27 读取时点）：`git fetch origin pull/2882/head:refs/remotes/origin/pr-2882` → head `d66d3f01f3`；`git merge-base origin/master origin/pr-2882` = `c1025a7d6b`（在 #2883 合并**之后**）；`git merge-tree --write-tree origin/master origin/pr-2882` → **exit 0（对当前 master 零冲突）**；`git diff origin/master...origin/pr-2882` = 52 文件。**复现提示**：`origin/pr-2882` 是本 track 建的本地临时 ref，不是远端分支，会被 `git fetch --prune` 剪除（实测已被剪除）；接手者请用 `git fetch origin pull/2882/head` 重新取 head，或直接用提交 `d66d3f01f3`。
+- 其 reconciliation 自述（`git show origin/pr-2882:.planning/master-test-burndown-202612/TRIAGE.md`「#2883 合并后重和解」节，逐字）：
+
+  > 并行 PR `#2883`（Antigravity, 全量快速套件余留清零）与本战役**收敛重复修复**——双方独立实破同一批根因：benchmark `#2785` 计数（对方语义更优：矩阵轴不掺幽灵类）、output_export split 死分支、wms_provider 置空抢先、cli needs-value、threaded loopback fixture（连 `#2846` QWaitCondition 归因都一致）、experiment debugger 死守卫、r31 系列。合并策略：冲突面全取对方（master 权威），独有价值存活：kmeans attempts 3→10（对方未触碰实现）、gdal_errors CWD 修复、cbers B5-B8 领域裁决、crypto shim 死代码删除（对方仅退役 target）。
+  >
+  > **合并态验证全绿**（offscreen, 12552 目标全量构建后）：experiment_debugger 575/64、benchmark_r4 57/8、remote_probe 24/2、r31_t02 255/5、r31_t01 22/1、r35_t04 321/14、cn_product_fixtures 282/3、runtime_pool_recovery 221/15、wiring_drift 85/12、gdal_errors 15/8、cli_outputs_crypto 端到端全绿。rs:infer 单败为 `SICNU_SOURCE_DIR` 环境变量假阳性（手动调用缺 ctest harness 注入），带变量重跑 28/1 绿。
+
+  （注：该清单不含 `test_rs_operators`——#2882 的 `attempts=10` 与 #2883 的 8 点夹具叠加后 AG5-1 是否仍绿，由本 track 的判别实验补证，见 D-009。）
+
+### #2882 对 8 项的剩余增量（相对当前 master；取自 `git diff origin/master...origin/pr-2882`）
+
+| 项 | 增量 | 性质 |
+| --- | --- | --- |
+| R1a | `src/cli/outputs_crypto_commands.cpp` 净删 126 行：`SICNU_CLI_CRYPTO_SHIM` 块（`:375-493`，119 行）+ 块前注释；并改写 `outputs_crypto_commands.h:7` 注释 | 死代码清理（#2883 只删了 CMake target） |
+| R2 | `first_divergence.cpp` 入口 5 行注释 | 无逻辑 |
+| R5 | `src/analysis/classification/rs_classifier_kmeans.cpp`：`kKMeansAttempts` 3→10 | **生产侧**；注释按旧 4 点夹具论证 |
+| R7 | `cbers4_mux_inpe.xml` `<bands>1,2,3,4</bands>`→`5,6,7,8`；golden `declared_band_ids` B1–B4→B5–B8 | 夹具整体对齐官方编号 |
+| R1b / R1c / R3 / R4 / R6 / R8 | 无（与 master 相同） | — |
+
+### 重验（B 时点；与 A 同式、逐家族用例名相同）
+
+| 项 | 过滤式 | A `8e5b6a3688` | B `343362fdc4` |
+| --- | --- | --- | --- |
+| R1 | `'build wiring drift\|wiring oracle rules'` | 12 例 3 红 | **12/12 绿**（613.6 s） |
+| R2 | `'Slice C\|Slice D'` | 19 例 2 红 | **19/19 绿** |
+| R3a 单元族 | `'QgisNetworkProbe\|probe refuses\|probe still'` | 11/11 绿 | **11/11 绿** |
+| R3b | `'ProjectContext'` | 2 例 1 红 | **2/2 绿** |
+| R4 | A `'R31-T01'`；B `'R31-T01\|directed unload'`（两式匹配同一例） | 1 红 | **1/1 绿** |
+| R5 | `'kmeans scale'` | 1 红 | **1/1 绿** |
+| R6 | `'test_experiment_benchmark_r4'` | 8 例 1 红 | **8/8 绿** |
+| R7 | `'cn_fixtures'` | 3 例 1 红 | **3/3 绿** |
+| R8 | `'TileMatrixSet without tile matrices'` | 1 红 | **1/1 绿** |
+
+R5 判别实验（`kKMeansAttempts` 3 → 10 叠加 8 点夹具）：`RS kmeans` ×2 与 `KMeans` ×4 在 3 / 10 / 还原 3 三组下均全绿（D-009；`REPRO_LOGS.md` B.2）。逐例结果表见 `REPRO_LOGS.md`。
+
+### 与本分支的兼容性
+
+`git merge-tree --write-tree origin/master HEAD` → exit 0；`git merge-tree --write-tree HEAD origin/pr-2882`（即 #2882 head `d66d3f01f3`）→ exit 0。`.gitignore` 白名单块放在 `lab-spec-data-driven` 条目之后（文件中部），与 #2882 的尾部追加零重叠（D-007）。

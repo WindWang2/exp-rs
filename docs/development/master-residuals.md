@@ -1,77 +1,117 @@
 # Master 测试残余深水——8 项处置台账（master-residual-deep-water-202612）
 
-> **用途**：master 测试烧平（TRIAGE 基线 94 失败）最后的 8 项"残余深水"的处置台账。任何人接手，从此处继续。
-> **基线**：`origin/master` = `8e5b6a368`（2026-12-26）。作战图：`.planning/master-test-burndown-202612/TRIAGE.md`（经 PR #2882）。
-> **本台账的由来（重要）**：track `master-residual-deep-water-202612` 于 Phase 0 触发其 GOAL 的 tripwire——执行时点 open PRs = 2：**#2882**（`zcode/master-test-burndown-202612`，29 文件）与 **#2883**（`zcode/foundation-fast-suite-green-202612c`，57 文件），两者合计对 8 项 **100% 实质覆盖**（hunk 级证据：该 track `.planning/master-residual-deep-water-202612/BASELINE.md`「覆盖度矩阵」）。按 GOAL 明文（"某开放 PR 覆盖 Mission ≥ 50% → 停止，写收尾报告，不建 PR"），本 track 未实现任何修复，只做了**基线复现 + 源码级归因复核 + 覆盖度审计**。故各项"处置状态"记为 `deferred-owned-by-<PR>`（属主 PR 合入后转为其自报状态）；与 GOAL 状态词表的偏离及理由见其 DECISIONS.md D-004。
-> **合并序警告**：#2882 与 #2883 冲突面 ≥ 10 文件，且在 R2-SliceD / R6 矩阵轴 / R8 拒绝块 / R4 身份读法上**语义互斥**（五处对立的逐条分析：同目录 DECISIONS.md D-005）。后合者必须先裁决、禁止机械取侧。
+> **用途**：master 测试烧平（作战图基线 94 条失败）最后归并出的 8 项"残余深水"的处置台账。任何人接手，从此处继续。
+> **读法**：每一项都有两个**本机实测**的时点——A = `8e5b6a3688`（2026-12-27 凌晨实测，取自 12-26 的 master；#2883 合入前，8/8 红）与 B = `343362fdc4`（2026-12-27，#2883 合入后，8/8 绿）。原始输出摘录在 `.planning/master-residual-deep-water-202612/REPRO_LOGS.md`。
+> **行号口径**：「现象（A）」里的行号出自 A 时点的失败输出——那些测试文件其后被 #2883 改过，在当前工作树对不上；其余各节的"文件:行"均指 B 时点的工作树。
+> **状态词表**：`fixed` / `adjudicated-and-fixed` / `deferred-owned-by-2882` / `deferred-qgis-vendored` / `wontfix-environment` / `closed-as-passing`（下文只用前三种）。
+
+## 总表
+
+| 项 | A `8e5b6a3688` | B `343362fdc4` | 状态 | 由谁合入 | #2882（仍开放）合入后会再改 | 剩余缺口 |
+| --- | --- | --- | --- | --- | --- | --- |
+| R1a shim / embed-companion | 红 | 绿 | `fixed`；死块清理 `deferred-owned-by-2882` | #2883 | 删源码里的死 shim 块 | 死块与过时头注释仍在 master |
+| R1b test-TU-includes | 红（1 例，3 处 offender） | 绿 | `fixed` | #2883 | — | — |
+| R1c Q_OBJECT-moc | 红（1 例，3 个 embedder） | 绿 | `fixed` | #2883 | — | — |
+| R2 debugger Slice C/D | 红 ×2 | 绿 | `fixed` | #2883 | 仅注释 | — |
+| R3 remote_probe case2 | 红 | 绿 | `fixed` | #2883 | — | 实况 fetch 仅集成测试覆盖 |
+| R4 r31_t01 身份 | 红 | 绿 | `fixed`（测试侧） | #2883 | — | — |
+| R5 kmeans scale | 红 | 绿 | `fixed`（夹具 + oracle） | #2883 | 生产侧 `attempts` 3→10 | oracle 是数值录制 |
+| R6 benchmark 词表 | 红 | 绿 | `adjudicated-and-fixed` | #2883 | — | **ADR 未落** |
+| R7 cn_fixtures CBERS | 红 | 绿 | `fixed`（oracle 路线） | #2883 | 夹具编号对齐 B5–B8 | 别名层读法未实现 |
+| R8 wms typed refusal | 红 | 绿 | `fixed` | #2883 | — | — |
+
+实测命令（A、B 同式；仅 R4 的正则在 B 加宽为等价的 `'R31-T01\|directed unload'`）：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R '<家族正则>' -j1`。B 时点各家族用例名与 A 逐家族相同。
 
 ---
 
 ## R1 · build wiring drift ×3（`test_build_wiring_drift`）
 
-- **现象**：三条 gate 红——embed-companion（shim）、test-TU-includes、Q_OBJECT-moc。
+- **现象**（A）：12 例 3 红——embed-companion（`embedded outputs_crypto_commands.cpp uses cli_commands.h but its body …`）、test-TU-includes（3 处 `QJsonValue` 无直 include）、Q_OBJECT-moc（3 个 embedder `AUTOMOC off`）。
 - **根因**：
-  1. *shim*：`cli_outputs_crypto_commands.cpp` 携带 `SICNU_CLI_CRYPTO_SHIM` 块（自供 `CliIO` 定义、不链 `cli_commands.cpp`），系 #2863 文件占用期的过渡架构；#2878 后真 CLI 已接线（`wiring-debts-202612` PR_BODY 记录：真实 CLI 源列表已含该文件），shim 失去存在理由。
-  2. *Q_OBJECT-moc*：`test_mcp_http_bridge` 直接编译含 Q_OBJECT 的 `src/agent` 源，但 target 未显式 `AUTOMOC ON`——gate 的 Rule 13 读 per-target 证据，全局 automoc 默认不被计入。
-  3. *test-TU-includes*：gate Rule 12 的 15 类 CI-breaker Qt 类表扫描 tests/**.cpp；offender 实测 3 处（本 track 以与 gate 同语义的词法移植独立复核）：`test_conversation_fork_export.cpp` / `test_conversation_list.cpp` / `test_scripts_ocr_p1_2796.cpp` 均用 `QJsonValue` 而无直 include——#2876 modularize 搬迁后的真漂移。
-- **处置**：`deferred-owned-by-2882/2883`（**两 PR 各自全覆盖三子项**，同向无冲突，后合者 rebase 时取任一侧即可）：删 shim 块 + `tests/CMakeLists.txt` 删 `cli_outputs_crypto_shim` target + `cli_outputs_crypto.py` 改打真 `sicnu_geo_rs_cli`；Rule-13 全仓普查的无 AUTOMOC moc-needing embedder 恰 3 个（test_mcp_http_bridge / test_log_panel / test_r22_workbench_log_tagfilter）全部补 `AUTOMOC ON`；Rule-12 的 3 个 offender（test_conversation_fork_export / test_conversation_list / test_scripts_ocr_p1_2796）各补 `#include <QJsonValue>`。
-- **验证**：master 时点复现输出 → track BASELINE.md「定向复现」R1 节。
+  1. *shim*：测试专用 target `cli_outputs_crypto_shim` 以 `SICNU_CLI_CRYPTO_SHIM` 编译 `outputs_crypto_commands.cpp`，自供 `CliIO` 定义而不链 `cli_commands.cpp`——Rule 11（companion 配对）无法满足。真 CLI 接线（#2878）之后 shim 已无存在理由。
+  2. *Q_OBJECT-moc*：直接编译含 Q_OBJECT 生产源的目标未显式 `AUTOMOC ON`；gate 的 Rule 13 读 per-target 证据。
+  3. *test-TU-includes*：Rule 12 的 15 类 CI-breaker Qt 类表；offender 恰 3 处（#2876 modularize 之后的真漂移）。
+- **处置**（#2883，已在 master）：
+  - shim target 删除；`cli_outputs_crypto.py` 改打真 `sicnu_geo_rs_cli`（`tests/CMakeLists.txt:2287`）；另加 C++ 分发契约测试 `test_cli_outputs_crypto_dispatch`（`tests/CMakeLists.txt:2302`）。
+  - `tests/test_conversation_fork_export.cpp:21`、`tests/test_conversation_list.cpp:19`、`tests/test_scripts_ocr_p1_2796.cpp:18` 各补 `#include <QJsonValue>`。
+  - `tests/CMakeLists.txt:4233`（`test_mcp_http_bridge`）、`:6873`（`test_log_panel`）、`:19454`（`test_r22_workbench_log_tagfilter`）补 `AUTOMOC ON`。
+- **实测**（B）：12/12 绿（`REPRO_LOGS.md` B.1 `post-R1.log`）。
+- **#2882 合入后**：`src/cli/outputs_crypto_commands.cpp` 净删 126 行——`#ifdef SICNU_CLI_CRYPTO_SHIM` 块（`:375-493`，共 119 行）连同块前的过渡期注释；并改写 `outputs_crypto_commands.h:7` 仍指向该块的注释。
+- **剩余缺口**：死块与过时头注释在 master 上；gate 已绿（不再有目标以该宏编译此文件），本 track 的判断：属清理性债务，无行为影响。
 
 ## R2 · experiment_debugger Slice C/D ×2（`test_experiment_debugger`）
 
-- **现象**：Slice C（#2786：digest-less 管道应判 incomplete）与 Slice D（#2787：operator-group verdict 同族）断言失败。
-- **根因**（源码级复核一致）：`first_divergence.cpp` 的入场守卫把 `outputsVerifiablyEqual` 当前置条件——空/未知模式 digest 下该函数返回 false，导致守卫整体不命中，"incomplete + 具名 gap"分支成为死代码，digest-less 对落入对齐游走并产出契约不认识的 gap 文案。
-- **处置**：`deferred-owned-by-2883`（production 重构：守卫只看身份文档一致 + 双方证据在场；`!outputsVerifiable` → incomplete；digest 可比但不等 → 落入游走找首个分歧步）。**注意**：#2882 对同一族给出了互斥读法（Slice D 期 "equivalent"，规则接受记 additionalFindings）——两 PR 对同一用例要求相反 verdict，合并时必须裁决（D-005 §1）。
-- **验证**：master 复现输出 → BASELINE.md「定向复现」R2 节。
+- **现象**（A）：`test_experiment_debugger.cpp:718 REQUIRE( gapNamed )` → false（Slice C，#2786）；`:1085` verdict ≠ `"incomplete"`（Slice D，#2787）。
+- **根因**：`analyzeImpl` 的入场守卫含 `outputsVerifiablyEqual`；空 / 未知模式 digest 下它返回 false，守卫整体不命中，"incomplete + 具名 gap"分支成为死代码。
+- **处置**（#2883）：`src/experiment/debugger/first_divergence.cpp:309-355`——守卫只看身份文档一致 + 双方 step 证据在场；digest 不可验证 → `incomplete`；可比且全等 → `identical`；可比但不等 → 落入对齐游走。测试 `tests/test_experiment_debugger.cpp:695`（Slice C）、`:1037`（Slice D）。
+- **实测**（B）：19/19 绿。
+- **#2882 合入后**：`first_divergence.cpp` 入口处多 5 行解释性注释，无逻辑变化。两 PR 此前对 Slice D 的相反读法（"equivalent" vs "incomplete"）已由 #2882 的 reconciliation 取 master 版本。
+- **剩余缺口**：无。
 
 ## R3 · remote_probe case2（`test_project_context_remote_probe`）
 
-- **现象**：过 #2842 私网守卫后，production path 实况 loopback fetch 得 `Offline(5)` 而非 `Ready`。
-- **根因**（**本 track 源码级实锤，并修正 TRIAGE 的错归因**）：vendored `src/core/network/qgsblockingnetworkrequest.cpp:241-300`——主线程发起的 blocking fetch 把下载挪到 `DownloaderThread`，主线程本体停在 `authRequestBufferNotEmpty.wait(&waitConditionMutex)`（QWaitCondition，除 auth 消费外不泵主线程事件环；247 行的 `QEventLoop` 在下载线程内）。主线程 `QTcpServer` 因此永不 `newConnection` → 无响应 → Offline。TRIAGE 线索怀疑的 `#2846`（b3d04a206e）实际只改 `src/app/display/network_probe.cpp` 的字节预算，与 blocking 机制无关——**错归因**。
-- **处置**：`deferred-owned-by-2883`：`LoopbackWmsServer` 迁独立 QThread（自带事件环）+ static-init 期 `qputenv(SICNU_REMOTEMAP_ALLOW_PRIVATE=1)`（守卫的 static latch 需在首个 probe 前生效）。#2882 仅补 opt-in，**不修 case2 根因**（若 #2882 先合，case2 仍红）。
-- **验证**：master 复现输出 → BASELINE.md「定向复现」R3 节；机制证据 `qgsblockingnetworkrequest.cpp:241-300`。
+- **现象**（A）：case2（production path）`test_project_context_remote_probe.cpp:285 CHECK( state == AssetState::Ready )` → `7 == 2`；structure invalid；layerNames 空。
+- **根因**：主线程发起的 blocking fetch 把下载放到工作线程，主线程本体停在 `authRequestBufferNotEmpty.wait()`（`src/core/network/qgsblockingnetworkrequest.cpp:288`；`QEventLoop` 在下载线程内，`:247`）——主线程上的 `QTcpServer` 永不 accept → Offline。**勘误**：作战图原线索怀疑 `#2846`（b3d04a206e）为错归因，该提交只改 `network_probe.cpp` 的字节预算。
+- **处置**（#2883）：`tests/test_project_context_remote_probe.cpp:157-249`——`LoopbackWmsServer` 迁到独立 `QThread`（自带事件环）；`SICNU_REMOTEMAP_ALLOW_PRIVATE=1` 在 static-init 期设置（#2842 守卫的 function-local static latch 需在首个 probe 前生效）。
+- **实测**（B）：2/2 绿（case1、case2）。`test_network_probe` 单元族 11/11 绿（A、B 相同——该族始终全绿）。
+- **#2882 合入后**：无变化。
+- **剩余缺口**：实况抓取路径（真 `QgsBlockingCapabilitiesFetcher` 打 loopback）只由 case2 这条集成测试覆盖；`test_network_probe` 的 11 例仍全为 stub fetcher。原 GOAL 设想的独立最小复现单测无人编写——case2 转绿后不再是阻塞项，记为观察。
 
 ## R4 · r31_t01 模型身份（`test_r31_t01_model_identity`）
 
-- **现象**：`cachedSessionCount` 2 vs 1；directed reload 身份未换。
-- **根因**（**本 track 源码级实锤，非注册表回归**）：`src/operators/runtime/http_provider.cpp:411` 的 `loadContractIdentity` 契约——URL 带 userinfo 时剥离明文并折入 `|u:<qHash>` 指纹（同函数注释明言"endpoints differing only in userinfo must not share a session"）。测试用 `http://user:secret@127.0.0.1:PORT`（`test_r31_t01_model_identity.cpp:162`）却手拼 `|load:` + 无 userinfo 的 `serverA.url() + "|t:5000|b:8"`（:190）→ `release()` 打在不存在的键上 → 计数不降。issue #2865 评论二的"真回归"归因同样不成立。
-- **处置**：`deferred-owned-by-2883`（测试经 `registry.providerTraits("http")->loadContractIdentity(modelA)` 组装权威身份；该 API master 已有）。#2882 给出另一自洽读法（定向 release 改打无 userinfo 的 sessionB）——合并时二选一（D-005 §4）。
-- **验证**：master 复现输出 → BASELINE.md「定向复现」R4 节。
+- **现象**（A）：`test_r31_t01_model_identity.cpp:192 CHECK( cachedSessionCount() == 1 )` → `2 == 1`；`:195` directed reload 返回同一指针。
+- **根因**：**不是注册表回归**。`src/operators/runtime/http_provider.cpp:411` 的 `loadContractIdentity` 在 URL 带 userinfo 时剥离明文并折入 `|u:<qHash>` 指纹（`:418-420`）；测试用 `http://user:secret@…` 却手拼不含该段的身份 → `release()` 打在不存在的键上。
+- **处置**（#2883，测试侧）：`tests/test_r31_t01_model_identity.cpp:196-198` 经 `registry.providerTraits("http")->loadContractIdentity( modelA )` 组装身份。生产契约未动。
+- **实测**（B）：1/1 绿。
+- **#2882 合入后**：无变化（其"改打 sessionB"的读法已放弃）。
+- **剩余缺口**：无。
 
-## R5 · kmeans scale（`test_rs_operators` — `RS kmeans scale=false…(AG5-1)`）
+## R5 · kmeans scale（`test_rs_operators` — `RS kmeans scale=false … (AG5-1)`）
 
-- **现象**：z-score 空间的分组未按预期旋转（TRIAGE 排除清单已排除 scaler 实现与 pipeline 应用点：`rs_classification_pipeline.cpp:1211` 确认应用 `cfg.scaler`）。
-- **根因**：4 点夹具在 z 空间的"全局最优 {A,C}/{B,D}"是解析结论；`cv::kmeans` 的确定性 seeding + Lloyd 迭代不保证到达全局最优，落入局部最优 → 断言失败。属"求解器可达性"而非缩放缺陷。
-- **处置**：`deferred-owned-by-2883`：夹具重设计（4→8 点，两空间均严格无平局且对 `cv::kmeans` seed=42/attempts=3 数值可达）+ 精确划分 oracle（canonical 0/1 重标，pin 全部共簇关系，比原 5 条成对断言更严——非恒真放宽，符合 GOAL"记录稳定输出"变体）。**oracle 的经验性标注（对抗审查 P2）**：expectRaw/expectZs 是对求解器行为的数值录制而非解析证明（生产 seeding 未动，`rs_classifier_kmeans.cpp:22-33`）；合并后首跑若红，按"重录稳定输出"处置，勿放宽断言。
-- **验证**：master 复现输出 → BASELINE.md「定向复现」R5 节。
+- **现象**（A）：`test_rs_operators.cpp:4708 REQUIRE( zs[1] == zs[3] )` → `1.0f == 2.0f`。
+- **根因**：旧 4 点夹具在 z 空间的全局最优 {A,C}/{B,D} 不是 `cv::kmeans` 在固定 seeding、`attempts=3` 下可达的解（落入局部最优）；不是缩放实现缺陷（scaler 与 pipeline 应用点均已排除）。
+- **处置**（#2883）：`tests/test_rs_operators.cpp:4668-4723`——夹具重设计为 8 点，oracle 换成精确划分（`:4716-4717`，canonical 0/1 重标，pin 全部共簇关系）。生产 seeding 未动（`src/analysis/classification/rs_classifier_kmeans.cpp:24`，`attempts=3`）。
+- **实测**（B）：1/1 绿。
+- **#2882 合入后**：生产侧 `kKMeansAttempts` 3→10。其代码注释按**旧 4 点夹具**论证，而 master 现役的是 8 点夹具——本 track 做了判别实验（`REPRO_LOGS.md` B.2；决策 D-009）：在 `343362fdc4` 上叠加 `attempts=10`，`RS kmeans`（2 例）与 `KMeans`（`test_classifier_kmeans`，4 例）均绿，还原后亦绿。**兼容**。
+- **剩余缺口**：AG5-1 的 oracle 是对求解器行为的数值录制而非解析证明；seeding / attempts / OpenCV 版本若变，按"重录稳定输出"处置，勿放宽断言。其余引用 kmeans 的测试二进制（`test_classification_pipeline`、`test_obia_operators` 等）在 `attempts=10` 下**未实测**。
 
 ## R6 · EXP-4 / benchmark_r4 词表语义（`test_experiment_benchmark_r4`）
 
-- **现象**：`benchmark coverage record names every skip reason`：`matched_samples` 2≠1、`predictions_with_unknown_predicted_label` 0≠1、accuracy 0.333≠0.5（issue #2865 评论一）。
-- **根因**：上游 `831f8d6006` 构建 label 词表时把 prediction 侧类并入 `labelSet`（`benchmark_runner.cpp:380-386`）→ unknown-predicted-label 分支永远不可达（死代码），与同一提交固化的测试契约矛盾。语义两读必错其一（#2865："倾向后者…需要上游仲裁"）。
-- **裁决**（与既有契约一致侧）：**truth 词表为权威**；预测侧未知类不得稀释矩阵轴——skip + 计入 `predictions_with_unknown_predicted_label`。依据：测试固化契约 + #2865 记录倾向 + EXP-4/evaluation.h 的分母豁免体系。
-- **处置**：`deferred-owned-by-2883`（production 落地：词表 truth-only、unknown 一律 skip 计数、`no_overlap` 门改按 sample-ID 重叠、`missingPredictions := missingEvaluable`——其 D-010 决策记录）。#2882 给出宽轴变体（`truthLabelSet` 前置捕获，预测类仍入轴）——两实现互斥，合并时裁决（D-005 §2）。
-- **剩余缺口（本 track 移交的核心增量）**：**两 PR 均未落 ADR 台账**。接手者须补写 benchmark 词表 ADR（固化 truth-only 语义）。编号实况：最高 0218；**0213 撞号**（`0213-run-history-record.md` / `0213-session-resilience.md`，需按 AGENTS.md 的 README 映射流程处理）；**0215、0216 空号**。
-- **验证**：master 复现输出 → BASELINE.md「定向复现」R6 节。
+- **现象**（A）：`benchmark coverage record names every skip reason …`（`tests/test_experiment_benchmark_r4.cpp:222`）4 处失败——`matched_samples 2≠1`、`predictions_with_unknown_predicted_label 0≠1`、`unmatched_truth_rows 3≠4`、OA≠0.5。
+- **根因**：构建 label 词表时把 prediction 侧类并入 `labelSet`，unknown-predicted-label 分支成为死代码，与同一提交固化的测试契约矛盾（issue #2865："两种语义必错其一"）。
+- **裁决**：**truth 词表为权威**——prediction 侧未知类不扩矩阵轴，skip 并计数。记录在 `.planning/foundation-fast-suite-green-202612c/DECISIONS.md` D-010（词表）；EXP-4 一致性见同文件 D-030。
+- **处置**（#2883）：`src/experiment/benchmark_runner.cpp:378`（删 prediction 侧注入）、`:490-494`（`no_overlap` 改按 sample-ID 重叠判定）、`:553`（`missingPredictions := missingEvaluable`）。
+- **实测**（B）：8/8 绿。
+- **#2882 合入后**：无变化（其"宽轴 + `truthLabelSet` 前置捕获"读法已放弃）。
+- **剩余缺口（本台账唯一无主的实质缺口）**：**ADR 未落**——`docs/adr/` 无对应条目，裁决只存在于 planning 目录。编号：`ls docs/adr` 最高号 0218 → 按 AGENTS.md 现行规则取 **0219**。注意 AGENTS.md 称"每个编号唯一"，但目录里 **0213 有两个文件**（`0213-run-history-record.md` / `0213-session-resilience.md`），`docs/adr/README.md` 的映射未收录。
 
 ## R7 · cn_fixtures CBERS 波段编号（`test_cn_product_fixtures`）
 
-- **现象**：`cbers4_mux_inpe` 用例 B1 band lookup nullptr。
-- **根因**：fixture XML（INPE 真实产品）本地波段编号 1–4，注册表经 W2b-03 纠正为官方编号 B5–B8——两侧皆"真"，解析契约断裂（`data/products/sensor_profiles/cbers.json` 的 MUX 段 vs `tests/fixtures/cn_products/golden/cbers4_mux_inpe.json`）。
-- **处置**：`deferred-owned-by-2883`（golden 更新 B1–B4 → B5–B8，即"注册表官方编号权威"的 oracle 路线）。**备选读法保留**：GOAL 默认倾向"产品本地编号 → 官方波段"的别名解析层（原则：未知编号降级 unknown、绝不猜测，`cn_product_metadata` WFI note 同款）；若 INPE 官方文档最终可得，别名层仍是更诚实终态——在此之前 oracle 路线可接受（TRIAGE 批次 6 已裁决注册表侧纠正为真）。
-- **验证**：master 复现输出 → BASELINE.md「定向复现」R7 节。
+- **现象**（A）：`test_cn_product_fixtures.cpp:337 REQUIRE( band != nullptr )` → nullptr（fixture `cbers4_mux_inpe.xml`，band `B1`）。
+- **根因**：夹具同时存在两套"真"编号——产品本地编号 1–4（XML `<bands>`、golden `declared_band_ids`）与注册表经 W2b-03 纠正后的官方编号 B5–B8；golden 的 `band_roles` 原按本地编号书写，在注册表里查不到。
+- **处置**（#2883，oracle 路线）：`tests/fixtures/cn_products/golden/cbers4_mux_inpe.json:24` 的 `band_roles` 改为 B5–B8。
+- **实测**（B）：3/3 绿。
+- **#2882 合入后**：`tests/fixtures/cn_products/cbers4_mux_inpe.xml:16` `<bands>1,2,3,4</bands>` → `5,6,7,8`；golden `:20` `declared_band_ids` B1–B4 → B5–B8（夹具整体对齐官方编号）。
+- **剩余缺口**："产品本地编号 → 官方波段"的别名解析层（未知编号降级 unknown、绝不猜测——`cn_product_metadata` 的 WFI note 同款原则）未实现，交 `needs-domain-ruling`（需 INPE 官方文档裁定真实产品的编号形态）。本 track 的判断（非事实）：#2882 的改号使夹具不再覆盖"产品本地编号"这一形态；若官方文档确认真实产品用 1–4，别名层仍是更诚实的终态。
 
-## R8 · wms_provider_ocr 残余（`test_wms_provider_ocr_p1_2781`）
+## R8 · wms_provider typed refusal（`test_wms_provider_ocr_p1_2781`）
 
-- **现象**：#2781 typed refusal 分支死代码（前置置空 `mTileMatrixSet = nullptr` 使通用错误抢先）。
-- **处置**：`deferred-owned-by-2882/2883`（两 PR 互斥修法：#2882 删整段 malformed-TMS 拒绝块；#2883 保留块、仅删置空行使 typed 分支可达）。合并时按 D-005 §3 裁决哪个与 `test_wms_provider_ocr_p1_2781` 的 typed 断言一致。
-- **验证**：master 复现输出 → BASELINE.md「定向复现」R8 节。
+- **现象**（A）：`test_wms_provider_ocr_p1_2781.cpp:81 CHECK( summary.contains( "tile matrices" ) )` → false；实际摘要为 `Tile layer or tile matrix set not found`。
+- **根因**：前置守卫把空 `tileMatrices` 的 `mTileMatrixSet` 置空，使通用错误抢先，#2781 的 typed 拒绝（`src/providers/wms/qgswmsprovider.cpp:813`）成为死代码。
+- **处置**（#2883）：`src/providers/wms/qgswmsprovider.cpp:772-781`——保留守卫、删除置空一行。
+- **实测**（B）：1/1 绿。
+- **#2882 合入后**：无变化。
+- **剩余缺口**：无。
 
 ---
 
-## 后续接手清单（合并后动作）
+## 接手清单
 
-1. 等 #2882 / #2883 之一合入 → `git fetch && git rebase origin/master` → 按上述各项跑定向测试（`ctest -R '<family>' -j1`，`QT_QPA_PLATFORM=offscreen`）核对属主 PR 的实现确实全绿；另一方 rebase 时按 DECISIONS.md D-005 五点裁决。
-2. 补写 R6 的 benchmark 词表 ADR（编号见 R6 节）；把 0213 撞号按 AGENTS.md 流程登记进 `docs/adr/README.md` 映射。
-3. 若采 R7 的 oracle 路线：在 `needs-domain-ruling` 下登记"INPE 官方编号文档"为别名层的触发条件。
-4. 本 track 本地分支 `zcode/master-residual-deep-water-202612`（worktree `../exp-rs-master-residual-deep-water-202612`）保留全部基线证据；未 push、未建 PR（tripwire 路径，EVIDENCE.md 有全程命令流水）。
+1. **R6 的 ADR**（无主）：新建 `docs/adr/0219-benchmark-label-vocabulary.md` 固化 truth-only 词表语义，正文引用 D-010 / D-030 与 `test_experiment_benchmark_r4.cpp:222`。
+2. **#2882 合入时**：台账总表的三格（R1a 死块、R5 attempts、R7 夹具编号）随之改写；R5 需由其作者补跑其余引用 kmeans 的测试二进制。
+3. **0213 撞号**（范围外，登记）：两份 ADR 共用 0213 且 README 映射缺失，需按 AGENTS.md 的流程补登记。
+4. **R3 观察**：实况 fetch 的单元级最小复现（`tests/test_network_probe.cpp` 内"真 fetcher 打 loopback"一例）仍无人编写。
+
+## 由来的说明
+
+本 track 的 GOAL 原定亲手收口这 8 项。Phase 0 的开放 PR 比对发现两个开放 PR（#2882、#2883）已合计覆盖全部 8 项，触发 GOAL 的 tripwire（覆盖 ≥ 50% → 停止实现、只交基线与台账）；随后 #2883 合入，#2882 rebase 到其上并收敛。本 track 因此**未改动任何源码、测试或数据**，交付的是：两个时点的本机实测证据、覆盖度审计、决策与审查记录（`.planning/master-residual-deep-water-202612/`），以及本台账。作战图原文见 `.planning/master-test-burndown-202612/TRIAGE.md`（随 #2882 分发）；其 `ac436ba469` 时点全文与 #2883 合入后的 reconciliation 段落已固化在本 track 的 `BASELINE.md`。

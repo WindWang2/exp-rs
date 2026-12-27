@@ -36,9 +36,33 @@
 
 ## 主代理对审查发现的处置
 
-（待回填）
+各审查的处置写在各自小节内（审查 #1 / #3 见上，审查 #4 见下）；无遗留 open 项。
 
-## 附：主代理自查记录（审查前）
+## 审查 #4 · 台账重写后的断言核对（阶段二；2026-12-27；第 3 只只读子代理）
+
+**对象**：#2883 合入后重写的台账 `docs/development/master-residuals.md`、`REPRO_LOGS.md`、DECISIONS D-006～D-009、BASELINE「B. 重基线」、EVIDENCE「阶段二命令流水」。
+**总裁决：需先修正——3 个 P1、4 个 P2；事实骨架（A 红 B 绿、#2882 的 4 处增量及其余项无改动、状态词表、ADR 0213 撞号、改动范围仅 `.gitignore` + markdown）经逐项只读复核与仓库实况相符。** 审查员逐个打开了台账列出的全部"文件:行"指针，复核了总表数字与摘录、#2882 的真实 diff（52 文件 / 74,558 B）、以及 241 / 172 / 3 / 1934 等全部数字。
+
+| 发现 | 级别 | 处置 |
+| --- | --- | --- |
+| F1 "死 shim 块 115 行"数字错误（#2882 对该文件净删 126 行；块 `:375-493` 为 119 行） | P1 | **fixed**：台账、BASELINE B、PR_BODY 改为"净删 126 行（块 119 行 + 块前注释）" |
+| F2 读法注称行号"均指 B 时点工作树"，但各"现象（A）"节的行号出自 A 时点输出（如 Slice D `:1085` 在当前树为 `:1079`） | P1 | **fixed**：读法注拆成"行号口径"两条，明示现象节行号的来源 |
+| F3 "内存 ≈19%"归给采样日志，而采样器内存列为空 | P1 | **fixed**：EVIDENCE #22 与资源纪律、REPRO_LOGS B 节头改为如实表述（两次抽测 23% / 19%；采样脚本未持续记录内存及其原因） |
+| F4 `origin/pr-2882` 为本地临时 ref，已被 `--prune` 剪除，文档中的命令不可复现 | P2 | **fixed**：BASELINE B 与 EVIDENCE #16 注明复现方式（head `d66d3f01f3`） |
+| F5 `REPRO_LOGS.md` 尚未跟踪 | P2 | **fixed**：进入阶段二提交（提交前核对文件清单） |
+| F6 总表 R1b/R1c "红 ×3"易误读为 3 个失败用例 | P2 | **fixed**：改为"红（1 例，3 处 offender / 3 个 embedder）" |
+| F7 "224 步"是采样值（ninja 计数在 213–240 间浮动） | P3 | **fixed**：删去步数，说明浮动 |
+| F8 runbook 第 3 步写成"阶段二追加提交"已完成，而提交尚未发生 | P2 | **fixed**：改为"阶段二的文档重写即本行所在的提交" |
+| F9 R1a"属清理性债务"未标注为判断 | P3 | **fixed**：加"本 track 的判断" |
+| F10 R5 处置范围 `:4668-4725` 上界越入下一用例 | P3 | **fixed**：改为 `:4668-4723` |
+| F11 D-009 的"AG5-1 用例 0.32 s"无持久化出处 | P3 | **fixed**：删去 |
+| F12 EVIDENCE #25 的 1932 无持久化出处 | P3 | **fixed**：注明为阶段一本机 `ctest -N` 计数 |
+| F13 R4 的过滤式 A/B 字面不同 | P3 | **fixed**：BASELINE 重验表注明两式匹配同一例 |
+| F14 "A 时点 2026-12-26"与实际执行时刻（12-27 凌晨）不符 | P3 | **fixed**：台账读法注与 PR_BODY 改为"2026-12-27 凌晨实测，取自 12-26 的 master" |
+
+**处置后复核**：三个 P1 由主代理逐条用只读命令独立证实后再改（`git diff --numstat origin/master...d66d3f01f3 -- src/cli/outputs_crypto_commands.cpp` → `0 126`；`grep -n` 核对 B 树行号；`cat /tmp/goal02/rss2.log` 确认内存列为空）。
+
+## 附：主代理自查记录（阶段一，A 时点；审查前）
 
 1. **D-005 §3 严重度下调**：读 master 版 `tests/test_wms_provider_ocr_p1_2781.cpp:66-94` 后确认——测试断言 `error().summary().contains("tile matrices")`；master 代码下游已存在 "declares no tile matrices" typed 拒绝，#2882（删整段前置块）与 #2883（保留块、删置空行）**都**汇入该 typed 拒绝。两 PR 的冲突是代码形状（重复守卫的去留），不是语义对立；R8 风险级从"语义互斥"降为"同义重构冲突"。
 2. **R6 双实现对账**：读 master 版 `tests/test_experiment_benchmark_r4.cpp:222-313`（coverage record 用例）——#2883（truth-only 窄轴）与 #2882（宽轴 + truthLabelSet 前置捕获）对 matched=1 / unknown_predicted=1 / unmatched_truth=4 / accuracy=0.5 / namedSkips 分割不变量**均满足**；分歧仅在矩阵轴是否含幻觉类列（#2882 留空列）。裁决建议（BASELINE 移交清单）：取 #2883 窄轴（与 D-010、#2865 倾向一致，表面更诚实）。
