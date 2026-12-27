@@ -99,6 +99,11 @@ def file_inventory(prefix, roots=None):
         relative = path.relative_to(prefix)
         if relative == METADATA:
             continue
+        # Interpreter bytecode is a runtime side effect, not packaged payload:
+        # a non -B interpreter may rewrite it after installation, so receipting
+        # it makes the integrity guard fragile without adding tamper evidence.
+        if "__pycache__" in relative.parts or path.suffix == ".pyc":
+            continue
         if path.is_symlink():
             if not path.resolve().is_relative_to(prefix.resolve()):
                 raise RuntimeError(f"Python runtime symlink leaves the install prefix: {relative}")
@@ -113,6 +118,13 @@ def file_inventory(prefix, roots=None):
 
 def verify_inventory(prefix, entries, roots=None):
     actual = file_inventory(prefix, roots)
+    # Receipts written before the bytecode fix may carry interpreter-generated
+    # cache entries. Filter them through the same rule as the live inventory:
+    # bytecode is derived runtime state, while every source/payload file keeps
+    # its exact receipt hash.
+    entries = [entry for entry in entries
+               if "__pycache__" not in PurePosixPath(entry["path"]).parts
+               and not entry["path"].endswith(".pyc")]
     if {entry["path"] for entry in actual} != {entry["path"] for entry in entries}:
         raise RuntimeError("Python runtime file inventory differs from its receipt")
     if actual != entries:

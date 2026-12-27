@@ -308,6 +308,7 @@ ActiveViewHost::displayAsset( sicnu::data::AssetId assetId, bool zoomToLayer )
     if ( zoomToLayer || !hadVisibleLayers )
         setCanvasExtentReprojected( targetCanvas, layer );
 
+    targetCanvas->refresh();
     return Result<DisplayLayerId>::success( displayed.value() );
 }
 

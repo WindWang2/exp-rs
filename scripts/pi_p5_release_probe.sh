@@ -134,6 +134,31 @@ budget_exceeded() { # $1 = started seconds, $2 = budget minutes, $3 = label
   return 1
 }
 
+compute_build_budget() { # host load/free memory -> bounded adaptive release-build budget
+  local cpu_count load1 mem_available_mb
+  cpu_count="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
+  load1="$(awk '{print $1}' /proc/loadavg 2>/dev/null || echo 0)"
+  mem_available_mb="$(awk '/MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || echo 0)"
+  python3 - "$cpu_count" "$load1" "$mem_available_mb" <<'BUDGET_PY'
+import math, sys
+cpu_count = max(1, int(sys.argv[1]))
+load1 = float(sys.argv[2])
+mem_available_mb = max(0, int(sys.argv[3]))
+# The dominant constraint extends the 90-minute base budget: +60 min when
+# load1 is twice the CPU count, or when less than about 1 GiB is available
+# against a 16 GiB comfort floor. The total stays hard-capped at 150 minutes.
+load_extension = min(60, math.ceil(max(0.0, load1 / cpu_count - 1.0) * 60.0))
+memory_extension = min(60, math.ceil(max(0, 16384 - mem_available_mb) / 1024.0 * 4.0))
+extension = max(load_extension, memory_extension)
+budget = min(150, 90 + extension)
+print(f"BUILD_HOST_CPU_COUNT={cpu_count}")
+print(f"BUILD_HOST_LOAD1={load1:.2f}")
+print(f"BUILD_HOST_MEM_AVAILABLE_MB={mem_available_mb}")
+print(f"BUILD_BUDGET_EXTENSION_MINUTES={extension}")
+print(f"BUILD_BUDGET_MINUTES={budget}")
+BUDGET_PY
+}
+
 deidentify() { # stdin -> stdout with user-directory paths replaced (evidence logs/report fields)
   sed -e "s|$REPO_ROOT|<repo>|g" -e 's|/home/[^/"[:space:]]*|<home>|g'
 }
@@ -175,9 +200,10 @@ write_report
 
 # ------------------------------------------------------------- build -------
 BUILD_STARTED=$SECONDS
+eval "$(compute_build_budget)"
 CACHE_FILE="$BUILD_DIR/CMakeCache.txt"
 if [ "$SKIP_BUILD" -eq 1 ] && [ -f "$CACHE_FILE" ]; then
-  STEP_BUILD="{\"mode\": \"reused\", \"build_dir\": \"$(json_escape "$BUILD_DIR_REPORT")\", \"exit_code\": 0}"
+  STEP_BUILD="{\"mode\": \"reused\", \"build_dir\": \"$(json_escape "$BUILD_DIR_REPORT")\", \"budget_minutes\": $BUILD_BUDGET_MINUTES, \"budget_base_minutes\": 90, \"budget_extension_minutes\": $BUILD_BUDGET_EXTENSION_MINUTES, \"host_load1\": $BUILD_HOST_LOAD1, \"host_cpu_count\": $BUILD_HOST_CPU_COUNT, \"host_mem_available_mb\": $BUILD_HOST_MEM_AVAILABLE_MB, \"exit_code\": 0}"
 else
   PYTHON_STAGE="$MANAGED_ROOT/python-runtime"
   if [ ! -d "$PYTHON_STAGE" ]; then
@@ -200,8 +226,8 @@ else
   cmake --build "$BUILD_DIR" --target package -j2 \
       2>&1 | deidentify > "$OUT_DIR/probe-build.log" \
     || fail_probe "release-package build failed; see $OUT_DIR/probe-build.log"
-  if budget_exceeded "$BUILD_STARTED" 90 'Release build'; then fail_probe "$REASON"; fi
-  STEP_BUILD="{\"mode\": \"full\", \"build_dir\": \"$(json_escape "$BUILD_DIR_REPORT")\", \"exit_code\": 0}"
+  if budget_exceeded "$BUILD_STARTED" "$BUILD_BUDGET_MINUTES" 'Release build'; then fail_probe "$REASON"; fi
+  STEP_BUILD="{\"mode\": \"full\", \"build_dir\": \"$(json_escape "$BUILD_DIR_REPORT")\", \"budget_minutes\": $BUILD_BUDGET_MINUTES, \"budget_base_minutes\": 90, \"budget_extension_minutes\": $BUILD_BUDGET_EXTENSION_MINUTES, \"host_load1\": $BUILD_HOST_LOAD1, \"host_cpu_count\": $BUILD_HOST_CPU_COUNT, \"host_mem_available_mb\": $BUILD_HOST_MEM_AVAILABLE_MB, \"exit_code\": 0}"
 fi
 write_report
 
