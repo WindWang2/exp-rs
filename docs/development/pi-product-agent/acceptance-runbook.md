@@ -70,21 +70,32 @@ export SICNU_TEST_PI_PRODUCT_PREFIX="$PWD/build-managed/pi-install"
 ## 3. 可见行 harness 单独重跑（不跑整条探针时）
 
 ```bash
-export SICNU_TEST_PI_PRODUCT_PREFIX=… SICNU_TEST_PYTHON_ENV_ROOT=…
-V=".build/linux-dev/tests/test_pi_p5_visible_rows"
-rm -rf /tmp/visible-proj && mkdir -p /tmp/visible-proj
-SICNU_PI_P5_VISIBLE_PHASE=deliver SICNU_PI_P5_VISIBLE_PROJECT=/tmp/visible-proj/p.qgs \
-SICNU_PI_P5_VISIBLE_EVIDENCE=/tmp/visible-en SICNU_PI_P5_VISIBLE_LANG=en \
-SICNU_PI_P5_VISIBLE_REQUIRE=1 "$V" 'Visible P5 rows deliver*'
-SICNU_PI_P5_VISIBLE_PHASE=reopen  …（同上，新进程）
-# zh_CN 重复两相；判读：exit 0 且 4 图/语言齐全（task-titles / show-on-map / error-dialog / reopened）
+# 探针同款隔离环境；PYTHONDONTWRITEBYTECODE=1 不可省——它让子进程不向随包/受管
+# Python 写 .pyc（写进 build-managed/ 的 stage 会使收据校验失败，见 D18）。
+ROOT=/tmp/visible-proj; rm -rf "$ROOT"; mkdir -p "$ROOT/home" "$ROOT/proj"
+V=".build/linux-dev/tests/test_pi_p5_visible_rows"     # 需先构建应用 shell 静态库
+for L in en zh_CN; do
+  env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 QT_QPA_PLATFORM=offscreen HOME="$ROOT/home" \
+    SICNU_TEST_PYTHON_ENV_ROOT="$PWD/build-managed/managed-env" \
+    SICNU_PYTHON_EXECUTABLE=<随包 python3> SICNU_PYTHON_EXECUTION=trusted_local \
+    SICNU_TEST_PI_PRODUCT_PREFIX="$PWD/build-managed/pi-install" \
+    SICNU_PI_P5_VISIBLE_PHASE=deliver SICNU_PI_P5_VISIBLE_PROJECT="$ROOT/proj/p.qgs" \
+    SICNU_PI_P5_VISIBLE_EVIDENCE="$ROOT/$L" SICNU_PI_P5_VISIBLE_LANG=$L \
+    SICNU_PI_P5_VISIBLE_REQUIRE=1 "$V" 'Visible P5 rows deliver*'
+  # 同一环境、新进程：SICNU_PI_P5_VISIBLE_PHASE=reopen（其余变量不变）
+done
+# 判读：四段均 exit 0；每种语言 4 图（task-titles / show-on-map / error-dialog / reopened）
 ```
 
-harness 子项：审批→交付（9/4 oracle）→ 任务标题本地化（`python:run_script`/`python:environment`
-registry displayName，zh≠en）→ 点击 `agentShowResult` → canvas 出层（shell 同款接线）→ 破坏文件
-再点击 → 双语错误弹窗（`Add to Display` / `添加到显示`）→ 存工程 → 新进程读工程 + GDAL 可读 + 再上图。
-截图策略：task-titles 抓 `runInspectorContainer`（不含聊天窗格 → 无模型文本，不需遮蔽）；其余三图
-为画布/弹窗，同此。
+harness 子项：审批门（审批前零任务；每个工具调用一张审批卡，逐卡批准）→ 两次工具调用交付
+（`python_environment` prepare → `python_run_script`，经 Tool Call Dispatcher 进入 Task Center；
+9/4 oracle）→ **真实 `RsJobPanel`** 两行任务标题（`Run Python script` / `Python environment` ↔
+`运行 Python 脚本` / `Python 环境`）→ 点击 `agentShowResult` → 画布出层并**经画布自身渲染**、
+抓图逐格对照交付掩膜（空白/陈旧图必然失败）→ 破坏文件再点击 → 双语错误弹窗（`Add to Display` /
+`Cannot add the data assets to the current view.` ↔ `添加到显示` / `无法将数据资产添加到当前视图。`）→
+promote + 存工程 → 新进程读工程 + GDAL 可读 + 再上图（同样逐格对照）。
+截图策略：task-titles 只截 Task Center 的任务表（标题/状态/进度列：无模型文本、无路径，不需遮蔽）；
+画布图为缩放到图层的 4×3 掩膜格；弹窗图为 QMessageBox。
 
 ## 4. 结果判定与记录纪律
 
@@ -95,3 +106,5 @@ registry displayName，zh≠en）→ 点击 `agentShowResult` → canvas 出层�
 - 任何含模型文本的截图进 build-logs 前必须遮蔽（四组合四图走探针遮蔽步；visible 四类图按设计
   不含模型文本）。
 - 证据文件脱敏红线：`rg -n -i 'sk-|api[_-]?key|Bearer ' <evidence>` 必须零命中（检查命令自身除外）。
+  已知唯一误报：截图文件名 `task-titles` 含子串 `sk-titles`；排除该文件名后应为零，并另跑凭据意图
+  模式（`sk-[A-Za-z0-9]{16}|api[_-]?key\s*[:=]\s*['"]?[A-Za-z0-9]{8}|Bearer\s+[A-Za-z0-9._-]{10}`）确认。

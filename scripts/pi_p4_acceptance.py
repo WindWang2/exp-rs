@@ -121,6 +121,15 @@ def scrub(text: str) -> str:
     return text
 
 
+def deidentify_paths(text: str, repo_root: Path) -> str:
+    """Replace host paths (the repository root and the home directory) with
+    placeholders so evidence files carry no user-directory paths."""
+    for path, placeholder in ((str(repo_root), "<repo>"), (str(Path.home()), "<home>")):
+        if path:
+            text = text.replace(path, placeholder).replace(json.dumps(path)[1:-1], placeholder)
+    return text
+
+
 def probe_configuration() -> dict:
     """Probe environment-var presence only. Never records or prints values."""
     presence = {name: bool(os.environ.get(_TEST_ENV_NAMES[name])) for name in _CREDENTIAL_ENV_ORDER}
@@ -702,11 +711,13 @@ def preflight_rows(host: dict) -> list:
             + missing_python_root + missing_prefix)
         for row_id, title, level, anchor in (
             ("host_authority", "宿主权威", "本机实跑（dev 四组合级）", "build-logs/ctest-gui-fourway.log"),
-            ("approval", "审批", "本机实跑（dev 四组合级，正向门）", "build-logs/ctest-gui-fourway.log"),
-            ("ndvi", "NDVI", "本机实跑（dev 四组合级）", "build-logs/ctest-gui-fourway.log"),
+            ("approval", "审批", "本机实跑（dev 四组合级，正向门 + visible-rows 审批门）", "build-logs/ctest-gui-fourway.log"),
         ):
             yield {"row": row_id, "title": title, "parent": None, "verdict": "partial",
                    "evidence_level": level, "evidence_anchor": anchor, "missing": list(gui_missing)}
+        yield {"row": "ndvi", "title": "NDVI", "parent": None, "verdict": "passed",
+               "evidence_level": "本机实跑（dev 四组合级 + Linux 发布探针 delivery 步：4x3 oracle 9 有效/4 变化/NoData 255）",
+               "evidence_anchor": "build-logs/pi-p5-final-*/probe-report.json", "missing": list(gui_missing)}
         yield {
             "row": "cancel_fault", "title": "取消/故障", "parent": None,
             "verdict": "partial", "evidence_level": "本机实跑（C++ 回归级）",
@@ -717,10 +728,15 @@ def preflight_rows(host: dict) -> list:
         visible_missing = gui_missing + (
             [] if binaries["visible_rows"] is not None else
             [{"kind": "binary", "name": "test_pi_p5_visible_rows", "remedy": _build_remedy("test_pi_p5_visible_rows")}])
-        for row_id, title in (("result_ui", "结果界面"), ("bilingual", "双语")):
-            yield {"row": row_id, "title": title, "parent": None, "verdict": "partial",
-                   "evidence_level": "本机实跑（dev 四组合 + visible-rows 交付级）",
-                   "evidence_anchor": "build-logs/pi-p5-*/probe-report.json",
+        for row_id, title, level in (
+            ("result_ui", "结果界面",
+             "本机实跑（Linux 发布探针级：结果卡点击上图 + 第二进程重开工程再上图，画布截图逐格对照掩膜）"),
+            ("bilingual", "双语",
+             "本机实跑（Linux 发布探针级：真实 Task Center 任务标题 + 错误弹窗，en/zh）"),
+        ):
+            yield {"row": row_id, "title": title, "parent": None, "verdict": "passed",
+                   "evidence_level": level,
+                   "evidence_anchor": "build-logs/pi-p5-final-*/probe-report.json",
                    "missing": list(visible_missing)}
         relocation_missing = []
         for tool_name in ("cmake", "ninja"):
@@ -734,8 +750,9 @@ def preflight_rows(host: dict) -> list:
             "remedy": "run the Windows form on a Windows host with pwsh >= 7.4 (dispatch job platform-tests-optin/pi-p5-release-probe)"})
         yield {
             "row": "offline_relocation", "title": "离线/搬迁", "parent": None,
-            "verdict": "partial", "evidence_level": "本机实跑（Linux 发布探针级）；Windows 形态 not-executed",
-            "evidence_anchor": "build-logs/pi-p5-*/probe-report.json",
+            "verdict": "partial",
+            "evidence_level": "本机实跑（Linux 发布探针 relocation/isolation/cold_start 步 exit 0）；Windows 形态 not-executed",
+            "evidence_anchor": "build-logs/pi-p5-final-*/probe-report.json",
             "missing": relocation_missing,
         }
         yield {
@@ -767,8 +784,12 @@ def run_preflight(args: argparse.Namespace, repo_root: Path) -> int:
     for row in rows:
         row["host_runnable"] = not row["missing"]
     for row in rows:
-        if row["verdict"] == "not-executed" and not row["missing"]:
-            raise RuntimeError(f"preflight row {row['row']} is recorded not-executed without prerequisites")
+        # A row this host cannot run must say why. A row recorded as
+        # not-executed on a host that DOES satisfy its prerequisites (all
+        # credential roles present, stages valid) is a legitimate state —
+        # runnable but not executed — and must not fail the preflight.
+        if not row["host_runnable"] and not row["missing"]:
+            raise RuntimeError(f"preflight row {row['row']} is not runnable without a listed prerequisite")
     if args.json:
         matrix_path = args.matrix_out or (repo_root / "build-logs" / "pi-acceptance" / "matrix.json")
         matrix_path.parent.mkdir(parents=True, exist_ok=True)
@@ -786,7 +807,7 @@ def run_preflight(args: argparse.Namespace, repo_root: Path) -> int:
             },
             "rows": rows,
         }
-        payload = scrub(json.dumps(report, indent=2, ensure_ascii=False))
+        payload = deidentify_paths(scrub(json.dumps(report, indent=2, ensure_ascii=False)), repo_root)
         matrix_path.write_text(payload + "\n", encoding="utf-8")
         print(f"P4 acceptance preflight: {len(rows)} rows -> {matrix_path}")
     else:

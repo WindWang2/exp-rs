@@ -100,8 +100,8 @@ $script:RequiredScreenshotNames = @('fourway-en-native.png', 'fourway-en-pi.png'
 $script:VisibleHarnessFilter = 'Visible P5 rows deliver*'
 $script:VisibleHarnessFullName = 'Visible P5 rows deliver, display and reopen through the product Pi backend'
 $script:VisibleLanguages = @('en', 'zh_CN')
-$script:VisibleScreenshotNames = @('visible-en-task-titles.png', 'visible-en-show-on-map.png', 'visible-en-error-dialog.png', 'visible-en-reopened.png',
-                                   'visible-zh_CN-task-titles.png', 'visible-zh_CN-show-on-map.png', 'visible-zh_CN-error-dialog.png', 'visible-zh_CN-reopened.png')
+$script:VisibleScreenshotNames = @('visible-en-job-titles.png', 'visible-en-show-on-map.png', 'visible-en-error-dialog.png', 'visible-en-reopened.png',
+                                   'visible-zh_CN-job-titles.png', 'visible-zh_CN-show-on-map.png', 'visible-zh_CN-error-dialog.png', 'visible-zh_CN-reopened.png')
 # O4: Pi combos must run; the harness skips them when this is unset.
 $script:RequirePiVariable = 'SICNU_TEST_REQUIRE_PI'
 
@@ -136,7 +136,7 @@ if ($SelfTest) {
     $failures += "visible screenshot inventory must list exactly eight names, got: $($script:VisibleScreenshotNames.Count)"
   }
   foreach ($visibleLang in @('en', 'zh_CN')) {
-    foreach ($shot in @('task-titles', 'show-on-map', 'error-dialog', 'reopened')) {
+    foreach ($shot in @('job-titles', 'show-on-map', 'error-dialog', 'reopened')) {
       $expected = "visible-$visibleLang-$shot.png"
       if ($script:VisibleScreenshotNames -notcontains $expected) { $failures += "missing visible inventory name: $expected" }
     }
@@ -268,10 +268,12 @@ try {
   # ----------------------------------------------------------------- build --
   if (-not $BuildDir) { $BuildDir = Join-Path $repoRoot 'build-release' }
   if (-not $TestBuildDir) { $TestBuildDir = Join-Path $repoRoot 'build-dev' }
+  # The report carries no user-directory paths (same policy as the .sh form).
+  $buildDirReport = $BuildDir -replace [regex]::Escape($repoRoot), '<repo>'
   $cacheFile = Join-Path $BuildDir 'CMakeCache.txt'
   $buildStarted = Get-Date
   if ($SkipBuild -and (Test-Path $cacheFile)) {
-    Set-Step $Report 'build' @{ mode = 'reused'; build_dir = $BuildDir; exit_code = 0 }
+    Set-Step $Report 'build' @{ mode = 'reused'; build_dir = $buildDirReport; exit_code = 0 }
   }
   else {
     Write-Host 'Configuring release-package preset (single full Release build of this track)...'
@@ -284,7 +286,7 @@ try {
     & $cmake --build $BuildDir --target package -j 2 2>&1 | Tee-Object -FilePath (Join-Path $OutDir 'probe-build.log')
     if ($LASTEXITCODE -ne 0) { throw "release-package build failed with $LASTEXITCODE" }
     Assert-Budget $buildStarted 90 'Release build'
-    Set-Step $Report 'build' @{ mode = 'full'; build_dir = $BuildDir; exit_code = 0 }
+    Set-Step $Report 'build' @{ mode = 'full'; build_dir = $buildDirReport; exit_code = 0 }
   }
   if (-not (Test-Path $cacheFile)) { throw "no CMakeCache.txt under $BuildDir; nothing to probe" }
   $cache = Get-Content $cacheFile -Raw

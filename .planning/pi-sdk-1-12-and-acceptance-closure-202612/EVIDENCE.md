@@ -66,8 +66,6 @@ TDD：`tests/test_pi_p4_preflight.py` 先行（红：`main_with_argv` 不存在�
 
 期间修复缺陷记入上表；preflight 行表实现见 `scripts/pi_p4_acceptance.py::preflight_rows`（记录结论 + 实时探测分离，D8）。
 
-## Phase 2 — WP B（待填）
-
 ## Phase 3 — WP C（2026-12-26/27）
 
 TDD：`tests/test_pi_p5_probe_schema.cpp` 新 SECTION 先行（失败断言：两形态缺 visible 行不变量 → 红），再实现 `.sh`/`.ps1`/harness。
@@ -91,13 +89,61 @@ TDD：`tests/test_pi_p5_probe_schema.cpp` 新 SECTION 先行（失败断言：�
 | dev 四组合 | `ctest -R 'python_gui::Approved Python GUI calls deliver' -j1`（受管 env + pi-install 前缀） | 0 | 1/1 passed；**精确四图** fourway-{en,zh_CN}-{native,pi}.png（1.12.0） |
 | backend 默认回归 | `ctest -R 'agent_backend::' -j1` | 0 | 2/2（native 默认 + 双向可达；default-flip 未触碰） |
 
-## Phase 4 — WP D（待填）
+## Phase 4 — WP D（2026-12-26/27）
 
-## Phase 5 — WP E（待填）
+| 交付物 | 命令 / 位置 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 验收手册 | `docs/development/pi-product-agent/acceptance-runbook.md`（新） | `test -s` → 0 | 覆盖矩阵 12 行（11 行 + P4-REAL）：每行 {前置、命令、判读、证据落点、当前结论}；任意宿主重跑步骤；`--preflight`/矩阵 JSON 用法；合并前缀组装；visible harness 独立驱动；诚实性纪律 |
+| 台账 | `docs/development/pi-product-agent/implementation-ledger.md` | 0 | 新 1.12.0 节（升级 + 矩阵补齐实况 + 探针实跑 + 已知后续项） |
+| 模型验证 / Windows 打包 | `model-validation.md` / `windows-packaging.md` | 0 | 1.12.0 重跑节；可见行补齐边界；Windows 形态 not-executed 保持 |
+| 产品 README 版本散文 | `pi/product-runtime/README.md:8` 1.11.0 → 1.12.0（Write scope 内；复核 #1 DRIFT-16） | 0 | 与 `version.mjs` 一致 |
+| `pi/README.md` 陈旧散文 | `pi/README.md:27/101/166-180` 仍述 1.11.0 | — | **不改**（Write scope 之外，D16）→ PR body 已知后续项 |
+
+## Phase 5 — WP E 验证（2026-12-27）
+
+探针运行链（同一完成态发布构建，详见 DECISIONS D14/D15/D17/D18）：
+
+| 运行 | 目录 | 真实退出码 | 说明 |
+| --- | --- | --- | --- |
+| run 1 | `build-logs/pi-p5-aborted-run1` | （被终止） | rebase 与 configure 并发污染生成树（0 处本 track 目标）→ 作废，D14 |
+| run 2 | `build-logs/pi-p5-run2-09d6959f0d` | 1 | 发布构建完成态成功（`[4256/4257] CPack … generated`，0 error，104 min）；探针事后预算判定 104 > 90 min → infrastructure error，D15 |
+| run 2 续跑 | `build-logs/pi-p5-run2-skipbuild-09d6959f0d` | 0 | `--skip-build`（报告 `build.mode=reused`）→ passed、四行 passed、12 图；**事后目检发现画布四图空白、标题图无任务行 → 该轮截图作废**（D17），目录保留为"修前"记录 |
+| 续跑（修后）×2 | `build-logs/pi-p5-final-b2be2f1ae7-stage-refused{,-2}` | 1 | staging 被收据守卫拒绝（我方 dev 腿污染 Python stage，D18）；恢复后重跑 |
+| **最终** | **`build-logs/pi-p5-final-b2be2f1ae7`** | **0** | **status=passed；`acceptance_rows` 四行 passed；8 个生命周期步骤 exit 0；12 图精确清单**；visible harness en/zh deliver 各 94 断言、reopen 各 39 断言；合并前缀 `PI_VERSION = "1.12.0"`；运行后 `verify_stage` OK |
+
+| 检查 | 命令 / 日志 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| AuthContext 红/绿 | Phase 1（`wp-a-auth-red.log` / `wp-a-auth-green.log`） | 1（预期）/ 0 | 补丁在 1.12.0 必需且有效 |
+| 离线重建 | Phase 1（`wp-a-offline-rebuild.log`） | 0 | STAGES_IDENTICAL |
+| **Node 全套件** | staged node 24.22.3（`wp-a-node-suite.log`） | 0 | **69/69，fail 0，skipped 0，cancelled 0** |
+| **r46 e2e** | `node --test pi/test/r46_c_e2e_pi_1_12.test.mjs`（`wp-e-r46-e2e.log`） | 0 | 2/2，skipped 0 |
+| no_drift | `node --test pi/test/no_drift.test.mjs` | 0 | 4/4 |
+| P4 夹具 | `python scripts/pi_p4_acceptance.py --language en --runs 1`（`wp-e-p4-fixture.log` → `build-logs/pi-p4-real/report-en.json`） | 0 | status passed；`pi_version: 1.12.0`；脱敏策略生效 |
+| 本地服务驱动 | `--local-service`（`wp-e-p4-local-service.log` → `report-local-service.json`） | 0 | status passed；`install_verified: true`；coverage 五项全 true（multi_turn / streaming_tool_arguments / error_response / usage_reported / terminal_states） |
+| schema 锁 | `ctest -R test_pi_p5_probe_schema -j1` | 0 | 1/1 |
+| gate-4 C++ battery | `ctest -R 'pi_process::\|pi_conversation::\|test_pi_p5_probe_schema\|conversation_store::\|r31_t02_gui::\|Native ' -j1`（`wp-e-ctest-gate4-2.log`） | 0 | **49/49，`Skipped` 计数 0** |
+| dev 四组合 | `ctest -R 'python_gui::Approved Python GUI calls deliver' -j1`（`wp-e-ctest-fourway.log`） | 0 | 1/1 Passed（28.56 s）；精确四图 |
+| backend 默认 | `ctest -R 'agent_backend::' -j1`（`wp-e-agent-backend-2.log`） | 0 | 2/2；默认 Native 未动 |
+| Python 打包 | `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py'` | 0 | 25/25 OK |
+| preflight 自测 / 实跑 | Phase 2 节（verdict 同步后复跑见下"矩阵终态"） | 0 | 6/6 OK；12 行矩阵 JSON |
+| 脱敏扫描 | 见"脱敏断言"节 | — | 见下 |
 
 ## 验收矩阵逐行（终态，结论 ∈ {passed, partial, not-executed}，证据级别注明）
 
-（Phase 5 终验后回填）
+| # | 行 | 终态结论 | 证据级别 / 锚点 | partial / not-executed 的剩余子项 |
+| --- | --- | --- | --- | --- |
+| 1 | SDK 与模型兼容 | **passed** | local-service 驱动级（本机实跑 1.12.0）：`build-logs/pi-p4-real/report-local-service.json`（coverage 五项 true，install_verified）；P4 夹具 `report-en.json` pi_version 1.12.0 | —（真实 StepFun 另列） |
+| 1b | P4 真实云端采样 | **not-executed** | 无云端凭据：9 个 `_TEST_ENV_NAMES` 变量全部 UNSET（Phase 0） | `--preflight` 逐项列出所缺变量角色与补齐方式 |
+| 2 | 默认行为收口 | partial | Node 套件级（auth-context 红绿 1.12.0） | 恶意项目扩展 / 仅配置端点两条仍未在近期 track 执行（沿用基线） |
+| 3 | 宿主权威 | partial | dev 四组合级 + 发布探针 delivery 步（1.12.0） | 进度 / 取消 / 完整资产通知子项未执行（沿用基线） |
+| 4 | 审批 | partial | dev 四组合级（正向门）+ visible harness（审批前零任务、逐卡审批） | 六类负例未在近期 track 执行（沿用基线） |
+| 5 | 取消/故障 | partial | C++ 回归级（gate-4 battery 49/49） | Pi 侧全矩阵未执行（沿用基线） |
+| 6 | NDVI | **passed** | dev 四组合级 + 发布探针 delivery 步：固定 4×3 oracle（9 有效 / 4 变化 / NoData 255）；visible harness 以交付掩膜逐格校验画布截图 | — |
+| 7 | 结果界面 | **passed** | Linux 发布探针级（`build-logs/pi-p5-final-b2be2f1ae7`）：结果卡 assetId + oracle + 结果写入工程；**上图 click**（画布自身渲染、逐格对照掩膜）；**第二进程重开工程**仍可读并再次上图 | — |
+| 8 | 双语 | **passed** | Linux 发布探针级：en/zh 审批与标签（四组合）；**任务标题**（真实 Task Center 行：Run Python script / Python environment ↔ 运行 Python 脚本 / Python 环境）；**错误弹窗**（Add to Display / Cannot add the data assets to the current view. ↔ 添加到显示 / 无法将数据资产添加到当前视图。） | "保存界面语言后重启生效"：本 harness 在新进程中按语言安装界面翻译并断言（进程级），未做桌面重启点击流 → 该子项证据级别注明为 harness 级 |
+| 9 | 离线/搬迁 | **partial** | Linux 形态：发布探针 relocation/isolation/cold_start 步 exit 0（ZIP → 仓库外含空格/中文路径、最小 PATH 无系统 node/npm/python、冷启动 30 s）；离线重建级 1.12.0 | **Windows 形态 not-executed**（本宿主无 pwsh/MSVC；`.ps1` 仅静态对齐 + schema 锁） |
+| 10 | 依赖/许可 | **passed** | 打包测试级 25/25（prepare/verify/install 三级 hash 链，1.12.0 钉值）+ 合并前缀 verify-install | — |
+| 11 | 回归 | partial | 本 track 车道级：backend 2/2、schema 1/1、四组合 1/1、Node 69/69、r46 2/2、no_drift 4/4、C++ 49/49、打包 25/25 | 外部 Pi bridge 的 wait/cancel 子项在桥接只读约束下未执行（OUT_OF_SCOPE O1 沿袭） |
 
 ## P4-REAL（真实云端采样）
 
@@ -107,25 +153,57 @@ TDD：`tests/test_pi_p5_probe_schema.cpp` 新 SECTION 先行（失败断言：�
 
 **`default-flip: not-executed`** — 方案第 10 节双条件（Windows P5 可见交付证据 + P4 accepted）均不满足；默认保持 Native，`src/app/**` 零改动（gate 9 断言见 Phase 5）。
 
-## OUT_OF_SCOPE
+## OUT_OF_SCOPE（范围外发现，未在本 track 修复）
 
-（待填）
+| # | 发现 | 级别 | 建议去向 |
+| --- | --- | --- | --- |
+| O1 | 外部 Pi bridge 的 wait/cancel 子项在"桥接实现不改"约束下未执行（沿 1.11 track 结论） | P3 | 后续 bridge track |
+| O2 | `ActiveViewHost::displayAsset(id, zoomToLayer=true)` 在画布 extent 为空时不自行调度渲染（`setLayersPrivate` 末尾的 `refresh()` 因 map settings 无效早退，`setExtent` 不再触发）。产品主画布正常持有有效 extent，未见用户可见影响；信号时刻采样证据见 DECISIONS D17 | P2 | 建议 `src/app/active_view_host.cpp` 在 `displayAsset` 末尾统一 `canvas->refresh()`；`src/app/**` 本 track 只读 |
+| O3 | 共享 Python 运行时收据（`c84aa534…`）含 3 个解释器启动生成的 `encodings/__pycache__/*.pyc`，stage 对任何非 `-B` 的解释器运行都脆弱（D18 事故根因） | P2 | 建议 `prepare_python_runtime.py` 的 inventory 排除 `__pycache__` 或准备后清除 |
+| O4 | `pi/README.md:27/101/166-180` 仍述 "r44 pins the current 1.11.0 CLI" 与 1.11.0 integrity（Write scope 之外，D16） | P3 | 后续文档小 PR |
+| O5 | 探针发布构建预算 90 min 在共享宿主争用下被超出（104 min，构建本身成功）；预算守卫保持不变（D15） | P3 | 维护者酌定是否按宿主负载放宽（非本 track 授权） |
 
 ## 脱敏断言
 
-（Phase 5 终验后回填）
+GOAL 字面命令（gate 7）：`rg -n -i 'sk-|api[_-]?key|Bearer ' .planning/pi-sdk-1-12-and-acceptance-closure-202612/EVIDENCE.md build-logs/pi-acceptance/ build-logs/pi-p5-*/`
+
+- 最终探针输出目录 `build-logs/pi-p5-final-b2be2f1ae7/`：字面命中 **1 行**（`probe-report.json` 的 screenshots 列表，命中子串 2 处，均为 `sk-titles`——来自截图文件名 `ta`+`sk-titles`，非凭据）；凭据意图模式 `sk-[A-Za-z0-9]{16}|api[_-]?key\s*[:=]\s*['"]?[A-Za-z0-9]{8}|Bearer\s+[A-Za-z0-9._-]{10}` → **0 命中**。
+- `build-logs/pi-acceptance/matrix.json`、P4 夹具与本地服务报告：0 命中（两报告自带 `redaction_scan` 策略字段，断言式记录、不落值）。
+- 12 张截图逐张目检（D17 修后）：任务表（标题/状态/进度列）、画布掩膜格、错误弹窗——无路径、无 endpoint、无模型文本。
+- 全套字面命令的最终计数在 Phase 7 回填（见 Completion gate 7）。
 
 ## 预算计量
 
-| Phase | 结束时间 | 工具调用（约） | 备注 |
-| --- | --- | --- | --- |
-| 0 | 2026-12-26 | ~30 | 基线审计 + 上游盘点 + 规划落盘 |
-| 1–7 | 待 | — | — |
+| Phase | 结束时间 | 备注 |
+| --- | --- | --- |
+| 0 | 2026-12-26 | 基线审计 + 上游盘点 + 规划落盘 |
+| 1 (WP A) | 2026-12-26 | SDK 升级；stage 准备三次尝试（D12） |
+| 2 (WP B) | 2026-12-26 | preflight TDD |
+| 3 (WP C) | 2026-12-26/27 | harness/.sh/.ps1/schema；首轮四段实跑 |
+| 4 (WP D) | 2026-12-27 | 手册与文档 |
+| 5 (WP E) | 2026-12-27 | 发布构建 104 min（宿主争用）；会话中断 03:06 → 10:27 续跑；D14/D15/D17/D18 四起事故与自查修正；最终探针 exit 0 |
+| 6 | 2026-12-27 | 三只读子代理：#1 基线审计 886k tokens / 27 次工具调用；#3 规范审查 893k / 30；#2 对抗审查（数值见 REVIEW_LOG） |
+| 7 | 待 | rebase + push + PR |
+
+主代理 token 精确值不可自测；预算线（GOAL：超 1.5× 配额追加记录）：Phase 3/5 的实际耗时显著超过分配估计，原因全部为可核查的事故与修正（rebase/configure 竞争、发布构建超预算、空证据自查、stage 污染），均已记 DECISIONS，无静默停滞。
 
 ## Completion gate 检查
 
-（Phase 5/7 逐条回填）
+| # | 条目 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| 1 | 版本同步 | ✅ | gate-1a `rg '1\.11\.0'` 于 `pi/product-runtime/*.mjs src/agent/runtime/pi_process.cpp cmake/PiRecipe.cmake pi/package.json` → 0 命中；gate-1b `rg '1\.12\.0'` → ≥3（version.mjs:3、pi_process.cpp:265/:567、pi/package.json:11、PiRecipe.cmake:24）；lock `semver` = **7.8.6** |
+| 2 | 离线重建与 red/green | ✅ | `--offline --node-archive` exit 0 + STAGES_IDENTICAL；auth-context 绿 exit 0 / 红 exit 1（Phase 1） |
+| 3 | Node/SDK 与桥接 | ✅ | 69/69（0 fail）；r46 exit 0（2/2）；no_drift exit 0（4/4） |
+| 4 | 前置探测 | ✅ | `--preflight --json` exit 0，schema `sicnu.pi-acceptance/1`；unittest OK（Phase 5 终验复跑见 Phase 7 回填） |
+| 5 | Linux 探针补齐 | ✅ | `build-logs/pi-p5-final-b2be2f1ae7`：exit 0；报告 result_ui / bilingual = passed（不再因缺步骤 partial）；12 图逐张存在 |
+| 6 | C++ 与打包 | ✅ | schema 1/1、gate-4 battery 49/49（0 Skipped）、四组合 1/1；打包 25/25 OK |
+| 7 | 验收矩阵如实 + 脱敏 | ✅ | 矩阵终态表（上节）；not-executed 行（P4-REAL）在 preflight 有所缺前置；字面扫描计数见 Phase 7 回填 |
+| 8 | 手册存在 | ✅ | `test -s docs/development/pi-product-agent/acceptance-runbook.md` → 0；`test -s docs/research/2026-12-26-pi-1-12-upstream.md` → 0 |
+| 9 | 默认切换未触碰 | ✅ | `default-flip: not-executed`（方案第 10 节双条件均不满足）；`git diff --name-only origin/master -- src/app` → 空 |
+| 10 | PR_BODY / .github | ✅ | PR_BODY 写明「未使用 CI，验收全部来自本地命令」；`git diff --name-only origin/master -- .github` → 空 |
+| 11 | 三份独立审查 | （Phase 6 回填） | REVIEW_LOG.md |
+| 12 | 不可判定词 | ✅ | Phase 0 预验 0 命中；Phase 7 复验 |
 
 ## 存在性断言（runbook 第 5 步）
 
-（Phase 7 回填）
+（Phase 7 回填：`docs/agents/goal-template.md` "存在性断言"节两条命令的输出）

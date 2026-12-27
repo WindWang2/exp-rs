@@ -134,6 +134,10 @@ budget_exceeded() { # $1 = started seconds, $2 = budget minutes, $3 = label
   return 1
 }
 
+deidentify() { # stdin -> stdout with user-directory paths replaced (evidence logs/report fields)
+  sed -e "s|$REPO_ROOT|<repo>|g" -e 's|/home/[^/"[:space:]]*|<home>|g'
+}
+
 fail_probe() { # infrastructure error path: report + exit 1
   STATUS='failed'
   [ -n "$REASON" ] || REASON=$1
@@ -166,13 +170,14 @@ mkdir -p "$OUT_DIR"
 [ -n "$BUILD_DIR" ] || BUILD_DIR="$REPO_ROOT/.build/release-package"
 [ -n "$TEST_BUILD_DIR" ] || TEST_BUILD_DIR="$REPO_ROOT/.build/linux-dev"
 [ -n "$MANAGED_ROOT" ] || MANAGED_ROOT="$REPO_ROOT/build-managed"
+BUILD_DIR_REPORT="$(printf '%s' "$BUILD_DIR" | deidentify)" # the report carries no user-directory paths
 write_report
 
 # ------------------------------------------------------------- build -------
 BUILD_STARTED=$SECONDS
 CACHE_FILE="$BUILD_DIR/CMakeCache.txt"
 if [ "$SKIP_BUILD" -eq 1 ] && [ -f "$CACHE_FILE" ]; then
-  STEP_BUILD="{\"mode\": \"reused\", \"build_dir\": \"$(json_escape "$BUILD_DIR")\", \"exit_code\": 0}"
+  STEP_BUILD="{\"mode\": \"reused\", \"build_dir\": \"$(json_escape "$BUILD_DIR_REPORT")\", \"exit_code\": 0}"
 else
   PYTHON_STAGE="$MANAGED_ROOT/python-runtime"
   if [ ! -d "$PYTHON_STAGE" ]; then
@@ -190,13 +195,13 @@ else
     -DSICNU_EMBED_PYTHON=OFF \
     -DSICNU_LAB_SKIP_PYTHON_BINDINGS=ON \
     -DENABLE_LTO=OFF \
-      > "$OUT_DIR/probe-build-configure.log" 2>&1 \
+      2>&1 | deidentify > "$OUT_DIR/probe-build-configure.log" \
     || fail_probe "release-package configure failed; see $OUT_DIR/probe-build-configure.log"
   cmake --build "$BUILD_DIR" --target package -j2 \
-    > "$OUT_DIR/probe-build.log" 2>&1 \
+      2>&1 | deidentify > "$OUT_DIR/probe-build.log" \
     || fail_probe "release-package build failed; see $OUT_DIR/probe-build.log"
   if budget_exceeded "$BUILD_STARTED" 90 'Release build'; then fail_probe "$REASON"; fi
-  STEP_BUILD="{\"mode\": \"full\", \"build_dir\": \"$(json_escape "$BUILD_DIR")\", \"exit_code\": 0}"
+  STEP_BUILD="{\"mode\": \"full\", \"build_dir\": \"$(json_escape "$BUILD_DIR_REPORT")\", \"exit_code\": 0}"
 fi
 write_report
 
@@ -213,7 +218,7 @@ if [ -e "$PKG_ROOT" ]; then
   fail_probe "staging prefix $PKG_ROOT already exists; the probe refuses overwrites"
 fi
 cmake --install "$BUILD_DIR" --prefix "$PKG_ROOT" \
-  > "$OUT_DIR/probe-stage.log" 2>&1 \
+    2>&1 | deidentify > "$OUT_DIR/probe-stage.log" \
   || fail_probe "cmake --install failed; see $OUT_DIR/probe-stage.log"
 if budget_exceeded "$STAGING_STARTED" 60 'staging'; then fail_probe "$REASON"; fi
 ZIP_PATH="$OUT_DIR/release-package.zip"
@@ -415,9 +420,12 @@ else
     cp -R "$MANAGED_ROOT/pi-product/libexec/sicnu-geo-rs/pi-product" "$PI_PREFIX/libexec/sicnu-geo-rs/"
     RAW_CONSOLE="$RELOC_ROOT/delivery-raw-$ISOLATION_TAG.log"
     mkdir -p "$RAW_LANG_OUT"
+    # SICNU_TEST_REQUIRE_PI=1: a missing/unusable Pi prefix must FAIL the Pi
+    # combo, never skip it - the same fail-closed contract the .ps1 locks (O4).
     env -i "${DELIVERY_ENV[@]}" \
       "SICNU_TEST_PI_PRODUCT_PREFIX=$PI_PREFIX" \
       "SICNU_PI_P4_SCREENSHOT_DIR=$RAW_LANG_OUT" \
+      "SICNU_TEST_REQUIRE_PI=1" \
       "$HARNESS_EXE" \
       'Approved Python GUI calls deliver*' \
       > "$RAW_CONSOLE" 2>&1
@@ -450,8 +458,11 @@ for path in paths:
     image = Image.open(path).convert("RGB")
     draw = ImageDraw.Draw(image)
     model_background = image.getpixel((int(image.width * 0.70), int(image.height * 0.03)))
-    draw.rectangle((int(image.width * 0.30), int(image.height * 0.015),
-                    int(image.width * 0.68), int(image.height * 0.055)), fill=model_background)
+    # The whole model-combobox interior is masked (fixture or real model names
+    # must never show); its left edge differs per language layout.
+    left = 0.25 if "zh_CN" in path.name else 0.29
+    draw.rectangle((int(image.width * left), int(image.height * 0.012),
+                    int(image.width * 0.78), int(image.height * 0.055)), fill=model_background)
     background = image.getpixel((image.width // 2, int(image.height * 0.36)))
     if "native" in path.name:
         box = (int(image.width * 0.04), int(image.height * 0.80),
@@ -556,7 +567,7 @@ expected_fourway = {"fourway-en-native.png", "fourway-en-pi.png",
                     "fourway-zh_CN-native.png", "fourway-zh_CN-pi.png"}
 expected_visible = {f"visible-{lang}-{shot}.png"
                     for lang in ("en", "zh_CN")
-                    for shot in ("task-titles", "show-on-map", "error-dialog", "reopened")}
+                    for shot in ("job-titles", "show-on-map", "error-dialog", "reopened")}
 if fourway != expected_fourway:
     raise RuntimeError(f"delivery did not produce the exact four-way screenshot inventory: {sorted(fourway)}")
 if visible != expected_visible:

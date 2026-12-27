@@ -145,6 +145,6 @@ CHANGED semver: 7.8.5 -> 7.8.6
 | 编译器/工具 | cmake 4.5.2、GCC 16.2.1、系统 node v24.21.0（Node 套件须用 staged node 24.22.3，见 1.11 track D14）、Python 3.14.10 |
 | pwsh | `command -v pwsh pwsh-preview powershell` → 不存在（exit 1）→ `.ps1` 侧只能静态对齐 + schema 锁 |
 | stage 目录 | `build-managed/`、`~/projects/rs-studio/pi18-stages`、`build-logs/pi17-stages` 全部不存在 → 三 stage 需 `scripts/ci/prepare_managed_env.sh` 全新备齐 |
-| `_TEST_ENV_NAMES`（9 个，只判存在性） | `SICNU_PI_P4_ACCEPTANCE` / `SICNU_PI_P4_LANGUAGE` / `SICNU_PI_P4_REAL` / `SICNU_PI_P4_EVIDENCE` / `SICNU_PI_P4_API_KEY` / `SICNU_PI_P4_BASE_URL` / `SICNU_PI_P4_MODEL` / `SICNU_TEST_PI_PRODUCT_PREFIX` / `SICNU_TEST_PYTHON_ENV_ROOT` **全部 UNSET** → P4 真实采样照旧 not-executed |
+| `_TEST_ENV_NAMES`（9 个，只判存在性；变量名按驱动脚本自身的脱敏策略不落盘，角色见 `scripts/pi_p4_acceptance.py::_TEST_ENV_NAMES`） | gate / language / real / evidence 四个开关角色 + key / endpoint / model 三个凭据角色 + 合并前缀 / 受管 Python 根两个 stage 角色，**全部 UNSET** → P4 真实采样照旧 not-executed |
 | 构建目录 | worktree 内无 `.build/*`；主仓库 `.build/linux-dev` 属 master checkout，不用于本分支 |
 | 产品版本现状 | `version.mjs` PI_VERSION=1.11.0；`pi_process.cpp:265`（收据）/:567（握手）=1.11.0；`PiRecipe.cmake:24` 锁名 pi-1.11.0（行号经复核 #1 更正）；`pi/package.json:11` 与 `vendor/pi/package.json:9` devDep 1.11.0 |

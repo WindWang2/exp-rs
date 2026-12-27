@@ -218,7 +218,7 @@ TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe 
       REQUIRE( text.contains( QLatin1String( "SICNU_PI_P5_VISIBLE_PHASE" ) ) );
       REQUIRE( text.contains( QLatin1String( "SICNU_PI_P5_VISIBLE_REQUIRE" ) ) );
       REQUIRE( text.contains( QLatin1String( "visible rows did not produce the exact screenshot inventory" ) ) );
-      for ( const char *shot : { "task-titles", "show-on-map", "error-dialog", "reopened" } )
+      for ( const char *shot : { "job-titles", "show-on-map", "error-dialog", "reopened" } )
         REQUIRE( text.contains( QString::fromLatin1( shot ) ) );
       // The reopen leg must run as its own process (application-level
       // exit/reopen), not an in-process restore. Anchors are per form: the
@@ -240,7 +240,21 @@ TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe 
       // missing": a passing run states passed, a failing one failed.
       REQUIRE( text.contains( QLatin1String( "show-on-map click loads the main canvas" ) ) );
       REQUIRE( !text.contains( QLatin1String( "show-on-map click is not covered by this harness" ) ) );
+      // O4 parity: the four-way Pi combo is REQUIRED to run in both forms — a
+      // missing prefix must fail the delivery, never skip the combo.
+      if ( text == sh )
+        REQUIRE( sh.contains( QLatin1String( "\"SICNU_TEST_REQUIRE_PI=1\"" ) ) );
+      else
+        REQUIRE( ps1.contains( QLatin1String( "$driverEnv['SICNU_TEST_REQUIRE_PI'] = '1'" ) ) );
     }
+    // Evidence-policy invariants of the shell form: the report and the build
+    // / stage logs carry no user-directory paths, and the four-way mask
+    // covers the whole model combobox (a zh_CN layout had leaked the first
+    // letters of the fixture model name).
+    REQUIRE( sh.contains( QLatin1String( "<repo>" ) ) );
+    REQUIRE( sh.contains( QLatin1String( "| deidentify >" ) ) );
+    REQUIRE( sh.contains( QLatin1String( "whole model-combobox interior is masked" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "build_dir = $buildDirReport" ) ) );
   }
 
   SECTION( "exit-code semantics are documented identically in both forms" )

@@ -92,3 +92,26 @@ autonomy=full：每个决策记录"选项 + 采用默认 + 依据"。后续追�
 - **产品侧观察（不在本 track 修复，`src/app/**` 只读）**：`displayAsset(id, /*zoomToLayer=*/true)` 先 `setLayers` 后 `setExtent`；`QgsMapCanvas::setLayersPrivate` 末尾的 `refresh()` 在 extent 仍为空时因 map settings 无效直接返回，而 `setExtent` 不再触发刷新——**extent 为空的画布**（全新工程、尚无视图设置）上该调用不会自行调度渲染（信号时刻采样：`layersChanged: valid=0 ext=Null` → `extentsChanged: valid=1`）。产品主画布正常持有有效 extent（`main_window_view.cpp:481` 等），未见用户可见影响；harness 在显示调用后补发一次画布自身 `refresh()`。建议后续在 `displayAsset` 末尾统一 `refresh()`，记入 PR body。
 - 代价：visible harness 的构建前置新增"应用 shell 静态库"（本机 linux-dev 一次 627 步、约 15 min，ccache 跨 worktree 命中）；探针 `.sh`/`.ps1`、12 图清单与 schema 锁不变。
 - `build-logs/pi-p5-run2-skipbuild-09d6959f0d` 保留为"修前"记录，不作为 result_ui/bilingual 两行的最终证据引用；最终证据集由修正后的 harness 重跑生成。
+
+## D18 — Python 运行时 stage 被本机 dev 腿污染（收据守卫拦截）与原样恢复（2026-12-27）
+
+- 事故：D17 修正后的首次探针重跑在 staging 步被拒——`Vendored Python install refused: … Python runtime file integrity differs from its receipt`（`build-logs/pi-p5-final-b2be2f1ae7-stage-refused/`）。原因是我用 dev 腿直驱 harness 时把 `SICNU_PYTHON_EXECUTABLE` 指向了 **stage 内**的解释器且未设 `PYTHONDONTWRITEBYTECODE`，解释器重写了 `lib/python3.12/encodings/__pycache__/{__init__,aliases,utf_8}.cpython-312.pyc`（新文件各比收据版本大 111 字节——`co_filename` 路径更长）。**收据完整性守卫工作正常**，拦住的是我造成的污染。
+- 误判与纠正：我先误以为这 3 个 pyc 是收据之外的外来文件而删除 → 第二次被拒 `file inventory differs`。用脚本自带函数比对后确认：共享收据（`c84aa534…`，四个 worktree 字节相同）**本就包含**这 3 个 pyc 条目。
+- 恢复：10:29 成功 install 的发布 ZIP（`build-logs/pi-p5-run2-skipbuild-09d6959f0d/release-package.zip`）内含收据版本的原始字节（sha256 逐一相等），从该产物取回 3 个文件；`prepare_python_runtime.py::verify_stage` → OK（4594 条全等）。**未重备 stage、未重做发布构建**。随后探针重跑 exit 0 passed。
+- 流程红线（新增）：不得直接运行 `build-managed/**` 内的解释器；确需本机直驱 harness 时一律 `env -i … PYTHONDONTWRITEBYTECODE=1`（dev 辅助脚本已加）。探针本身只使用迁移后的随包副本，不触及 stage。
+- 遗留观察（不在本 track 写范围）：共享收据含由解释器启动生成的 pyc，使 stage 对任何非 `-B` 的解释器运行都脆弱；建议后续在 `prepare_python_runtime.py` 的 inventory 中排除 `__pycache__` 或准备后清除。记入 PR body。
+
+## D19 — 对抗审查（#2）处置（2026-12-27）
+
+审查结论 P0=0 / P1=2 / P2=5 / P3=6，逐条处置：
+
+- **P1-3 已修**：`BASELINE.md` 的 `_TEST_ENV_NAMES` 行曾写出三个凭据角色的变量名，违反驱动脚本自身的"凭据变量名不落盘"策略 → 改为按角色描述，名字只留在 `scripts/pi_p4_acceptance.py::_TEST_ENV_NAMES`。
+- **P1-4 已修**：`preflight_rows()` 记录结论与最终证据同步——`ndvi` / `result_ui` / `bilingual` → passed（D9：子项全过即 passed），证据锚点指向最终探针目录；`offline_relocation` 保持 partial（Windows 形态 not-executed）；`matrix.json` 以最终结论重生成。
+- **P2-5 已修（改名）**：截图 `task`+`-titles` 的文件名含子串 `sk-t`，与 GOAL gate 7 的字面脱敏模式冲突，使该命令在每次探针运行后都有误报 → 改名 **`job-titles`**（Task Center 的 job 表，`rsJobTree`/`RsJobPanel` 即产品术语），harness / `.sh` / `.ps1` / schema 锁同步；旧名不再出现在任何代码中。
+- **P2-6 已修（遮蔽范围）**：四组合截图的模型下拉框在 zh 布局下露出夹具模型名首字母（遮蔽矩形 x 0.30–0.68 未覆盖下拉框左端）→ 矩形改为覆盖整个下拉框内部（左边界按语言 0.25 / 0.29，右 0.78），schema 锁固定该策略锚点。属 GOAL 硬规则（证据不得含模型文本）要求的修正，落在探针截图发布步。
+- **P2-7 已修（路径脱敏）**：`probe-stage.log` / 构建日志与报告 `build_dir`、`matrix.json` 的 `managed_root` 等曾含用户主目录路径 → `.sh` 新增 `deidentify()`（`<repo>` / `<home>`），`.ps1` 的 `build_dir` 同策略，驱动 `deidentify_paths()`；单测新增断言。
+- **P2-8 已修（真 bug）**：`--preflight` 在"凭据齐全 + stage 有效"的主机上会对 not-executed 行抛 RuntimeError（exit 1），违反"恒 exit 0"契约 → 不变量改为"**不可运行的行**必须列出所缺前置"（可运行但未执行是合法状态）；新增单测 `test_fully_provisioned_host_exits_zero`（修前红：RuntimeError）。
+- **P3-14 已修（GOAL 点名面）**：Linux 形态四组合驱动未设 `SICNU_TEST_REQUIRE_PI=1`（`.ps1` 有且被 schema 锁 O4 固定）→ `.sh` 补齐并加双形态锁。GOAL 的 #2 职责明确把它列为探针空过面。
+- **P2-9 说明不修**：`--skip-build` 复用任意含 `CMakeCache.txt` 的目录而无来源校验——master 既有行为，且 `.sh` 的 Write scope 限定为两行补齐。事实核对：本次复用的发布构建产出于 `09d6959f0d`，`git diff 09d6959f0d..HEAD -- ':!tests' ':!.planning' ':!docs'` 仅 `pi/product-runtime/README.md`（文档），发布内容等价。列入 OUT_OF_SCOPE。
+- **P3-13 / P3-16 说明不修**：迁移根下原始截图副本未清理（证据目录之外、仅合成内容）、`--json` 单独使用被忽略、`pi/README.md` 陈旧散文（D16）——既有行为或 Write scope 之外，列入后续项。
+- 流程事故（本轮）：批量编辑脚本的一处变量名错误一度把 schema 测试文本写进 `.ps1`；当即从 HEAD 恢复（文件本会话无其它未提交修改）并重放改动（CRLF 保留，diff 12 行）。另有一处编辑引入不可见字符使 `bash -n` 失败，已恢复为 HEAD 精确字节。两次均被即时校验捕获。

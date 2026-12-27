@@ -38,14 +38,18 @@ VERDICTS = {"passed", "partial", "not-executed"}
 MISSING_KINDS = {"env", "tool", "stage", "binary"}
 
 
+CREDENTIAL_SENTINEL = "sk-sentinel-credential-value-9f3a"
+CREDENTIAL_ENV = {"SICNU_PI_P4_API_KEY": CREDENTIAL_SENTINEL,
+                  "SICNU_PI_P4_BASE_URL": "https://sentinel.invalid/v1",
+                  "SICNU_PI_P4_MODEL": "sentinel-model-name"}
+
+
 def run_preflight(extra_env=None, matrix_out=None, unset_env=None):
     """Invoke the driver's preflight path in-process with a scrubbed env."""
     matrix = Path(matrix_out or (tempfile.mkdtemp(prefix="pi-p4-preflight-") + "/matrix.json"))
     matrix.parent.mkdir(parents=True, exist_ok=True)
     arguments = ["--preflight", "--json", "--matrix-out", str(matrix)]
-    sentinel = "sk-sentinel-credential-value-9f3a"
-    env_patch = {"SICNU_PI_P4_API_KEY": sentinel, "SICNU_PI_P4_BASE_URL": "https://sentinel.invalid/v1",
-                 "SICNU_PI_P4_MODEL": "sentinel-model-name"}
+    env_patch = dict(CREDENTIAL_ENV)
     env_patch.update(extra_env or {})
     with patch.dict(os.environ, env_patch, clear=False):
         for name in unset_env or ():
@@ -76,15 +80,39 @@ class PiP4PreflightTests(unittest.TestCase):
                 self.assertTrue(missing["remedy"], row["row"])
 
     def test_missing_prerequisites_carry_remedies(self):
-        _, payload, _, _ = run_preflight()
+        _, payload, _, _ = run_preflight(unset_env=list(CREDENTIAL_ENV))
         for row in payload["rows"]:
-            if row["verdict"] == "not-executed":
-                self.assertTrue(row["missing"], f"not-executed row {row['row']} must list its missing prerequisites")
+            if not row["host_runnable"]:
+                self.assertTrue(row["missing"], f"row {row['row']} is not runnable and must list what it lacks")
+
+    def test_fully_provisioned_host_exits_zero(self):
+        # Every credential role present and both stage-grade env values valid:
+        # the real-cloud row becomes runnable-but-not-executed. That is a
+        # legitimate state and must not raise (adversarial review P2-8).
+        with tempfile.TemporaryDirectory(prefix="pi-p4-preflight-provisioned-") as temporary:
+            root = Path(temporary)
+            code, payload, text, _ = run_preflight(extra_env={
+                "SICNU_TEST_PI_PRODUCT_PREFIX": str(root),
+                "SICNU_TEST_PYTHON_ENV_ROOT": str(root),
+            })
+        self.assertEqual(code, 0)
+        real = next(row for row in payload["rows"] if row["row"] == "p4_real_stepfun")
+        self.assertEqual(real["verdict"], "not-executed")
+        self.assertTrue(real["host_runnable"])
+        self.assertEqual(real["missing"], [])
+        self.assertIn("p4_real_stepfun", text)
+
+    def test_host_paths_are_deidentified(self):
+        _, payload, text, matrix = run_preflight()
+        for artifact in (json.dumps(payload), text, matrix.read_text(encoding="utf-8")):
+            self.assertNotIn(str(ROOT), artifact)
+            self.assertNotIn(str(Path.home()), artifact)
+        self.assertIn("<repo>", matrix.read_text(encoding="utf-8"))
 
     def test_credential_values_never_leak(self):
         _, payload, text, matrix = run_preflight()
         for artifact in (json.dumps(payload), text, matrix.read_text(encoding="utf-8")):
-            self.assertNotIn("sk-sentinel-credential-value-9f3a", artifact)
+            self.assertNotIn(CREDENTIAL_SENTINEL, artifact)
             self.assertNotIn("https://sentinel.invalid/v1", artifact)
             self.assertNotIn("sentinel-model-name", artifact)
             # The credential variable NAMES are scrubbed from artifacts too.

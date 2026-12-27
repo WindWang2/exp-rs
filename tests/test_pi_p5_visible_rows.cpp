@@ -754,7 +754,7 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   }
   // Only the task table is captured: no chat pane (model text) and no detail
   // pane (paths), so the probe publishes these PNGs without masking.
-  grabWidget( jobTree, evidenceDir, QStringLiteral( "visible-%1-task-titles.png" ).arg( langTag ) );
+  grabWidget( jobTree, evidenceDir, QStringLiteral( "visible-%1-job-titles.png" ).arg( langTag ) );
 
   // ── 结果界面 · 单击结果卡加载主图：click the card's show-on-map action.
   auto *showButton = dock.findChild<QPushButton *>( QStringLiteral( "agentShowResult" ) );
