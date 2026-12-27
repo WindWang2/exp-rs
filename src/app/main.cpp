@@ -496,7 +496,14 @@ int main(int argc, char *argv[])
             std::_Exit( EXIT_FAILURE );
         }
         sicnu::TaskCenter::instance().shutdown();
-        sicnu::jobs::JobEngine::instance().shutdown();
+        // X-UI-07-F03: same stuck-worker fail-closed as the GUI chain — a
+        // worker detached past the join deadline must not race the seam
+        // resets and QApplication teardown below.
+        if ( sicnu::jobs::JobEngine::instance().shutdown() > 0 )
+        {
+            std::fputs( "MCP shutdown refused: JobEngine workers stuck at teardown\n", stderr );
+            std::_Exit( EXIT_FAILURE );
+        }
         // Sever process-wide workspace/catalog seams before destroying their
         // pointees. TaskCenter::shutdown already clears its catalog, and the
         // explicit reset keeps the destruction-order contract visible at this
