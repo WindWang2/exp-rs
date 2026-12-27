@@ -318,6 +318,9 @@ struct RepoModel
     std::map<std::string, Helper> helpers;
     std::map<std::string, std::string> alias_of; // ALIAS name → real target
     std::map<std::string, TargetInfo> target_info;
+    // targets with explicit per-header moc generation (qt6_wrap_cpp(… TARGET t))
+    // — moc output available without AUTOMOC (#2996 Rule 13)
+    std::set<std::string> explicit_moc_targets;
     // per-script literal set()/list(APPEND) variable → tokens (embed lists
     // like SICNU_FAULT_REGISTRY_SOURCE, staged source lists, …)
     std::map<fs::path, std::map<std::string, std::vector<std::string>>> script_set_vars;
@@ -731,6 +734,41 @@ BoundTarget bind_helper_call( const RepoModel &m, const std::string &helper_name
         return out;
     const Helper &h = hit->second;
 
+    // cmake_parse_arguments surfaces leftover positional call-site tokens as
+    // <PREFIX>_UNPARSED_ARGUMENTS; parse_call_args records them as
+    // __positional — alias the spelling so helper bodies that append
+    // ${ARG_UNPARSED_ARGUMENTS} to their source list bind (#2996 Rule 11:
+    // sicnu_add_dialog_test embeds production TUs positionally).
+    std::map<std::string, std::vector<std::string>> bound = bindings;
+    const auto pos_it = bound.find( "__positional" );
+    if ( pos_it != bound.end() )
+        bound["UNPARSED_ARGUMENTS"] = pos_it->second;
+
+    // Emit one bound call-site token: link tokens verbatim; path tokens may
+    // compose calling-script variables (${D17_ENGINE_SOURCES}) on top of the
+    // root/current markers — expand those first.
+    const auto emit_bound = [&]( const std::string &v, std::vector<std::string> &dst,
+                                 bool &unknown, bool paths ) {
+        if ( !paths )
+        {
+            dst.push_back( v );
+            return;
+        }
+        std::vector<std::string> ex;
+        bool vunk = false;
+        expand_wiring_token( v, calling_vars, ex, vunk );
+        for ( const std::string &e : ex )
+        {
+            const std::string rp = resolve_expanded_path( e, root, calling_dir );
+            if ( !rp.empty() )
+                dst.push_back( rp );
+            else if ( e.find( '$' ) != std::string::npos )
+                unknown = true;
+        }
+        if ( ex.empty() && vunk )
+            unknown = true;
+    };
+
     const auto expand = [&]( const std::string &raw, std::vector<std::string> &dst,
                              bool &unknown, bool paths ) {
         // ${PARAM} / ${KW_GROUP} → bound call-site tokens
@@ -739,36 +777,14 @@ BoundTarget bind_helper_call( const RepoModel &m, const std::string &helper_name
             std::string name = raw.substr( 2, raw.size() - 3 );
             // parse_arguments exposes keyword groups as <PREFIX>_<KW>; call
             // sites pass the bare KW spelling (${D17_LIBS} ← LIBS x y)
-            if ( !bindings.count( name ) && !h.parse_prefix.empty() &&
+            if ( !bound.count( name ) && !h.parse_prefix.empty() &&
                  name.rfind( h.parse_prefix + "_", 0 ) == 0 )
                 name = name.substr( h.parse_prefix.size() + 1 );
-            const auto bit = bindings.find( name );
-            if ( bit != bindings.end() )
+            const auto bit = bound.find( name );
+            if ( bit != bound.end() )
             {
                 for ( const std::string &v : bit->second )
-                {
-                    if ( !paths )
-                    {
-                        dst.push_back( v );
-                        continue;
-                    }
-                    // call-site path tokens may compose calling-script
-                    // variables (${D17_ENGINE_SOURCES}) on top of the
-                    // root/current markers — expand them first
-                    std::vector<std::string> ex;
-                    bool vunk = false;
-                    expand_wiring_token( v, calling_vars, ex, vunk );
-                    for ( const std::string &e : ex )
-                    {
-                        const std::string rp = resolve_expanded_path( e, root, calling_dir );
-                        if ( !rp.empty() )
-                            dst.push_back( rp );
-                        else if ( e.find( '$' ) != std::string::npos )
-                            unknown = true;
-                    }
-                    if ( ex.empty() && vunk )
-                        unknown = true;
-                }
+                    emit_bound( v, dst, unknown, paths );
                 return;
             }
             const auto vit = h.body_set_vars.find( name );
@@ -776,6 +792,24 @@ BoundTarget bind_helper_call( const RepoModel &m, const std::string &helper_name
             {
                 for ( const std::string &v : vit->second )
                 {
+                    // one level of indirection: a body variable whose value is
+                    // another ${VAR} (${_srcs} ← list(APPEND _srcs
+                    // ${ARG_UNPARSED_ARGUMENTS})) resolves against the call
+                    // site too; deeper chains are not an idiom here
+                    if ( v.size() > 3 && v[0] == '$' && v[1] == '{' && v.back() == '}' )
+                    {
+                        std::string inner = v.substr( 2, v.size() - 3 );
+                        if ( !bound.count( inner ) && !h.parse_prefix.empty() &&
+                             inner.rfind( h.parse_prefix + "_", 0 ) == 0 )
+                            inner = inner.substr( h.parse_prefix.size() + 1 );
+                        const auto bit2 = bound.find( inner );
+                        if ( bit2 != bound.end() )
+                        {
+                            for ( const std::string &cv : bit2->second )
+                                emit_bound( cv, dst, unknown, paths );
+                            continue;
+                        }
+                    }
                     if ( paths )
                     {
                         const std::string rp = resolve_expanded_path( v, root, calling_dir );
@@ -835,9 +869,9 @@ BoundTarget bind_helper_call( const RepoModel &m, const std::string &helper_name
         for ( std::size_t i = 0; i < list.size(); ++i )
         {
             if ( i == 0 && ( list[i] == "${" + h.param + "}" ||
-                             bindings.count( list[i].size() > 3
-                                                 ? list[i].substr( 2, list[i].size() - 3 )
-                                                 : std::string() ) ) )
+                             bound.count( list[i].size() > 3
+                                              ? list[i].substr( 2, list[i].size() - 3 )
+                                              : std::string() ) ) )
                 continue; // the subject target itself
             if ( is_link_scope_kw( list[i] ) )
                 continue;
@@ -1132,8 +1166,11 @@ RepoModel build_model( const fs::path &root )
                     if ( pc.name != "cmake_parse_arguments" )
                         continue;
                     std::vector<std::string> pa = split_args( pc.args );
+                    // PARSE_ARGV <n> <prefix>: drop exactly two tokens (see the
+                    // target-creating scan below — the former +3 slice ate the
+                    // prefix, #2996)
                     if ( !pa.empty() && pa[0] == "PARSE_ARGV" && pa.size() >= 3 )
-                        pa.erase( pa.begin(), pa.begin() + 3 );
+                        pa.erase( pa.begin(), pa.begin() + 2 );
                     for ( auto &t2 : pa )
                         t2.erase( std::remove( t2.begin(), t2.end(), '"' ), t2.end() );
                     if ( pa.size() >= 4 )
@@ -1240,8 +1277,15 @@ RepoModel build_model( const fs::path &root )
                         if ( bc.name == "cmake_parse_arguments" )
                         {
                             std::vector<std::string> a = split_args( bc.args );
+                            // PARSE_ARGV <n> <prefix> <opts> <single> <multi>:
+                            // drop exactly the two leading tokens so <prefix>
+                            // lands at a[0] — the former +3 slice also ate the
+                            // prefix, so sicnu_add_dialog_test (the only
+                            // PARSE_ARGV helper, tests/CMakeLists.txt:552)
+                            // never bound its keyword groups or its positional
+                            // embeds (#2996 Rule 11).
                             if ( !a.empty() && a[0] == "PARSE_ARGV" && a.size() >= 3 )
-                                a.erase( a.begin(), a.begin() + 3 );
+                                a.erase( a.begin(), a.begin() + 2 );
                             // strip the wrapping quotes of <options>/<single>/<multi>
                             for ( auto &t : a )
                             {
@@ -1280,6 +1324,22 @@ RepoModel build_model( const fs::path &root )
                                 for ( std::size_t ti = 1; ti < toks.size(); ++ti )
                                     if ( toks[ti].find( '$' ) == std::string::npos )
                                         h.body_set_vars[toks[0]].insert( toks[ti] );
+                        }
+                        else if ( bc.name == "list" )
+                        {
+                            // list(APPEND <var> …) folds into the body's
+                            // variable table: sicnu_add_dialog_test builds its
+                            // source list as set(_srcs …) +
+                            // list(APPEND _srcs ${ARG_SOURCES}) +
+                            // list(APPEND _srcs ${ARG_UNPARSED_ARGUMENTS})
+                            // (#2996) — without this fold ${_srcs} resolves
+                            // incomplete and positional embeds stay invisible.
+                            // The '$'-bearing tokens stay raw; expand()
+                            // resolves them against the call-site bindings.
+                            const std::vector<std::string> toks = split_args( bc.args );
+                            if ( toks.size() >= 2 && toks[0] == "APPEND" )
+                                for ( std::size_t ti = 2; ti < toks.size(); ++ti )
+                                    h.body_set_vars[toks[1]].insert( toks[ti] );
                         }
                         else if ( target_cmds.count( bc.name ) || bc.name == "target_link_libraries" ||
                                   bc.name == "target_include_directories" ||
@@ -1407,6 +1467,21 @@ RepoModel build_model( const fs::path &root )
                 {
                     if ( is_source_noise( toks[ti] ) )
                         continue;
+                    // $<TARGET_OBJECTS:x> carries the object library's objects
+                    // into this target (the #3000 library-split idiom: parents
+                    // like sicnu_workflow are shell add_library calls over
+                    // _obj targets). The providers of those sources are
+                    // reachable through x, so record it as a link edge for the
+                    // closure walks — otherwise every consumer of the parent
+                    // looks provider-less and rule 11 floods with false reds.
+                    if ( toks[ti].rfind( "$<TARGET_OBJECTS:", 0 ) == 0 &&
+                         toks[ti].back() == '>' && toks[ti].size() > 18 )
+                    {
+                        const std::string obj_tgt = toks[ti].substr( 17, toks[ti].size() - 18 );
+                        if ( valid_target_name( obj_tgt ) )
+                            info.links.push_back( obj_tgt );
+                        continue;
+                    }
                     // expand variables FIRST: a ${VAR} token is not spelled
                     // with a source extension, so the extension filter only
                     // applies to the expansion results
@@ -1415,6 +1490,18 @@ RepoModel build_model( const fs::path &root )
                     expand_wiring_token( toks[ti], vars, ex, unk );
                     for ( const std::string &e : ex )
                     {
+                        // the object-library carrier also arrives via list
+                        // variables (sicnu_operators aggregates
+                        // ${_SICNU_OPERATORS_OBJECT_LIBS}), so check the
+                        // expanded entries, not just the raw token
+                        if ( e.rfind( "$<TARGET_OBJECTS:", 0 ) == 0 && e.back() == '>' &&
+                             e.size() > 18 )
+                        {
+                            const std::string obj_tgt = e.substr( 17, e.size() - 18 );
+                            if ( valid_target_name( obj_tgt ) )
+                                info.links.push_back( obj_tgt );
+                            continue;
+                        }
                         if ( !is_source_token( e ) )
                             continue;
                         const std::string rp = resolve_expanded_path( e, model.root, s.path.parent_path() );
@@ -1513,6 +1600,21 @@ RepoModel build_model( const fs::path &root )
                         const std::string rp = resolve_expanded_path( e, model.root, s.path.parent_path() );
                         if ( !rp.empty() )
                             info_it->second.include_dirs.insert( fs::path( rp ) );
+                    }
+                }
+            }
+            else if ( cmd.name == "qt6_wrap_cpp" )
+            {
+                // explicit per-header moc generation: qt6_wrap_cpp(VAR headers…
+                // TARGET t …) gives t moc output with AUTOMOC off (#2996 Rule
+                // 13). Only literal TARGET names bind; a '$' token proves
+                // nothing either way.
+                for ( std::size_t ti = 0; ti + 1 < toks.size(); ++ti )
+                {
+                    if ( toks[ti] == "TARGET" && toks[ti + 1].find( '$' ) == std::string::npos )
+                    {
+                        model.explicit_moc_targets.insert( toks[ti + 1] );
+                        break;
                     }
                 }
             }
@@ -1855,6 +1957,23 @@ std::vector<std::string> check_unregistered_test_sources( const fs::path &root )
         return out;
     const std::string tests_cm =
         strip_cmake_comments( slurp( canon_root / "tests" / "CMakeLists.txt" ) );
+    // Registration scripts of add_subdirectory'd test subpackages (e.g.
+    // tests/components/ — #3000 registers its targets in its own script, wired
+    // from the root CMakeLists.txt). Rule 1 already requires every such
+    // script to be reachable, so a rogue self-registering directory cannot
+    // pass through this surface.
+    std::map<fs::path, std::string> sub_cm;
+    std::error_code dec;
+    for ( auto sit = fs::directory_iterator( canon_root / "tests", dec ), send = fs::directory_iterator();
+          sit != send; sit.increment( dec ) )
+    {
+        if ( dec || !sit->is_directory() || is_excluded_dir( sit->path().filename().string() ) )
+            continue;
+        const fs::path cm = sit->path() / "CMakeLists.txt";
+        std::error_code ec;
+        if ( fs::exists( cm, ec ) )
+            sub_cm.emplace( sit->path(), strip_cmake_comments( slurp( cm ) ) );
+    }
     for ( auto it = fs::recursive_directory_iterator( canon_root / "tests" ),
                end = fs::recursive_directory_iterator();
           it != end; ++it )
@@ -1870,8 +1989,12 @@ std::vector<std::string> check_unregistered_test_sources( const fs::path &root )
         const std::string stem = p.stem().string();
         if ( stem.rfind( "test_", 0 ) != 0 )
             continue;
-        if ( !contains_word( tests_cm, stem ) )
-            out.push_back( "test source not registered in tests/CMakeLists.txt: " + stem );
+        if ( contains_word( tests_cm, stem ) )
+            continue;
+        const auto pit = sub_cm.find( p.parent_path() );
+        if ( pit != sub_cm.end() && contains_word( pit->second, stem ) )
+            continue;
+        out.push_back( "test source not registered in tests/CMakeLists.txt: " + stem );
     }
     return out;
 }
@@ -2453,6 +2576,51 @@ bool mentions_identifier( const std::string &code, const std::string &ident )
     return false;
 }
 
+// True when `ident` appears in the TU in at least one position that is NOT the
+// TU's own out-of-line definition of that name. A definition site is a
+// qualified `X::ident(` whose balanced parameter tail (plus word/space
+// qualifiers) closes into a `{` body. #2996: an override shares the header's
+// identifier without demanding its body — a TU that only defines the name
+// (sicnu_algorithm_dialog.cpp's own closeEvent next to an include of
+// main_window.h) does not use the header's declaration.
+bool has_non_definition_mention( const std::string &code, const std::string &ident )
+{
+    if ( ident.empty() )
+        return false;
+    for ( std::size_t pos = code.find( ident ); pos != std::string::npos;
+          pos = code.find( ident, pos + 1 ) )
+    {
+        const std::size_t end = pos + ident.size();
+        const bool left_ok = pos == 0 || !is_word_char( code[pos - 1] );
+        const bool right_ok = end >= code.size() || !is_word_char( code[end] );
+        if ( !left_ok || !right_ok )
+            continue;
+        const bool qualified = pos >= 2 && code[pos - 1] == ':' && code[pos - 2] == ':';
+        std::size_t p = end;
+        while ( p < code.size() && isspace( static_cast<unsigned char>( code[p] ) ) )
+            ++p;
+        if ( qualified && p < code.size() && code[p] == '(' )
+        {
+            std::size_t depth = 0, i = p;
+            for ( ; i < code.size(); ++i )
+            {
+                if ( code[i] == '(' )
+                    ++depth;
+                else if ( code[i] == ')' && --depth == 0 )
+                    break;
+            }
+            std::size_t j = i + 1;
+            while ( j < code.size() &&
+                    ( is_word_char( code[j] ) || isspace( static_cast<unsigned char>( code[j] ) ) ) )
+                ++j;
+            if ( j < code.size() && code[j] == '{' )
+                continue; // the TU's own definition — not a use
+        }
+        return true; // a call-site (or other) mention
+    }
+    return false;
+}
+
 } // namespace tu
 
 // Link names reachable from t's link lists, followed through in-tree targets
@@ -2780,6 +2948,13 @@ std::vector<std::string> check_embed_companion_sources( const RepoModel &m )
                         continue;
                     if ( id.second == tu::Demandable::Kind::FunctionDecl )
                     {
+                        // A mention that is the TU's own out-of-line definition
+                        // of the same name does not demand the header's body
+                        // (#2996: the override shares the identifier without
+                        // using the declaration). Require a non-definition
+                        // mention — a genuine call site — for use-evidence.
+                        if ( !tu::has_non_definition_mention( tu_file.code, id.first ) )
+                            continue;
                         used = true;
                         break;
                     }
@@ -2975,15 +3150,16 @@ std::vector<std::string> check_embed_automoc( const RepoModel &m )
         const TargetInfo &info = entry.second;
         if ( !tests_scoped( m, info ) || info.sources.empty() )
             continue;
-        if ( info.automoc == 1 )
-            continue;
+        if ( info.automoc == 1 || m.explicit_moc_targets.count( name ) )
+            continue; // own AUTOMOC or explicit qt6_wrap_cpp moc output
         std::set<fs::path> roots = info.include_dirs;
         roots.insert( m.root / "src" );
         std::set<std::string> providers;
         for ( const std::string &dep : link_closure_targets( m, name ) )
         {
             const auto dep_info = m.target_info.find( dep );
-            if ( dep_info != m.target_info.end() && dep_info->second.automoc == 1 )
+            if ( dep_info != m.target_info.end() &&
+                 ( dep_info->second.automoc == 1 || m.explicit_moc_targets.count( dep ) ) )
                 providers.insert( dep );
         }
         const auto provides_header = [&]( const std::string &provider, const fs::path &h ) {
@@ -3662,5 +3838,100 @@ TEST_CASE( "wiring oracle rules kill injected faults (mutation)", "[build_wiring
         fx3.append( "src/lib/CMakeLists.txt", "qt_add_library(fxmoc_lib STATIC obj_user.cpp)\n" );
         fx3.append( "tests/CMakeLists.txt", "target_link_libraries(test_moc PRIVATE fxmoc_lib)\n" );
         REQUIRE( wiring::check_embed_automoc( fx3.model() ).empty() );
+    }
+    SECTION( "rule 11 does not count the TU's own override definition as a use; real calls still kill" )
+    {
+        const auto companion_fixture = []( const std::string &name, const std::string &tu_body ) {
+            Fixture f = Fixture::make( name );
+            f.append( "src/lib/overlay.h", "int fx_overlay_hook();\n" );
+            f.append( "src/lib/overlay.cpp", "int fx_overlay_hook() { return 7; }\n" );
+            f.overwrite( "src/lib/CMakeLists.txt", "add_library(fxlib a.cpp overlay.cpp)\n" );
+            f.overwrite( "src/lib/a.cpp", tu_body );
+            f.overwrite( "tests/CMakeLists.txt",
+                         "add_executable(test_embed test_embed.cpp ${CMAKE_SOURCE_DIR}/src/lib/a.cpp)\n"
+                         "target_link_libraries(test_embed PRIVATE m)\n" );
+            f.append( "tests/test_embed.cpp", "int main(){return 0;}\n" );
+            return f;
+        };
+        // the TU defines its own override of the same name — the
+        // sicnu_algorithm_dialog.cpp shape (closeEvent defined next to an
+        // include of main_window.h, no MainWindow symbol referenced). A
+        // definition site `X::ident(…) { … }` shares the header's identifier
+        // without demanding its body (#2996 Rule 11 attribution).
+        const Fixture fx = companion_fixture( "companion_own_override",
+                                              "#include \"overlay.h\"\n"
+                                              "class FxWidget {\n public:\n  void tick();\n};\n"
+                                              "int FxWidget::fx_overlay_hook() { return 1; }\n" );
+        REQUIRE( wiring::check_embed_companion_sources( fx.model() ).empty() );
+
+        // a genuine unqualified call-site mention still demands the body
+        Fixture fx2 = companion_fixture( "companion_calls_hook",
+                                         "#include \"overlay.h\"\nint fx_a() { return fx_overlay_hook(); }\n" );
+        REQUIRE( count_with_prefix( wiring::check_embed_companion_sources( fx2.model() ),
+                                    "embedded a.cpp uses overlay.h but its body overlay.cpp" ) == 1 );
+
+        // an explicit qualified call also demands the body even though the TU
+        // defines its own override of the same name
+        Fixture fx3 = companion_fixture( "companion_qualified_call",
+                                         "#include \"overlay.h\"\n"
+                                         "class FxWidget {\n public:\n  void tick();\n};\n"
+                                         "int FxWidget::fx_overlay_hook() { return 2; }\n"
+                                         "int fx_a() { return FxWidget::fx_overlay_hook(); }\n" );
+        REQUIRE( count_with_prefix( wiring::check_embed_companion_sources( fx3.model() ),
+                                    "embedded a.cpp uses overlay.h but its body overlay.cpp" ) == 1 );
+    }
+    SECTION( "rule 11 binds helper call-site positional args (UNPARSED_ARGUMENTS)" )
+    {
+        // sicnu_add_dialog_test takes extra production TUs as bare positional
+        // args and appends ${ARG_UNPARSED_ARGUMENTS} to its source list; the
+        // model must bind that spelling or those embeds are invisible to
+        // rule 11 (#2996).
+        Fixture f = Fixture::make( "companion_helper_positional" );
+        f.append( "src/lib/util.h", "int fx_util_value();\n" );
+        f.append( "src/lib/util.cpp", "int fx_util_value() { return 7; }\n" );
+        f.overwrite( "src/lib/CMakeLists.txt", "add_library(fxlib a.cpp util.cpp)\n" );
+        f.overwrite( "src/lib/a.cpp", "#include \"util.h\"\nint fx_a() { return fx_util_value(); }\n" );
+        f.overwrite( "tests/CMakeLists.txt",
+                     "function(fx_add_embed NAME)\n"
+                     "  cmake_parse_arguments(PARSE_ARGV 1 ARG \"\" \"\" \"\")\n"
+                     "  add_executable(${NAME} test_${NAME}.cpp ${ARG_UNPARSED_ARGUMENTS})\n"
+                     "endfunction()\n"
+                     "fx_add_embed(test_embed ${CMAKE_SOURCE_DIR}/src/lib/a.cpp)\n"
+                     "target_link_libraries(test_embed PRIVATE m)\n" );
+        f.append( "tests/test_embed.cpp", "int main(){return 0;}\n" );
+        REQUIRE( count_with_prefix( wiring::check_embed_companion_sources( f.model() ),
+                                    "embedded a.cpp uses util.h but its body util.cpp" ) == 1 );
+    }
+    SECTION( "rule 13 accepts explicit qt6_wrap_cpp moc output; still kills without it" )
+    {
+        const auto moc_fixture = []( const std::string &name, const std::string &extra ) {
+            Fixture f = Fixture::make( name );
+            f.append( "src/lib/obj_user.h", "class FxObj {\n  Q_OBJECT\n public:\n  void ping();\n};\n" );
+            f.append( "src/lib/obj_user.cpp",
+                      "#include \"obj_user.h\"\nvoid FxObj::ping() { emit ping(); }\n" );
+            f.overwrite( "tests/CMakeLists.txt",
+                         "add_executable(test_moc test_moc.cpp ${CMAKE_SOURCE_DIR}/src/lib/obj_user.cpp)\n"
+                         "target_link_libraries(test_moc PRIVATE Qt6::Core)\n" + extra );
+            f.append( "tests/test_moc.cpp", "int main(){return 0;}\n" );
+            return f;
+        };
+        // explicit per-header moc generation on the embed target itself is
+        // moc output available (AUTOMOC stays off)
+        Fixture fx2 = moc_fixture( "automoc_explicit_wrap",
+                                   "qt6_wrap_cpp(fx_mocs ${CMAKE_SOURCE_DIR}/src/lib/obj_user.h TARGET test_moc)\n" );
+        REQUIRE( wiring::check_embed_automoc( fx2.model() ).empty() );
+
+        // a linked fixture generating its own moc via qt6_wrap_cpp is also a
+        // provider (AUTOMOC off on both sides)
+        Fixture fx3 = moc_fixture( "automoc_explicit_provider",
+                                   "add_library(fxmoc_lib STATIC ${CMAKE_SOURCE_DIR}/src/lib/obj_user.cpp)\n"
+                                   "qt6_wrap_cpp(fx_lib_mocs ${CMAKE_SOURCE_DIR}/src/lib/obj_user.h TARGET fxmoc_lib)\n"
+                                   "target_link_libraries(test_moc PRIVATE fxmoc_lib)\n" );
+        REQUIRE( wiring::check_embed_automoc( fx3.model() ).empty() );
+
+        // control: no AUTOMOC and no explicit moc anywhere — still killed
+        Fixture fx4 = moc_fixture( "automoc_explicit_absent", "" );
+        REQUIRE( count_with_prefix( wiring::check_embed_automoc( fx4.model() ),
+                                    "embedded obj_user.cpp touches a Q_OBJECT metaobject" ) == 1 );
     }
 }

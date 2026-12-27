@@ -96,12 +96,7 @@
   "preflight" : 
   {
     "required_assets" : [ "data/labs/data-specs/lab11_cartographic_mapping.json" ],
-    "required_operators" : 
-    [
-      "rs:temporal_composite",
-      "rs:temporal_index_series",
-      "rs:threshold_raster"
-    ]
+    "required_operators" : [ "rs:temporal_composite" ]
   },
   "recipe_id" : "lab.lab14_cartographic_mapping",
   "required_assets" : 

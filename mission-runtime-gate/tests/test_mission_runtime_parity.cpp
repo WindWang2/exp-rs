@@ -20,8 +20,10 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QRegularExpression>
 #include <QStringList>
 
@@ -194,10 +196,13 @@ TEST_CASE( "the mission family is wired into every surface", "[mission][parity]"
                          QStringLiteral( "registerMissionTools();" ) ) );
 
     // 5. Pi bridges the category — the exact default category list literal
-    // (a bare "mission" would be satisfiable by a comment).
+    // (a bare "mission" would be satisfiable by a comment). The default list
+    // gained the trailing `asset` category on purpose (GOAL 05 output
+    // lifecycle tools; documented in the ts file's comment), so the pin moves
+    // with it — still the full exact literal, still comment-proof.
     CHECK( fileContains( QStringLiteral( "pi/exp-rs-spatial.ts" ),
                          QStringLiteral( "\"meta,spatial,data,temporal,cartography,symbology,"
-                                         "workflow,workspace,layout,harness,mission\"" ) ) );
+                                         "workflow,workspace,layout,harness,mission,asset\"" ) ) );
 
     // 6. The new sources are registered in the target that compiles them —
     // and NOT in the other one (duplicate definitions across the executable
