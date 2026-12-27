@@ -119,10 +119,20 @@ int diagnoseAttemptsFor( const std::string &runId )
   return diagnoseLedger().entry( runId );
 }
 
-void setDiagnoseAttempts( const std::string &runId, const int value )
+/// AG3-01-F02: consuming a diagnose budget unit must be ONE ledger
+/// transaction. A separate read (diagnoseAttemptsFor) and write let two
+/// concurrent harness:diagnose_run calls for the same run_id both pass the
+/// limit check on the same stale count and consume the same unit (or push
+/// the counter past kMaxDiagnoseAttempts). Returns the post-increment
+/// attempt count, or 0 when the budget was already exhausted (nothing
+/// consumed).
+int reserveDiagnoseAttempt( const std::string &runId, const int limit )
 {
   std::lock_guard<std::mutex> lock( ledgerMutex() );
-  diagnoseLedger().entry( runId ) = value;
+  int &value = diagnoseLedger().entry( runId );
+  if ( value >= limit )
+    return 0;
+  return ++value;
 }
 /// Proposal-set signature of the LAST issued diagnosis per run. A caller
 /// that re-invokes diagnose WITHOUT changing anything gets a typed
@@ -647,8 +657,18 @@ class DiagnoseRunTool final : public SpatialTool
       else
       {
         diagnosis["repair_proposals"] = deduped;
-        setDiagnoseAttempts( runId, attempts + 1 );
-        bounds["diagnose_attempts"] = attempts + 1;
+        // AG3-01-F02: consume the budget unit atomically — the `attempts`
+        // read above is advisory; a racing call may have taken the last unit
+        // in between. Losing that race lands here with the same contract as
+        // the exhausted branch: proposals stay listed, the loop stops.
+        const int reserved = reserveDiagnoseAttempt( runId, kMaxDiagnoseAttempts );
+        if ( reserved > 0 )
+          bounds["diagnose_attempts"] = reserved;
+        else
+        {
+          stop["stop"] = true;
+          stop["reason"] = "diagnose_budget_exhausted";
+        }
       }
       diagnosis["bounds"] = bounds;
       diagnosis["stop"] = stop;
