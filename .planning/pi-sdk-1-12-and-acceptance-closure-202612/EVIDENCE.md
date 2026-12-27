@@ -207,6 +207,52 @@ GOAL 字面命令（gate 7）：`rg -n -i 'sk-|api[_-]?key|Bearer ' .planning/pi
 | 11 | 三份独立审查 | ✅ | REVIEW_LOG.md：#1 3 DRIFT、#3 0 VIOLATION / 2 RISK、#2 P0 = 0 / P1 = 2 / P2 = 5 / P3 = 6；P1 全 fixed，P2/P3 fixed 或 justified；`grep -cE '\| P0 \|\|\| P1 \|.*open'` → 0 |
 | 12 | 不可判定词 | ✅ | Phase 0 预验 0 命中；Phase 7 复验 |
 
-## 存在性断言（runbook 第 5 步）
+## Phase 7 — rebase 与 rebase 后复验（2026-12-27）
 
-（Phase 7 回填：`docs/agents/goal-template.md` "存在性断言"节两条命令的输出）
+**rebase**：`git fetch origin --prune` → `git rebase origin/master`（`8e5b6a3688` → `343362fdc4`，上游 38 个提交；本 track 8 个提交）。唯一冲突 `.gitignore`（双方都在末尾追加规划目录白名单）→ 保留两者；`tests/CMakeLists.txt`、`tests/test_conversation_fork_export.cpp`、`tests/test_conversation_list.cpp` 由 git 自动合并（钉值 1.12.0 完好）。按 GOAL runbook 第 4 步加载 `resolving-merge-conflicts` 技能执行。
+
+**提交映射**（rebase 前 → 后）：`57405d7e5e` → `0b37d13652`（证据产出提交）；`a44466c5cc` → `80bd10a9c2`。
+
+**证据来源声明（如实）**：发布探针的最终证据集 `build-logs/pi-p5-final-57405d7e5e/` 产出于 **rebase 前**的树（`origin/master@8e5b6a368` + 本 track）。完成态发布构建仅一次（硬规则），rebase 后**未重做发布构建、未重跑发布探针**。上游 38 个提交未触及本 track 修改的任何运行时文件（`src/agent/runtime/*`、`pi/`、`vendor/pi`、`scripts/pi_p4_acceptance.py`、探针两形态、`cmake/PiRecipe.cmake`、`SicnuTestEnv.cmake`：`git diff --stat 8e5b6a368 origin/master -- <these>` 为空），但改动了 172 个 `src/` 文件（含 `agent_copilot_dock_widget.cpp`）——因此 rebase 后以**快速车道**对含上游改动的树复验：
+
+| 检查（rebase 后，HEAD `80bd10a9c2`） | 命令 / 日志 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 重建受影响测试目标 | `cmake --build --preset linux-dev --target test_pi_p5_visible_rows test_pi_p5_probe_schema test_pi_process test_pi_conversation_runtime test_conversation_{list,fork_export,checkpoint_store} test_native_conversation_runtime test_python_agent_gui_delivery test_agent_backend_default surface_mcp_host -- -j2`（`wp-g-post-rebase-build.log`） | 0 | 273 步，0 error |
+| gate-4 C++ battery（含两个自动合并夹具） | `ctest -R 'pi_process::\|pi_conversation::\|test_pi_p5_probe_schema\|conversation_store::\|r31_t02_gui::\|Native \|conversation_list::\|conversation_fork::' -j1`（`wp-g-ctest-gate4.log`） | 0 | **50/50，0 Skipped** |
+| backend 默认 | `ctest -R 'agent_backend::' -j1` | 0 | 2/2 |
+| dev 四组合 | `ctest -R 'python_gui::Approved Python GUI calls deliver' -j1`（`wp-g-ctest-fourway.log`） | 0 | 1/1 Passed（30.52 s） |
+| Node/SDK 套件 | staged node 24.22.3，`SICNU_TEST_PI_NODE_MODULES` + `SICNU_TEST_PI_PRODUCT_PREFIX`（`wp-g-node-suite.log`） | 0 | **69/69，0 fail，0 skipped**（首次漏传 PRODUCT_PREFIX 得 68 pass / 1 skipped——已补齐重跑，不接受跳过） |
+| r46 e2e | `EXP_RS_MCP_BIN=<重建的 surface_mcp_host> node --test pi/test/r46_c_e2e_pi_1_12.test.mjs`（`wp-g-r46-e2e.log`） | 0 | 2/2，0 skipped |
+| no_drift | `node --test pi/test/no_drift.test.mjs` | 0 | 4/4 |
+| Python 打包 | `unittest discover -p 'test_pi_*packaging.py'` | 0 | 25/25 OK |
+| preflight 自测 | `unittest discover -p 'test_pi_p4_preflight.py'` | 0 | 8/8 OK |
+| gate 1 版本断言 | `rg '1\.11\.0'` 于五个活钉文件 → 0 命中（exit 1）；`rg '1\.12\.0'` → PiRecipe.cmake:1、pi/package.json:1、version.mjs:1、pi_process.cpp:2；lock semver 7.8.6 | 1 / 0 | 通过 |
+| visible harness 四段（dev，`PYTHONDONTWRITEBYTECODE=1`） | en/zh × deliver/reopen（`build-logs/visible-dev-postrebase/`） | 0 | deliver 94 / reopen 39 断言；**八图与最终探针证据逐字节一致**（job-titles `ab286166fbd1`/`4181dedd69c0`、画布 `fb3ca550b3bf`、弹窗 `77a76e24463e`/`a41b0fbeb9eb`）；运行后 `verify_stage` OK |
+| 硬规则 | `git diff --name-only origin/master -- src/app` / `-- .github` | — | 均为空 |
+| `local-gate.sh --fast`（第 1 次，裸环境） | `build-logs/wp-g-local-gate-fast.log` | 1 | configure/build/words/github PASS；**ctest / node / translations FAIL**——归因见下表，均非本 track |
+| `local-gate.sh --fast`（第 2 次，补齐环境前置 + 预构建上游目标） | `build-logs/wp-g-local-gate-fast-2.log` | 1 | configure / build / **ctest** / **node**（153 tests，0 fail；lifecycle PASS）/ words / github PASS；仅 **translations FAIL**（上游 21 条） |
+| `local-gate.sh --fast --skip translations` | `build-logs/wp-g-local-gate-fast-3-skip-translations.log` | **0** | 全部执行步 PASS；translations 按约定 SKIP 并如实记录 |
+
+`local-gate.sh` 三步失败的归因（脚本与 `origin/master` 字节一致，未修改）：
+
+| 失败步 | 现象 | 归因（证据） | 处置 |
+| --- | --- | --- | --- |
+| ctest | `test_cli_history_dispatch_NOT_BUILT (Not Run)`（54 选 1） | 上游注册的测试（`origin/master:tests/CMakeLists.txt:24789`），目标未被 gate 的 build 步构建；本 track 对 `tests/CMakeLists.txt` 的 diff 不含任何 `cli_history` 行 | 预构建该上游目标（`cmake --build --preset linux-dev --target test_cli_history_dispatch`，exit 0）后 PASS |
+| node | `model-runtime-lifecycle: FAIL`（node 套件本身 153 tests / 0 fail） | gate 用系统 `node` 且不带 stage 环境调用该测试；断言原话 `Set SICNU_TEST_PI_NODE_MODULES to the locked node_modules root`；同一测试在 staged node + 环境下 1/1（`wp-g-lifecycle-staged.log`） | 导出 `SICNU_TEST_PI_NODE_MODULES` 与 `SICNU_TEST_PI_PRODUCT_PREFIX` 后 PASS |
+| translations | 21 条 new untranslated message | 字符串来自上游提交 `c81e942741`（#2847）与 `d52187a1af`（#2820/#2822），上下文 DataDoctorDialog / QgsMetadataWidget / QObject / RsObiaMainWindow / RunHistoryDialog / NativeConversationRuntime / RecoveryDialog / SpectralProfileWidget；本 track 未改 `resources/translations`、运行时代码 diff 无 `tr()` 新增 | **不在本 track 修复范围**（`.ts` 补齐属各上游功能）；按 GOAL 第 5 步附 `--skip translations` 结果 |
+
+## 存在性断言（runbook 第 5 步；rebase 后执行）
+
+```bash
+for f in <GOAL.md> docs/agents/goal-template.md docs/agents/loop-template.md docs/agents/command-vocabulary.md .agents/AGENTS.md CLAUDE.md; do
+  grep -ohE '\.agents/skills/[a-z-]+/SKILL\.md' "$f"
+done | tr -d '\r' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+```
+输出：**空**（无 MISSING）。
+
+```bash
+grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z0-9-]+/[A-Z_]+\.md`' \
+  <GOAL.md> docs/agents/*.md .agents/AGENTS.md CLAUDE.md \
+  | tr -d '\r`' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+```
+输出：**空**（无 MISSING）。`test -s docs/development/pi-product-agent/acceptance-runbook.md` → 0；`test -s docs/research/2026-12-26-pi-1-12-upstream.md` → 0。
