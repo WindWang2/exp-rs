@@ -1054,6 +1054,7 @@ if(ENABLE_TESTS)
     )
     FetchContent_MakeAvailable(Catch2)
     add_subdirectory(tests)
+    add_subdirectory(tests/components)
 endif()
 
 # =============================================================================
