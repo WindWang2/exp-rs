@@ -250,3 +250,31 @@ TEST_CASE( "DataDoctorDialog audit trail records only real repair submissions", 
   dialog.submitSelectedRepair();
   CHECK_FALSE( QFile( auditFile ).exists() );
 }
+
+// ── Outputs phase-5 (GOAL 05 五期 / WP-D, gate 5 — adjudicated add-on, the
+// track's DECISIONS D-8): the examination summary carries the
+// "可回收的临时产物" hint line — the bounded dry-run retention evaluation
+// over the governed outputs (zero with no governed store open; never
+// deletes anything).
+
+TEST_CASE( "DataDoctorDialog summary carries the recoverable-temp-products hint",
+           "[data_doctor][dialog][async]" )
+{
+  ensureQgisApplication();
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+
+  const QString good = dir.filePath( QStringLiteral( "good.tif" ) );
+  makeSimpleTif( good );
+
+  sicnu::app::DataDoctorDialog dialog;
+  dialog.addPath( good );
+  bool finished = false;
+  QObject::connect( &dialog, &sicnu::app::DataDoctorDialog::examinationFinished,
+                    [&]( int, int, int ) { finished = true; } );
+
+  dialog.startExamination();
+  REQUIRE( QTest::qWaitFor( [&finished]() { return finished; }, 30000 ) );
+  CHECK( dialog.lastSummary().contains( QStringLiteral( "Recoverable temp products" ),
+                                        Qt::CaseInsensitive ) );
+}
