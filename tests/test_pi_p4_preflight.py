@@ -151,6 +151,46 @@ class PiP4PreflightTests(unittest.TestCase):
             if row["verdict"] in ("passed", "partial"):
                 self.assertTrue(row["evidence_anchor"], row["row"])
 
+    def test_partial_row_check_definitions_are_subitem_bound(self):
+        definitions = driver.partial_row_check_definitions()
+        self.assertEqual(set(definitions), {"default_enforcement", "host_authority", "approval", "cancel_fault", "regression"})
+        for row_id, checks in definitions.items():
+            self.assertTrue(checks, row_id)
+            for check in checks:
+                self.assertTrue(check["id"], row_id)
+                self.assertTrue(check["subitem"], row_id)
+                self.assertTrue(check["title"], row_id)
+                self.assertTrue(check["runner"], row_id)
+                self.assertTrue(check["negative"], f"{row_id}:{check['id']} has no mutation/negative experiment")
+
+    def test_preflight_matrix_rows_carry_check_results(self):
+        code, payload, _, _ = run_preflight()
+        self.assertEqual(code, 0)
+        for row_id in ("default_enforcement", "host_authority", "approval", "cancel_fault", "regression"):
+            row = next(item for item in payload["rows"] if item["row"] == row_id)
+            self.assertIsInstance(row.get("checks"), list, row_id)
+            self.assertTrue(row["checks"], row_id)
+            for check in row["checks"]:
+                self.assertIn(check["status"], {"passed", "failed", "not-executed"})
+                self.assertTrue(check["subitem"])
+                self.assertTrue(check["evidence_level"])
+                self.assertTrue(check["evidence_anchor"])
+
+    def test_secret_redaction_does_not_eat_task_identifiers(self):
+        driver.REDACTIONS = driver.build_redactions()
+        self.assertEqual(driver.scrub("gui-task-rows task_parameters"), "gui-task-rows task_parameters")
+        self.assertEqual(driver.scrub("sk-test-credential"), "[redacted]")
+
+    def test_row_mode_is_independent_from_fixture_language_mode(self):
+        report = {"schema": "sicnu.pi-acceptance-row/1", "row": "regression", "status": "passed", "checks": []}
+        with patch.object(driver, "run_acceptance_row", return_value=(report, 0)) as run_row:
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                code = driver.main_with_argv(["--row", "regression"])
+        self.assertEqual(code, 0)
+        run_row.assert_called_once()
+        self.assertIn("regression", stdout.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

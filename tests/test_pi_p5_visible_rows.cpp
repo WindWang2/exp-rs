@@ -64,6 +64,7 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QMetaObject>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -72,6 +73,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QStringList>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 
@@ -83,6 +85,7 @@
 #include <qgslayertreeview.h>
 #include <qgsproject.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -185,18 +188,6 @@ void showCanvas( QgsMapCanvas &canvas )
   QElapsedTimer deadline;
   deadline.start();
   spinEvents( deadline, 1500 );
-}
-
-// displayAsset() sets the canvas layers and then the extent. The refresh
-// issued inside setLayers is a no-op while the extent is still null
-// (QgsMapCanvas::refresh() returns on invalid map settings — a canvas of a
-// fresh project has no view settings yet) and setExtent does not re-issue it,
-// so no render would be scheduled. The canvas's own refresh is re-issued
-// here; the paint then runs entirely through QgsMapCanvas::refresh →
-// refreshMap → renderComplete.
-void refreshAfterDisplay( QgsMapCanvas &canvas )
-{
-  canvas.refresh();
 }
 
 // Wait for the canvas's own render after a display change, let the repaint
@@ -384,7 +375,6 @@ TEST_CASE( "Visible P5 rows deliver, display and reopen through the product Pi b
     const int rendersBeforeDisplay = canvasRender.completedRenders;
     const auto redisplayed = host.displayAsset( *assetId, true );
     REQUIRE( redisplayed.has_value() );
-    refreshAfterDisplay( canvas );
     REQUIRE( context->displayManager().mapLayer( redisplayed.value() ) != nullptr );
     REQUIRE( project->count() >= 1 );
     // Painted proof, not just a layer-list entry: the reopened canvas must
@@ -444,8 +434,19 @@ TEST_CASE( "Visible P5 rows deliver, display and reopen through the product Pi b
   Json::Value probeParams( Json::objectValue );
   probeParams["action"] = "probe";
   sicnu::operators::RSOperatorContext probeContext;
-  const auto environmentStatus = environmentProbe->run( probeParams, probeContext );
+  auto environmentStatus = environmentProbe->run( probeParams, probeContext );
   INFO( environmentStatus.toStyledString() );
+  if ( !environmentStatus["ready"].asBool() )
+  {
+    // Row-level acceptance must be self-contained: a fresh stage has no managed
+    // venv yet. Arrange it through the same product operator (not by editing or
+    // pre-seeding venv files); the later Pi-controlled prepare call still goes
+    // through the host approval and Task Center paths under test.
+    probeParams["action"] = "prepare";
+    probeParams["timeout_seconds"] = 600;
+    environmentStatus = environmentProbe->run( probeParams, probeContext );
+    INFO( environmentStatus.toStyledString() );
+  }
   REQUIRE( environmentStatus["ready"].asBool() );
   auto &center = sicnu::TaskCenter::instance();
   ensureGdalInit();
@@ -580,6 +581,9 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   std::unique_ptr<sicnu::app::ProjectContext> context = createdContext.take();
   REQUIRE( context->openWorkspaceStore( projectFile ) );
   DataManager &projectData = context->dataManager();
+  QStringList addedAssetIds;
+  QObject::connect( &projectData, &DataManager::assetAdded, project,
+                    [&]( AssetId id ) { addedAssetIds.append( id.toString() ); } );
   // The delivery commits into the project-owned catalog: the Task Center
   // publishes there, so the saved workspace store carries the result asset.
   center.setCatalog( &projectData );
@@ -649,6 +653,22 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
       taskId = info.taskId;
     else if ( info.algorithmId == QStringLiteral( "python:environment" ) )
       environmentTaskId = info.taskId;
+  } );
+  double scriptMaxProgress = 0.0;
+  double environmentMaxProgress = 0.0;
+  bool scriptProgressUpdated = false;
+  bool environmentProgressUpdated = false;
+  QObject::connect( &center, &sicnu::TaskCenter::taskUpdated, &observer, [&]( const sicnu::AlgorithmTaskInfo &info ) {
+    if ( info.taskId == taskId )
+    {
+      scriptMaxProgress = std::max( scriptMaxProgress, info.progressPercentage );
+      scriptProgressUpdated = true;
+    }
+    else if ( info.taskId == environmentTaskId )
+    {
+      environmentMaxProgress = std::max( environmentMaxProgress, info.progressPercentage );
+      environmentProgressUpdated = true;
+    }
   } );
   const auto cancelPending = qScopeGuard( [&] {
     dock.stopForProjectChange( 5000 );
@@ -733,10 +753,15 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   jobTree->setMinimumWidth( 1040 );
   deadline.restart();
   spinEvents( deadline, 300 );
-  const auto rowTitle = [jobTree]( long id ) {
+  const auto rowItem = [jobTree]( long id ) -> QTreeWidgetItem * {
     for ( QTreeWidgetItemIterator it( jobTree ); *it; ++it )
       if ( ( *it )->data( 0, Qt::UserRole ).toLongLong() == id )
-        return ( *it )->text( 0 );
+        return *it;
+    return nullptr;
+  };
+  const auto rowTitle = [rowItem]( long id ) {
+    if ( auto *item = rowItem( id ) )
+      return item->text( 0 );
     return QString();
   };
   const QString scriptRow = rowTitle( taskId );
@@ -752,6 +777,31 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
     REQUIRE( scriptRow == QStringLiteral( "Run Python script" ) );
     REQUIRE( environmentRow == QStringLiteral( "Python environment" ) );
   }
+  // Host-authority facts are recorded as booleans/metrics, not raw paths or
+  // detail text. The detail pane itself is exercised here, but only the
+  // presence of the input/output/profile parameters crosses into evidence.
+  auto *scriptItem = rowItem( taskId );
+  auto *environmentItem = rowItem( environmentTaskId );
+  REQUIRE( scriptItem != nullptr );
+  REQUIRE( environmentItem != nullptr );
+  jobTree->setCurrentItem( scriptItem );
+  deadline.restart();
+  spinEvents( deadline, 500 );
+  auto *detailView = taskCenter.findChild<QPlainTextEdit *>( QStringLiteral( "rsJobDetailView" ) );
+  REQUIRE( detailView != nullptr );
+  const QString scriptDetail = detailView->toPlainText();
+  REQUIRE( !scriptDetail.isEmpty() );
+  const bool detailContainsInput = scriptDetail.contains( QStringLiteral( "before.tif" ) )
+                                   && scriptDetail.contains( QStringLiteral( "after.tif" ) );
+  const bool detailContainsOutput = scriptDetail.contains( QStringLiteral( "change_mask.tif" ) );
+  const bool detailContainsProfile = scriptDetail.contains( QStringLiteral( "geospatial-v1" ) );
+  const QString scriptProgressText = scriptItem->text( 2 );
+  const QString scriptStatusText = scriptItem->text( 1 );
+  const QString environmentProgressText = environmentItem->text( 2 );
+  const QString environmentStatusText = environmentItem->text( 1 );
+  const bool taskTitlesValid = chinese
+      ? ( scriptRow == QStringLiteral( "运行 Python 脚本" ) && environmentRow == QStringLiteral( "Python 环境" ) )
+      : ( scriptRow == QStringLiteral( "Run Python script" ) && environmentRow == QStringLiteral( "Python environment" ) );
   // Only the task table is captured: no chat pane (model text) and no detail
   // pane (paths), so the probe publishes these PNGs without masking.
   grabWidget( jobTree, evidenceDir, QStringLiteral( "visible-%1-job-titles.png" ).arg( langTag ) );
@@ -764,7 +814,6 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   CanvasRenderProbe canvasRender( canvas );
   const int rendersBeforeClick = canvasRender.completedRenders;
   showButton->click();
-  refreshAfterDisplay( canvas );
   const QImage loadedCanvas = grabRenderedCanvas( canvas, canvasRender, rendersBeforeClick );
   REQUIRE( lastDisplayed.has_value() );
   REQUIRE( context->displayManager().mapLayer( *lastDisplayed ) != nullptr );
@@ -836,4 +885,43 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   QFile handoff( projectFile + QStringLiteral( ".visible-assets.json" ) );
   REQUIRE( handoff.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
   REQUIRE( handoff.write( QJsonDocument( handoffObject ).toJson( QJsonDocument::Indented ) ) > 0 );
+
+  const bool errorDialogValid = dialogSeen
+      && dialogTitle == ( chinese ? QStringLiteral( "添加到显示" )
+                                  : QStringLiteral( "Add to Display" ) )
+      && dialogText == ( chinese ? QStringLiteral( "无法将数据资产添加到当前视图。" )
+                                 : QStringLiteral( "Cannot add the data assets to the current view." ) );
+  const QJsonObject scriptRowFacts{
+    { QStringLiteral( "row_visible" ), true },
+    { QStringLiteral( "title" ), scriptRow },
+    { QStringLiteral( "status_text" ), scriptStatusText },
+    { QStringLiteral( "progress_text" ), scriptProgressText },
+    { QStringLiteral( "max_progress" ), scriptMaxProgress },
+    { QStringLiteral( "progress_updated" ), scriptProgressUpdated },
+    { QStringLiteral( "detail_contains_input" ), detailContainsInput },
+    { QStringLiteral( "detail_contains_output" ), detailContainsOutput },
+    { QStringLiteral( "detail_contains_profile" ), detailContainsProfile } };
+  const QJsonObject environmentRowFacts{
+    { QStringLiteral( "row_visible" ), true },
+    { QStringLiteral( "title" ), environmentRow },
+    { QStringLiteral( "status_text" ), environmentStatusText },
+    { QStringLiteral( "progress_text" ), environmentProgressText },
+    { QStringLiteral( "max_progress" ), environmentMaxProgress },
+    { QStringLiteral( "progress_updated" ), environmentProgressUpdated } };
+  const QJsonObject facts{
+    { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-visible-facts/1" ) },
+    { QStringLiteral( "language" ), langTag },
+    { QStringLiteral( "task_rows" ), QJsonObject{
+      { QStringLiteral( "script" ), scriptRowFacts },
+      { QStringLiteral( "environment" ), environmentRowFacts } } },
+    { QStringLiteral( "asset_notification" ), QJsonObject{
+      { QStringLiteral( "asset_added_seen" ), addedAssetIds.contains( asset->id().toString() ) },
+      { QStringLiteral( "show_result_button_seen" ), showButton != nullptr },
+      { QStringLiteral( "asset_id_matches" ), addedAssetIds.contains( asset->id().toString() ) } } },
+    { QStringLiteral( "bilingual" ), QJsonObject{
+      { QStringLiteral( "task_titles_valid" ), taskTitlesValid },
+      { QStringLiteral( "error_dialog_valid" ), errorDialogValid } } } };
+  QFile factsFile( QDir( evidenceDir ).filePath( QStringLiteral( "visible-facts-%1.json" ).arg( langTag ) ) );
+  REQUIRE( factsFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+  REQUIRE( factsFile.write( QJsonDocument( facts ).toJson( QJsonDocument::Indented ) ) > 0 );
 }
