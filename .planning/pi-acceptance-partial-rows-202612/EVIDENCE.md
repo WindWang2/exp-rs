@@ -142,16 +142,65 @@ Commits created in package order:
 2. `1a774bc80b fix(pi): close acceptance follow-up items`
 3. `f2c02a8400 test(pi): add Windows one-command acceptance lane`
 4. `36be0f6666 docs(pi): record acceptance closure evidence and operator lanes`
+5. `4a000de83c fix(pi): close acceptance review findings`
 
-A final review-closure commit is added after this file update; it contains only review fixes/docs/evidence, not the #3003 overlay.
+A final evidence-record commit follows this file update; it contains only this commit/rebase record correction and no product code. Each package commit was followed by `git fetch origin && git rebase --autostash origin/master`; the rebases exited 0 with “current branch ... is up to date” semantics. `--autostash` was required because later packages and the #3003 overlay were present as uncommitted local work; no history rewrite or force push occurred. The post-review rebase log is `build-logs/pi-acceptance/rebase-after-review-commit.log` (exit 0, autostash reapplied).
 
-Each was followed by `git fetch origin && git rebase --autostash origin/master`; all three exited 0 with “current branch ... is up to date” semantics. `--autostash` was required only because later packages and the #3003 overlay were already present as uncommitted local work when the first package commit was made; no history rewrite or force push occurred.
+`git status --porcelain` snapshots required by the runbook are stored verbatim in `build-logs/pi-acceptance/git-status-after-{wp-a,wp-b,wp-c,review-commit}.txt`. Their complete outputs are:
 
-`git status --porcelain` snapshots required by the runbook are stored verbatim at:
+after `fdb2d6e0cb`:
 
-- `build-logs/pi-acceptance/git-status-after-wp-a.txt`
-- `build-logs/pi-acceptance/git-status-after-wp-b.txt`
-- `build-logs/pi-acceptance/git-status-after-wp-c.txt`
+```text
+ M .planning/pi-acceptance-partial-rows-202612/DECISIONS.md
+ M pi/README.md
+ M scripts/pi_p5_release_probe.ps1
+ M scripts/pi_p5_release_probe.sh
+ M scripts/prepare_python_runtime.py
+ M src/app/active_view_host.cpp
+ M src/gui/CMakeLists.txt
+ M src/plugins/host/plugin_host_process_runtime.cpp
+ M src/plugins/host/plugin_host_proxies.cpp
+ M src/plugins/host/plugin_host_worker_main.cpp
+ M tests/CMakeLists.txt
+ M tests/test_pi_p5_probe_schema.cpp
+ M tests/test_plugin_host_process.cpp
+ M tests/test_python_runtime_packaging.py
+?? scripts/dev/run_pi_windows_acceptance.ps1
+?? tests/test_active_view_host_refresh.cpp
+```
+
+after `1a774bc80b`:
+
+```text
+ M .planning/pi-acceptance-partial-rows-202612/DECISIONS.md
+ M src/gui/CMakeLists.txt
+ M src/plugins/host/plugin_host_process_runtime.cpp
+ M src/plugins/host/plugin_host_proxies.cpp
+ M src/plugins/host/plugin_host_worker_main.cpp
+ M tests/test_plugin_host_process.cpp
+?? scripts/dev/run_pi_windows_acceptance.ps1
+```
+
+after `f2c02a8400`:
+
+```text
+ M .planning/pi-acceptance-partial-rows-202612/DECISIONS.md
+ M src/gui/CMakeLists.txt
+ M src/plugins/host/plugin_host_process_runtime.cpp
+ M src/plugins/host/plugin_host_proxies.cpp
+ M src/plugins/host/plugin_host_worker_main.cpp
+ M tests/test_plugin_host_process.cpp
+```
+
+after `4a000de83c`:
+
+```text
+ M src/gui/CMakeLists.txt
+ M src/plugins/host/plugin_host_process_runtime.cpp
+ M src/plugins/host/plugin_host_proxies.cpp
+ M src/plugins/host/plugin_host_worker_main.cpp
+ M tests/test_plugin_host_process.cpp
+```
 
 ## OUT_OF_SCOPE
 
