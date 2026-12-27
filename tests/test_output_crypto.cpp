@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -160,6 +161,27 @@ uint32_t headerLenFromContainer( const std::string &bytes )
            ( static_cast<uint32_t>( static_cast<uint8_t>( bytes[base + 2] ) ) << 16 ) |
            ( static_cast<uint32_t>( static_cast<uint8_t>( bytes[base + 3] ) ) << 24 );
 }
+
+/// Restore one process environment variable even when a Catch assertion
+/// leaves the test case early.
+struct EnvVarRestore
+{
+    explicit EnvVarRestore( std::string variable )
+        : name( std::move( variable ) )
+    {
+        if ( const char *current = std::getenv( name.c_str() ) )
+            previous = current;
+    }
+    ~EnvVarRestore()
+    {
+        if ( previous )
+            ::setenv( name.c_str(), previous->c_str(), 1 );
+        else
+            ::unsetenv( name.c_str() );
+    }
+    std::string name;
+    std::optional<std::string> previous;
+};
 
 } // namespace
 
@@ -622,6 +644,57 @@ TEST_CASE( "backend seam: unavailable backend is typed BackendUnavailable; name 
         OutputCrypto::unpackVault( vaultPath, ( tree.root / "out" ).string(), "pw", options );
     REQUIRE_FALSE( mismatched.ok );
     REQUIRE( mismatched.error == VaultError::BadHeader );
+}
+
+TEST_CASE( "openssl backend never exposes the vault key in the parent environment",
+           "[output_crypto][backend][secret-inheritance]" )
+{
+    TempTree tree( "keyenv" );
+    const fs::path binDir = tree.root / "bin";
+    fs::create_directories( binDir );
+    const fs::path fakeOpenssl = binDir / "openssl";
+    const fs::path probeOut = tree.root / "parent-env.txt";
+    TempTree::writeFile( fakeOpenssl, R"SH(#!/bin/sh
+if [ -r /proc/$PPID/environ ]; then
+    if tr '\0' '\n' < /proc/$PPID/environ | grep -q '^SICNU_EXPORT_VAULT_KEK='; then
+        echo parent-exposed > "$SICNU_OPENSSL_PROBE_OUT"
+    else
+        echo parent-clean > "$SICNU_OPENSSL_PROBE_OUT"
+    fi
+fi
+out=
+in=
+prev=
+for arg in "$@"; do
+    if [ "$prev" = "-out" ]; then
+        out="$arg"
+    fi
+    if [ "$prev" = "-in" ]; then
+        in="$arg"
+    fi
+    prev="$arg"
+done
+if [ -n "$out" ] && [ -n "$in" ]; then
+    cp "$in" "$out"
+elif [ -n "$out" ]; then
+    : > "$out"
+fi
+exit 0
+)SH" );
+    fs::permissions( fakeOpenssl, fs::perms::owner_all, fs::perm_options::replace );
+
+    EnvVarRestore restorePath( "PATH" );
+    EnvVarRestore restoreProbe( "SICNU_OPENSSL_PROBE_OUT" );
+    const std::string originalPath = std::getenv( "PATH" ) ? std::getenv( "PATH" ) : "";
+    REQUIRE( ::setenv( "PATH", ( binDir.string() + ":" + originalPath ).c_str(), 1 ) == 0 );
+    REQUIRE( ::setenv( "SICNU_OPENSSL_PROBE_OUT", probeOut.c_str(), 1 ) == 0 );
+
+    const std::string srcDir = ( tree.root / "export" ).string();
+    TempTree::writeFile( fs::path( srcDir ) / "a.txt", "content" );
+    REQUIRE( OutputCrypto::packVault( srcDir, ( tree.root / "export.vault" ).string(), "pw" ).ok );
+
+    REQUIRE( fs::exists( probeOut ) );
+    CHECK( TempTree::readFile( probeOut ).find( "parent-clean" ) == 0 );
 }
 
 TEST_CASE( "default backend is available on this host (system openssl probe)",

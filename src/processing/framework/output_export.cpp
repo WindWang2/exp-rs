@@ -686,7 +686,7 @@ std::optional<SplitManifest> parseSplitManifestJson( const std::string &jsonText
 
 std::string verifyExportedTree( const std::string &manifestPath )
 {
-  std::ifstream in( manifestPath, std::ios::binary );
+  std::ifstream in( sicnu::portable::pathFromUtf8( manifestPath ), std::ios::binary );
   if ( !in )
     return "manifest not readable: " + manifestPath;
   const std::string text( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
@@ -704,7 +704,7 @@ std::string verifyExportedTree( const std::string &manifestPath )
          entry.file.find( '/' ) != std::string::npos ||
          entry.file.find( '\\' ) != std::string::npos )
       return "unsafe manifest file name: " + entry.file;
-    const fs::path file = root / entry.file;
+    const fs::path file = root / sicnu::portable::pathFromUtf8( entry.file );
     std::error_code ec;
     if ( !fs::is_regular_file( file, ec ) )
       return "missing exported file: " + entry.file;
@@ -716,7 +716,7 @@ std::string verifyExportedTree( const std::string &manifestPath )
       fs::path pgw = file;
       pgw.replace_extension( ".pgw" );
       if ( !fs::is_regular_file( pgw, ec ) )
-        return "missing world file companion: " + pgw.filename().string();
+        return "missing world file companion: " + sicnu::portable::pathToUtf8( pgw.filename() );
     }
 
     // Phase-2 (WP C): a split entry points at its volume manifest — verify
@@ -751,7 +751,7 @@ std::string verifyExportedTree( const std::string &manifestPath )
              part.file.find( '/' ) != std::string::npos ||
              part.file.find( '\\' ) != std::string::npos )
           return "unsafe split volume name: " + part.file;
-        const fs::path partPath = root / part.file;
+        const fs::path partPath = root / sicnu::portable::pathFromUtf8( part.file );
         if ( !fs::is_regular_file( partPath, ec ) )
           return "missing split volume: " + part.file;
         const long long partSize = static_cast<long long>( fs::file_size( partPath, ec ) );

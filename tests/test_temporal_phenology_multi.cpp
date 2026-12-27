@@ -9,6 +9,7 @@
 #include "temporal_corpus.h"
 
 #include <cmath>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -121,6 +122,37 @@ TEST_CASE( "phenology multi: a December-peaking season counts toward the "
     CHECK( cycle.metrics.pos == Approx( 360.0 ).margin( 45.0 ) );
   }
   CHECK( saw2022 );
+}
+
+TEST_CASE( "phenology multi: harvest year uses window end when the tail sample stays in December",
+           "[temporal][phenology2][crossyear]" )
+{
+  temporal_corpus::Scenario scenario =
+    temporal_corpus::doubleSeason( 3, 0.2, 0.8, kSigma, 20260930u );
+  // The autumn window ends exactly on the January sample. Masking that one
+  // sample leaves a small, quality-legal tail gap: the window still ends in
+  // January even though the last in-window observation is in December.
+  for ( size_t i = 0; i < scenario.y.size(); ++i )
+  {
+    if ( ( scenario.grid.yearOf[i] == 2021 && scenario.grid.doyOf[i] == 4 ) ||
+         ( scenario.grid.yearOf[i] == 2022 && scenario.grid.doyOf[i] == 7 ) )
+      scenario.y[i] = temporal_corpus::kNanF;
+  }
+
+  const PhenologyMultiResult result = phenologyMultiCycle(
+      scenario.y, scenario.grid.tDays, scenario.grid.doyOf, scenario.grid.yearOf,
+      PhenologyMultiOptions{} );
+  REQUIRE( result.valid );
+  std::set<int> autumnHarvestYears;
+  for ( const PhenologyCycle &cycle : result.cycles )
+  {
+    if ( !cycle.quality.valid || cycle.metrics.pos < 250.0 || cycle.metrics.pos > 300.0 ||
+         cycle.window.endDoy < 330 )
+      continue;
+    autumnHarvestYears.insert( cycle.seasonYear );
+  }
+  const std::set<int> expected{ 2021, 2022 };
+  CHECK( autumnHarvestYears == expected );
 }
 
 TEST_CASE( "phenology multi: single-season control yields one cycle per year",

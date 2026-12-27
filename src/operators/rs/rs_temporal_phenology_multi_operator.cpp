@@ -318,6 +318,14 @@ Json::Value RsTemporalPhenologyMultiOperator::run( const Json::Value &params,
     }
   }
 
+  constexpr qint64 kMillisPerDay = 24LL * 3600 * 1000;
+  qint64 referenceMillisOfDay =
+    prepared.collection.scenes().at( 0 ).time.epochMillis % kMillisPerDay;
+  if ( referenceMillisOfDay < 0 )
+    referenceMillisOfDay += kMillisPerDay;
+  const double referenceTimeOfDayDays =
+    static_cast<double>( referenceMillisOfDay ) / static_cast<double>( kMillisPerDay );
+
   temporal::PhenologyMultiOptions phenologyOptions;
   phenologyOptions.maxCyclesPerYear = maxCycles;
   phenologyOptions.crossingFraction = crossingFraction;
@@ -412,7 +420,7 @@ Json::Value RsTemporalPhenologyMultiOperator::run( const Json::Value &params,
         pixSeries[static_cast<size_t>( s )] = series[s * tilePixels + i];
 
       const temporal::PhenologyMultiResult result = temporal::phenologyMultiCycle(
-          pixSeries, tDays, doyOf, yearOf, phenologyOptions );
+          pixSeries, tDays, doyOf, yearOf, phenologyOptions, referenceTimeOfDayDays );
 
       // Aggregate per cycle index across seasons (median of finite values).
       std::vector<std::vector<double>> sos( static_cast<size_t>( maxCycles ) );

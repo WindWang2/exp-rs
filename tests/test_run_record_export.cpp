@@ -26,6 +26,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -294,6 +295,35 @@ TEST_CASE( "exportRunHistory writes the operator path and rejects bad calls",
     CHECK_FALSE( noPath.ok );
 }
 
+TEST_CASE( "a failed staged export preserves the previous destination bytes",
+           "[run_record_export][atomic]" )
+{
+    if ( ::geteuid() == 0 )
+        return; // directory-write permissions do not constrain root
+    const std::string dir = uniqueDir();
+    const std::string db = seedStore( dir, "proj", {
+        makeRecord( "task-1", "rs:ndvi", "completed", 1000 ),
+    } );
+    RunRecordStore store;
+    REQUIRE( store.openReadOnly( db ) );
+    const std::vector<RunRecord> records = store.list( RunRecordFilter{} );
+    store.close();
+
+    const std::string out = ( fs::path( dir ) / "export.json" ).string();
+    {
+        std::ofstream existing( out, std::ios::binary | std::ios::trunc );
+        existing << "previous-complete-export";
+    }
+    fs::permissions( dir, fs::perms::owner_read | fs::perms::owner_exec,
+                     fs::perm_options::replace );
+    const RunHistoryExportResult result = sicnu::run_history::exportRunHistory(
+        records, "json", out, db );
+    fs::permissions( dir, fs::perms::owner_all, fs::perm_options::replace );
+
+    CHECK_FALSE( result.ok );
+    CHECK( fileText( out ) == "previous-complete-export" );
+}
+
 TEST_CASE( "csv cells neutralize spreadsheet formula prefixes",
            "[run_record_export]" )
 {
@@ -382,6 +412,21 @@ TEST_CASE( "prune plans are read-only, pin-exempt and default to 90 days",
         sicnu::run_history::planRunHistoryPrune( db, 0, sicnu::run_history::runRecordNowMs() );
     CHECK( defaulted.olderThanDays == RunHistoryPrunePlan::kDefaultOlderThanDays );
     CHECK( defaulted.candidates.size() == plan.candidates.size() );
+}
+
+TEST_CASE( "prune rejects older-than values outside the bounded retention range",
+           "[run_record_export][overflow]" )
+{
+    const std::string dir = uniqueDir();
+    const std::string db = seedStore( dir, "proj", {
+        makeRecord( "task-old", "rs:ndvi", "completed", daysAgoMs( 100 ) ),
+    } );
+    constexpr long long kOverflowingDays =
+        std::numeric_limits<long long>::max() / ( 24LL * 3600 * 1000 ) + 1;
+    const RunHistoryPrunePlan plan = sicnu::run_history::planRunHistoryPrune(
+        db, kOverflowingDays, sicnu::run_history::runRecordNowMs() );
+    CHECK_FALSE( plan.readable );
+    CHECK( plan.error.find( "too large" ) != std::string::npos );
 }
 
 TEST_CASE( "apply deletes only the candidates; a pin after planning survives",
