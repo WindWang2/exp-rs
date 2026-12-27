@@ -479,7 +479,8 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
         {
             if ( window.w <= 0 || window.h <= 0 || window.band <= 0 )
                 continue;
-            const int estimateShift = 2 * std::min( window.overview, 30 );
+            const int level = std::max( window.overview, 0 );   // planAssetReads clamps too
+            const int estimateShift = 2 * std::min( level, 30 );
             declared += ( static_cast<std::uint64_t>( window.w ) * window.h * 8 ) >> estimateShift;
         }
         return declared;
