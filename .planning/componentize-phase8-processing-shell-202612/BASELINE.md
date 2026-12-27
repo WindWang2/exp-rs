@@ -28,7 +28,7 @@ Captured: 2026-12-27 · worktree `exp-rs-componentize-phase8-processing-shell-20
 |---|---|---|---:|
 | `sicnu_processing` | SHARED | :19 | **260**（含 2 个外部 TU：`src/core/spatial_split.cpp`、`src/platform/digest.cpp`） |
 | `sicnu_run_history_core` | STATIC（不动） | :391 | 3 |
-| `sicnu_task_center` | STATIC（不动） | :426 | 11（含外部 `src/workflow/workflow_run_coordinator.cpp`） |
+| `sicnu_task_center` | STATIC（不动） | :426 | 13（12 个 framework/ + 外部 `src/workflow/workflow_run_coordinator.cpp`；子代理 #1 复算修正：`framework/execution_plane.cpp` 是常被漏数的第 12 个） |
 | `sicnu_temporal_timeline` | STATIC via qt_add_library（不动） | :512 | 9（其中 5 个来自 `src/processing/algorithms/`：temporal_smoothing / phenology_metrics / breakpoint_detection / trend_analysis / spatiotemporal_filter——不属于 sicnu_processing 直接源） |
 
 `sicnu_processing` 260 个直接 `.cpp` 按子目录分布（解析 add_library 块，注释剥离后）：
@@ -53,7 +53,7 @@ Captured: 2026-12-27 · worktree `exp-rs-componentize-phase8-processing-shell-20
 | 外部（`${CMAKE_SOURCE_DIR}/src/core/spatial_split.cpp`、`${CMAKE_SOURCE_DIR}/src/platform/digest.cpp`） | 2 |
 | **合计** | **260** |
 
-目录普查口径（GOAL 用语）：`src/processing` 全目录 `.cpp` = 278 = 260 + temporal_timeline 独占 5 + run_history_core 3 + task_center 11（均在本目录下）− 1（task_center 的外部 workflow_run_coordinator.cpp 不在 src/processing 下）。PR #2998 的 "261 TU" 与 #2999 的 "289 TU" 为当时快照。
+目录普查口径（GOAL 用语）：`src/processing` 全目录 `.cpp` = 278 =（260 − 2 外部）+ temporal_timeline 独占 5 + run_history_core 3 + task_center 12（子代理 #1 复算精确闭合：三目标清单 ⊆ 目录普查，无孤儿文件，无跨目标重叠）。PR #2998 的 "261 TU" 与 #2999 的 "289 TU" 为当时快照。
 
 ## 3. `src/app/CMakeLists.txt` 现状（origin/master）
 
@@ -115,8 +115,8 @@ Captured: 2026-12-27 · worktree `exp-rs-componentize-phase8-processing-shell-20
 
 ## 4. 外部链接面（backward-compat surface）
 
-- `Sicnu::processing` **别名不存在**（`git grep "Sicnu::processing" -- src tests cmake` → 0 命中）；`sicnu_geo_rs_shell` 亦无 ALIAS。兼容性 = 保持目标名、目标类型（SHARED / STATIC EXCLUDE_FROM_ALL）与链接接口逐字不变。
-- 链接 `sicnu_processing` 的外部 CMakeLists（15 个）：`src/agent`、`src/analysis`、`src/analysis/segmentation`、`src/app`、`src/app/classification`、`src/app/georeferencer`、`src/app/obia`、`src/cli`、`src/operators`、`src/plugins/framework`、`src/plugins/processing`、`src/python/isolated`、`src/runtime`、`src/study/bridge`、`src/workflow`（另 `src/processing` 内部：task_center、notification_core 经 src/app）。
+- `Sicnu::processing` **别名不存在**（`git grep "Sicnu::processing" -- src tests cmake` → 0 命中；子代理 #1 以 `git grep origin/master` 复核 → 0 次）；`sicnu_geo_rs_shell` 亦无 ALIAS。兼容性 = 保持目标名、目标类型（SHARED / STATIC EXCLUDE_FROM_ALL）与链接接口逐字不变。
+- 链接 `sicnu_processing` 的外部 CMakeLists（提及 15 个，**实际链接 13 个文件 / 20 个 target**，子代理 #1 复算）：`src/agent`（sicnu_agent_core/ui/SHARED）、`src/analysis`（qgis_analysis）、`src/analysis/segmentation`、`src/app`（notification_core、shell、exe）、`src/app/classification`、`src/app/georeferencer`、`src/app/obia`、`src/cli`（3 个 exe）、`src/operators`、`src/plugins/framework`（2 target）、`src/plugins/processing`（processing_plugin）、`src/python/isolated`、`src/workflow`（sicnu_workflow_runtime）；`src/runtime`、`src/study/bridge`、根 CMakeLists 仅注释提及。tests/CMakeLists.txt 数百处链接（完整构建覆盖）。
 - `sicnu_processing` 链接口（逐字保留）：PUBLIC `Qt6::Core Qt6::Gui Qt6::Xml qgis_core GDAL::GDAL sicnu_operators_core Sicnu::Platform`；PRIVATE `Sicnu::data sicnu_sdk sicnu_runtime Sicnu::Geospatial sicnu_run_history_core jsoncpp（或 JSONCPP fallback） OpenCV`；`WINDOWS_EXPORT_ALL_SYMBOLS ON`、`SICNU_SOURCE_DIR` define、install(TARGETS sicnu_processing …)。
 
 ## 5. 子域依赖方向取证（划分依据）

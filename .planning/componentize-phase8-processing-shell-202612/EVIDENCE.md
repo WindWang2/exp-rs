@@ -17,11 +17,34 @@
 - 命令：`cd <worktree> && cmake --preset linux-dev`
 - **exit 0**；`Generating done (53.3s)`；warning 计数 2（既有：`src/cli/CMakeLists.txt:140 target_link_libraries` author warning ×2）；`sicnu-module-graph.json` 已生成；`SicnuModules`/`SicnuDomains`/`SicnuFeatureFlags` STATUS 行被 Ninja 进度行覆盖未单独捕获（以产物存在为准）。
 
-## P0-BUILD（full 基线完整构建，进行中 → 完成后回填）
+## P0-BUILD（full 基线完整构建）—— **失败（pre-existing master 红，零归因本 track）**
 
 - 命令：`flock /tmp/exp-rs-phase8-build.lock cmake --build --preset linux-dev`（Ninja，preset 钉 -j2）
-- 状态：后台运行中；资源采样 → `build_resources_baseline.log`（60s 间隔）。
-- 结果（待回填）：exit code / 步骤数 / 耗时。
+- 时窗：23:50 启动 → 00:56 停止，约 **66 分钟**，推进到 **`[3341/12131]`** 后链接失败。资源采样：`build_resources_baseline.log`（load 6.5–10.7，mem 9–11GB，远低于 -j1 降速阈值 RSS>70%/load>24）。
+- 失败原文（关键行）：
+  ```
+  /usr/bin/ld: src/gui/CMakeFiles/qgis_gui.dir/qgsbrowserdockwidget_p.cpp.o: in function `QgsDockBrowserTreeView::qt_metacast(char const*)':
+  .../src/gui/qgis_gui_autogen/include/moc_qgsbrowserdockwidget_p.cpp:408: multiple definition of `QgsDockBrowserTreeView::qt_metacast(char const*)';
+  src/gui/CMakeFiles/rs_gui_layertree_browser.dir/rs_gui_layertree_browser_autogen/EWIEGA46WW/moc_qgsbrowserdockwidget_p.cpp:408: first defined here
+  collect2: error: ld 返回 1
+  ninja: build stopped: subcommand failed.
+  ```
+- 归因证据链：(a) ninja 在 23:50 一次性加载 build.ninja——彼时工作树与 origin/master 逐字一致（本 track 对 CMakeLists 的首笔编辑发生在 23:57 之后，未被本次构建读取）；(b) 失败点 `src/gui/CMakeLists.txt` **不在本 track 写入范围**；(c) 开放 PR #3003 标题"master 红热修 —— qgis_gui moc 多重定义（Phase 7 孤儿规则）…"与本失败逐字对应（零文件重叠，无法由本 track 修复：src/gui 与 src/**/*.cpp|h 均只读）。
+- **判定：pre-existing-full-break（master 红）**。处置 → DECISIONS D-10：track 继续，完成全部不依赖 qgis_gui 链接的验收项；收尾用第二次完整构建复测（若 #3003 届时已合入则恢复完整绿）。
+- 注：后台包装任务的 shell 退出码为 0（echo），真实构建退出码以 ninja 语义为准 = 1；本条以日志原文为准。
+
+## 基线构建产物面（失败前的有效证据）
+
+- configure exit 0（53.3s）、`sicnu-module-graph.json` 生成、66 分钟推进 3341/12131 步：qgis_core/qgis_gui 的 3300+ 编译步全绿（含 4 个测试目标与 `libsicnu_task_center.a` 归档成功），失败仅发生在 **qgis_gui 的 SHARED 链接**一步。
+
+## P1 / WP A — 门禁脚本先行（TDD 红）
+
+- 新文件：`scripts/dev/check_phase8_processing_shell.py`（零依赖 stdlib，体例照 check_phase6_heavy_domains.py；SPLIT_SPECS：processing 10 子目标/260 TU + shell 11 子目标/245 TU；PIC/隔离守卫/父库零直接源/父库禁 target_sources/覆盖/去重/存在性（含 `${CMAKE_SOURCE_DIR}` 外部路径）/SicnuDomains 13 域/modules.json 登记/`--build` Ninja 图）。
+- **TDD 红证据**（未拆分基线上运行）：
+  - 命令：`python3 scripts/dev/check_phase8_processing_shell.py` → **exit 1**
+  - 输出摘要：`Phase 8 gate FAILED:`（21 个 missing OBJECT sub-target + 父库直接 .cpp 清单 + domains/modules/测试接线缺失）+ `Phase 8 gate summary: subtargets=21 tus=0 duplicates=0 missing=21`
+- `tests/components/test_phase8_assembly.cpp` 新增（3 个用例：编译期 profile ↔ 装配宿主互证 / 无头装配+反序关闭 / 未知 profile 拒绝）；`tests/components/CMakeLists.txt` 尾部追加注册块（既有行未动）。
+- Commit：`test(gate): phase8 WP A — check_phase8_processing_shell.py (red on unsplit baseline) + test_phase8_assembly smoke`；runbook 第 4 步 `git fetch origin && git rebase origin/master` → "分支是最新的"（origin 未动）。
 
 ## OUT_OF_SCOPE（范围外发现）
 

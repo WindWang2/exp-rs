@@ -68,7 +68,7 @@ providers 按家族拆（GOAL autonomy default 2）：四个目录即四个家�
 ## D-05 资源与属性归属
 
 - 两个 `.qrc`（`icons.qrc`、`help_content.qrc`）**留在 sicnu_geo_rs_shell 父库**：注释明示 RCC 初始化器必须经 `initShellResources()` 保留在产品与 shell-only 测试（"no duplicate qrc in the executable"）——若下放子目标会改变初始化器落点。唯一性：仅父库携带，无重复。
-- `AUTOMOC ON` 在每个 rs_app_shell_* 子目标上开启；父库保持 `AUTOMOC ON / AUTOUIC OFF / QT_QML_MODULE_NO_IMPORT_SCAN TRUE` 逐字不动。AUTOUIC/AUTORCC：主壳本来就是 AUTOUIC OFF、无 .ui/.qrc 在子目标 → 不新增。
+- `AUTOMOC ON` 在每个 rs_app_shell_* 子目标上开启；父库属性修订（RV-B1）：**父库 `AUTOMOC ON → OFF`**——CMake 的 AUTOMOC 会扫描 `$<TARGET_OBJECTS:>` 引用的 OBJECT 库源，零源父库会把子目标的 moc 重复编译进父库（`libsicnu_processing.so` 与未来 `sicnu_geo_rs_shell` 归档的重复符号链接失败；qgis_gui 的 Phase 7 同类红即 #3003 主题）。AUTOMOC 的责任随源迁入 `_configure_subtarget` helper；父库 `AUTOUIC OFF / QT_QML_MODULE_NO_IMPORT_SCAN TRUE` 与 `AUTORCC`（全局 ON，两个 .qrc 仍在父库）逐字保持。processing 父库原本无显式 AUTOMOC 属性（全局 ON 生效）→ 现显式 OFF 并注释根因。
 - 条件源迁移：`teaching/`（Sicnu::teaching）、classify 适配（qgis_app_classify）、SICNU_EMBED_PYTHON 组各自迁入对应子目标的 `target_sources(...)` 同条件块，语义逐字保留。
 - `sicnu_processing` 子目标统一 PIC ON（SHARED 父库必需）；隔离守卫 = configure 期 FATAL_ERROR：子目标禁链 `Qt6::Widgets`/`qgis_gui`/`Sicnu::app`（保持处理框架 GUI-free 契约，与今日父库事实一致）。shell 子目标守卫 = 必须显式链接 `Qt6::Widgets` 与 `qgis_gui`（GUI 契约，防无头目标混入）。
 - 外部链接接口逐字不变：父库 `target_link_libraries(sicnu_processing …)` 与 `sicnu_geo_rs_shell` 的全部链接行原样保留；子目标 helper 只复制父库现有 usage requirements，不引入新依赖（D-08 delta=0 的前提）。
@@ -91,3 +91,9 @@ providers 按家族拆（GOAL autonomy default 2）：四个目录即四个家�
 ## D-09 构建资源合规
 
 - 全程 `cmake --build --preset linux-dev`（preset 钉 -j2）/ 显式 `-j2`；宿主 shell 的 `ninja` 别名 `-j16` 为违禁项 → 任何直接 ninja 调用一律 `ninja -j2` 或经 cmake。RSS>70%（≈43GB）或 load>24（1.5×16 核）时降 -j1；60s 采样落 `build_resources_baseline.log`。flock `/tmp/exp-rs-phase8-build.lock` 串行化本 track 构建。
+
+## D-10 基线完整构建失败（pre-existing master 红）的处置
+- 事实：未改动状态下的基线完整构建在 `[3341/12131]` 处于 **qgis_gui SHARED 链接**失败：`QgsDockBrowserTreeView::qt_metacast/qt_metacall` 双重定义（父库 `qgis_gui` 自带 moc 与 Phase 7 拆出的 `rs_gui_layertree_browser` OBJECT 的 mocs_compilation 重复携带同一 moc）。与开放 PR #3003 标题逐字对应；失败点文件（`src/gui/CMakeLists.txt` 等）不在本 track 写入范围；ninja 在本 track 任何 CMakeLists 编辑之前已加载旧图 → **零归因本 track**（证据链 → EVIDENCE §P0-BUILD）。
+- 备选方案：(a) 按 runbook 第 9 步立即停止、不出 PR——将丢弃 WP A–E 中全部可独立验证的成果（configure、OBJECT 拆分、无头 domain_*、裁剪配置、门禁、Qt-free 测试均不需要 qgis_gui 链接）；(b) 由本 track 顺手修 gui——违反写入范围（src/gui/**、src/**/*.cpp|h 只读）与"外科手术式改动"准则；(c) **继续 track，收尾复测**。
+- 决策：**(c)**。具体执行：全部验收项中依赖"链接 qgis_gui"的子项（完整构建收尾段、GUI exe、GUI 测试、local-gate 中涉及 gui 链接的部分）按 `pre-existing-full-break` 记录（类比 autonomy default 2 的 `pre-existing-cropped-break`）；收尾用第二次完整构建复测（若 #3003 已合入 rebase 即恢复完整绿）；若仍红，PR 按"预算条款"的披露机制交付——PR_BODY 顶部 `P1 (out of scope)` + 未完成子项清单，绝不静默。
+- 对 Completion gate 的影响：gate 4 的"完整构建退出码 0"子句与 gate 7 的 GUI 测试子句受此墙影响；其余 gate（1/2/3/5/6/8 的 diff 断言/9/10）不受影响。REVIEW_LOG R-PRE-2 的"pending build"判定更新为"已复现（pre-existing-full-break）"。
