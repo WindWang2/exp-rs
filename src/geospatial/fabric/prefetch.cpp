@@ -376,10 +376,14 @@ std::vector<MergedRead> planAssetReads( const VirtualCube &cube,
         {
             if ( window.w <= 0 || window.h <= 0 )
                 continue;
+            // EN-16-F19: x=INT_MAX,w=1 overflows the int sum (UB) — widen
+            // the coordinate math to int64 before the grid mapping.
             const double minX = cube.grid().minX + window.x * cube.grid().scaleX;
-            const double maxX = cube.grid().minX + ( window.x + window.w ) * cube.grid().scaleX;
+            const double maxX = cube.grid().minX +
+                                ( static_cast<std::int64_t>( window.x ) + window.w ) * cube.grid().scaleX;
             const double maxY = cube.grid().maxY - window.y * cube.grid().scaleY;
-            const double minY = cube.grid().maxY - ( window.y + window.h ) * cube.grid().scaleY;
+            const double minY = cube.grid().maxY -
+                                ( static_cast<std::int64_t>( window.y ) + window.h ) * cube.grid().scaleY;
             if ( !entry.record.hasBbox || entry.record.maxX <= minX ||
                  entry.record.minX >= maxX || entry.record.maxY <= minY ||
                  entry.record.minY >= maxY )
@@ -461,7 +465,25 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
     // at a time. Mirror skip, budget, and warm-read behavior are unchanged;
     // identity probes remain once per asset.
     std::uint64_t pulled = 0;
-    const std::uint64_t budget = options.maxBytes;
+    const std::uint64_t budget = [ & ] {
+        if ( options.maxBytes > 0 )
+            return options.maxBytes;
+        // EN-16-F18: default options bound the run by the DECLARED
+        // workload's own estimate — the same "0 = the plan's own byte
+        // estimate" contract the chunk-plan path documents. A pattern of
+        // tiny windows whose real block-rounded pulls race away now trips
+        // skipped-budget instead of pulling unbounded origin bytes; an
+        // empty pattern stays budget-free (nothing to bound).
+        std::uint64_t declared = 0;
+        for ( const AccessWindow &window : pattern )
+        {
+            if ( window.w <= 0 || window.h <= 0 || window.band <= 0 )
+                continue;
+            const int estimateShift = 2 * std::min( window.overview, 30 );
+            declared += ( static_cast<std::uint64_t>( window.w ) * window.h * 8 ) >> estimateShift;
+        }
+        return declared;
+    }();
     const auto executeRead = [ & ]( const MergedRead &read,
                                     const VirtualCubeAssetIndexEntry &entry,
                                     std::string &mirrorToken,
@@ -554,8 +576,9 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
                 const std::vector<int> dims = reader.overviewDimensions( read.band );
                 // The dimensions vector can be SHORTER than 2×overviewCount
                 // (null overview handles are skipped upstream) — bounds-check
-                // the level before indexing it.
-                if ( static_cast<std::size_t>( 2 * read.overview ) > dims.size() )
+                // the level before indexing it. EN-16-F19: overview=INT_MAX
+                // overflows the int product; the widened check refuses it.
+                if ( static_cast<std::size_t>( read.overview ) * 2 > dims.size() )
                 {
                     ++report.skippedNoOverview;
                     return;
