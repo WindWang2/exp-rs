@@ -96,6 +96,7 @@ add_library(rs_processing_framework OBJECT
     contracts/scientific_contracts.cpp
     features/feature_cube.cpp
     framework/input_validator.cpp
+    framework/worker_process_guard.h
     framework/worker_process_guard.cpp
     framework/algorithm_engine.cpp
     framework/algorithm_descriptor.cpp
@@ -103,14 +104,18 @@ add_library(rs_processing_framework OBJECT
     framework/algorithm_preflight.cpp
     framework/algorithm_descriptor_validator.cpp
     framework/algorithm_meta_store.cpp
+    framework/algorithm_provider_adapter.h
     framework/qgs_processing_provider_adapter.cpp
+    framework/qgs_processing_provider_adapter.h
     framework/atomic_algorithm_adapter.cpp
     framework/provider_algorithm_adapter.cpp
     framework/atomic_algorithm_registry.cpp
     framework/algorithm_search.cpp
+    framework/json_params_converter.h
     framework/tool_call_dispatcher.cpp
     framework/python_algorithm_adapter.cpp
     framework/python_processing_provider_adapter.cpp
+    framework/python_processing_provider_adapter.h
     framework/agent_tool_call_exporter.cpp
     framework/output_committer.cpp
     framework/output_catalog.cpp

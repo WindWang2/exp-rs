@@ -326,7 +326,9 @@ add_library(rs_app_shell_core OBJECT
     # MCP server (src/agent) + STAC client (app-local)
     ${CMAKE_SOURCE_DIR}/src/agent/mcp_server.cpp
     ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_bridge.cpp
+    ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_bridge.h
     stac_client.cpp
+    stac_client.h
 )
 _sicnu_app_shell_configure_subtarget(rs_app_shell_core)
 # R14-D WP-B (#1487 remainder): shared crash-or-valid durable-write authority
@@ -669,10 +671,11 @@ add_library(rs_app_shell_studio OBJECT
 _sicnu_app_shell_configure_subtarget(rs_app_shell_studio)
 
 # Sub-target 11: Teaching cockpit — Undergraduate Lab Cockpit (student-facing
-# projection UI). The 5 TUs were a conditional target_sources block on the
-# parent shell before the Phase 8 split; Sicnu::teaching itself is added
-# unconditionally (root add_subdirectory(src/teaching)), so the OBJECT
-# sub-target is unconditional too. (5 TU)
+# projection UI). The 5 TUs were a target_sources block on the parent shell
+# before the Phase 8 split (unconditional there, as here); Sicnu::teaching is
+# defined unconditionally (root add_subdirectory(src/teaching)) — the
+# defensive if(TARGET) below only wraps its link, matching the parent shell's
+# historical guarded-link shape. (5 TU)
 add_library(rs_app_shell_teaching OBJECT
     teaching/course_home_page.cpp
     teaching/course_home_page.h
@@ -687,7 +690,9 @@ add_library(rs_app_shell_teaching OBJECT
     teaching/status_badge.h
 )
 _sicnu_app_shell_configure_subtarget(rs_app_shell_teaching)
-target_link_libraries(rs_app_shell_teaching PRIVATE Sicnu::teaching)
+if(TARGET Sicnu::teaching)
+    target_link_libraries(rs_app_shell_teaching PRIVATE Sicnu::teaching)
+endif()
 
 # The desktop shell's translation units live in ONE static library
 # (sicnu_geo_rs_shell) that both the product executable and the
@@ -934,6 +939,19 @@ if(SICNU_EMBED_PYTHON)
         widgets/python_script_editor.cpp
         widgets/python_script_editor.h
     )
+    # Phase 8 (RV-2 P1-1): SICNU_EMBED_PYTHON=1 guards five member
+    # declarations in main_window.h — every sub-target whose TUs include
+    # main_window.h must see the SAME macro value, or one static library
+    # ends up with two different QgisDesktopWindow layouts (ODR). On the
+    # pre-split shell the define reached every TU; keep that semantics by
+    # applying it to all rs_app_shell_* targets. Only core/widgets need the
+    # python include dirs / link closure (they own the console TUs).
+    foreach(_py_target rs_app_shell_core rs_app_shell_workbench rs_app_shell_dialogs
+            rs_app_shell_maptools rs_app_shell_widgets rs_app_shell_shell
+            rs_app_shell_editing rs_app_shell_workflow rs_app_shell_pipeline
+            rs_app_shell_studio rs_app_shell_teaching)
+        target_compile_definitions(${_py_target} PRIVATE SICNU_EMBED_PYTHON=1)
+    endforeach()
     foreach(_py_target rs_app_shell_core rs_app_shell_widgets)
         target_include_directories(${_py_target} PRIVATE
             ${CMAKE_SOURCE_DIR}/src/python
@@ -941,7 +959,6 @@ if(SICNU_EMBED_PYTHON)
             ${CMAKE_SOURCE_DIR}/src/app/python
         )
         target_link_libraries(${_py_target} PRIVATE Python::Python sicnu_python_isolated)
-        target_compile_definitions(${_py_target} PRIVATE SICNU_EMBED_PYTHON=1)
     endforeach()
 endif()
 
@@ -949,7 +966,11 @@ endif()
 # library was actually built (OpenCV ml component available).
 if(TARGET qgis_app_classify)
     target_link_libraries(sicnu_geo_rs_shell PRIVATE qgis_app_classify)
-    target_compile_definitions(sicnu_geo_rs_shell PRIVATE SICNU_HAS_CLASSIFY=1)
+    # Phase 8 (RV-2 P0-1): the consumers of SICNU_HAS_CLASSIFY
+    # (main_window_menus/view/workbench) compile inside rs_app_shell_core —
+    # the zero-source parent cannot carry the define anymore. The parent's
+    # inert copy stays for link-interface byte-compat.
+    target_compile_definitions(rs_app_shell_core PRIVATE SICNU_HAS_CLASSIFY=1)
     # Workbench 5.0 session adapter wraps the classification lab window.
     # Phase 8: the two TUs compile inside rs_app_shell_workbench (conditional
     # target_sources moved with the split); the classify link stays here.
@@ -964,7 +985,8 @@ endif()
 # was actually built (OpenCV ml component available).
 if(TARGET qgis_app_obia)
     target_link_libraries(sicnu_geo_rs_shell PRIVATE qgis_app_obia)
-    target_compile_definitions(sicnu_geo_rs_shell PRIVATE SICNU_HAS_OBIA=1)
+    # Phase 8 (RV-2 P0-1): consumers (main_window_menus/view) are in core.
+    target_compile_definitions(rs_app_shell_core PRIVATE SICNU_HAS_OBIA=1)
 endif()
 
 set_target_properties(sicnu_geo_rs PROPERTIES
