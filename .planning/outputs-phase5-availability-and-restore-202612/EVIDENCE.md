@@ -73,9 +73,14 @@
 - #3（Standards/Spec）→ **P0=0，P1=1，P2=3，P3=8**；全部 runnable EVIDENCE 声明由子代理独立复现绿。P1×1（.ts 上下文错位）与 P2×3 全部 fixed；P3 逐条 fixed or justified（见 REVIEW_LOG 表）。
 - gate 8 计数：`grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` → **0**。
 
-## Phase 7（rebase / push / PR）
+## Phase 7（rebase / push / PR · 2026-12-28）
 
-（待 push 后回填：最终 rebase 结果、push 输出、PR URL）
+- 最终 rebase（push 前）→ "当前分支是最新的"（origin/master 仍为 12906c22f，#3003 未合入）。
+- `git push -u origin zcode/outputs-phase5-availability-and-restore-202612` → **成功**（new branch；stderr 无 hook/BLOCKED 字样，无重试需要）。
+- `gh pr create --base master --head zcode/outputs-phase5-availability-and-restore-202612 --title "feat: 产物管理五期 —— 加密导出的后端探测、下载中心恢复点与可回收产物提示" --body-file PR_BODY.md` → **PR URL: https://github.com/WindWang2/exp-rs/pull/3013**。
+- **未合并**；未读取任何 PR 检查状态 / workflow 运行结果（runbook 第 7 步）。
+- worktree 保留至合并（GOAL Exit 条款）。
+- reviewer 修改请求到达时按 runbook 第 8 步续跑；#3003 合入后按 PR_BODY「P0 (out of scope)」节重跑被阻塞验证集。
 
 ## OUT_OF_SCOPE（范围外发现，不修）
 
