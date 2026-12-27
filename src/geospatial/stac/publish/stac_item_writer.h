@@ -31,6 +31,7 @@
 
 #include <json/json.h>
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -128,6 +129,16 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
 /// `<dest>.stac-publish.json` sidecar (today: the publish unit suite; the
 /// document is display-only provenance — never executable state).
 std::optional<Json::Value> parseStacPublishManifest( const std::string &jsonText );
+
+/// Dependency-inversion hook (Phase 0): L2 processing registers its cold-copy
+/// verifier here so L0 geospatial never includes or links L2 processing headers.
+using ArchiveColdCopyVerifier = std::function<bool(
+    const sicnu::outputs::ArchiveLedger &ledger,
+    const std::string &executionId,
+    const std::string &assetId,
+    std::string &errorOut )>;
+
+void registerStacArchiveColdCopyVerifier( ArchiveColdCopyVerifier verifier );
 
 } // namespace sicnu::geo
 

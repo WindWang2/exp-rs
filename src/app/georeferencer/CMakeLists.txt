@@ -36,8 +36,6 @@ add_library(qgis_app_georef STATIC
     rs_georeferencing_session.cpp
     rs_georef_task_list.cpp
     rs_georef_flowchart_widget.cpp
-    ../dialogs/dialog_help_catalog.cpp
-    ../dialogs/dialog_utils.cpp
 )
 
 target_include_directories(qgis_app_georef PUBLIC
@@ -67,6 +65,7 @@ target_link_libraries(qgis_app_georef PUBLIC
     sicnu_workflow_runtime
     sicnu_jobs
     sicnu_task_center
+    Sicnu::session_map
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets

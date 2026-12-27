@@ -3,7 +3,7 @@
 #include "algorithm_preflight.h"
 
 #include "atomic_algorithm_registry.h"
-#include "core/radiometric_state.h"
+#include "platform/radiometric_vocabulary.h"
 #include "data/raster_grid_compat.h"
 #include "gdal/gdal_dataset_wrapper.h"
 #include "resource_estimation.h"

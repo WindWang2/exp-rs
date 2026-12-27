@@ -34,7 +34,6 @@ namespace sicnu::app
 
 /// Metadata key under MissionContext::metadata carrying the embedded timeline
 /// document. The value is a complete MissionTimeline JSON object.
-inline constexpr const char *kMissionTimelineMetadataKey = "mission_timeline";
 
 /// Metadata key recording where an embedded timeline was migrated from
 /// (e.g. "legacy-sidecar-12.0"). Migration audit, not a second copy.

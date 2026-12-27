@@ -1,7 +1,6 @@
 // dialog_utils.cpp — Shared utilities for dialog UI chrome
 #include "dialog_utils.h"
-#include "design_tokens.h"
-#include "widgets/control_chrome.h"
+#include <QStyle>
 
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "processing/gdal/gdal_grid_compat.h"
@@ -70,7 +69,34 @@ QgsRasterLayer *currentRasterLayerFromCombo( const QComboBox *combo )
 namespace SicnuUi
 {
 
-using Tokens::spacing;
+constexpr int spacing( int step ) { return step == 5 ? 24 : step * 4; }
+QVBoxLayout *makeSectionLayout( QWidget *section )
+{
+    auto *layout = new QVBoxLayout( section );
+    layout->setContentsMargins( spacing( 3 ), spacing( 2 ), spacing( 3 ), spacing( 2 ) );
+    layout->setSpacing( spacing( 2 ) );
+    return layout;
+}
+QHBoxLayout *makeControlRow()
+{
+    auto *row = new QHBoxLayout;
+    row->setContentsMargins( 0, 0, 0, 0 );
+    row->setSpacing( spacing( 2 ) );
+    return row;
+}
+constexpr int kIconInline = 16;
+enum class DialogButtonTone { Primary, Secondary };
+void styleDialogActionButton( QPushButton &button, DialogButtonTone tone )
+{
+    button.setProperty( "rsActionButton", true );
+    button.setProperty( "primary", tone == DialogButtonTone::Primary );
+    button.setProperty( "ghost", tone == DialogButtonTone::Secondary );
+    button.setProperty( "danger", false );
+    button.setIconSize( QSize( kIconInline, kIconInline ) );
+    button.setCursor( Qt::PointingHandCursor );
+    button.style()->unpolish( &button );
+    button.style()->polish( &button );
+}
 
 namespace
 {
@@ -412,7 +438,7 @@ void markPrimary( QPushButton *btn )
     btn->setObjectName( QStringLiteral( "rsPrimaryButton" ) );
   btn->setDefault( true );
   btn->setMinimumWidth( 96 );
-  styleActionButton( *btn, ActionTone::Primary );
+  styleDialogActionButton( *btn, DialogButtonTone::Primary );
 }
 
 void markSecondary( QPushButton *btn )
@@ -421,7 +447,7 @@ void markSecondary( QPushButton *btn )
     return;
   if ( btn->objectName().isEmpty() )
     btn->setObjectName( QStringLiteral( "rsSecondaryButton" ) );
-  styleActionButton( *btn, ActionTone::Secondary );
+  styleDialogActionButton( *btn, DialogButtonTone::Secondary );
 }
 
 QHBoxLayout *makeActionRow( QWidget *parent )

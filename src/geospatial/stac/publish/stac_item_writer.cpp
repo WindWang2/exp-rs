@@ -8,11 +8,11 @@
 #include "geospatial/cog/cog_validator.h"
 #include "geospatial/raster/raster_reader.h"
 #include "geospatial/stac/stac_mapper.h"
+#include "platform/digest.h"
 #include "platform/portable.h"
-#include "processing/framework/output_export.h"
-#include "processing/framework/output_retention.h"
 
 #include <algorithm>
+#include <mutex>
 #include <iomanip>
 #include <filesystem>
 #include <fstream>
@@ -28,6 +28,35 @@ namespace sicnu::geo
 
 namespace
 {
+
+std::mutex &archiveVerifierMutex()
+{
+    static std::mutex m;
+    return m;
+}
+
+ArchiveColdCopyVerifier &archiveVerifierSlot()
+{
+    static ArchiveColdCopyVerifier fn;
+    return fn;
+}
+
+std::string sha256HexFileLocal( const fs::path &path )
+{
+    std::ifstream in( path, std::ios::binary );
+    if ( !in )
+        return {};
+    sicnu::digest::Sha256 hasher;
+    char buf[65536];
+    while ( in )
+    {
+        in.read( buf, sizeof( buf ) );
+        const std::streamsize got = in.gcount();
+        if ( got > 0 )
+            hasher.update( buf, static_cast<std::size_t>( got ) );
+    }
+    return hasher.finalizeHex();
+}
 
 /// Milliseconds since epoch → RFC 3339 / ISO-8601 UTC ("YYYY-MM-DDTHH:MM:SSZ").
 /// Civil-from-days (Howard Hinnant's algorithm) — the writer is Qt-free.
@@ -175,22 +204,25 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
         // unverified bytes, but the run continues.
         if ( asset.fromArchive && options.archiveLedger )
         {
-            const std::optional<sicnu::outputs::ArchiveLedgerEntry> archivedEntry =
-                sicnu::outputs::findArchiveEntry( *options.archiveLedger, asset.executionId,
-                                                  asset.assetId );
-            if ( !archivedEntry )
+            ArchiveColdCopyVerifier verifier;
+            {
+                std::lock_guard<std::mutex> lock( archiveVerifierMutex() );
+                verifier = archiveVerifierSlot();
+            }
+            std::string verifyErr;
+            if ( !verifier )
             {
                 entry.status = "skipped";
-                entry.reason = "archived record has no ledger entry — cold copy unresolvable";
+                entry.reason = "archived source verification unavailable (no verifier registered)";
                 result.entries.push_back( entry );
                 continue;
             }
-            const sicnu::outputs::ColdCopyStatus cold =
-                sicnu::outputs::verifyColdCopy( *options.archiveLedger, *archivedEntry );
-            if ( !cold.present || !cold.verified )
+            if ( !verifier( *options.archiveLedger, asset.executionId, asset.assetId, verifyErr ) )
             {
                 entry.status = "skipped";
-                entry.reason = "archived source failed verification: " + cold.error;
+                entry.reason = verifyErr.empty()
+                    ? "archived source failed verification"
+                    : verifyErr;
                 result.entries.push_back( entry );
                 continue;
             }
@@ -385,7 +417,7 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
         entry.itemId = asset.assetId;
         entry.itemHref = "items/" + itemFileName;
         entry.assetHref = "assets/" + fileName;
-        entry.sha256 = sicnu::outputs::sha256HexFile( portable::pathToUtf8( assetTarget ) );
+        entry.sha256 = sha256HexFileLocal( assetTarget );
         entry.datetimeSource = datetimeSource;
         entry.cogValidated = report.isCog;
         result.published++;
@@ -509,6 +541,12 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
     result.manifestPath = manifestAbs;
     result.ok = true;
     return result;
+}
+
+void registerStacArchiveColdCopyVerifier( ArchiveColdCopyVerifier verifier )
+{
+    std::lock_guard<std::mutex> lock( archiveVerifierMutex() );
+    archiveVerifierSlot() = std::move( verifier );
 }
 
 } // namespace sicnu::geo

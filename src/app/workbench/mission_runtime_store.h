@@ -51,20 +51,6 @@ QString missionTimelineLegacySidecarPathForProject( const QString &projectFilePa
 /// Last-known-good snapshot path of the authority sidecar.
 QString missionRuntimeLastGoodPathForProject( const QString &projectFilePath );
 
-/// Loaded mission runtime. Pure value type; the caller owns mutation.
-struct MissionRuntimeState
-{
-    MissionContext context;
-    MissionTimeline timeline;
-
-    bool authorityLoaded = false;       ///< an authority document existed and decoded
-    bool timelineMigrated = false;      ///< timeline adopted from the legacy 12.0 sidecar
-    bool recoveredFromLastGood = false; ///< authority recovered from the last-good snapshot
-    bool authorityCorrupt = false;      ///< authority existed but decoded nowhere (poisoned)
-    QStringList notices;                ///< machine codes (migration, recovery)
-    QStringList problems;               ///< machine codes for refused/degraded channels
-};
-
 /// Single-authority load. Never throws; never partially applies. A missing
 /// authority (fresh project) is success with authorityLoaded == false.
 bool loadMissionRuntime( const QString &projectFilePath, const QDomDocument &projectDocument,
