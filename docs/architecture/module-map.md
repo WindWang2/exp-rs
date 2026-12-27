@@ -73,7 +73,7 @@ Each module also has an aggregate CMake target `module_<name>` (e.g. `module_pro
 | `qgis_gui` | 1 | `src/gui` | `qgis_gui` | `qgis_core`, `qgis_native` | QGIS GUI library (vendored upstream): map canvas, map tools, layer tree, dialogs. |
 | `runtime` | 1 | `src/runtime` | `sicnu_runtime` | `platform` | Execution runtime: chunked tile pipeline, GPU plane, telemetry/fault registry, worker protocol. |
 | `sdk` | 1 | `src/sdk` | `sicnu_sdk` | `platform` | Headless/plugin SDK: plugin discovery/loader/registry, external process, IPC framing, workflow schema/builder. |
-| `verification` | 1 | `src/verify` | `sicnu_verify_adapters`, `sicnu_verify_adapters_gdal`, `sicnu_verification` | `contracts`, `geospatial` | Unified Scientific Verifier (ADR 0172): verifier, verify adapters (+ gdal), result lattice. |
+| `verification` | 1 | `src/verification` | `sicnu_verify_adapters`, `sicnu_verify_adapters_gdal`, `sicnu_verification` | `contracts`, `geospatial` | Unified Scientific Verifier (ADR 0172): verifier, verify adapters (+ gdal), result lattice. |
 | `analysis` | 2 | `src/analysis` | `qgis_analysis`, `sicnu_spectral_analysis` | `geospatial`, `platform`, `processing`, `qgis_core` | QGIS analysis (vendored) + spectral analysis library. |
 | `dataset` | 2 | `src/dataset` | `sicnu_dataset` | `data`, `runtime` | Dataset foundation: SQLite store for datasets/versions/samples/splits, label schemas, fingerprints, leakage/fold audits. |
 | `operators` | 2 | `src/operators` | `sicnu_operators` | `analysis`, `data`, `geospatial`, `operators_core`, `processing`, `runtime`, `sdk` | RSOperator families (rs:, gdal:, otb:, opencv:) + operator runtime providers. |
@@ -96,7 +96,7 @@ Each module also has an aggregate CMake target `module_<name>` (e.g. `module_pro
 | `workflow` | 3 | `src/workflow` | `sicnu_workflow` | `data`, `operators`, `platform`, `runtime` | Workflow core: workflow document/IR, run coordinator, builtin definitions. |
 | `agent` | 4 | `src/agent` | `sicnu_agent`, `sicnu_autonomy`, `sicnu_agent_loop`, `sicnu_agent_ops`, `sicnu_agentbench` | `data`, `dataset`, `display`, `experiment`, `explain`, `help`, `lab_pack`, `operators`, `planner`, `platform`, `preflight`, `processing`, `qgis_core`, `qgis_gui`, `repair_planner`, `runtime`, `science_context`, `sdk`, `suitability`, `task_center`, `verification`, `workflow` | AI agent infrastructure: MCP server, LLM copilot, unified Agent Tool Catalog, spatial tools, cartography, harness. |
 | `app_agent_ops` | 4 | `src/app/agent_ops` | `sicnu_agent_ops_ui` | `agent`, `experiment` | Agent ops UI layer. |
-| `cli` | 4 | `src/cli` | `sicnu_lab_batch`, `sicnu_cli_agent_ops`, `sicnu_cli_batch`, `sicnu_lab_report`, `sicnu_lab_self_check` | `agent`, `data`, `experiment`, `operators`, `platform`, `plugins`, `processing`, `python`, `sdk` | CLI: sicnu_geo_rs_cli, sicnu_worker and lab CLI libraries. |
+| `cli` | 4 | `src/cli` | `sicnu_lab_batch`, `sicnu_cli_agent_ops`, `sicnu_cli_batch`, `sicnu_lab_report`, `sicnu_lab_self_check` | `agent`, `contracts`, `data`, `experiment`, `operators`, `platform`, `plugins`, `processing`, `python`, `sdk` | CLI: sicnu_geo_rs_cli, sicnu_worker and lab CLI libraries. |
 | `core_bridge` | 4 | `src/core` | `sicnu_core` | `display`, `python`, `qgis_core` | sicnu_core facade library (QGIS core bridge + plugin host). |
 | `experiment_studio` | 4 | `src/experiment_studio` | `sicnu_experiment_studio`, `sicnu_experiment_studio_live` | `agent`, `experiment`, `faultlab`, `platform`, `study` | Experiment exploration studio projection leaf (+ live). |
 | `plugins` | 4 | `src/plugins` | `sicnu_plugins_framework`, `sicnu_plugins_hostprocess` | `agent`, `operators`, `operators_core`, `processing`, `sdk` | Plugin platform: lifecycle/adapter framework + out-of-process host process. |
@@ -108,7 +108,7 @@ Each module also has an aggregate CMake target `module_<name>` (e.g. `module_pro
 | `app_obia` | 5 | `src/app/obia` | `qgis_app_obia` | `analysis`, `app_classify`, `jobs`, `operators`, `processing`, `qgis_core`, `qgis_gui`, `session`, `task_center` | OBIA app layer (qgis_app_obia). |
 | `app_shell` | 5 | `src/app` | `sicnu_geo_rs_shell` | `agent`, `analysis`, `app_agent_ops`, `app_classify`, `app_georef`, `app_help`, `app_obia`, `core_bridge`, `dataset`, `display`, `experiment`, `experiment_studio`, `geospatial`, `jobs`, `operators`, `plugins`, `processing`, `python`, `qgis_core`, `qgis_gui`, `qgis_native`, `runtime`, `sdk`, `session`, `study`, `task_center`, `teaching`, `teaching_admin`, `workflow`, `workflow_runtime` | Application shell: main window, docks, workbench host, dialogs (sicnu_geo_rs_shell). |
 
-Excluded targets (not modules): `exprs_sdk`, `layer_tree_plugin`, `processing_plugin`, `_sicnu_operators`, `sicnu_verifier`.
+Excluded targets (not modules): `exprs_sdk`, `layer_tree_plugin`, `processing_plugin`, `_sicnu_operators`.
 
 ## Dependency graph
 
@@ -292,6 +292,7 @@ graph LR
   app_agent_ops --> agent
   app_agent_ops --> experiment
   cli --> agent
+  cli --> contracts
   cli --> data
   cli --> experiment
   cli --> operators

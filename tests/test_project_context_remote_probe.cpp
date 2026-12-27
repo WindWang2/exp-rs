@@ -37,7 +37,7 @@
 #include "data/asset_types.h"
 #include "data/data_asset.h"
 #include "data/data_manager.h"
-#include "data/internal/network_probe.h"
+#include "data/providers/data_source_probe.h"
 #include "data/source_descriptor.h"
 
 using sicnu::app::ProjectContext;

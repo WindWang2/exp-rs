@@ -25,7 +25,7 @@
 #include "app/display/qgis_display_manager.h"
 #include "data/data_asset.h"
 #include "data/data_manager.h"
-#include "data/internal/network_probe.h"
+#include "data/providers/data_source_probe.h"
 #include "data/internal/source_provider_registry.h"
 #include "data/providers/tms_source_provider.h"
 #include "data/providers/wmts_source_provider.h"

@@ -247,7 +247,7 @@
         "governance/retention_records.h",
         "governance/workspace_service.h",
         "governance/workspace_validator.h",
-        "internal/network_probe.h",
+        "providers/data_source_probe.h",
         "providers/gdal_raster_source_provider.h",
         "raster/*.h"
       ],
@@ -977,7 +977,6 @@
         "sicnu_core"
       ],
       "depends_on": [
-        "data",
         "display",
         "python",
         "qgis_core"

@@ -8,11 +8,13 @@
 // declared here (operator vocabulary only: RSOperator) and IMPLEMENTED on
 // the processing side (atomic_algorithm_registry.cpp implements
 // setAtomicAlgorithmProvider by wrapping each RSOperator in its
-// RsOperatorAdapter); processing reaches it through its declared
-// processing -> operators dependency. Timing is unchanged: the provider is
-// stored, not invoked, and the registry pulls it at initialize()/reset()
-// exactly as before (#707: never invoke while a caller may hold the
-// registry lock).
+// RsOperatorAdapter). The operator layer calls that implementation across
+// the existing operators -> processing link edge; like every other free
+// function of the processing DLL it is exported through
+// WINDOWS_EXPORT_ALL_SYMBOLS (plain declaration, as for ensureGdalInit).
+// Timing is unchanged: the provider is stored, not invoked, and the
+// registry pulls it at initialize()/reset() exactly as before (#707: never
+// invoke while a caller may hold the registry lock).
 #pragma once
 
 #include "operators/framework/rs_operator.h"

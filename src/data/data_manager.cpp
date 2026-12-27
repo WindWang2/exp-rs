@@ -22,7 +22,7 @@
 
 #include "internal/catalog_record_store.h"
 #include "internal/source_provider_registry.h"
-#include "internal/network_probe.h"
+#include "providers/data_source_probe.h"
 #include "providers/gdal_raster_source_provider.h"
 #include "providers/ogr_vector_source_provider.h"
 #include "providers/tms_source_provider.h"

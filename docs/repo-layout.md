@@ -73,7 +73,7 @@ Runtime resolvers try `refs/qgis` first, then legacy `qgis_ref` and install `sha
 
 | Path | Role |
 |------|------|
-| `src/data/` | `sicnu_data` — the project Data Manager: Data Asset identity, revision, leases, relocation, and GDAL/OGR source providers. Links `Qt6::Core` + `GDAL::GDAL` only; **no Qt Widgets / `qgis_gui`** (enforced by a CMake assertion). See `docs/superpowers/specs/2026-07-24-data-manager-architecture-spec.md`. |
+| `src/data/` | `sicnu_data` — the project Data Manager: Data Asset identity, revision, leases, relocation, and GDAL/OGR source providers. Links `Qt6::Core` + `GDAL::GDAL` only; **no Qt Widgets / `qgis_gui`** (enforced by a CMake assertion). See `docs/superpowers/specs/2026-07-24-data-manager-architecture-spec.md`. Since arch-debt-layer2 it also holds the declarations lower layers share: the raster/GDAL I/O contract headers (`raster/`), the output-commit seam (`output_commit_seam.h`), the scientific numeric-domain vocabulary (`scientific_contracts.h`), and the host↔module data-source probe seam (`providers/data_source_probe.h`). |
 | `src/app/display/` | `QgisDisplayManager` — owns Display Views and independent `QgsMapLayer`-backed Display Layers, one per presentation, each holding an Asset view lease. Built into `sicnu_qgis_display`. |
 | `src/app/project_context.*` | `ProjectContext` — the per-project composition root owning one Data Manager + one Display Manager + the adoption safety net for legacy QGIS layers. |
 | `src/app/data_project_serializer.*` | QGIS project (`.qgs/.qgz`) round trip: SICNU extension XML + standard-layer adoption. |

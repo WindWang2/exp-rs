@@ -133,7 +133,44 @@ Files touched (17): src/faultlab/{faultlab.h, util/canonical_json.cpp}, src/grad
 
 Lesson recorded: two headers were classified "vestigial" from too narrow a usage grep (`jsonParams|convertParams|ScientificContract`) while the real spellings were `jsonValueFromQJson` and `processing::contracts::`. From pass 13 on, "unused" was only concluded from a failed build or a symbol-exact grep.
 
-## Phase 4 — WP D (filled when done)
+## Phase 3 → 4 bridge — rebase onto `343362fdc4`, WP D, and the re-verification
+
+| Claim | Command | Exit | Result |
+| --- | --- | --- | --- |
+| rebase | `git fetch origin && git rebase origin/master` (5 new upstream commits, 186 files) | 0 | one conflict, `src/operators/framework/chunked_run.cpp` include block (upstream #2938 added `platform/portable.h`; this track replaced the committer include with the seam) — resolved keeping both; first 3 commits applied clean |
+| static audit after rebase | operators→processing includes; deleted-file references; old-path includes/string pins in the 186 upstream-touched files; both gates; `modules.py check` | — | 0 / narrative comments only / 0 / privacy 0 · direction ok (2 waived) / OK |
+| WP D seam move | `git mv src/data/internal/network_probe.h src/data/providers/data_source_probe.h` + 9 include lines + 1 registry line (D-015) | — | `git grep internal/network_probe` → 0 |
+| registry correction | removed the `core_bridge → data` edge added during C1 and shown unnecessary (D-017) | — | only added edge vs `origin/master`: `cli → contracts` |
+| full build, rebased tree + WP D | `cmake --preset linux-dev` + `cmake --build --preset linux-dev` | 0 / 0 | `[4635/4635]`, 0 FAILED |
+| incremental build after the registry/header-comment edits made during that build | `cmake --build --preset linux-dev` | 0 | `[1056/1056]`, 0 FAILED |
+| module map | `python3 -I -B scripts/dev/modules.py graph --format markdown > docs/architecture/module-map.md` | 0 | 385 lines; `modules.py check` → OK (51 / 6 / 81 / 223) |
+| **discarded run** | a script that invoked `ctest` from the worktree root instead of `.build/linux-dev` | 0 | "Total Tests: 0" and exit 0 for both labels — **an empty run, not a pass**; discarded, rerun below |
+| FAST / SLOW, final tree | `ctest -N` then `ctest -L FAST -j1` then `ctest -L SLOW -j1`, all from `.build/linux-dev`, one process at a time | 8 / 8 | `ctest -N`: 13306 tests, `_NOT_BUILT` 0, FAST 13160, SLOW 115. **FAST 13156 passed, 4 failed** (`/tmp/l2-final-ctest-fast.log`); **SLOW 106 passed, 9 failed** (`/tmp/l2-final-ctest-slow.log`). Every failure is attributed below; none to this track |
+
+**Final-tree FAST failures (4) — all baseline-red:**
+
+| Test | Attribution |
+| --- | --- |
+| `the mission family is wired into every surface` | unchanged from the pre-rebase run (see the Phase 3 table) |
+| `test_mixed_swarm_w4_34::expression line edits validate for real…` | unchanged |
+| `test_buildci_swarm_w6b_01::… scientific-recipe preflight operators match executable stages` | unchanged |
+| `M2 Batch B Dialogs Structure and Reset Verification` (`ProductImportDialog`, `REQUIRE( dlg.minimumWidth() >= 500 )` → 0) | **arrived with the rebase**: upstream `8e6efac529` (R2-T1, #2925-#2928) removed `setMinimumWidth( 560 )` from `src/app/dialogs/product_import_dialog.cpp`; `tests/test_m2_dialog_stress.cpp` and the dialog sources are identical to `origin/master` on this branch (`git diff --stat origin/master -- <dialog files> <test>` → empty) |
+
+The fourth pre-rebase FAST failure (`tests use the harness-pinned Python interpreter`) passes on the final tree.
+
+**Final-tree SLOW failures (9):** the same nine tests as the Phase 3 run, with the same output; attribution unchanged (five reproduced on the master-equivalent build, one upstream record, one upstream D-060, two host interpreter).
+
+## Phase 4 — WP D (2026-12-27)
+
+| Claim | Command | Exit | Result |
+| --- | --- | --- | --- |
+| seam header moved | `git mv src/data/internal/network_probe.h src/data/providers/data_source_probe.h` | 0 | gate 5: `ls src/data/internal/network_probe.h` → "没有那个文件或目录" |
+| callers | 9 include lines (display host header, `data_manager.cpp`, 5 providers, 2 tests) + registry line `data: providers/data_source_probe.h` | — | `git grep internal/network_probe` → 0 |
+| gates | `check_includes.py --json --deferred cmake/include-deferred.json --direction` | 0 | privacy 0 · unmapped 0 · direction ok (2 waived) · stale 0 |
+| README | `grep -c check_includes scripts/dev/README.md` | 0 | 1 row in the tools table |
+| module map | regenerated after the final configure (see the bridge table) | 0 | 385 lines; registry check OK |
+| build + tests | covered by the rebased-tree full build and the final FAST/SLOW runs above (WP D's changes are one file move and nine include lines) | 0 / 8 | see above |
+| behaviour pins for the seam | `ctest -R 'network_probe\|remote_map\|xyz_source\|wms\|project_context_remote'` within the FAST suite | — | all FAST-labelled cases in those families passed (none among the 4 failures) |
 
 ## Phase 5 — certification (filled when done)
 
@@ -146,6 +183,8 @@ Lesson recorded: two headers were classified "vestigial" from too narrow a usage
 - §6 leftovers carried from #2879 unchanged: qgis_core/qgis_gui monoliths, 58 forward references, tests compiling production sources, processing's 146-header public surface narrowing (recorded if it shrinks incidentally in WP C), planner/preflight/repair_planner digest wrappers (D-002), Qt as a second SHA-256 provider (layer1 D-023).
 - `repair_planner → platform` undeclared dep (1 directive) — baseline red owned by #2879's wrapper pattern; out of write scope (D-002).
 - `processing` framework files including `operators/runtime/nvml_inventory.h` (1 site) — pre-existing cross-module include not part of the operators→processing gate measure; left untouched.
+- **Link-level upward dependency the include gate cannot see:** `src/geospatial/stac/publish/stac_item_writer.cpp` (L0) resolves `sicnu::outputs::findArchiveEntry` / `verifyColdCopy` from `sicnu_processing` (L2). Pre-existing on master (same two symbols plus `sha256HexFile`); this track removed the include and the third symbol, not the dependency. Resolving it means moving the cold-manifest verification machinery down or injecting it — an outputs-management decision (D-016).
+- **Windows DLL-boundary behaviour of the two seam relocations is not exercisable on this Linux host** (D-016): `setAtomicAlgorithmProvider` follows the processing DLL's `WINDOWS_EXPORT_ALL_SYMBOLS` idiom; `sicnu_contracts` functions moved into a static archive. Marked not-executed.
 - `sicnu_discover_tests` PRE_TEST discovery writes shared `_tests.cmake` files without a lock: two concurrent ctest processes (any two agents sharing one build tree) corrupt each other. Fixing it (a per-process output name or a lock) belongs to the test-infrastructure owner.
 - `sicnu::data::internal` remains the namespace of the public probe seam after WP D moves the header out of `internal/`: the namespace is shared with `source_provider.h` / `catalog_record_store.h`, which genuinely stay internal, so a probe-only rename would split one namespace across two meanings.
 - The three depends_on-closure pairs in `modules.py includes` (faultlab/grader/repair_planner → platform; header-only digest include, `digest.cpp` compiled in, no link edge) persist from baseline. WP A moved grader's include from its wrapper header into two TUs, so its directive count reads 1 → 2; the pair itself is unchanged. Declaring `platform` in those modules' `depends_on` is outside this track's registry write scope ("file moves and target adjustments only").

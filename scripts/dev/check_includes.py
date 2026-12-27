@@ -45,7 +45,7 @@ include":
     session, app_shell): an in-family include, not a cross-module one;
   * otherwise it must be covered by some module's declared surface (the
     top-level headers of a declared directory, or an explicit claim such as
-    `processing: framework/runtime_paths.h`).
+    `operators: framework/runtime_paths.h`).
 
 Anything else is a site like any other private include, reported with the
 owner `unowned` and listed under `unmapped_target_headers`.
