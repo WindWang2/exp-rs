@@ -520,7 +520,8 @@ sicnu::agent_loop::DecisionRecord journalDecision(const std::string &sessionId,
     d.sessionId = sessionId;
     d.stage = stage;
     d.reason = "hand-built journal entry for reconciler tests";
-    d.selected["action"] = action;
+    if (!action.empty())
+        d.selected["action"] = action;
     if (!runId.empty())
         d.inputs["run_id"] = runId;
     return d;
@@ -566,6 +567,21 @@ TEST_CASE("agent_ops resume reconciler projects loop resume authority (pre-plan 
     REQUIRE_FALSE(afterExecute.resumable);
     REQUIRE(afterExecute.reasonCode == "RESUME_PAST_PLAN_SEAM");
     REQUIRE(afterExecute.submittedRunIds.count("run-abc") == 1);
+
+    // A legacy empty selected object remains journal-parse compatible, but
+    // pairing it with inputs.run_id is ambiguous recovery evidence: the
+    // reconciler must require review instead of silently dropping the run.
+    sicnu::agent_loop::SessionJournal ambiguous("sess-ambiguous-run");
+    REQUIRE(ambiguous.append("stage_enter", "execute", {}, 1));
+    REQUIRE(ambiguous.append("decision", "execute", {}, 2,
+                             journalDecision("sess-ambiguous-run", "execute", "dec-legacy", {},
+                                             "run-legacy-1")));
+    const auto ambiguousResult = recon.reconcile(ambiguous);
+    REQUIRE_FALSE(ambiguousResult.ok);
+    REQUIRE_FALSE(ambiguousResult.resumable);
+    REQUIRE(ambiguousResult.reasonCode == "CORRUPTED_OR_AMBIGUOUS_JOURNAL");
+    REQUIRE(ambiguousResult.duplicateSubmitRisk);
+    REQUIRE(ambiguousResult.details["ambiguous_run_id"].asString() == "run-legacy-1");
 
     // A terminal abort that already journaled an execute "run" decision
     // submitted that run. Naming the session again must not start it twice.

@@ -20,6 +20,8 @@
 
 #include <qgswmscapabilities.h>
 
+#include <vector>
+
 namespace
 {
 
@@ -65,18 +67,29 @@ class ScriptedServer
             const int headEnd = m_buffer.indexOf( "\r\n\r\n" );
             const QByteArray head = m_buffer.left( headEnd );
             m_buffer.clear();
-            if ( head.startsWith( "GET " ) )
+            RequestRecord record;
+            const QList<QByteArray> lines = head.split( '\n' );
+            if ( !lines.isEmpty() && lines.first().startsWith( "GET " ) )
             {
-              const QByteArray line = head.mid( 4 );
+              const QByteArray line = lines.first().mid( 4 );
               const int sp = line.indexOf( ' ' );
-              m_lastPath = QString::fromUtf8( line.left( sp > 0 ? sp : line.size() ) );
+              record.path = QString::fromUtf8( line.left( sp > 0 ? sp : line.size() ) );
             }
-            if ( head.contains( "Authorization:" ) )
+            // HTTP field names are case-insensitive. Qt 6.8 emits lowercase
+            // "authorization", so a byte-exact search for "Authorization:"
+            // makes the fixture blind to the very header it is measuring.
+            for ( const QByteArray &rawLine : lines.mid( 1 ) )
             {
-              const int at = head.indexOf( "Authorization:" );
-              const int eol = head.indexOf( "\r\n", at );
-              m_lastAuthorization = QString::fromUtf8( head.mid( at + 15, eol - at - 15 ).trimmed() );
+              const QByteArray line = rawLine.endsWith( '\r' ) ? rawLine.left( rawLine.size() - 1 ) : rawLine;
+              const int colon = line.indexOf( ':' );
+              if ( colon <= 0 )
+                continue;
+              if ( line.left( colon ).trimmed().toLower() == "authorization" )
+                record.authorization = QString::fromUtf8( line.mid( colon + 1 ).trimmed() );
             }
+            m_lastPath = record.path;
+            m_lastAuthorization = record.authorization;
+            m_requestRecords.push_back( record );
             ++m_requests;
             respond( socket );
           } );
@@ -97,8 +110,21 @@ class ScriptedServer
     int requests() const { return m_requests; }
     QString lastPath() const { return m_lastPath; }
     QString lastAuthorization() const { return m_lastAuthorization; }
+    QString authorizationForPath( const QString &path ) const
+    {
+      for ( auto it = m_requestRecords.crbegin(); it != m_requestRecords.crend(); ++it )
+        if ( it->path == path )
+          return it->authorization;
+      return {};
+    }
 
   private:
+    struct RequestRecord
+    {
+      QString path;
+      QString authorization;
+    };
+
     void respond( QTcpSocket *socket )
     {
       if ( m_mode == Mode::RedirectThen200 && m_requests == 1 )
@@ -127,6 +153,7 @@ class ScriptedServer
     QByteArray m_buffer;
     QString m_lastPath;
     QString m_lastAuthorization;
+    std::vector<RequestRecord> m_requestRecords;
     int m_requests = 0;
 };
 
@@ -178,8 +205,13 @@ TEST_CASE( "a same-origin capabilities redirect still authenticates (#2844)",
   REQUIRE( ok );
   CHECK( download.response() == kSmallCaps );
   // Same authority (same host:port): the Basic credentials legitimately ride
-  // along on the redirected hop.
-  CHECK( origin.lastAuthorization().contains( QLatin1String( "Basic " ) ) );
+  // along on the redirected hop. Assert the header on the redirected path
+  // itself: the first /wms request always carries it, so a shared "last seen"
+  // value would not prove that the second hop replayed it.
+  const QString redirectedAuthorization =
+    origin.authorizationForPath( QStringLiteral( "/wms/caps2" ) );
+  INFO( "redirected authorization header: '" + redirectedAuthorization.toStdString() + "'" );
+  CHECK( redirectedAuthorization.contains( QLatin1String( "Basic " ) ) );
 }
 
 TEST_CASE( "credentials stay off an attacker origin across a two-hop chain (#2844)",
@@ -213,7 +245,9 @@ TEST_CASE( "credentials stay off an attacker origin across a two-hop chain (#284
 
   // The decisive assertion: the attacker-origin SECOND hop never saw the
   // Basic secret either.
-  INFO( "attacker authorization header: '" + attacker.lastAuthorization().toStdString() + "'" );
-  CHECK( attacker.lastAuthorization().isEmpty() );
-  CHECK( attacker.lastAuthorization().toStdString().find( "Q0FOQVJZ" ) == std::string::npos );
+  const QString secondHopAuthorization =
+    attacker.authorizationForPath( QStringLiteral( "/wms/caps2" ) );
+  INFO( "attacker second-hop authorization header: '" + secondHopAuthorization.toStdString() + "'" );
+  CHECK( secondHopAuthorization.isEmpty() );
+  CHECK( secondHopAuthorization.toStdString().find( "Q0FOQVJZ" ) == std::string::npos );
 }

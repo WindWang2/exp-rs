@@ -320,7 +320,7 @@ TEST_CASE( "copilot gate decodes a string-encoded argument blob through the boun
 TEST_CASE( "copilot gate degrades a depth-bombed argument blob to the unexpanded string",
            "[agent][jsonio_sites][copilot_tool_gate]" )
 {
-  const std::string bomb( 500, '[' );
+  const std::string bomb = deepNestedArray( 500 );
   const Json::Value arguments{ Json::Value{ bomb } };
   Json::Value decoded;
   REQUIRE_NOTHROW( decoded = sicnu::agent::copilot_gate::decodeStringArguments( arguments ) );
@@ -348,7 +348,7 @@ TEST_CASE( "parseAutonomyPolicyJson projects a minimal policy document through t
 TEST_CASE( "parseAutonomyPolicyJson turns a depth bomb into the typed parse-failure marker",
            "[agent][jsonio_sites][autonomy_policy]" )
 {
-  const std::string bomb( 500, '[' );
+  const std::string bomb = deepNestedArray( 500 );
   const sicnu::agent::autonomy::AutonomyPolicyParseResult result =
       sicnu::agent::autonomy::parseAutonomyPolicyJson( bomb );
   REQUIRE_FALSE( result.errors.empty() );

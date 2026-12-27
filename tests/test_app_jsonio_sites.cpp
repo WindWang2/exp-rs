@@ -13,6 +13,8 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <string>
+
 namespace
 {
 
@@ -43,6 +45,16 @@ QJsonObject stacItemWithNoiseDepth( int depth )
   return item;
 }
 
+// Balanced nested-object text: depth counts the outermost object wrapper, so
+// depth == jsoncpp stackLimit is the first failing input.
+std::string deepNestedObject( int depth )
+{
+  std::string text = "1";
+  for ( int i = 0; i < depth; ++i )
+    text = std::string( "{\"x\":" ) + text + "}";
+  return text;
+}
+
 } // namespace
 
 TEST_CASE( "selectCogHref returns the COG asset href through the bounded reader",
@@ -66,16 +78,19 @@ TEST_CASE( "selectCogHref refuses a nesting bomb as an empty result, without thr
 TEST_CASE( "selectCogHref keeps depth-64 items parseable (pin equals the reader bound)",
            "[app][jsonio_sites][stac_client]" )
 {
-  // A document at the pin boundary parses fine: the item payload sits inside
-  // 64 wrapper levels, still within the bounded reader's acceptance.
-  const QString href = StacClient::selectCogHref( stacItemWithNoiseDepth( 30 ) );
+  // For this fixture's root/noise shape, loop depth 62 is the deepest
+  // parseable STAC item under the pinned 64-level reader and 63 is the first
+  // typed refusal. Both inputs are syntactically complete, so the contrast
+  // isolates the depth pin rather than malformed-JSON handling.
+  const QString href = StacClient::selectCogHref( stacItemWithNoiseDepth( 62 ) );
   REQUIRE( href == QStringLiteral( "/vsicurl/https://example.org/a.tif" ) );
+  CHECK( StacClient::selectCogHref( stacItemWithNoiseDepth( 63 ) ).isEmpty() );
 }
 
 TEST_CASE( "prepareLabOperatorLaunch rejects a depth-bombed params document with the typed parse issue",
            "[app][jsonio_sites][lab_operator_launch]" )
 {
-  const std::string bomb( 500, '[' );
+  const std::string bomb = deepNestedObject( 256 );
   const sicnu::app::teaching::LabOperatorLaunchPlan plan =
       sicnu::app::teaching::prepareLabOperatorLaunch( QStringLiteral( "rs:recode" ),
                                                       QString::fromStdString( bomb ) );
@@ -109,8 +124,19 @@ TEST_CASE( "parseLabPrefillParams projects a well-formed prefill document and re
   CHECK( ok.isObject() );
   CHECK( ok["band"].asInt() == 2 );
 
+  // Pin boundary for the 256-level reader: 255 nested object levels remain
+  // parseable; 256 is the first depth-only refusal. Both documents are
+  // syntactically complete, so a malformed-input parse error cannot mask a
+  // missing depth pin.
+  error.clear();
+  const Json::Value boundary = sicnu::app::teaching::parseLabPrefillParams(
+      QString::fromStdString( deepNestedObject( 255 ) ), &error );
+  CHECK( error.empty() );
+  CHECK( boundary.isObject() );
+
+  error.clear();
   const Json::Value bomb = sicnu::app::teaching::parseLabPrefillParams(
-      QString::fromStdString( std::string( 500, '[' ) ), &error );
+      QString::fromStdString( deepNestedObject( 256 ) ), &error );
   CHECK( bomb.isNull() );
   CHECK_FALSE( error.empty() );
 }
