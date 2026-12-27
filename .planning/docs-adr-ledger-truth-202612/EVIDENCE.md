@@ -19,11 +19,42 @@
 
 ## Phase 1 — 工作包 A（检查脚本）
 
-（Phase 1 执行时填写）
+| 断言 | 命令 | 结果 / 退出码 |
+| --- | --- | --- |
+| 语法自检 | `python3 -m py_compile scripts/dev/check_adr_ledger.py` | OK，exit 0 |
+| 基线三检（任意 cwd，/tmp 下运行） | `python3 …/scripts/dev/check_adr_ledger.py` | `duplicates=1 index_missing=6 broken_links=0` + 明细（duplicate 0213 两文件；6 条 not-in-Complete-index），exit 1 —— 与 Phase 0 手工 comm 比对完全一致 |
+| `--json` 模式 | `python3 scripts/dev/check_adr_ledger.py --json` | 摘要行 + JSON（`numbered_files: 201`，三个明细数组），exit 1 |
+| commit | `21bc060fa3`；`git status --porcelain` 当时输出：`?? scripts/dev/check_adr_ledger.py` | rebase origin/master → "分支最新" |
 
 ## Phase 2 — 工作包 B（0213 撞号处置）
 
-（Phase 2 执行时填写）
+| 断言 | 命令 | 结果 / 退出码 |
+| --- | --- | --- |
+| 重命名 | `git mv docs/adr/0213-session-resilience.md docs/adr/0219-session-resilience.md` + 头部改 `# ADR 0219` + 加 `Renumbered from 0213` 行 | 完成；`head -7` 见正文 |
+| 引用更新 | `docs/development/session-resilience.md`（:5 链接+编号、:37 `ADR 0213 D2`→`0219`）、`docs/ui-architecture.md`（:1050 会话契约句 `ADR 0213`→`0219`）、`CHANGELOG.md`（:261 `ADR 0213 +`→`0219 +`、:286 文件名 token→`0219-session-resilience.md`） | python 替换全部带 assert，exit 0 |
+| README 映射 | 映射表尾新增 `\| 0213 \| 0213-run-history-record.md \| 0213-session-resilience.md → 0219-session-resilience.md \|` + 第二批 dedup 说明段（含 check_adr_ledger.py 指针） | 替换带 assert，exit 0 |
+| 中间态三检 | `python3 scripts/dev/check_adr_ledger.py` | `duplicates=0 index_missing=6 broken_links=0`（0213 重复已消除；索引缺项待 Phase 3 补齐） |
+| commit | 本 WP 提交（哈希见 git log）；`git status --porcelain` 全量输出：` M .gitignore→已在前次提交`无——实际输出见下 | 见下 |
+
+`git status --porcelain`（WP-B 提交前实输出，已全部入该次提交）：
+
+```
+ M CHANGELOG.md
+ M docs/adr/README.md
+ M docs/development/session-resilience.md
+ M docs/ui-architecture.md
+ R docs/adr/0213-session-resilience.md -> docs/adr/0219-session-resilience.md
+ M .planning/docs-adr-ledger-truth-202612/EVIDENCE.md
+```
+
+### 范围外记录（OUT_OF_SCOPE，gate 7 路径内零改动）
+
+裸编号 `(ADR 0213)` 注释在 `src/**`/`tests/**` 各 1 处按**语义**应指 session-resilience，但 GOAL 对 src/tests 只允许"文件名引用的替换"、gate 7 要求 `src tests cmake pi` 零 diff → 本 track 不改，留待下一个代码 track 顺带修正（零运行时影响，仅注释指针）：
+
+- `src/app/session/recent_projects.cpp:133` — `(ADR 0213)` → 应为 0219
+- `tests/test_recent_projects.cpp:202` — `(ADR 0213 / review F-09)` → 应为 0219
+
+其余全部裸编号 `ADR 0213`（CHANGELOG :25/:164/:186/:366、docs/cli/history.md、conversation-recovery.md、ui-architecture :976/:1022、src 各注释、tests 注释）语义均指 run-history-record，保留 0213 正确无需动。
 
 ## Phase 3 — 工作包 C（决策迁入 + 索引）
 

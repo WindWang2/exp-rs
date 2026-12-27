@@ -6,6 +6,13 @@ the original number; later files were renumbered from 0179 upward.
 Filename and the first-line `# ADR NNNN` header were updated together;
 cross-references to renamed files were updated in place.
 
+A second collision — 0213, reserved by two fifth-wave tracks within seven
+minutes of each other — was resolved 2026-12-27 (docs-adr-ledger-truth
+track): the earlier-merged run-history ADR keeps 0213; the
+session-resilience ADR was renumbered to 0219 (slug unchanged, header notes
+`renumbered from 0213`). Numbering is unique again; the check is
+`python scripts/dev/check_adr_ledger.py`.
+
 | Original number | Kept | Renumbered to |
 | --- | --- | --- |
 | 0130 | `0130-scientific-algorithms-foundation-4.md` | `0130-unified-application-shell.md` → `0179-unified-application-shell.md`, `0130-cartography-design-tokens.md` → `0180-cartography-design-tokens.md`, `0130-data-plane-runtime-reliability-4.md` → `0181-data-plane-runtime-reliability-4.md`, `0130-plugin-lifecycle-unload-safety-and-containment.md` → `0182-plugin-lifecycle-unload-safety-and-containment.md`, `0130-harness-4.md` → `0183-harness-4.md`, `0130-model-runtime-platform-4.md` → `0184-model-runtime-platform-4.md`, `0130-geospatial-io-foundation-4.md` → `0185-geospatial-io-foundation-4.md` |
@@ -27,6 +34,7 @@ cross-references to renamed files were updated in place.
 | 0172 | `0172-unified-scientific-verifier.md` | `0172-scientific-inspector-ui.md` → `0209-scientific-inspector-ui.md` |
 | 0174 | `0174-process-aware-experiment-grader.md` | `0174-experiment-debugger-14.md` → `0210-experiment-debugger-14.md` |
 | 0177 | `0177-workflow-durability-crash-lock-cache.md` | `0177-cli-error-contract-vs-agent-envelope-adapter.md` → `0211-cli-error-contract-vs-agent-envelope-adapter.md` |
+| 0213 | `0213-run-history-record.md` | `0213-session-resilience.md` → `0219-session-resilience.md` |
 
 ## Complete index
 
