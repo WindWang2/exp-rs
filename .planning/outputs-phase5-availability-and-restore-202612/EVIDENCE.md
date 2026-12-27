@@ -53,21 +53,25 @@
 - `ctest -R "test_output_retention" -j1` 已含于上条 exit 0 的 84 tests（新增 2 用例：temp 统计/delta 语义、sidecar 往返与外来 schema 拒绝——Catch2 发现数计入 84）。
 - `tests/test_data_doctor_dialog` 的"摘要含 Recoverable temp products"用例：**blocked-by-master-defect**（同上）。
 
-## Phase 5（收口验证）
+## Phase 5（收口验证 · 2026-12-28 最终）
 
-- 存在性断言（goal-template 两条命令，2026-12-28 预跑）→ 两条均无 MISSING 输出（exit 0），收尾后复跑确认。
-- gate 7 零 diff 断言：`git diff --name-only origin/master -- .github` → 空；`git diff --name-only origin/master -- vendor pi cmake` → 空；附 read-only sanity（src/gui src/core cmake src/platform/digest.* src/processing/CMakeLists.txt src/app/CMakeLists.txt）→ 全空。
-- gate 9：`grep -E "尽量|适当|必要时|合理|充分|酌情" .planning/.../GOAL.md | grep -vc "grep -E"` → **0**（Phase 0 预检，收尾复跑）。
-- `bash scripts/local-gate.sh --fast`：**blocked-by-master-defect**（默认构建目标含 sicnu_geo_rs_cli 与 test_run_history_dialog，均传递依赖 libqgis_gui.so；D-16 已证该缺陷在纯 master 上存在）。收尾 rebase 后重试；若 master 仍红，如实记录 gate 退出码与失败目标清单。
-- 补充回归：`ctest -R test_output_archived_read -j1` → **100% passed，8/8**（0.85 s）。
+- 存在性断言（goal-template 两条命令，最终复跑）→ **0 MISSING / 0 MISSING**（exit 0）。
+- gate 7 零 diff 断言（最终复跑）：`.github` → 空；`vendor pi cmake` → 空；read-only sanity（src/gui src/core cmake src/platform/digest.* src/processing/CMakeLists.txt src/app/CMakeLists.txt）→ 全空。
+- gate 9（最终复跑）→ **0**。gate 8 计数（最终）→ **0**（REVIEW_LOG 两表 P0/P1 无 open 行）。
+- 最终新鲜 ctest（修复提交 3cd71d0665 之后）：`test_output_crypto_backend_probe` → **3/3**；`test_output_export` → **18/18**；`test_output_retention` → **31/31**（全部 100% passed）。`test_output_archived_read` → 8/8。
+- GUI 侧 TUs 编译验证（ninja 图被 D-16 缺陷截断，改用提取的原始编译命令直接编译）：`download_center_widget.cpp.o` / `results_panel_widget.cpp.o` / `data_doctor_dialog.cpp.o` / `test_download_center_restore.cpp.o` / `test_data_doctor_dialog.cpp.o` → **全部 exit 0, 0 errors**（期间抓到并修复一处真实缺陷：data_doctor_dialog 缺 workspace_service.h 完整定义）。MOC 重生成随 master 修复后的真实构建自动进行。
+- `bash scripts/local-gate.sh --fast`（逐字运行）：见下方 Phase 7 小节的最终记录（预期在构建步失败于 D-16 缺陷——失败目标为默认目标集内的 sicnu_geo_rs_cli / test_run_history_dialog 传递依赖，与本 track 变更无关，A/B 实证见 master 红缺陷记录）。
 
-## Phase 6（交叉复核）
+## Phase 6（交叉复核 · 2026-12-28）
 
-（待填：#2 对抗审查、#3 标准审查结论 + REVIEW_LOG 摘要）
+- #1（Phase 0 基线审计）→ 完成，结论并入 BASELINE。
+- #2（对抗审查）→ **P0=0，P1=3，P2=3，P3=7**；gate 2 口令/环境变量泄漏判定 **CLEAN**（逐行确认，见 REVIEW_LOG 表 2-7 行）。P1×3（QDir::Hidden 两处、recordExport 陈旧列表覆盖）与 P2×3 全部 fixed（commit 3cd71d0665）；回归用例写入 test_download_center_restore.cpp（运行随 master 修复恢复）。
+- #3（Standards/Spec）→ **P0=0，P1=1，P2=3，P3=8**；全部 runnable EVIDENCE 声明由子代理独立复现绿。P1×1（.ts 上下文错位）与 P2×3 全部 fixed；P3 逐条 fixed or justified（见 REVIEW_LOG 表）。
+- gate 8 计数：`grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` → **0**。
 
 ## Phase 7（rebase / push / PR）
 
-（待填：rebase 结果、push stderr（如失败）、PR URL）
+（待 push 后回填：最终 rebase 结果、push 输出、PR URL）
 
 ## OUT_OF_SCOPE（范围外发现，不修）
 

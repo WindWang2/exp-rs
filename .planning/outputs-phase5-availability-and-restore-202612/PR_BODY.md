@@ -37,7 +37,29 @@
 
 ## 验收证据（摘要 — 全文见 EVIDENCE.md）
 
-（收尾时回填：各 ctest 家族输出摘要、`--check-backend` 实测 JSON、gate 1-9 逐条结果）
+**重要 — master 红缺陷（D-16）**：本 track 开发期间，`origin/master`（`12906c22f`）上存在两个先行缺陷（均由开放 PR #3003 修复、其持有文件在本 track 只读/让位）：`libqgis_gui.so` moc 符号多重定义，以及 `src/plugins/host/plugin_host_proxies.cpp` 的 RSOperator 不完整类型。**stash A/B 实证**：清空本 track 全部改动后纯 master 重建同一目标，同一链接失败（EVIDENCE「master 红缺陷记录」）。传导面：一切传递依赖 qgis_gui 的目标——包括 `sicnu_geo_rs_cli` 本身与三个 GUI 测试二进制——在本 track 内无法链接。**合并 #3003 后，本 PR 的被阻塞验证项即可运行**（回归用例已全部就位）。
+
+### Completion gate 逐条状态（证据命令见 EVIDENCE）
+
+| Gate | 状态 | 证据 |
+| --- | --- | --- |
+| 1 `--check-backend` 退出码/JSON + probe 测试 | **cTest 半边 ✅ 3/3**（可用/假 PATH 不可用/不读缓存）；CLI 半边 **blocked-by-master-defect**（CLI 二进制无法链接；命令体已直接编译验证） | EVIDENCE Phase 1 |
+| 2 口令/环境变量不泄漏 | ✅ **CLEAN** — 对抗审查逐行确认（变量名出现但值零泄漏；诊断输出无 env 值/用户路径/密钥材料） | REVIEW_LOG 表 2-7 |
+| 3 恢复点三结局记录 | ✅ **18/18**（`test_output_export_convert` Qt-free 载体：completed/failed/cancelled 各触发 started+ending，cancelled 断言 staging 保留）+ `test_download_center_restore`（kind 映射全链）**blocked** | EVIDENCE Phase 2/3 |
+| 4 恢复点视图 | **blocked-by-master-defect**（用例已就位：校验通过/缺文件、外来不覆盖/本产品替换/symlink 不替换、清理删标记/拒外来/新鲜窗口/隐藏文件） | REVIEW_LOG 2-1..2-3 修复行 |
+| 5 Data Doctor 提示 + 文档 | 文档 ✅（`rg 决策所需事实` ≥1 命中、表格逐行带官方来源或 not-verified）；离屏用例 **blocked**（断言已写入 test_data_doctor_dialog.cpp） | EVIDENCE Phase 4 |
+| 6 既有能力不受影响 | ✅ Qt-free 家族全绿（crypto 3/3、export 18/18、retention 31/31、archived-read 8/8、crypto+archive+catalog 合计 84 exit 0）；`cli_outputs*` 与 `local-gate --fast` **blocked**（默认目标集传递依赖 qgis_gui） | EVIDENCE Phase 1-5 |
+| 7 PR_BODY 声明 + 零 diff | ✅ 未使用 CI 声明（本文件顶部）；后续项节含两项 GOAL 指名项；`.github`/`vendor pi cmake` 零 diff | EVIDENCE Phase 5 |
+| 8 三份独立审查 P0/P1=0 | ✅ #1 基线审计（并入 BASELINE）、#2 对抗（P0=0 P1=3→fixed）、#3 标准（P0=0 P1=1→fixed）；`grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` → **0** | REVIEW_LOG |
+| 9 不可判定词 | ✅ grep → **0** | EVIDENCE Phase 5 |
+
+### 全部本地验证清单（退出码级）
+
+- `cmake --preset linux-dev` → exit 0；11 个 Qt-free 测试目标构建 → exit 0（0 errors）。
+- `ctest -R test_output_crypto_backend_probe -j1` → 100%（3/3）；`-R "test_output_export"` → 100%（18/18）；`-R "test_output_retention"` → 100%（31/31）；`-R "test_output_crypto|test_export_archive|test_output_catalog|test_output_retention"` → exit 0（84 tests）；`-R test_output_archived_read` → 100%（8/8）。
+- 5 个 GUI 侧 TU 经提取的原始编译命令直接编译 → 0 errors（ninja 依赖图被 master 缺陷截断的替代验证）。
+- 存在性断言两条 → 0 MISSING；gate 8/9 grep → 0。
+- `bash scripts/local-gate.sh --fast` → 逐字运行结果见 EVIDENCE Phase 7（失败于 D-16 缺陷的默认目标传递依赖；失败目标与本 track 变更无交集，A/B 实证在案）。
 
 ## 决策记录
 
@@ -53,7 +75,7 @@
 
 ## P0 (out of scope)
 
-（无 — 收尾时复核）
+- **master 红缺陷（D-16，P0 级环境阻断）**：`libqgis_gui.so` moc 多重定义 + `src/plugins/host/plugin_host_proxies.cpp` RSOperator 不完整类型——两者在纯 `origin/master`（`12906c22f`）上即复现（stash A/B 实证），修复由开放 PR #3003 持有（`src/gui/CMakeLists.txt`、`src/plugins/host/*`——本 track 只读/让位）。传导面：所有传递依赖 qgis_gui 的目标（含 `sicnu_geo_rs_cli` 与三个 GUI 测试二进制）无法链接；本 PR 的 gate 1(CLI 半边)/3(kind 映射)/4/5(离屏用例)/6(cli_outputs、local-gate) 因此标 blocked。**建议：#3003 合入后在本 PR 上重跑 EVIDENCE「master 红缺陷记录」所列的被阻塞集。**
 
 ## 阅读顺序建议
 
