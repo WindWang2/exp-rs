@@ -188,6 +188,33 @@ TEST_CASE( "projected bounds transform covers the source envelope", "[io][crs][t
   CHECK( back.maxY == Approx( box.maxY ).margin( 0.1 ) );
 }
 
+TEST_CASE( "forwardBounds refuses envelopes whose edges leave the CRS valid domain",
+           "[io][crs][transform][bounds]" )
+{
+  // EN-16-F17: the pole cannot be expressed in Web Mercator. Edge samples
+  // sitting at latitude 90 used to be silently dropped, shrinking the
+  // published envelope; the bounds transform must refuse instead.
+  const sicnu::geo::Crs wgs84 = sicnu::geo::Crs::fromAuthid( "EPSG:4326" );
+  const sicnu::geo::Crs webMercator = sicnu::geo::Crs::fromAuthid( "EPSG:3857" );
+  const sicnu::geo::CrsTransform transform = sicnu::geo::CrsTransform::create( wgs84, webMercator );
+
+  sicnu::geo::CrsBoundingBox polar;
+  polar.minX = -180.0;
+  polar.minY = 84.0;
+  polar.maxX = 180.0;
+  polar.maxY = 90.0; // the pole itself is outside the projection domain
+  CHECK_THROWS_AS( transform.forwardBounds( polar ), sicnu::geo::GeoError );
+
+  // The same width strictly inside the domain still transforms.
+  sicnu::geo::CrsBoundingBox inside;
+  inside.minX = -180.0;
+  inside.minY = 84.0;
+  inside.maxX = 180.0;
+  inside.maxY = 89.0;
+  const sicnu::geo::CrsBoundingBox bounds = transform.forwardBounds( inside );
+  CHECK( bounds.maxY > bounds.minY );
+}
+
 TEST_CASE( "transform between incompatible CRS declarations surfaces TransformFailed", "[io][crs][transform]" )
 {
   // Two unbound-datums geographic CRS with different ellipsoids: PROJ either
