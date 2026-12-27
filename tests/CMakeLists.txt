@@ -943,7 +943,6 @@ target_link_libraries(test_algorithm_meta_primary_kind PRIVATE
 # Track 02 WP D — STAC COG badge + remote range validation (local HTTP fixture).
 sicnu_add_dialog_test(test_stac_cog_validation
   ${CMAKE_SOURCE_DIR}/tests/support/http_range_server.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
   EXTRA_LIBS sicnu_geospatial Qt6::Network
   TEST_PREFIX "test_stac_cog_validation::"
 )
@@ -952,11 +951,14 @@ target_link_libraries(test_stac_cog_validation PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
+target_link_libraries(test_stac_cog_validation PRIVATE
+  test_fixture_dialog_forms
+)
 # Phase-2 WP D — whole-item / whole-page batch COG validation + JSON export
 # (same local-loopback fixture discipline; cog_batch rides the geospatial lib).
 sicnu_add_dialog_test(test_stac_cog_batch
   ${CMAKE_SOURCE_DIR}/tests/support/http_range_server.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
   EXTRA_LIBS sicnu_geospatial
   TEST_PREFIX "test_stac_cog_batch::"
 )
@@ -964,6 +966,10 @@ sicnu_add_dialog_test(test_stac_cog_batch
 target_link_libraries(test_stac_cog_batch PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_stac_cog_batch PRIVATE
+  test_fixture_dialog_forms
 )
 # RS14-07 Parameter Sensitivity & Uncertainty Studio (light study targets).
 sicnu_add_study_test(test_study_spec)
@@ -2007,7 +2013,6 @@ add_executable(test_ui_task_center_contract
   # AsyncAlgorithmRunner's implementation is compiled directly into the test
   # (a deprecated legacy type not built into any library). async_runner_base.cpp is
   # the out-of-line TU that forces the base class's moc (signals) into the link.
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_algorithm_runner.cpp
 )
 target_link_libraries(test_ui_task_center_contract PRIVATE
   Catch2::Catch2WithMain
@@ -2030,9 +2035,12 @@ target_link_libraries(test_ui_task_center_contract PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
+target_link_libraries(test_ui_task_center_contract PRIVATE
+  test_fixture_dialog_forms
+)
 add_executable(test_async_algorithm_runner
   test_async_algorithm_runner.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_algorithm_runner.cpp
 )
 target_link_libraries(test_async_algorithm_runner PRIVATE
   Catch2::Catch2WithMain
@@ -2052,6 +2060,10 @@ sicnu_discover_tests(test_async_algorithm_runner)
 target_link_libraries(test_async_algorithm_runner PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_async_algorithm_runner PRIVATE
+  test_fixture_dialog_forms
 )
 add_executable(test_theme_selector_parity
   test_theme_selector_parity.cpp
@@ -8264,7 +8276,7 @@ target_link_libraries(test_global_help_tips PRIVATE
 )
   # RS Studio Help System & User Guide verification suite
   add_executable(test_help_system test_help_system.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/help_viewer_dialog.cpp)
+   )
   target_link_libraries(test_help_system PRIVATE
     sicnu_ui_language
     Catch2::Catch2WithMain
@@ -8288,6 +8300,10 @@ target_link_libraries(test_global_help_tips PRIVATE
 target_link_libraries(test_help_system PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_help_system PRIVATE
+  test_fixture_dialog_forms
 )
   # Layout Designer & Tools verification suite
   add_executable(test_layout_designer test_layout_designer.cpp
@@ -8753,7 +8769,6 @@ target_link_libraries(test_classify_workflow_controller PRIVATE
 
   # Classification accuracy panel wiring tests (#326)
   add_executable(test_accuracy_panel_wiring test_accuracy_panel_wiring.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/classification/rs_accuracy_panel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/classification/rs_classify_workflow_controller.cpp
   )
   target_link_libraries(test_accuracy_panel_wiring PRIVATE
@@ -8780,6 +8795,10 @@ target_link_libraries(test_classify_workflow_controller PRIVATE
 target_link_libraries(test_accuracy_panel_wiring PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_accuracy_panel_wiring PRIVATE
+  test_fixture_dialog_forms
 )
   # Classification workflow — post-process pure operators (sieve/majority/clump/recode).
   add_executable(test_post_process test_post_process.cpp)
@@ -10092,7 +10111,6 @@ target_link_libraries(test_display_stretch PRIVATE
 # Display stretch panel — algorithm switch / deleted-layer safety (UAF regression)
 add_executable(test_histogram_stretch_widget
   test_histogram_stretch_widget.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/widgets/histogram_stretch_widget.cpp
 )
 target_link_libraries(test_histogram_stretch_widget PRIVATE
   Catch2::Catch2WithMain
@@ -10122,6 +10140,10 @@ target_link_libraries(test_histogram_stretch_widget PRIVATE
 
 target_link_libraries(test_histogram_stretch_widget PRIVATE
   test_fixture_display_stretch
+)
+
+target_link_libraries(test_histogram_stretch_widget PRIVATE
+  test_fixture_dialog_forms
 )
 
 # Guided Workflow Widget tests — the LabSpec data layer AND the widget's own
@@ -11642,7 +11664,6 @@ sicnu_discover_tests(test_cn_product_fixtures)
 # Landsat + Sentinel-2 fixtures, sensor-agnostic dialog).
 add_executable(test_product_import_dialog
   test_product_import_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/product_import_dialog.cpp
   # product_import_dialog.cpp calls SicnuDialogHelp::htmlForTool/shortForTool/tip,
   # whose impls live in dialog_help_catalog.cpp. The other dialog tests
   # (lines ~1739/2844/3267) already compile it; this target was missing it,
@@ -11672,11 +11693,14 @@ target_link_libraries(test_product_import_dialog PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
+target_link_libraries(test_product_import_dialog PRIVATE
+  test_fixture_dialog_forms
+)
 # Orthorectification dialog tests - headless param building over the
 # gdal:orthorectification operator contract (mirrors the base-class test's
 # JobEngine-backed dependency chain).
 sicnu_add_dialog_test(test_orthorectification_dialog
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/orthorectification_dialog.cpp
 )
 
 target_link_libraries(test_orthorectification_dialog PRIVATE
@@ -11684,10 +11708,13 @@ target_link_libraries(test_orthorectification_dialog PRIVATE
   test_fixture_dialog
 )
 
+target_link_libraries(test_orthorectification_dialog PRIVATE
+  test_fixture_dialog_forms
+)
+
 # Batch processing dialog — RS-operator listing and per-file batch execution
 add_executable(test_batch_processing_dialog
   test_batch_processing_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/batch_processing_dialog.cpp
 )
 target_link_libraries(test_batch_processing_dialog PRIVATE
   Catch2::Catch2WithMain
@@ -11716,6 +11743,10 @@ sicnu_discover_tests(test_batch_processing_dialog)
 target_link_libraries(test_batch_processing_dialog PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_batch_processing_dialog PRIVATE
+  test_fixture_dialog_forms
 )
 # Dialog grid-preflight helper — shared pre-run compatibility check
 add_executable(test_grid_compat_dialog_utils
@@ -11752,7 +11783,6 @@ target_link_libraries(test_grid_compat_dialog_utils PRIVATE
 )
 # Change-detection dialog — method/mask parameter alignment with the backend
 sicnu_add_dialog_test(test_change_detection_dialog
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/change_detection_dialog.cpp
 )
 
 target_link_libraries(test_change_detection_dialog PRIVATE
@@ -11760,9 +11790,16 @@ target_link_libraries(test_change_detection_dialog PRIVATE
   test_fixture_dialog
 )
 
+target_link_libraries(test_change_detection_dialog PRIVATE
+  test_fixture_dialog_forms
+)
+
 # Apply-mask dialog — operator JSON assembly from widget state
 sicnu_add_dialog_test(test_apply_mask_dialog
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/apply_mask_dialog.cpp
+)
+
+target_link_libraries(test_apply_mask_dialog PRIVATE
+  test_fixture_dialog_forms
 )
 
 # Outputs encryption track (GOAL 04 / WP-C): ExportCryptoDialog offscreen —
@@ -11775,7 +11812,6 @@ sicnu_add_dialog_test(test_export_crypto_dialog
 # Spectral library matching dialog — SAM-ranked match table + save round trip
 add_executable(test_spectral_library_dialog
   test_spectral_library_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_library_dialog.cpp
 )
 target_link_libraries(test_spectral_library_dialog PRIVATE
   Catch2::Catch2WithMain
@@ -11805,14 +11841,21 @@ target_link_libraries(test_spectral_library_dialog PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
+target_link_libraries(test_spectral_library_dialog PRIVATE
+  test_fixture_dialog_forms
+)
 # Post-classification comparison dialog — operator JSON assembly
 sicnu_add_dialog_test(test_post_classification_dialog
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/post_classification_dialog.cpp
 )
 
 target_link_libraries(test_post_classification_dialog PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_post_classification_dialog PRIVATE
+  test_fixture_dialog_forms
 )
 
 # Shared band-role selector widget (C5)
@@ -12280,7 +12323,6 @@ sicnu_discover_tests(test_marshal_ui)
 
 # Spectral index dialog — role-based band preselection via BandRoleCombo (C5)
 sicnu_add_dialog_test(test_spectral_index_dialog
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_index_dialog.cpp
 )
 
 target_link_libraries(test_spectral_index_dialog PRIVATE
@@ -12288,42 +12330,14 @@ target_link_libraries(test_spectral_index_dialog PRIVATE
   test_fixture_dialog
 )
 
+target_link_libraries(test_spectral_index_dialog PRIVATE
+  test_fixture_dialog_forms
+)
+
 # M2 processing dialogs empirical stress and adversarial testing suite
 sicnu_add_dialog_test(test_m2_dialog_stress
   MAIN_SOURCE test_raster_processing_dialog_base_main.cpp
   SOURCES
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/atmospheric_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/radiometric_calibration_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/contrast_stretch_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/widgets/histogram_stretch_widget.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/spatial_filter_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/speckle_filter_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_index_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_library_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/band_ratio_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/band_math_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/extract_band_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/qa_mask_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/orthorectification_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/mosaic_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/fusion_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/change_detection_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/pca_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/post_classification_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/terrain_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/apply_mask_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/batch_processing_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/product_import_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/crs_preset_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/crs_presets.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/help_viewer_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/classification/rs_merge_classes_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/classification/rs_post_process_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/classification/rs_post_process_task.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_sift_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_template_match_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_gdal_runner.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_algorithm_runner.cpp
   EXTRA_LIBS
     GDAL::GDAL
     Sicnu::qgis_display
@@ -12339,6 +12353,10 @@ target_link_libraries(test_m2_dialog_stress PRIVATE
 
 target_link_libraries(test_m2_dialog_stress PRIVATE
   test_fixture_gdal_dataset_wrapper
+)
+
+target_link_libraries(test_m2_dialog_stress PRIVATE
+  test_fixture_dialog_forms
 )
 
 # Virtual raster recipe tests - recipe value type + JSON round-trip (#55)
@@ -13086,19 +13104,6 @@ sicnu_discover_tests(test_workflow_artifact_gc)
 
 # Milestone 2 Batch A Dialogs Empirical Challenge Suite
 sicnu_add_dialog_test(test_m2_batch_a_dialogs
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/atmospheric_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/radiometric_calibration_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/contrast_stretch_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spatial_filter_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/speckle_filter_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_index_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_library_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/band_ratio_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/band_math_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/extract_band_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/qa_mask_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_gdal_runner.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/widgets/histogram_stretch_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_types.cpp
   ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_resolve.cpp
   ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_apply.cpp
@@ -13111,30 +13116,14 @@ target_link_libraries(test_m2_batch_a_dialogs PRIVATE
   test_fixture_dialog
 )
 
+target_link_libraries(test_m2_batch_a_dialogs PRIVATE
+  test_fixture_dialog_forms
+)
+
 
 # Milestone 2 Batch B Dialogs Empirical Challenge Suite
 sicnu_add_dialog_test(test_m2_batch_b_dialogs
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/orthorectification_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/mosaic_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/fusion_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/change_detection_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/pca_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/post_classification_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/terrain_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/apply_mask_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/batch_processing_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/product_import_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/crs_preset_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/crs_presets.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/help_viewer_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_merge_classes_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_post_process_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_sift_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_template_match_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/sicnu_algorithm_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/classification/rs_accuracy_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_accuracy_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/classification/rs_classifier_load_dialog.cpp
   EXTRA_LIBS GDAL::GDAL Sicnu::Geospatial qgis_analysis
 )
@@ -13143,13 +13132,20 @@ target_link_libraries(test_m2_batch_b_dialogs PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
+target_link_libraries(test_m2_batch_b_dialogs PRIVATE
+  test_fixture_dialog_forms
+)
 # wave8: QgsProcessingAlgorithmDialogBase::moveShortHelpToTab double free
 # regression (#2875 table 4 item 2) — open an algorithm dialog with short
 # help offscreen and close it; the delete-before-addTab fix must hold.
 sicnu_add_dialog_test(test_gui_wave8_short_help_dialog
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/sicnu_algorithm_dialog.cpp
   TEST_PREFIX "test_gui_wave8_short_help_dialog::"
   EXTRA_LIBS GDAL::GDAL Sicnu::Geospatial qgis_analysis
+)
+
+target_link_libraries(test_gui_wave8_short_help_dialog PRIVATE
+  test_fixture_dialog_forms
 )
 
 # Milestone 3 RsEmptyStateWidget Unit Tests
@@ -17505,6 +17501,121 @@ set(TEST_FIXTURE_APP_PIPELINE_MOC_HEADERS
 qt6_wrap_cpp(TEST_FIXTURE_APP_PIPELINE_MOC_HEADERS_SRCS ${TEST_FIXTURE_APP_PIPELINE_MOC_HEADERS} TARGET test_fixture_app_pipeline)
 target_sources(test_fixture_app_pipeline PRIVATE ${TEST_FIXTURE_APP_PIPELINE_MOC_HEADERS_SRCS})
 
+
+# Test fixture library (test-build-debt track): the concrete algorithm dialog
+# forms (radiometric / filter / band-math / mosaic / classification / georeferencer
+# dialogs, their shared CRS presets and the async runners) that the m2 dialog
+# stress/batch suites and the per-dialog tests each compiled for themselves.
+# Per-header mocs for the Q_OBJECT headers whose implementation TU is a member.
+add_library(test_fixture_dialog_forms STATIC
+  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_accuracy_panel.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_merge_classes_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_post_process_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_post_process_task.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/crs_presets.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/apply_mask_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_algorithm_runner.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_gdal_runner.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/atmospheric_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/band_math_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/band_ratio_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/batch_processing_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/change_detection_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/contrast_stretch_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/crs_preset_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/extract_band_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/fusion_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/help_viewer_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/mosaic_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/orthorectification_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/pca_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/post_classification_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/product_import_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/qa_mask_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/radiometric_calibration_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/sicnu_algorithm_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spatial_filter_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/speckle_filter_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_index_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_library_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/terrain_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_sift_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_template_match_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/widgets/histogram_stretch_widget.cpp
+)
+
+set_target_properties(test_fixture_dialog_forms PROPERTIES AUTOMOC OFF)
+target_link_libraries(test_fixture_dialog_forms PRIVATE
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  GDAL::GDAL
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  Sicnu::qgis_display
+  Sicnu::Geospatial
+  sicnu_jobs
+  sicnu_operators
+  sicnu_task_center
+  sicnu_processing
+  sicnu_data
+  # members reference app_shell (BandRoleCombo / StacClient / AsyncRunnerBase)
+  # and dialog (SicnuUi / RsScanPool / RasterLayerCombo) symbols; both
+  # archives are re-emitted after this one (rule 6).
+  test_fixture_app_shell
+  test_fixture_dialog
+)
+
+target_include_directories(test_fixture_dialog_forms PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_SOURCE_DIR}/src/app/classification
+  ${CMAKE_SOURCE_DIR}/src/app/georeferencer
+  ${CMAKE_BINARY_DIR})
+target_compile_definitions(test_fixture_dialog_forms PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+set(TEST_FIXTURE_DIALOG_FORMS_MOC_HEADERS
+  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_accuracy_panel.h
+  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_merge_classes_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_post_process_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_post_process_task.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/apply_mask_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_algorithm_runner.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_gdal_runner.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/atmospheric_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/band_math_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/band_ratio_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/batch_processing_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/change_detection_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/contrast_stretch_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/crs_preset_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/extract_band_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/fusion_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/help_viewer_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/mosaic_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/orthorectification_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/pca_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/post_classification_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/product_import_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/qa_mask_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/radiometric_calibration_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/sicnu_algorithm_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spatial_filter_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/speckle_filter_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_index_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_library_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/terrain_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_sift_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_template_match_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/widgets/histogram_stretch_widget.h
+)
+qt6_wrap_cpp(TEST_FIXTURE_DIALOG_FORMS_MOC_SRCS ${TEST_FIXTURE_DIALOG_FORMS_MOC_HEADERS} TARGET test_fixture_dialog_forms)
+target_sources(test_fixture_dialog_forms PRIVATE ${TEST_FIXTURE_DIALOG_FORMS_MOC_SRCS})
 # Test fixture library (test-build-debt track): the app-shell surface
 # cluster (widgets / shell adapters / dialogs / panels / preview / STAC
 # browser / MCP server + bridge) that the dialog-family stragglers and the
@@ -17584,6 +17695,9 @@ target_link_libraries(test_fixture_app_shell PRIVATE
   sicnu_operators
   sicnu_agent
   Sicnu::Platform
+  # app_shell members reference dialog members (AsyncRunnerBase callers,
+  # raster_processing_dialog_base); the dialog archive must follow this one.
+  test_fixture_dialog
 )
 
 sicnu_link_jsoncpp(test_fixture_app_shell)
@@ -20220,8 +20334,6 @@ target_link_libraries(test_r21_b_end_to_end PRIVATE
 # test_async_algorithm_runner / test_ui_task_center_contract.
 add_executable(test_r22_workbench_async_runner
   test_r22_workbench_async_runner.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_gdal_runner.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_algorithm_runner.cpp
 )
 target_link_libraries(test_r22_workbench_async_runner PRIVATE
   Catch2::Catch2WithMain
@@ -20242,6 +20354,10 @@ sicnu_discover_tests(test_r22_workbench_async_runner)
 target_link_libraries(test_r22_workbench_async_runner PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_r22_workbench_async_runner PRIVATE
+  test_fixture_dialog_forms
 )
 # --- end R22-05 registration ---
 
@@ -21601,7 +21717,6 @@ target_link_libraries(test_r26_workbench_spectral_ux PRIVATE
 add_executable(test_r26_workbench_roi_histogram
   test_r26_workbench_roi_histogram.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/roi_statistics_widget.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/widgets/histogram_stretch_widget.cpp
 )
 target_link_libraries(test_r26_workbench_roi_histogram PRIVATE
   Catch2::Catch2WithMain
@@ -21633,6 +21748,10 @@ target_link_libraries(test_r26_workbench_roi_histogram PRIVATE
 
 target_link_libraries(test_r26_workbench_roi_histogram PRIVATE
   test_fixture_gdal_dataset_wrapper
+)
+
+target_link_libraries(test_r26_workbench_roi_histogram PRIVATE
+  test_fixture_dialog_forms
 )
 
 # WP1–WP4: classification studio interaction honesty (full window)
@@ -21673,12 +21792,15 @@ target_link_libraries(test_r26_workbench_classification_ux PRIVATE
 )
 # WP8: change-detection dialog terminal-state honesty (+ real operator E2E)
 sicnu_add_dialog_test(test_r26_workbench_dialogs
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/change_detection_dialog.cpp
 )
 
 target_link_libraries(test_r26_workbench_dialogs PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_r26_workbench_dialogs PRIVATE
+  test_fixture_dialog_forms
 )
 # WP9: guided workflow completion honesty
 add_executable(test_r26_workbench_guided
@@ -22243,7 +22365,6 @@ sicnu_discover_tests(test_r27_t04_project_downgrade)
 
 add_executable(test_r27_t04_stac_pagination
   test_r27_t04_stac_pagination.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
 )
 target_link_libraries(test_r27_t04_stac_pagination PRIVATE
   Catch2::Catch2WithMain
@@ -22268,6 +22389,10 @@ sicnu_discover_tests(test_r27_t04_stac_pagination)
 target_link_libraries(test_r27_t04_stac_pagination PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_r27_t04_stac_pagination PRIVATE
+  test_fixture_dialog_forms
 )
 add_executable(test_r27_t04_cross_section_async
   test_r27_t04_cross_section_async.cpp
@@ -23831,7 +23956,6 @@ endif()
 # bilingual guide. Independent target block; no existing block is modified.
 add_executable(test_r31_t03_desktop_delivery
   test_r31_t03_desktop_delivery.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/help_viewer_dialog.cpp
 )
 target_link_libraries(test_r31_t03_desktop_delivery PRIVATE
   Catch2::Catch2WithMain
@@ -23873,10 +23997,13 @@ target_link_libraries(test_r31_t03_desktop_delivery PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
+target_link_libraries(test_r31_t03_desktop_delivery PRIVATE
+  test_fixture_dialog_forms
+)
 add_executable(test_r31_t03_post_process_cancel
   test_r31_t03_post_process_cancel.cpp
   test_r31_t03_post_process_cancel_main.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/classification/rs_post_process_task.cpp
 )
 target_link_libraries(test_r31_t03_post_process_cancel PRIVATE
   Catch2::Catch2
@@ -23902,6 +24029,10 @@ sicnu_discover_tests(test_r31_t03_post_process_cancel
   TIMEOUT 120
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
   TEST_PREFIX "r31_t03_post_process_cancel::")
+
+target_link_libraries(test_r31_t03_post_process_cancel PRIVATE
+  test_fixture_dialog_forms
+)
 
 add_test(NAME test_r31_t03_guide_packaging
   COMMAND "${Python_EXECUTABLE}"

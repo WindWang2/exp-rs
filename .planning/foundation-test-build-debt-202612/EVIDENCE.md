@@ -45,6 +45,7 @@
 | R5 | `test_fixture_workflow_narrow`（14 源 + moc pipeline_run_coordinator）+ `test_fixture_workflow_canvas`（5 源 + 4 moc） | 21 个 workflow 族消费者（/tmp/tbd-r5-consumers.txt） | hits 111→94；447→372 | 前建 exit 0；后建 exit 0（/tmp/tbd-r5-summary.txt） | 21 目标：20 rc=0 + `test_canonical_digest_parity` rc=127（基线红：master 配方下该二进制本就链接失败） | 21 目标：20 rc=0 + 同一目标 rc=127（前后同码）；用例集差集 0 | ✓ |
 | R6 | `test_fixture_experiment_studio`（3 源 + 2 moc；链接面 +qgis_core/+qgis_gui/+sicnu_experiment_studio_live）+ `test_fixture_display_stretch`（5 源）；python_host 夹具撤回（D-024） | 8 个消费者（experiment_studio 5：dock / r28_t04_teardown / r29_t04 ×2 / r30_t07；display 3：display_stretch / histogram_stretch_widget / r26_workbench_roi_histogram） | hits 94→87；372→267 | 前建（R5 态）exit 0；后建迭代 3 次（qgsdockwidget.h → +qgis_gui；`live::*` 未定义 → +sicnu_experiment_studio_live；CMake generate 重复 moc 尾巴 → 清理）→ **exit 0，0 FAILED**（/tmp/tbd-build-r6e.log），`ninja -n` 无待办 | 8/8 rc=0（/tmp/tbd-run-*-r6before.txt） | 8/8 rc=0，用例集差集 0；experiment_studio 4 目标二进制 mtime 10:31、display 4 目标 04:26（输入未变、ninja 判定最新） | ✓ |
 | R7 | `test_fixture_gdal_dataset_wrapper`（1 源；复刻 w4-44 的 `-ffunction-sections -fdata-sections` 编译面）+ `test_fixture_fault_registry`（1 源）+ `test_fixture_atomic_fs`（1 源）+ `test_fixture_algorithm_descriptor`（1 源）+ `test_fixture_app_pipeline`（6 源 + 4 moc）；d17 变量清单 `${D17_ENGINE_SOURCES}`/`${D17_CANVAS_SOURCES}`/`${SICNU_FAULT_REGISTRY_SOURCE}` 删除（成员已在 workflow_narrow / app_pipeline / fault_registry）；三目标 app_shell 覆盖恢复（D-027） | 30 个目标（/tmp/tbd-r7-consumers.txt）：gdal 12（含 w4_44 helper 体、m2 stress）、fault_registry 8、atomic_fs 4、algorithm_descriptor 2、d17 9（8 个去变量 + dag_analysis 补链）、app_pipeline 3；另 stress / batch_a / temporal_pages 恢复 app_shell 链接 | hits 87→75；267→211（真实非暂缓 66 / 172） | 前建（HEAD）exit 1：**test_m2_dialog_stress 链接失败**（R4 回归，D-027）其余 27 目标成功；后建迭代 2 次（w4_44 `shouldFail` 未定义 → 夹具 TU 复刻 section-GC 编译面）→ **exit 0，0 FAILED**（/tmp/tbd-build-r7-after2.log） | 27 目标：25 rc=0 + test_edit_roi_semantics rc=42（基线红）+ stress rc=127（HEAD 链接失败）；batch_a / temporal_pages HEAD 链接失败（/tmp/tbd-audit-6.log） | 30/30 构建成功：27 目标 rc 前后逐一相同、用例集差集 0；batch_a / temporal_pages 转绿 rc=0；stress rc=42 = **master 配方实测基线红**（stash → origin/master 配方构建 → rc=42，5 用例 4 过 1 败 `minimumWidth() >= 500`；R7 态同码、用例集一致，/tmp/tbd-stress-master-summary.txt） | ✓ |
+| R8 | `test_fixture_dialog_forms`（35 源 + 34 moc：算法对话框形态 / 分类与地理配准对话框 / CRS 预设 / 异步 runner）；`test_fixture_app_shell` 声明对 `test_fixture_dialog` 的依赖（D-028） | 25 个消费者（/tmp/tbd-r8-consumers.txt）：m2 stress / batch_a / batch_b + 各对话框自有测试 + help / stac / async runner / classification 消费者 | hits 75→40；211→123（真实非暂缓 31 / 84） | 前建 exit 0（52 步）；后建迭代 3 次（19 处 `undefined reference`：dialog_forms 成员引用 app_shell / dialog 符号 → 夹具链接两档；batch_a 末尾 `app_shell` 成员引用 `RsScanPool` → app_shell 声明 dialog 依赖，发射尾部变为 `dialog_forms > app_shell > dialog`）→ **exit 0，0 FAILED**（/tmp/tbd-build-r8-after3.log） | 25 目标：23 rc=0 + batch_processing_dialog rc=42（基线红）+ stress rc=42（master 配方实测基线红） | 25/25 rc 前后逐一相同，用例集差集 0 | ✓ |
 
 ### R4 基线坏构建清单（51 个，master 既有、前后同为失败或不适用；夹具库修复 49 个）
 
@@ -96,6 +97,14 @@ transformer v1 归因错串 → git revert 重做；configure 级 moc 路径冲�
 - stress 基线实证：`git stash` R7 改动 → `git checkout origin/master -- tests/CMakeLists.txt` → 构建 stress（exit 0）→ 运行 rc=42 → 恢复 → 重建 R7 态（exit 0）→ rc=42，用例集差集空。
 - 债务脚本（R7 后）：`75 unique hits / 211 target compilations`（含幻影；真实非暂缓 66 / 172）。
 - `rs_pipeline_runner.cpp` 不收敛（D-026）。
+
+### R8 证据明细
+
+- 消费者集由解析器（R7 后快照）对 35 个成员的归属取并集：25 个真实目标（含 m2 三目标）；m2 块中保留的 5 个 display 源与 2 个 rs_accuracy 对话框为单消费者源（D-010 不动）。
+- 后态 ①：19 处链接失败，未定义符号全部来自 dialog（SicnuUi::* / SicnuDialogHelp / RasterLayerCombo / RsScanPool / GuiJobHandle）与 app_shell（BandRoleCombo / HistogramWidget / StacClient / AsyncRunnerBase / ComparisonDialog / CrsSelector）——dialog_forms 成员引用这两档的符号，而两档在链接行上位于其前（单遍扫描）。修复：dialog_forms 夹具链接 `test_fixture_app_shell` + `test_fixture_dialog`。
+- 后态 ②：仅剩 batch_a：`app_shell.a(histogram_widget.cpp.o)` 引用 `RsScanPool::instance`。`ninja -t commands` 显示 CMake 发射的尾部恒为 `dialog_forms > dialog > app_shell`（与夹具链接列表顺序无关）→ 最后的 app_shell 成员找不到已扫过的 dialog 档。修复（D-028）：`test_fixture_app_shell` 自身链接 `test_fixture_dialog`（其成员本就引用 dialog-7 符号，D-022 事实），尾部变为 `dialog_forms > app_shell > dialog`。
+- 后态 ③：`AFTER_BUILD=0`、0 FAILED；25 目标 `--list-tests` 与运行 rc 逐一比对（/tmp/tbd-r8-after-summary.txt）。
+- 债务脚本（R8 后）：`40 hits / 123 target compilations`（含幻影；真实非暂缓 31 / 84）。
 
 ## 挂起噪声说明
 

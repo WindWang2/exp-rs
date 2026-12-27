@@ -96,3 +96,6 @@ Phase 0 盘点：前 20 项债务源全部无桩（直译：`tests/support/**` �
 ## D-027 · R4 回归（三目标丢源无夹具链接）的发现与修复（R7）
 R4 变换器从 `test_m2_dialog_stress` / `test_m2_batch_a_dialogs` / `test_r22_workbench_temporal_pages` 的源列表删除了 app_shell 成员源，但这三个目标没有（stress：R6 以 D-012 为由摘除了）对应的 `test_fixture_app_shell` 链接 → HEAD 上三者链接失败（`AsyncRunnerBase::qt_metacast` / `BandRoleCombo::*` / `vtable for TemporalAnalysisDialog` 未定义），由 R7 前态构建用编译器证实。此前两轮静态审计误报 OK 的根因：朴素的括号配平扫描不跳过 `#` 注释，遇注释中的 `)` 提前截断，使 master/HEAD 的截断块恰好相等。修复：注释感知的块扫描（`/tmp/tbd-cmake-scan.py`：跳过 `#` 注释与引号串；函数体以 `endfunction()` 为界）重做两项审计——"丢了源的目标必须链接含该源的夹具"、"暂缓目标块逐字等于 master"；三目标以 R4 的双夹具形态（app_shell → dialog）恢复覆盖并入 R7。教训写入 docs：**每轮前态构建必须包含本轮文本触碰过的全部目标，不以"暂缓"豁免构建**。
 
+## D-028 · 夹具间依赖在夹具层声明（R8 实测）
+CMake 对静态库依赖的发射顺序不等于链接列表顺序：dialog_forms 链接 `[app_shell, dialog]` 与 `[dialog, app_shell]` 两种写法，消费方链接行尾部均为 `dialog_forms > dialog > app_shell`，使最后被拉入的 app_shell 成员（引用 dialog 符号）无法解析。规则：**被引用方（上游）夹具在自身 `target_link_libraries` 中声明对供给方（下游）夹具的依赖**（app_shell → dialog；editing → atomic_fs；dialog_forms → app_shell + dialog），使下游档总是跟在上游档之后重发；消费方层面的双夹具块（R4 形态）保留为等价冗余。文档规则 6 已更新。
+
