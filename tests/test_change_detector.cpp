@@ -8,6 +8,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <limits>
 #include <cstdint>
 
 #ifndef M_PI
@@ -157,4 +158,23 @@ TEST_CASE( "PCA difference projects onto the analytic minor axis", "[d15][change
   const auto flat = ChangeDetector::computePcaDifference( t1.data(), line.data(), 1, 3, 2 );
   for ( const float v : flat )
     REQUIRE_THAT( v, WithinAbs( 0.0, 1e-6 ) );
+}
+
+TEST_CASE( "Normalized difference refuses negative date values instead of emitting a huge magnitude (EN-34-F02)", "[d15][change]" )
+{
+  const std::vector<float> a = { 0.2f, 0.0f, 5.0f };
+  const std::vector<float> b = { -0.2f, 0.0f, -1.0f };
+
+  const auto nd = ChangeDetector::computeNormalizedDifference( a, b );
+  REQUIRE( nd.size() == 3 );
+  // Opposite signs make the raw sum 0; the epsilon guard used to turn that
+  // into a ±400000 pixel instead of an undefined one.
+  REQUIRE( std::isnan( nd[0] ) );
+  REQUIRE_THAT( nd[1], WithinAbs( 0.0, 1e-6 ) ); // both-zero keeps the 0 contract
+  REQUIRE( std::isnan( nd[2] ) ); // negative target is outside the domain
+
+  // NaN inputs still propagate as NaN through the finite branch.
+  const std::vector<float> nanInput = { std::numeric_limits<float>::quiet_NaN() };
+  const auto ndNan = ChangeDetector::computeNormalizedDifference( nanInput, nanInput );
+  REQUIRE( std::isnan( ndNan[0] ) );
 }

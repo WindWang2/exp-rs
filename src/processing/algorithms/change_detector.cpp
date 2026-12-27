@@ -94,9 +94,20 @@ std::vector<float> ChangeDetector::computeNormalizedDifference( std::span<const 
 {
   if ( t1.size() != t2.size() )
     return {};
+  const float nan = std::numeric_limits<float>::quiet_NaN();
   std::vector<float> out( t1.size() );
   for ( size_t i = 0; i < t1.size(); ++i )
-    out[i] = ( t2[i] - t1[i] ) / ( t2[i] + t1[i] + 1e-6f );
+  {
+    // EN-34-F02: ND is a reflectance-space index, so a negative date value
+    // puts the pair outside its domain. A zero raw sum from opposite signs
+    // (e.g. {0.2} vs {-0.2}) used to survive as denominator 1e-6 and emit a
+    // ±400000 magnitude; emit NaN instead. Both-zero pixels keep the
+    // historical 0 through the same epsilon guard.
+    if ( t1[i] < 0.0f || t2[i] < 0.0f )
+      out[i] = nan;
+    else
+      out[i] = ( t2[i] - t1[i] ) / ( t2[i] + t1[i] + 1e-6f );
+  }
   return out;
 }
 
