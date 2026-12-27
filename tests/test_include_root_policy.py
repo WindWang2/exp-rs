@@ -232,6 +232,30 @@ class UnownedHeaders(_ScanCase):
         self.assertEqual(res["unmapped_target_public"], 1)
 
 
+class SameDirectoryIncludes(_ScanCase):
+    """A same-directory include is exempt only when ownership is the same;
+    directory adjacency must not erase a cross-module privacy boundary."""
+
+    def test_same_directory_cross_module_private_header_is_judged(self):
+        files = {"src/app/shell/a.cpp": '#include "private_header.h"\n',
+                 "src/app/shell/private_header.h": "#pragma once\n"}
+        file_mod = dict(self.FILE_MOD)
+        file_mod["src/app/shell/private_header.h"] = "display"
+        res = ci.scan(self.tree(files), self.header({}), file_mod)
+        self.assertEqual(len(res["sites"]), 1)
+        self.assertEqual(res["sites"][0]["header"], "src/app/shell/private_header.h")
+        self.assertEqual(res["sites"][0]["from_module"], "app_shell")
+        self.assertEqual(res["sites"][0]["to_module"], "display")
+
+    def test_same_directory_same_owner_stays_internal(self):
+        files = {"src/app/shell/a.cpp": '#include "private_header.h"\n',
+                 "src/app/shell/private_header.h": "#pragma once\n"}
+        file_mod = dict(self.FILE_MOD)
+        file_mod["src/app/shell/private_header.h"] = "app_shell"
+        res = ci.scan(self.tree(files), self.header({}), file_mod)
+        self.assertEqual(res["sites"], [])
+
+
 class AngleIncludes(_ScanCase):
     """`#include <x.h>` is judged like a quoted one, through the src/ root."""
 

@@ -132,6 +132,9 @@ jobs:
           cmake -S tools/ci/qt_dependency_abi -B build-qt-abi -DCMAKE_PREFIX_PATH="${{ steps.qt.outputs.qt-root-dir }}"
           cmake --build build-qt-abi --parallel 2
 
+      - name: Audit platform tier target parity
+        run: python3 scripts/ci/audit_labels.py --strict
+
       - name: Configure CMake
         # ENABLE_LTO=OFF: the ENABLE_LTO option itself already defaults to OFF
         # (root CMakeLists.txt), so this only makes the intent explicit — LTO
@@ -816,7 +819,7 @@ jobs:
           # (not linked by the app) and _sicnu_operators is the pybind11
           # module (not a link dependency either) — both were missing from
           # the first list.
-          cmake --build build-mac --parallel 2 --target sicnu_geo_rs sicnu_geo_rs_cli sicnu_worker exprs_plugin_host_worker layer_tree_plugin processing_plugin _sicnu_operators test_platform_portability test_portability_source_contract test_cli_batch_manifest
+          cmake --build build-mac --parallel 2 --target sicnu_geo_rs sicnu_geo_rs_cli sicnu_worker exprs_plugin_host_worker layer_tree_plugin processing_plugin _sicnu_operators test_platform_portability test_portability_source_contract test_plugin_host_process test_workflow_run_lock_r4 test_agent_ops_ui_smoke test_cli_batch_manifest
 
       - name: Run macOS platform-sensitive tests (#1682)
         # --timeout 1800: the default for cases without their own TIMEOUT

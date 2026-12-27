@@ -300,8 +300,6 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
                 cand = (src_root / inc).resolve()
             if not cand.is_file():
                 continue
-            if cand.parent == f.parent:
-                continue  # same-directory include
             try:
                 trel = cand.relative_to(repo).as_posix()
             except ValueError:

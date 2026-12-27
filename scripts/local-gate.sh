@@ -226,18 +226,48 @@ else
   fi
   note "node suite: $(grep -E '^ℹ (tests|pass|fail|skipped)' "$NODE_LOG" | tr '\n' ' ')"
 
-  # model-runtime-lifecycle arrives with open PR #2868 — run it when present,
-  # report it as not-executed while the tree does not have it (never silent).
+  # model-runtime-lifecycle has an explicit locked-node_modules prerequisite.
+  # Run it when that prerequisite is demonstrably present; otherwise report
+  # the optional check as not-executed instead of turning every standard host
+  # red for missing environment setup (#2967).
   LIFECYCLE=pi/product-runtime/test/model-runtime-lifecycle.test.mjs
   if [ -f "$LIFECYCLE" ]; then
-    if node --test "$LIFECYCLE" >> "$NODE_LOG" 2>&1; then
-      note "model-runtime-lifecycle: PASS (included per GOAL 05 WP C)"
+    NODE_MODULES_ROOT="${SICNU_TEST_PI_NODE_MODULES:-}"
+    if [ -n "$NODE_MODULES_ROOT" ]; then
+      case "$NODE_MODULES_ROOT" in
+        /*) ;;
+        *) NODE_MODULES_ROOT="" ;;
+      esac
+      if [ -z "$NODE_MODULES_ROOT" ] || [ ! -d "$NODE_MODULES_ROOT" ]; then
+        fail node
+        note "model-runtime-lifecycle: FAIL (SICNU_TEST_PI_NODE_MODULES is not an absolute existing directory)"
+      elif SICNU_TEST_PI_NODE_MODULES="$NODE_MODULES_ROOT" node --test "$LIFECYCLE" >> "$NODE_LOG" 2>&1; then
+        note "model-runtime-lifecycle: PASS (included per GOAL 05 WP C)"
+      else
+        fail node
+        note "model-runtime-lifecycle: FAIL"
+      fi
     else
-      fail node
-      note "model-runtime-lifecycle: FAIL"
+      for candidate in \
+        build-stages/pi-sdk/libexec/sicnu-geo-rs/pi-agent/node_modules \
+        .build/release-package/libexec/sicnu-geo-rs/pi-agent/node_modules \
+        vendor/pi/node_modules; do
+        if [ -d "$candidate" ]; then
+          NODE_MODULES_ROOT="$PWD/$candidate"
+          break
+        fi
+      done
+      if [ -z "$NODE_MODULES_ROOT" ]; then
+        note "model-runtime-lifecycle: not-executed (locked node_modules unavailable; set SICNU_TEST_PI_NODE_MODULES)"
+      elif SICNU_TEST_PI_NODE_MODULES="$NODE_MODULES_ROOT" node --test "$LIFECYCLE" >> "$NODE_LOG" 2>&1; then
+        note "model-runtime-lifecycle: PASS (included per GOAL 05 WP C)"
+      else
+        fail node
+        note "model-runtime-lifecycle: FAIL"
+      fi
     fi
   else
-    note "model-runtime-lifecycle: not-executed (file arrives with open PR #2868)"
+    note "model-runtime-lifecycle: not-executed (test file absent)"
   fi
 fi
 
@@ -283,13 +313,21 @@ fi
 if skipped github; then
   skip_step github
 else
-  DIFF=$( git diff --name-only origin/master -- .github 2>/dev/null )
-  if [ -z "$DIFF" ] && [ "$( git status --porcelain -- .github 2>/dev/null )" = "" ]; then
+  if ! git rev-parse --verify --quiet origin/master^{commit} >/dev/null; then
+    fail github
+    note "origin/master is unavailable; zero-diff assertion cannot be evaluated (fail-closed, #2975)"
+  elif ! DIFF=$( git diff --name-only origin/master -- .github 2>/dev/null ); then
+    fail github
+    note "git diff against origin/master failed; zero-diff assertion cannot be evaluated"
+  elif ! WORKTREE_DIFF=$( git status --porcelain -- .github 2>/dev/null ); then
+    fail github
+    note "git status for .github failed; zero-diff assertion cannot be evaluated"
+  elif [ -z "$DIFF" ] && [ -z "$WORKTREE_DIFF" ]; then
     pass github
   else
     fail github
     printf '%s\n' "$DIFF" | head -10 | sed 's/^/[gate]     /'
-    git status --porcelain -- .github | head -10 | sed 's/^/[gate]     /'
+    printf '%s\n' "$WORKTREE_DIFF" | head -10 | sed 's/^/[gate]     /'
   fi
 fi
 

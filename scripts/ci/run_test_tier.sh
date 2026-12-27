@@ -9,7 +9,7 @@
 set -euo pipefail
 
 BUILD_DIR=""
-TARGETS="test_platform_portability test_portability_source_contract test_plugin_host_process test_workflow_run_lock_r4 test_agent_ops_ui_smoke"
+TARGETS="test_platform_portability test_portability_source_contract test_plugin_host_process test_workflow_run_lock_r4 test_agent_ops_ui_smoke test_cli_batch_manifest"
 LIST=0
 while [ $# -gt 0 ]; do
   case "$1" in
