@@ -11,3 +11,26 @@ set_tests_properties(test_component_framework PROPERTIES
     LABELS "unit;runtime;components"
     TIMEOUT 30
 )
+
+# Phase 6 — Main shell componentization bootstrap test (Qt6::Core + sicnu_runtime
+# + sicnu_domain_assembly only; zero qgis_core / qgis_gui / Qt6::Widgets).
+add_executable(test_shell_component_bootstrap
+    test_shell_component_bootstrap.cpp
+    $<TARGET_OBJECTS:sicnu_domain_assembly>
+    $<TARGET_OBJECTS:sicnu_app_component_bootstrap>
+)
+target_include_directories(test_shell_component_bootstrap PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${SICNU_FEATURE_FLAGS_GENERATED_DIR}
+)
+target_link_libraries(test_shell_component_bootstrap PRIVATE
+    sicnu_runtime
+    Qt6::Core
+    Catch2::Catch2WithMain
+)
+target_compile_features(test_shell_component_bootstrap PRIVATE cxx_std_20)
+add_test(NAME test_shell_component_bootstrap COMMAND test_shell_component_bootstrap)
+set_tests_properties(test_shell_component_bootstrap PROPERTIES
+    LABELS "unit;runtime;components;shell;phase6"
+    TIMEOUT 30
+)

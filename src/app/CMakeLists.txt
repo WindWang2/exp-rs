@@ -180,6 +180,37 @@ endif()
 # Defined before the shell so Sicnu::help_gui resolves below.
 add_subdirectory(help)
 
+# Phase 6 — Headless-testable main shell componentization bridge.
+# Unites sicnu_runtime (ComponentManager) + sicnu_domain_assembly
+# (DomainFeatureRegistry + UiComponentHost) with ZERO qgis_core/qgis_gui/Widgets
+# compile-time dependencies so it builds and tests in seconds.
+add_library(sicnu_app_component_bootstrap OBJECT
+    component_shell_bootstrap.cpp
+    component_shell_bootstrap.h
+)
+target_include_directories(sicnu_app_component_bootstrap PUBLIC
+    ${CMAKE_SOURCE_DIR}/src
+    ${SICNU_FEATURE_FLAGS_GENERATED_DIR}
+)
+target_link_libraries(sicnu_app_component_bootstrap PUBLIC
+    sicnu_runtime
+    sicnu_domain_assembly
+    Qt6::Core
+)
+target_compile_features(sicnu_app_component_bootstrap PUBLIC cxx_std_20)
+set_target_properties(sicnu_app_component_bootstrap PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    AUTOMOC OFF
+    AUTOUIC OFF
+)
+get_target_property(_bootstrap_links sicnu_app_component_bootstrap LINK_LIBRARIES)
+foreach(_forbidden Qt6::Widgets qgis_gui qgis_core)
+    if(_forbidden IN_LIST _bootstrap_links)
+        message(FATAL_ERROR
+            "sicnu_app_component_bootstrap must stay headless and never link ${_forbidden}")
+    endif()
+endforeach()
+
 # The desktop shell's translation units live in ONE static library
 # (sicnu_geo_rs_shell) that both the product executable and the
 # full-shell offscreen lifecycle test link. A duplicated source list in the
@@ -189,6 +220,8 @@ add_subdirectory(help)
 # call (main_window.cpp) to retain resources in the product and shell tests.
 set(SICNU_ICON_RESOURCE_DIR "${CMAKE_SOURCE_DIR}/docs/design/ui/svg-icons")
 add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
+    $<TARGET_OBJECTS:sicnu_domain_assembly>
+    $<TARGET_OBJECTS:sicnu_app_component_bootstrap>
     main_window.cpp
     main_window_menus.cpp
     main_window_docks.cpp
