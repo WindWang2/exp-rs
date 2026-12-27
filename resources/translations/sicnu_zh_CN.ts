@@ -1757,6 +1757,10 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <source>Submit %1 for this dataset through the Task Center</source>
         <translation>通过任务中心为此数据集提交 %1</translation>
     </message>
+    <message>
+        <source>Data Doctor batch incomplete</source>
+        <translation>Data Doctor 批量体检未完成</translation>
+    </message>
 </context>
 <context>
     <name>DownloadCenterWidget</name>
@@ -25160,27 +25164,27 @@ Remove anyway?</source>
         <translation>全部算法</translation>
     </message>
     <message>
-        <source>Algorithm '%1' is no longer registered</source>
+        <source>Algorithm &apos;%1&apos; is no longer registered</source>
         <translation>算法“%1”已不再注册</translation>
     </message>
     <message>
-        <source>Input '%1' was recorded as %2 — not reproducible; rerun omits it</source>
+        <source>Input &apos;%1&apos; was recorded as %2 — not reproducible; rerun omits it</source>
         <translation>输入“%1”记录为 %2——不可复原；重跑将省略该输入</translation>
     </message>
     <message>
-        <source>Input '%1' was recorded redacted; rerun omits it</source>
+        <source>Input &apos;%1&apos; was recorded redacted; rerun omits it</source>
         <translation>输入“%1”在记录中已脱敏；重跑将省略该输入</translation>
     </message>
     <message>
-        <source>Input '%1' was recorded as the file name '%2' — confirm the data source in the current workspace</source>
+        <source>Input &apos;%1&apos; was recorded as the file name &apos;%2&apos; — confirm the data source in the current workspace</source>
         <translation>输入“%1”仅记录了文件名“%2”——请确认当前工作区中的数据源</translation>
     </message>
     <message>
-        <source>Missing required input '%1'</source>
+        <source>Missing required input &apos;%1&apos;</source>
         <translation>缺少必需输入“%1”</translation>
     </message>
     <message>
-        <source>Input '%1' expects a path, recorded as %2</source>
+        <source>Input &apos;%1&apos; expects a path, recorded as %2</source>
         <translation>输入“%1”应为路径，记录值为 %2</translation>
     </message>
     <message>
@@ -25222,6 +25226,42 @@ Remove anyway?</source>
     <message>
         <source>Session</source>
         <translation>会话</translation>
+    </message>
+    <message>
+        <source>CircularString has an even number of points.</source>
+        <translation>CircularString 的点数为偶数。</translation>
+    </message>
+    <message>
+        <source>Tool produced more than 1 MiB of output — run aborted (output flood protection).</source>
+        <translation>工具输出超过 1 MiB——运行已中止（输出过载保护）。</translation>
+    </message>
+    <message>
+        <source>Skipping tool %1 in %2: %3</source>
+        <translation>跳过 %2 中的工具 %1：%3</translation>
+    </message>
+    <message>
+        <source>Failed to transform overlay feature %1 geometry — refusing to publish a partial clip</source>
+        <translation>无法变换叠加要素 %1 的几何——拒绝发布不完整的裁剪结果</translation>
+    </message>
+    <message>
+        <source>Clip cancelled</source>
+        <translation>裁剪已取消</translation>
+    </message>
+    <message>
+        <source>Could not stage resampled raster: %1</source>
+        <translation>无法暂存重采样栅格：%1</translation>
+    </message>
+    <message>
+        <source>Resample cancelled</source>
+        <translation>重采样已取消</translation>
+    </message>
+    <message>
+        <source>Could not publish resampled raster: %1</source>
+        <translation>无法发布重采样栅格：%1</translation>
+    </message>
+    <message>
+        <source>Source and destination coordinate lists must have the same size.</source>
+        <translation>源坐标列表和目标坐标列表的数量必须相同。</translation>
     </message>
 </context>
 <context>
@@ -28375,17 +28415,6 @@ Cancel these tasks and continue?</source>
     <message>
         <source>Join our User Mailing List</source>
         <translation>加入我们的用户邮件列表</translation>
-    </message>
-</context>
-<context>
-    <name>QgsAbstractContentCache</name>
-    <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
     </message>
 </context>
 <context>
@@ -43874,10 +43903,6 @@ Saved scripts are auto loaded on QGIS startup.</source>
 <context>
     <name>QgsFieldMappingModel</name>
     <message>
-        <source>Field Mapping</source>
-        <translation>字段映射</translation>
-    </message>
-    <message>
         <source>Source Expression</source>
         <translation>源表达式</translation>
     </message>
@@ -43924,6 +43949,13 @@ Saved scripts are auto loaded on QGIS startup.</source>
     <message>
         <source>Expression</source>
         <translation>表达式</translation>
+    </message>
+</context>
+<context>
+    <name>QgsFieldMappingModel::ExpressionContextGenerator</name>
+    <message>
+        <source>Field Mapping</source>
+        <translation>字段映射</translation>
     </message>
 </context>
 <context>
@@ -62730,6 +62762,14 @@ Rasterizing the map is recommended when such effects are used.</source>
         <source>New Category:</source>
         <translation>新建类别：</translation>
     </message>
+    <message>
+        <source>Same as layer properties.</source>
+        <translation>与图层属性相同。</translation>
+    </message>
+    <message>
+        <source>Does not match layer properties.</source>
+        <translation>与图层属性不匹配。</translation>
+    </message>
 </context>
 <context>
     <name>QgsMetadataWidgetBase</name>
@@ -74393,17 +74433,6 @@ enhancement</source>
     <message>
         <source>Cannot read individual settings. Unexpected tag &apos;%1&apos;</source>
         <translation>无法读取单个设置。意外的标记 &apos;%1&apos;</translation>
-    </message>
-</context>
-<context>
-    <name>QgsProjectStoredObjectManagerModel</name>
-    <message>
-        <source>Rename Layout</source>
-        <translation>重命名布局</translation>
-    </message>
-    <message>
-        <source>There is already a layout named “%1”.</source>
-        <translation>已存在名为“%1”的布局。</translation>
     </message>
 </context>
 <context>
@@ -91551,6 +91580,10 @@ Error was: %2</source>
         <source>Band %1</source>
         <translation>波段 %1</translation>
     </message>
+    <message>
+        <source>Superseded.</source>
+        <translation>已被取代。</translation>
+    </message>
 </context>
 <context>
     <name>RsAccuracyDialog</name>
@@ -94458,6 +94491,14 @@ Object labels already assigned to this class are not cleared automatically and c
         <source>Class labels updated at the classify level (L%1).</source>
         <translation>分类层级（L%1）的类别标签已更新。</translation>
     </message>
+    <message>
+        <source>Could not start object-feature extraction on the segmentation labels.</source>
+        <translation>无法在分割标签上启动对象特征提取。</translation>
+    </message>
+    <message>
+        <source>Rehydration for %1 did not start; result chain dropped.</source>
+        <translation>%1 的结果恢复未能启动；结果链已丢弃。</translation>
+    </message>
 </context>
 <context>
     <name>RsPostProcessDialog</name>
@@ -94945,283 +94986,10 @@ Object labels already assigned to this class are not cleared automatically and c
     </message>
 </context>
 <context>
-    <name>RunHistoryAggregateModel</name>
-    <message>
-        <source>Algorithm</source>
-        <translation>算法</translation>
-    </message>
-    <message>
-        <source>Status</source>
-        <translation>状态</translation>
-    </message>
-    <message>
-        <source>Source</source>
-        <translation>来源</translation>
-    </message>
-    <message>
-        <source>Finished</source>
-        <translation>已完成</translation>
-    </message>
-    <message>
-        <source>Duration</source>
-        <translation>持续时间</translation>
-    </message>
-    <message>
-        <source>Outputs</source>
-        <translation>产物数</translation>
-    </message>
-    <message>
-        <source>Pinned</source>
-        <translation>已置顶</translation>
-    </message>
-    <message>
-        <source>Project</source>
-        <translation>项目</translation>
-    </message>
-</context>
-<context>
     <name>RunHistoryDelegate</name>
     <message>
         <source>★</source>
         <translation>★</translation>
-    </message>
-</context>
-<context>
-    <name>RunHistoryDialog</name>
-    <message>
-        <source>All projects</source>
-        <translation>全部项目</translation>
-    </message>
-    <message>
-        <source>Read-only view over every recent project&apos;s run history (the current project stays writable)</source>
-        <translation>只读查看每个最近工程的运行历史（当前工程仍可写入）</translation>
-    </message>
-    <message>
-        <source>Search algorithm, execution or parameter…</source>
-        <translation>搜索算法、执行或参数…</translation>
-    </message>
-    <message>
-        <source>All statuses</source>
-        <translation>全部状态</translation>
-    </message>
-    <message>
-        <source>Finished</source>
-        <translation>已完成</translation>
-    </message>
-    <message>
-        <source>Failed</source>
-        <translation>失败</translation>
-    </message>
-    <message>
-        <source>Cancelled</source>
-        <translation>已取消</translation>
-    </message>
-    <message>
-        <source>Any time</source>
-        <translation>任意时间</translation>
-    </message>
-    <message>
-        <source>Last 24 hours</source>
-        <translation>最近 24 小时</translation>
-    </message>
-    <message>
-        <source>Last 7 days</source>
-        <translation>最近 7 天</translation>
-    </message>
-    <message>
-        <source>Last 30 days</source>
-        <translation>最近 30 天</translation>
-    </message>
-    <message>
-        <source>All sources</source>
-        <translation>全部来源</translation>
-    </message>
-    <message>
-        <source>Parameter</source>
-        <translation>参数</translation>
-    </message>
-    <message>
-        <source>Type</source>
-        <translation>类型</translation>
-    </message>
-    <message>
-        <source>Value</source>
-        <translation>值</translation>
-    </message>
-    <message>
-        <source>Log tail (last 200 lines)</source>
-        <translation>日志尾部（最后 200 行）</translation>
-    </message>
-    <message>
-        <source>Metrics</source>
-        <translation>指标</translation>
-    </message>
-    <message>
-        <source>Pin</source>
-        <translation>置顶</translation>
-    </message>
-    <message>
-        <source>Rerun</source>
-        <translation>重跑</translation>
-    </message>
-    <message>
-        <source>Show outputs</source>
-        <translation>查看产物</translation>
-    </message>
-    <message>
-        <source>Go to project</source>
-        <translation>转到项目</translation>
-    </message>
-    <message>
-        <source>Export…</source>
-        <translation>导出…</translation>
-    </message>
-    <message>
-        <source>Clean up…</source>
-        <translation>清理…</translation>
-    </message>
-    <message>
-        <source>Run history stays session-local: %1</source>
-        <translation>运行历史仅保留在本会话：%1</translation>
-    </message>
-    <message>
-        <source>%1 runs (session-local)</source>
-        <translation>%1 条运行（会话内）</translation>
-    </message>
-    <message>
-        <source>%1 runs</source>
-        <translation>%1 条运行</translation>
-    </message>
-    <message numerus="yes">
-        <source>%1 runs · %n project(s) unreadable</source>
-        <translation>
-            <numerusform>%1 条记录 · %n 个项目不可读</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%1 runs · %n project(s)</source>
-        <translation>
-            <numerusform>%1 条记录 · %n 个项目</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Unpin</source>
-        <translation>取消置顶</translation>
-    </message>
-    <message>
-        <source>Unpinned %1</source>
-        <translation>已取消置顶 %1</translation>
-    </message>
-    <message>
-        <source>Pinned %1</source>
-        <translation>已置顶 %1</translation>
-    </message>
-    <message>
-        <source>Algorithm schema changed</source>
-        <translation>算法 Schema 已变更</translation>
-    </message>
-    <message>
-        <source>The algorithm schema changed since this run. Review the differences before resubmitting.</source>
-        <translation>该算法的 Schema 自此次运行后已变更。重新提交前请先核对差异。</translation>
-    </message>
-    <message>
-        <source>Rerun cancelled for %1</source>
-        <translation>%1 的重跑已取消</translation>
-    </message>
-    <message>
-        <source>Resubmitted %1 as task-%2</source>
-        <translation>已重新提交 %1 为 task-%2</translation>
-    </message>
-    <message>
-        <source>Rerun rejected for %1</source>
-        <translation>%1 的重跑被拒绝</translation>
-    </message>
-    <message>
-        <source>all projects</source>
-        <translation>全部项目</translation>
-    </message>
-    <message>
-        <source>Export run history</source>
-        <translation>导出运行历史</translation>
-    </message>
-    <message>
-        <source>JSON (*.json)</source>
-        <translation>JSON (*.json)</translation>
-    </message>
-    <message>
-        <source>CSV (*.csv)</source>
-        <translation>CSV (*.csv)</translation>
-    </message>
-    <message>
-        <source>Export failed: %1</source>
-        <translation>导出失败：%1</translation>
-    </message>
-    <message>
-        <source>Exported %1 runs to %2</source>
-        <translation>已导出 %1 条运行记录到 %2</translation>
-    </message>
-    <message>
-        <source>Clean up run history</source>
-        <translation>清理运行历史</translation>
-    </message>
-    <message>
-        <source>Delete unpinned runs finished longer than this many days ago:</source>
-        <translation>删除完成时间早于该天数的未固定运行记录：</translation>
-    </message>
-    <message>
-        <source>Prune plan failed: %1</source>
-        <translation>清理计划失败：%1</translation>
-    </message>
-    <message>
-        <source>%1 run(s) match: finished before %2 and not pinned.
-%3 pinned run(s) are always kept.
-Delete these %1 run(s) from %4?</source>
-        <translation>%1 条运行记录符合条件：完成于 %2 之前且未固定。
-%3 条固定记录始终保留。
-要从 %4 删除这 %1 条记录吗？</translation>
-    </message>
-    <message>
-        <source>Cleanup cancelled</source>
-        <translation>已取消清理</translation>
-    </message>
-    <message>
-        <source>Cleanup failed (rolled back): %1</source>
-        <translation>清理失败（已回滚）：%1</translation>
-    </message>
-    <message>
-        <source>Deleted %1 run(s)</source>
-        <translation>已删除 %1 条运行记录</translation>
-    </message>
-</context>
-<context>
-    <name>RunHistoryModel</name>
-    <message>
-        <source>Algorithm</source>
-        <translation>算法</translation>
-    </message>
-    <message>
-        <source>Status</source>
-        <translation>状态</translation>
-    </message>
-    <message>
-        <source>Source</source>
-        <translation>来源</translation>
-    </message>
-    <message>
-        <source>Finished</source>
-        <translation>已完成</translation>
-    </message>
-    <message>
-        <source>Duration</source>
-        <translation>持续时间</translation>
-    </message>
-    <message>
-        <source>Outputs</source>
-        <translation>产物数</translation>
-    </message>
-    <message>
-        <source>Pinned</source>
-        <translation>已置顶</translation>
     </message>
 </context>
 <context>
@@ -97369,6 +97137,10 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <source>Pixel Value</source>
         <translation>像元值</translation>
     </message>
+    <message>
+        <source>Cannot transform the clicked point into the layer CRS — no profile extracted</source>
+        <translation>无法将点击点变换到图层 CRS——未提取剖面</translation>
+    </message>
 </context>
 <context>
     <name>SpectralWorkbenchPanel</name>
@@ -97644,6 +97416,10 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <source>Failed to load COG from STAC asset.</source>
         <translation>从 STAC 资产加载 COG 失败。</translation>
     </message>
+    <message>
+        <source>Failed to register/display STAC COG via Data Manager.</source>
+        <translation>无法通过数据管理器注册/显示 STAC COG。</translation>
+    </message>
 </context>
 <context>
     <name>StandardCoordinateReferenceSystemsModel</name>
@@ -97719,6 +97495,25 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     <message>
         <source>Unit</source>
         <translation>单位</translation>
+    </message>
+</context>
+<context>
+    <name>T</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
+    </message>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
     </message>
 </context>
 <context>
@@ -100789,7 +100584,7 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>请等待当前运行结束后再切换会话。</translation>
     </message>
     <message>
-        <source>Wait for this conversation's native tasks to reach a terminal state before switching conversations.</source>
+        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before switching conversations.</source>
         <translation>请等待该会话的原生任务到达终态后再切换会话。</translation>
     </message>
     <message>
@@ -100797,7 +100592,7 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>请等待当前运行结束后再分支会话。</translation>
     </message>
     <message>
-        <source>Wait for this conversation's native tasks to reach a terminal state before branching.</source>
+        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before branching.</source>
         <translation>请等待该会话的原生任务到达终态后再分支。</translation>
     </message>
     <message>
@@ -101419,6 +101214,14 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>Native model response reached its output limit.</source>
         <translation>原生模型响应已达到输出上限。</translation>
+    </message>
+    <message>
+        <source>Native model response exceeded its total time limit.</source>
+        <translation>原生模型响应超出总时间限制。</translation>
+    </message>
+    <message>
+        <source>Native model response exceeded its aggregate size limit.</source>
+        <translation>原生模型响应超出累计大小限制。</translation>
     </message>
 </context>
 <context>
@@ -103669,6 +103472,275 @@ The resume journal is unavailable.</source>
     </message>
 </context>
 <context>
+    <name>sicnu::app::RunHistoryAggregateModel</name>
+    <message>
+        <source>Algorithm</source>
+        <translation>算法</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Finished</source>
+        <translation>已完成</translation>
+    </message>
+    <message>
+        <source>Duration</source>
+        <translation>持续时间</translation>
+    </message>
+    <message>
+        <source>Outputs</source>
+        <translation>产物数</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>已置顶</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>项目</translation>
+    </message>
+</context>
+<context>
+    <name>sicnu::app::RunHistoryDialog</name>
+    <message>
+        <source>All projects</source>
+        <translation>全部项目</translation>
+    </message>
+    <message>
+        <source>Read-only view over every recent project&apos;s run history (the current project stays writable)</source>
+        <translation>只读查看每个最近工程的运行历史（当前工程仍可写入）</translation>
+    </message>
+    <message>
+        <source>Search algorithm, execution or parameter…</source>
+        <translation>搜索算法、执行或参数…</translation>
+    </message>
+    <message>
+        <source>All statuses</source>
+        <translation>全部状态</translation>
+    </message>
+    <message>
+        <source>Finished</source>
+        <translation>已完成</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>Any time</source>
+        <translation>任意时间</translation>
+    </message>
+    <message>
+        <source>Last 24 hours</source>
+        <translation>最近 24 小时</translation>
+    </message>
+    <message>
+        <source>Last 7 days</source>
+        <translation>最近 7 天</translation>
+    </message>
+    <message>
+        <source>Last 30 days</source>
+        <translation>最近 30 天</translation>
+    </message>
+    <message>
+        <source>All sources</source>
+        <translation>全部来源</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>参数</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>类型</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>值</translation>
+    </message>
+    <message>
+        <source>Log tail (last 200 lines)</source>
+        <translation>日志尾部（最后 200 行）</translation>
+    </message>
+    <message>
+        <source>Metrics</source>
+        <translation>指标</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>置顶</translation>
+    </message>
+    <message>
+        <source>Rerun</source>
+        <translation>重跑</translation>
+    </message>
+    <message>
+        <source>Show outputs</source>
+        <translation>查看产物</translation>
+    </message>
+    <message>
+        <source>Go to project</source>
+        <translation>转到项目</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>导出…</translation>
+    </message>
+    <message>
+        <source>Clean up…</source>
+        <translation>清理…</translation>
+    </message>
+    <message>
+        <source>Run history stays session-local: %1</source>
+        <translation>运行历史仅保留在本会话：%1</translation>
+    </message>
+    <message>
+        <source>%1 runs (session-local)</source>
+        <translation>%1 条运行（会话内）</translation>
+    </message>
+    <message>
+        <source>%1 runs</source>
+        <translation>%1 条运行</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 runs · %n project(s) unreadable</source>
+        <translation>
+            <numerusform>%1 条记录 · %n 个项目不可读</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 runs · %n project(s)</source>
+        <translation>
+            <numerusform>%1 条记录 · %n 个项目</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>取消置顶</translation>
+    </message>
+    <message>
+        <source>Unpinned %1</source>
+        <translation>已取消置顶 %1</translation>
+    </message>
+    <message>
+        <source>Pinned %1</source>
+        <translation>已置顶 %1</translation>
+    </message>
+    <message>
+        <source>Algorithm schema changed</source>
+        <translation>算法 Schema 已变更</translation>
+    </message>
+    <message>
+        <source>The algorithm schema changed since this run. Review the differences before resubmitting.</source>
+        <translation>该算法的 Schema 自此次运行后已变更。重新提交前请先核对差异。</translation>
+    </message>
+    <message>
+        <source>Rerun cancelled for %1</source>
+        <translation>%1 的重跑已取消</translation>
+    </message>
+    <message>
+        <source>Resubmitted %1 as task-%2</source>
+        <translation>已重新提交 %1 为 task-%2</translation>
+    </message>
+    <message>
+        <source>Rerun rejected for %1</source>
+        <translation>%1 的重跑被拒绝</translation>
+    </message>
+    <message>
+        <source>Export run history</source>
+        <translation>导出运行历史</translation>
+    </message>
+    <message>
+        <source>JSON (*.json)</source>
+        <translation>JSON (*.json)</translation>
+    </message>
+    <message>
+        <source>CSV (*.csv)</source>
+        <translation>CSV (*.csv)</translation>
+    </message>
+    <message>
+        <source>Export failed: %1</source>
+        <translation>导出失败：%1</translation>
+    </message>
+    <message>
+        <source>Exported %1 runs to %2</source>
+        <translation>已导出 %1 条运行记录到 %2</translation>
+    </message>
+    <message>
+        <source>Clean up run history</source>
+        <translation>清理运行历史</translation>
+    </message>
+    <message>
+        <source>Delete unpinned runs finished longer than this many days ago:</source>
+        <translation>删除完成时间早于该天数的未固定运行记录：</translation>
+    </message>
+    <message>
+        <source>Prune plan failed: %1</source>
+        <translation>清理计划失败：%1</translation>
+    </message>
+    <message>
+        <source>%1 run(s) match: finished before %2 and not pinned.
+%3 pinned run(s) are always kept.
+Delete these %1 run(s) from %4?</source>
+        <translation>%1 条运行记录符合条件：完成于 %2 之前且未固定。
+%3 条固定记录始终保留。
+要从 %4 删除这 %1 条记录吗？</translation>
+    </message>
+    <message>
+        <source>Cleanup cancelled</source>
+        <translation>已取消清理</translation>
+    </message>
+    <message>
+        <source>Cleanup failed (rolled back): %1</source>
+        <translation>清理失败（已回滚）：%1</translation>
+    </message>
+    <message>
+        <source>Deleted %1 run(s)</source>
+        <translation>已删除 %1 条运行记录</translation>
+    </message>
+</context>
+<context>
+    <name>sicnu::app::RunHistoryModel</name>
+    <message>
+        <source>Algorithm</source>
+        <translation>算法</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Finished</source>
+        <translation>已完成</translation>
+    </message>
+    <message>
+        <source>Duration</source>
+        <translation>持续时间</translation>
+    </message>
+    <message>
+        <source>Outputs</source>
+        <translation>产物数</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>已置顶</translation>
+    </message>
+</context>
+<context>
     <name>sicnu::app::SarInfoSection</name>
     <message>
         <source>No SAR raster selected.</source>
@@ -104311,6 +104383,28 @@ Recent tasks (≤%1):
 … (truncated; see the crash record file for the full content)</source>
         <translation>
 …（已截断，完整内容见崩溃记录文件）</translation>
+    </message>
+    <message>
+        <source>The autosave copy no longer exists:
+%1</source>
+        <translation>自动保存副本已不存在：
+%1</translation>
+    </message>
+    <message>
+        <source>Cannot copy the autosave copy to:
+%1
+%2</source>
+        <translation>无法复制自动保存副本到：
+%1
+%2</translation>
+    </message>
+    <message>
+        <source>unreadable notification entry</source>
+        <translation>不可读的通知条目</translation>
+    </message>
+    <message>
+        <source>unreadable task entry</source>
+        <translation>不可读的任务条目</translation>
     </message>
 </context>
 <context>

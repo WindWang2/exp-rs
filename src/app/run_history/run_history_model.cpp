@@ -119,6 +119,8 @@ QVariant RunHistoryModel::data( const QModelIndex &index, int role ) const
     }
 }
 
+// Keep tr() fully qualified for the same moc/lupdate runtime-context contract
+// documented in run_history_dialog.cpp.
 QVariant RunHistoryModel::headerData( int section, Qt::Orientation orientation, int role ) const
 {
     if ( orientation != Qt::Horizontal || role != Qt::DisplayRole )
@@ -126,19 +128,19 @@ QVariant RunHistoryModel::headerData( int section, Qt::Orientation orientation, 
     switch ( section )
     {
         case Algorithm:
-            return tr( "Algorithm" );
+            return sicnu::app::RunHistoryModel::tr( "Algorithm" );
         case Status:
-            return tr( "Status" );
+            return sicnu::app::RunHistoryModel::tr( "Status" );
         case Surface:
-            return tr( "Source" );
+            return sicnu::app::RunHistoryModel::tr( "Source" );
         case Finished:
-            return tr( "Finished" );
+            return sicnu::app::RunHistoryModel::tr( "Finished" );
         case Duration:
-            return tr( "Duration" );
+            return sicnu::app::RunHistoryModel::tr( "Duration" );
         case Outputs:
-            return tr( "Outputs" );
+            return sicnu::app::RunHistoryModel::tr( "Outputs" );
         case Pinned:
-            return tr( "Pinned" );
+            return sicnu::app::RunHistoryModel::tr( "Pinned" );
         default:
             return QVariant();
     }

@@ -1,7 +1,8 @@
 /***************************************************************************
  * test_i18n_migrated_translations.cpp — Track 17 R4 (WP-F guard)
  *
- * Guards the zh_CN backfill entries created by the WP-B migrations.
+ * Guards the zh_CN backfill entries created by the WP-B migrations and
+ * representative namespace-context regressions.
  *
  * WHY THIS EXISTS: Qt 6 moc exposes namespace-qualified class names for
  * namespaced classes and short class names for global classes. The tracked
@@ -104,7 +105,7 @@ TEST_CASE( "WP-B migrated strings resolve in the compiled zh_CN catalog", "[i18n
     const char *src;
     const char *zh;
   };
-  // One representative per migrated context. Contexts are the RUNTIME ones:
+  // One representative per migrated/regressed context. Contexts are the RUNTIME ones:
   // Qt 6 moc emits the namespace-qualified name in staticMetaObject (see the
   // generated moc_cartography_dock.cpp string table), while global classes keep
   // their short names. VaWorkbenchPanel's per-band string is authored via a
@@ -121,6 +122,9 @@ TEST_CASE( "WP-B migrated strings resolve in the compiled zh_CN catalog", "[i18n
     { "sicnu::app::RsOperatorCatalogPanel", "Remote Sensing Operator Catalog", "遥感算子目录" },
     { "QgisDesktopWindow", "Undergraduate Lab Teaching Workbench", "遥感实验学习工作台" },
     { "QObject", "Undergraduate Lab Teaching Workbench", "遥感实验学习工作台" },
+    { "sicnu::app::RunHistoryDialog", "All projects", "全部项目" },
+    { "sicnu::app::RunHistoryModel", "Algorithm", "算法" },
+    { "sicnu::app::RunHistoryAggregateModel", "Project", "项目" },
   };
 
   for ( const Triple &t : triples )
