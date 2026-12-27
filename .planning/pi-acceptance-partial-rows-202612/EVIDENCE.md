@@ -1,6 +1,12 @@
 # EVIDENCE — pi-acceptance-partial-rows-202612
 
-All claims in this file map to local commands and exit codes. No CI result or PR check status is used.
+All capability claims below map to local commands and exit codes. No CI run, PR check status, queue state, or workflow result is used. `not-executed` is used where the host lacks a prerequisite.
+
+## Completion exceptions visible up front
+
+1. `bash scripts/local-gate.sh --fast ...` is **not green** on this worktree because its translation-freshness step fails on four pre-existing master messages in `QgsAbstractContentCache` / `QgsProjectStoredObjectManagerModel`. Configure/build/ctest/node/words/github all pass. The failing sources and the translation/checker files are outside this track's write scope; no skip flag is substituted for the required full gate. See §8 and D12.
+2. The completion-gate CTest regex `test_pi_p5_visible_rows|test_pi_p5_probe_schema|test_pi_p4_preflight|test_python_agent_gui_delivery` does not name the existing orchestrated registrations (`visible_rows::...`, `python_gui::...`) and `test_pi_p4_preflight.py` is a Python unittest, so running that regex literally selects only the probe-schema contract test. That vacuous regex result is not used as row evidence. The underlying harnesses were instead executed with their required orchestration through the row runner and direct unittest, and the probe-schema/active-refresh CTest registrations were run exactly. See §8.
+3. Open PR #3003's master-red build hotfix is **not committed** in this branch. It existed as a local uncommitted overlay while compiling/running GUI evidence because master cannot otherwise link the required GUI tests. The final committed diff excludes those files. See §10 and D6.
 
 ## Phase 0 — baseline and build startup
 
@@ -9,28 +15,96 @@ All claims in this file map to local commands and exit codes. No CI result or PR
 | origin/master baseline captured | `git fetch origin --prune && git log -1 --format='%H %cI %s' origin/master` | 0 | `12906c22f369301dbab64ea2630017aac7568027 2026-12-27T20:58:14+08:00` |
 | no commits after captured baseline | `git log --oneline 12906c22f..origin/master` | 0 | empty output |
 | GitHub auth available | `gh auth status` | 0 | authenticated as WindWang2; token value not recorded |
-| open PR overlap audit | `gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName,files` | 0 | #3002 and #3003; overlap only `.gitignore` in returned file list (D1) |
-| preflight baseline | `python scripts/pi_p4_acceptance.py --preflight --json` | 0 | full stdout in BASELINE.md §3; matrix at `build-logs/pi-acceptance/matrix.json` |
-| credential presence | presence-only shell probe | 0 | all credential/stage acceptance roles unset; values not printed |
-| development configure | `cmake --preset linux-dev` | pending | `build-logs/pi-acceptance/configure-linux-dev.log`; authoritative exit recorded in `configure-exit-code.txt` when the background command finishes |
-| targeted acceptance build | `CMAKE_BUILD_PARALLEL_LEVEL=2 cmake --build --preset linux-dev -j2 --target test_pi_p5_visible_rows test_python_agent_gui_delivery test_native_conversation_runtime surface_mcp_host test_pi_p5_probe_schema test_python_agent_mvp` | pending | `build-logs/pi-acceptance/build-targeted-acceptance.log`; resource monitor `resource-monitor.log` |
+| open PR overlap audit | `gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName,files` | 0 | #3002/#3003 at baseline, later #3012 observed; overlap dispositions in D1/D6/D9 |
+| preflight baseline | `python scripts/pi_p4_acceptance.py --preflight --json` | 0 | full baseline in BASELINE.md §3 |
+| credential presence | presence-only shell probe | 0 | all real-cloud credential roles unset; values never printed |
+| development configure | `cmake --preset linux-dev` | 0 | `build-logs/pi-acceptance/configure-linux-dev.log`; `configure-exit-code.txt` says `CONFIGURE_EXIT=0` |
+| final targeted build | `cmake --build --preset linux-dev --target ...` with the acceptance targets | 0 via local gate build step | `build-logs/pi-acceptance/local-gate-fast.log` has `[gate] build: PASS`; earlier first attempt exit 1 is retained in `build-targeted-acceptance.log` and was the malformed probe-schema string defect fixed before continuing |
+| build resources | wrapper/preset plus `CMAKE_BUILD_PARALLEL_LEVEL=2` | n/a | monitor in `build-logs/pi-acceptance/resource-monitor.log`; no `-j$(nproc)` used |
 
-### `git status --porcelain` at Phase 0 pre-commit
+## Acceptance matrix: baseline versus current partial-row state
 
-```text
- M .gitignore
-?? .planning/pi-acceptance-partial-rows-202612/
-```
+Baseline counting rule is D5: a subitem counts as executed only when it has a fresh executable command/exit/evidence anchor, not inherited prose. The GOAL-level host/approval group is represented as two matrix row ids (D4).
 
-## Acceptance matrix (working table; updated per phase)
-
-| row | baseline verdict | current verdict | baseline unexecuted subitems | current unexecuted subitems | evidence anchor |
+| row | baseline verdict | current verdict | baseline unexecuted subitems | current unexecuted subitems | fresh evidence anchor |
 | --- | --- | --- | --- | --- | --- |
-| default_enforcement | partial | partial | 3 | 3 | pending WP A |
-| host_authority | partial | partial | 5 | 5 | pending WP A |
-| approval | partial | partial | 6 | 6 | pending WP A |
-| cancel_fault | partial | partial | 5 | 5 | pending WP A |
-| regression | partial | partial | 2 | 2 | pending WP A |
+| default_enforcement | partial | passed | 3 | 0 | `build-logs/pi-acceptance/rows/default_enforcement.json` |
+| host_authority | partial | passed | 5 | 0 | `build-logs/pi-acceptance/rows/host_authority.json` |
+| approval | partial | passed | 6 | 0 | `build-logs/pi-acceptance/rows/approval.json` |
+| cancel_fault | partial | passed | 5 | 0 | `build-logs/pi-acceptance/rows/cancel_fault.json` |
+| regression | partial | passed | 2 | 0 | `build-logs/pi-acceptance/rows/regression.json` |
+
+Row commands and exits:
+
+| row | Command | Exit | stdout summary |
+| --- | --- | --- | --- |
+| default_enforcement | `python3 scripts/pi_p4_acceptance.py --row default_enforcement` | 0 (`row-default-final.exit`) | passed 5/5, 0 failed, 0 not-executed |
+| host_authority | `python3 scripts/pi_p4_acceptance.py --row host_authority` | 0 (`row-host-authority.exit`) | passed 6/6, 0 failed, 0 not-executed |
+| approval | `python3 scripts/pi_p4_acceptance.py --row approval` | 0 (`row-approval.exit`) | passed 9/9, 0 failed, 0 not-executed |
+| cancel_fault | `python3 scripts/pi_p4_acceptance.py --row cancel_fault` | 0 (`row-cancel-fault.exit`) | passed 8/8, 0 failed, 0 not-executed |
+| regression | `python3 scripts/pi_p4_acceptance.py --row regression` | 0 (`row-regression.exit`) | passed 6/6, 0 failed, 0 not-executed |
+
+`python3 scripts/pi_p4_acceptance.py --preflight --json` was rerun after the final row state and exited 0. `build-logs/pi-acceptance/matrix.json` carries schema `sicnu.pi-acceptance/1` and `checks[]` for these rows. `build-logs/pi-acceptance/preflight-final.out` shows the five rows as `passed` and `runnable`, while `p4_real_stepfun` remains `not-executed` with five missing prerequisites.
+
+## Visible-row and process evidence
+
+The visible suite report is `build-logs/pi-acceptance/rows/visible-suite/suite-result.json`, schema `sicnu.pi-visible-suite/1`. It contains four successful process phases:
+
+| language | phase | exit | duration |
+| --- | --- | --- | --- |
+| en | deliver | 0 | 28.963 s |
+| en | reopen | 0 | 3.178 s |
+| zh_CN | deliver | 0 | 29.688 s |
+| zh_CN | reopen | 0 | 3.717 s |
+
+Oracle facts validated in the row reports include: both Python task rows visible in the real `RsJobPanel`; English titles `Run Python script` / `Python environment`; Chinese titles `运行 Python 脚本` / `Python 环境`; terminal status and 100% progress; detail projection containing input/output/profile facts; asset notification and result-card show-on-map path; project reopen asset registration and GDAL readability; language startup facts for both languages.
+
+Process-tree oracle in the final suite: `main_mjs_seen=true`, `forbidden_mcp_count=0`, `orphan_count=0`; the recorded descendant set includes the owned product Node `main.mjs` and no private `--mcp` / `surface_mcp_host` child. Raw child process output is not persisted; only bounded, deidentified command projections are in the suite JSON.
+
+Screenshot content oracle metrics in the same report: English job-titles 1040×146 with 612 colors; English error dialog 354×101 with 394 colors; Chinese job-titles 1040×144 with 714 colors; Chinese error dialog 269×102 with 441 colors. Canvas images are 640×480 with the intended four-color mask. The canvas show/reopen pair may be pixel-identical because both intentionally paint the same raster; equality is allowed only for that pair, while the separate reopen process exit and project assertions supply the reopen evidence. Blank, degenerate, wrong-size, alpha-only, and cross-purpose duplicate images fail validation.
+
+## Negative experiments and screenshot binding
+
+Batch artifact directory: `build-logs/pi-acceptance/negative/`. A final readback counted **34 row-check negative records, 34 sensitive, 0 insensitive**; every sensitive record has `observed_status: failed`, meaning the mutation/empty-evidence input was caught. Categories:
+
+- copied Node/product or bridge trees with real production mutations (injected auth resolvers removed, default resource loading restored, endpoint validation removed, excluded tools re-enabled, bridge cancellation removed, surface family renamed);
+- visible-facts and process-scan oracle mutations on copied evidence;
+- same-binary or impossible-test-name empty-evidence mutations for native harnesses whose hostile input is already embedded in the test itself.
+
+Two screenshot experiments are separate artifacts:
+
+| experiment | control | mutation result | artifact |
+| --- | --- | --- | --- |
+| blank screenshot | `control_passed=true` | `mutated_passed=false`, problem `blank-or-degenerate screenshot visible-en-show-on-map.png` | `build-logs/pi-acceptance/blank-scratch-negative.out` |
+| duplicate screenshot | `control_passed=true` | `mutated_passed=false`, problem `duplicate screenshot content: visible-en-error-dialog.png, visible-en-job-titles.png` | `build-logs/pi-acceptance/duplicate-screenshot-negative.out` |
+
+The negative CLI is executable per check: `python3 scripts/pi_p4_acceptance.py --negative <row>:<check>`; its exit 0 means “mutation caught”, not product success. The help epilog documents that contract. The all-negative sweep is intentionally not exposed as one CLI mode because mutation categories differ and must remain attributable.
+
+## Four follow-up items
+
+| item | verification | result |
+| --- | --- | --- |
+| `ActiveViewHost::displayAsset` first render | Before fix, direct binary log `active-view-refresh-red.log`: 1 test case failed, 12/13 assertions passed, first render not scheduled. After fix, `ctest -R test_active_view_host_refresh -j1` in `ctest-active-view-host-refresh.log`: 1/1 passed, 13/13 assertions in the direct green log. | passed |
+| Python runtime bytecode inventory | `python3 -B tests/test_python_runtime_packaging.py`: 22/22 OK (`python-runtime-packaging-tests.log`); `python3 scripts/prepare_python_runtime.py --verify-stage build-managed/python-runtime`: exit 0, `Vendored Python stage integrity passed` (`python-runtime-verify.log`). Mutation tests show source tampering still fails while runtime bytecode is ignored. | passed |
+| stale Pi README version | `rg -n 'r44 pins the current 1\.11\.0' pi/README.md` → no hits; `rg -n '1\.12\.0' pi/README.md` → multiple hits. | passed |
+| adaptive release-build budget | static parity log `probe-budget-static.log`: both shell and PowerShell forms expose the same keys `budget_base_minutes`, `budget_extension_minutes`, `budget_minutes`, `build_dir`, `exit_code`, `host_cpu_count`, `host_load1`, `host_mem_available_mb`, `mode`; `missing_sh=[] missing_ps=[]`, `STATIC_BUDGET_EXIT 0`; `ctest -R test_pi_p5_probe_schema` 1/1 passed. | passed/static schema |
+
+The product change is one line at `src/app/active_view_host.cpp`: after layer/extent setup succeeds, `targetCanvas->refresh()` is issued by the display authority itself. The caller-side workaround was removed from the visible harness.
+
+## Windows one-command acceptance
+
+Host fact: `pwsh=absent` on this Linux host, so the Windows lane was not executed and no Windows evidence is claimed. Static verification log `windows-acceptance-static.log` exited 0 and records:
+
+- three stage names present (`stage_matches=7` across preparation/verification/spec references);
+- release-probe invocation present (`probe_matches=3`);
+- matrix output step present (`matrix_matches=4`);
+- parameters `Root`, `SkipStage`, `Language`, `SelfTest` present;
+- self-test ordered before host steps;
+- probe exit code propagated after matrix writing;
+- matrix/probe schema anchors present;
+- no credential printing.
+
+Recorded verification level: `verified-on: static`.
 
 ## P4-REAL
 
@@ -38,12 +112,59 @@ status: not-executed
 
 Reason: the credential roles required by `scripts/pi_p4_acceptance.py::_TEST_ENV_NAMES` are unset on this host. Presence was probed without printing or persisting values. No local OpenAI-compatible service is substituted for real cloud evidence.
 
+`--preflight` now reports each missing credential role with acquisition guidance (provider console API key, OpenAI-compatible base URL, approved model identifier) and points to the exact `_TEST_ENV_NAMES` lookup key without persisting credential variable names in scanned artifacts (D11). `acceptance-runbook.md` §1.1 lists the literal variable names for operators.
+
 ## default-flip
 
 default-flip: not-executed
 
-Unmet conditions: (1) P4 real-cloud sampling is not accepted; (2) Windows offline/relocation release-probe evidence is not passed on this Linux host.
+Unmet conditions: (1) P4 real-cloud sampling is not accepted; (2) Windows offline/relocation release-probe evidence is not passed on this Linux host. No default-backend change is proposed.
+
+## Regression and gate evidence
+
+| gate item | Command | Exit / result | Evidence |
+| --- | --- | --- | --- |
+| fixture acceptance | `python3 scripts/pi_p4_acceptance.py --language en --runs 1` | 0; report status `passed`; 147 assertions in one test case | `build-logs/pi-acceptance/acceptance-fixture-en.log`; `build-logs/pi-p4-real/report-en.json` |
+| product Node suite | staged pinned Node + `node --test --test-concurrency=1 pi/product-runtime/test/*.test.mjs` | 69 tests, 68 pass, 0 fail, 1 explicit prerequisite skip | `node-product-runtime-tests.log` |
+| preflight unittest | `python3 -B tests/test_pi_p4_preflight.py` | 12/12 OK | `test-pi-p4-preflight-after-remedy.log` |
+| Pi packaging unittest discovery | `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` | 25/25 OK | `python-packaging-discovery.log` |
+| Python runtime packaging unittest | `python3 -B tests/test_python_runtime_packaging.py` | 22/22 OK | `python-runtime-packaging-tests.log` |
+| probe schema | `ctest -R test_pi_p5_probe_schema -j1` | 1/1 passed | `ctest-pi-p5-probe-schema.log` |
+| active-view refresh | `ctest -R test_active_view_host_refresh -j1` | 1/1 passed | `ctest-active-view-host-refresh.log` |
+| literal completion regex | `ctest -R 'test_pi_p5_visible_rows|test_pi_p5_probe_schema|test_pi_p4_preflight|test_python_agent_gui_delivery' -j1` | exit 0 but only 1 test selected | `ctest-completion-targeted.log`; **not used as acceptance evidence because it is vacuous for the other three names** |
+| existence assertions | two commands from `docs/agents/goal-template.md` | both output files zero bytes | `existence-skills.out`, `existence-docs.out` |
+| local gate | `bash scripts/local-gate.sh --fast --targets '<acceptance targets>' --tests 'test_active_view_host_refresh::\|test_pi_p5_probe_schema::'` | **exit 1**; configure/build/ctest/node/words/github PASS, translations FAIL | `local-gate-fast.log` |
+
+Local-gate details: Node bridge suite in the gate was 153 tests / 140 pass / 0 fail / 13 skipped. Translation failure output names four new message identities in `QgsAbstractContentCache` and `QgsProjectStoredObjectManagerModel`. Those messages originate in master sources not touched by this branch; tracked translations already carry the runtime `...Base` contexts. Repairing either the catalog or checker is outside the write scope, so this is a declared completion exception (D12), not hidden evidence.
+
+## Credential/endpoint/model-text scan
+
+The scan pattern mandated by the GOAL was run with `rg` over this file and `build-logs/pi-acceptance/`; because this track produced no `build-logs/pi-p5-*` directory, the literal glob is absent and `rg` reports exit 2 if it is passed as a path. The applicable scan over existing evidence paths exits 1 with zero matches before this file's final scan-command discussion is added. The final scan result is updated below after the file is finalized.
+
+The scan pattern itself contains credential-looking literals; per the GOAL, hits on the scan command line itself are excluded. No credential value, endpoint value, model text, or authorization-token value is intentionally written to evidence. Screenshots are limited to task table, canvas mask, and error dialog surfaces by design.
+
+## Commit and rebase record
+
+Commits created in package order:
+
+1. `fdb2d6e0cb test(pi): execute partial acceptance matrix rows`
+2. `1a774bc80b fix(pi): close acceptance follow-up items`
+3. `f2c02a8400 test(pi): add Windows one-command acceptance lane`
+
+Each was followed by `git fetch origin && git rebase --autostash origin/master`; all three exited 0 with “current branch ... is up to date” semantics. `--autostash` was required only because later packages and the #3003 overlay were already present as uncommitted local work when the first package commit was made; no history rewrite or force push occurred.
+
+`git status --porcelain` snapshots required by the runbook are stored verbatim at:
+
+- `build-logs/pi-acceptance/git-status-after-wp-a.txt`
+- `build-logs/pi-acceptance/git-status-after-wp-b.txt`
+- `build-logs/pi-acceptance/git-status-after-wp-c.txt`
 
 ## OUT_OF_SCOPE
 
-- Open PR #3003 indicates a master-red hotfix in `src/gui/CMakeLists.txt`/plugin host files. Those files are outside this track's write scope; any unrelated build failure attributable to them will be recorded rather than fixed here.
+- Open PR #3003 supplies the master-red hotfix in `src/gui/CMakeLists.txt` and plugin-host files. Those files remain uncommitted local overlay only; they are not part of this branch's diff. The overlay was necessary to compile GUI-linked acceptance binaries on the captured master. This limits the evidence's standalone reproducibility until #3003 merges or an equivalent master fix exists.
+- The translation freshness failure described above is a master/toolchain/catalog mismatch outside the write scope.
+- No real-cloud endpoint was contacted; no Windows machine was available; no default-backend switch was made.
+
+## Closure status at this draft
+
+Work packages A–E are implemented and locally evidenced except for the two explicitly declared completion exceptions at the top. Review artifacts and final scan/gate numbers are appended in the final revision of this file.

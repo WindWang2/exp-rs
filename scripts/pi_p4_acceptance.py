@@ -2010,12 +2010,18 @@ def preflight_rows(host: dict) -> list:
          "remedy": f"export it at the prepared managed-env root, or {_stage_remedy()}"}]
 
     def credential_missing() -> list:
+        acquisition = {
+            "key": "create/copy the API key in your model provider console",
+            "endpoint": "copy that provider's OpenAI-compatible base URL",
+            "model": "choose the provider model identifier approved for this acceptance",
+        }
         items = []
         for role in _CREDENTIAL_ENV_ORDER:
             if not host["env"][role]:
                 items.append({"kind": "env", "name": _CREDENTIAL_ROLE_LABELS[role],
                               "semantics": "presence-only; the value is read from the environment at run time and never recorded",
-                              "remedy": f"export the '{role}' acceptance variable (exact name: {_ENV_NAME_REGISTRY}['{role}'])"})
+                              "remedy": f"{acquisition[role]}, then export the '{role}' acceptance variable "
+                                        f"(exact name: {_ENV_NAME_REGISTRY}['{role}'])"})
         return items
 
     real_missing = credential_missing()

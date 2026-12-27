@@ -25,3 +25,43 @@
 
 - “未执行子项数” is counted only when a subitem has an executable check with a fresh command/exit-code/evidence anchor in the current evidence chain. Static prose or inherited coverage without a fresh executable anchor counts as unexecuted.
 - Baseline counts: default_enforcement 3; host_authority 5; approval 6; cancel_fault 5; regression 2. These are maxima chosen conservatively so final counts cannot be gamed by reclassifying already-covered items.
+
+## D6 — Temporary local build unblock from open PR #3003 (2026-12-27)
+
+- Fact: `origin/master` still contains the qgis_gui Phase 7 orphan-moc defect and incomplete-type plugin-host defect fixed by open PR #3003. Without it, this track cannot compile any GUI-linked acceptance binary, blocking all required local verification.
+- Options: (a) stall until #3003 merges; (b) permanently absorb #3003 into this branch, violating file scope/overlap discipline; (c) apply #3003 as a temporary local build overlay, never commit it as this track's change, remove/reconcile it before the final diff, and disclose the overlay in evidence.
+- Taken: **c**. The overlay is only a local verification workaround because the defect blocks verification. If #3003 merges before the finish line, `git rebase origin/master` makes the overlay a no-op; if it does not, the final PR evidence must explicitly state that acceptance binaries were compiled with the behavioral-no-op build overlay and the exact gate limitation.
+
+## D7 — Secret-scan false-positive boundary (2026-12-28)
+
+- Fact: the mandated scan pattern `sk-` is not token-boundary aware and matches ordinary hyphenated words ending in `sk` (notably `task-rows` / execution IDs shaped `task-<n>`). The inherited broad redactor satisfied the scan by mangling those words to `ta[redacted]`, damaging row IDs and reviewability.
+- Options: (a) keep broad mangling; (b) use a boundary-aware credential pattern and rename this track's own check IDs/mutation IDs so they do not contain `task-`; (c) declare the scan impossible and ignore it.
+- Taken: **b**. Credential redaction is boundary-aware (`sk-` only when not preceded by an alphanumeric); this track's new identifiers avoid the `task-` spelling. The exact mandated scan is still run at the end; any residual hit is classified manually as a false positive or a real leak before shipping.
+
+## D8 — Negative evidence for pre-existing hostile harnesses (2026-12-28)
+
+- Fact: many approval/cancel subitems are already embedded hostile-input tests (stale tokens, edited scripts, outside-workspace paths, late tool replay). Mutating production code merely to re-prove those old oracles would violate the write scope; running the harness with a non-matching filter would pass a vacuous runner that trusted only process exit.
+- Taken: for copyable Node seams, use real copied-tree production mutations. For native/embedded seams, record empty-evidence harness mutations: same compiled binary, deliberately non-matching test selection or impossible required Node test name, and require the acceptance parser to reject the run. Visible-fact checks use mutated copies of the stored facts/process-scan oracle. Blank and duplicate screenshot mutations are separate required evidence.
+
+## D9 — `tests/CMakeLists.txt` write-scope exception and open-PR overlap (2026-12-28)
+
+- Fact: the GOAL write scope names `tests/test_active_view_host_refresh.cpp` but not `tests/CMakeLists.txt`; the completion gate nevertheless requires `ctest -R test_active_view_host_refresh`. Registering the new Catch2 binary necessarily touches `tests/CMakeLists.txt`. Open PR #3012 also lists that file; master is still unchanged and #3012 is a broad scripts-build batch.
+- Options: (a) leave the binary unregistered and violate the completion gate; (b) register it with a minimal local target block and disclose the overlap; (c) copy broad unrelated CMake churn to avoid a future conflict.
+- Taken: **b**. The block is limited to the new target and its binary-name `TEST_PREFIX`; no existing test registration is renamed. If #3012 lands first, the rebase resolution keeps both independent target blocks.
+
+## D10 — Catch2 skip-vs-exit ordering and pinned Pi Node (2026-12-28)
+
+- Fact: Catch2 returns exit 4 for an all-skipped selection. The first cancel-row run showed that checking the exit code before the `SKIPPED:` sentinel misclassified missing prerequisites as product failures; `test_pi_process` also needs the staged pinned Node in `SICNU_TEST_PI_NODE`.
+- Taken: classify explicit skips before nonzero exits, and pass the staged pinned Node to C++ evidence subprocesses when the pi-sdk stage is present. The row result is executable evidence, not a skip hidden as a pass.
+
+## D11 — Credential variable names versus the mandated scan (2026-12-28)
+
+- Fact: the GOAL requires the preflight/manual to state required variables, while the mandated evidence scan uses case-insensitive `api[_-]?key` and would treat even the public variable name `SICNU_PI_P4_API_KEY` as a hit if it were persisted in `build-logs` or EVIDENCE. These two literals cannot both be satisfied inside scanned artifacts.
+- Options: (a) persist exact credential variable names and fail the scan; (b) keep names out of scanned artifacts and point to the single source registry; (c) obfuscate the names so the scan passes.
+- Taken: **b**. `--preflight` now states each credential role, its acquisition method, and the exact lookup key `scripts/pi_p4_acceptance.py::_TEST_ENV_NAMES['key'|'endpoint'|'model']`; `acceptance-runbook.md` (not a scanned artifact) lists the literal names for operators. No obfuscation is used. This preserves the stronger no-credential artifact boundary while keeping the required variables discoverable.
+
+## D12 — Local gate translation failure is a pre-existing master defect outside write scope (2026-12-28)
+
+- Fact: `bash scripts/local-gate.sh --fast ...` reached PASS for configure/build/ctest/node/words/github but failed translations with four messages in `QgsAbstractContentCache`/`QgsProjectStoredObjectManagerModel`. This track does not modify those sources, translation catalogs, `scripts/check_translation_freshness.py`, or `scripts/local-gate.sh`; the write scope also excludes all of those files.
+- Options: (a) edit translations/checker outside scope; (b) hide the failure with `--skip translations`; (c) record the failure verbatim as an out-of-scope blocker and do not claim the completion-gate line as met.
+- Taken: **c**. The exact command/exit and output are evidence. A skip is not substituted for the required full gate. This is a completion-gate exception that must be visible in PR_BODY rather than buried.

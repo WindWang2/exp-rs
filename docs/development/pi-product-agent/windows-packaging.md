@@ -81,6 +81,15 @@ the isolation probe results (`path_isolated`, `system_node_found`,
 pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-<sha> -TestBuildDir build-dev [-SkipBuild]
 ```
 
+The release-build step no longer uses a fixed 90-minute wall. Both probe forms
+compute a host-adaptive budget before the build: 90 minutes plus the dominant
+load/free-memory extension, hard-capped at 150 minutes. The build step records
+`budget_minutes`, `budget_base_minutes`, `budget_extension_minutes`,
+`host_load1`, `host_cpu_count` and `host_mem_available_mb` in both reused and
+full-build report payloads, so the chosen budget and the host readings are
+auditable. The cap is part of the schema contract; the adaptive calculation
+cannot become an unbounded wait.
+
 Host requirement, confirmed by re-review on 2026-12-09: the probe needs a
 Windows host with pwsh >= 7.4 and the MSVC toolchain. On a Linux host the
 interpreter is absent (probe not executed at all) and the non-Windows guard
@@ -107,7 +116,7 @@ Native/Pi harness with screenshots and `probe-report.json`.
 
 The Linux package deliberately does not bundle Node/Pi: `cmake/PiRuntime.cmake`
 refuses `SICNU_BUNDLE_PI` on non-Windows hosts. The Linux probe therefore drives
-the Pi sections with the real staged Pi 1.10.0 product prefix prepared by
+the Pi sections with the real staged Pi 1.12.0 product prefix prepared by
 `scripts/ci/prepare_managed_env.sh`; the report states this boundary instead of
 claiming the ZIP carries Node. The packaged CPython 3.12.16 runtime and offline
 wheelhouse do come from the ZIP.
@@ -122,6 +131,26 @@ field set, six lifecycle step keys (`build`, `staging`, `relocation`, `isolation
 `cold_start`, `delivery`) plus a shared `error` key, identical lifecycle
 payload field sets, four acceptance-row keys and exit-code semantics.
 `tests/test_pi_p5_probe_schema.cpp` locks that contract.
+
+### Windows one-command acceptance lane
+
+`scripts/dev/run_pi_windows_acceptance.ps1` is the operator entry point for a
+fresh Windows machine. One command prepares or verifies the three pinned
+stages (`python-runtime`, `pi-sdk`, `pi-product`), runs the release probe, and
+then writes the machine-readable acceptance matrix through
+`pi_p4_acceptance.py --preflight --json`:
+
+```powershell
+pwsh scripts/dev/run_pi_windows_acceptance.ps1 [-Root build-managed] [-SkipStage] [-Language en|zh_CN]
+```
+
+The wrapper keeps the probe's exit code when the probe ran (so acceptance
+failure/partial remains exit 2 rather than being hidden by a later successful
+matrix write). `-SelfTest` validates parameter parsing, dependency-step
+existence, schema anchors and fail-closed ordering without executing host
+steps; on a non-Windows host the real lane exits 3 before preparing anything.
+The Linux verification of the wrapper is static/self-test only and is recorded
+as `verified-on: static`, never as Windows evidence.
 
 ### Windows evidence channel
 
