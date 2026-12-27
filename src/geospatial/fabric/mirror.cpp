@@ -467,9 +467,17 @@ class MirrorWriterLock
       }
       if ( info.ageSeconds < 0 )
       {
-        struct ::stat st {};
-        if ( ::stat( path.c_str(), &st ) == 0 )
-          info.ageSeconds = std::time( nullptr ) - st.st_mtime;
+        // EN-16-F09: probe the lock mtime through the UTF-8 path policy — a
+        // narrow ::stat routes a Chinese mirror root through the ANSI code
+        // page on Windows and the empty-lock age rule silently never fires.
+        std::error_code ec;
+        const auto stamp = std::filesystem::last_write_time( sicnu::portable::pathFromUtf8( path ), ec );
+        if ( !ec )
+        {
+          const auto age = std::chrono::duration_cast<std::chrono::seconds>(
+                             decltype( stamp )::clock::now() - stamp );
+          info.ageSeconds = static_cast<std::int64_t>( age.count() );
+        }
       }
       return info;
     }
@@ -1170,7 +1178,13 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
     if ( total == 0 )
       return std::uint64_t { 0 };
     const std::vector<CubeChunkRequest> first = plan.materializeChunks( 0, 1 );
-    return ( first.empty() ? 0 : first.front().estimatedBytes ) * total;
+    const std::uint64_t estimate = first.empty() ? 0 : first.front().estimatedBytes;
+    // EN-16-F22: estimate * total overflows u64 for very large plans and
+    // silently wraps to a tiny budget. Typed refusal — narrow the slicing.
+    if ( estimate != 0 && total > std::numeric_limits<std::uint64_t>::max() / estimate )
+      throw GeoError( ErrorCode::ResourceExhausted,
+                      "chunk plan byte estimate overflows u64 — narrow the slicing" );
+    return estimate * total;
   }();
   std::uint64_t bytesWritten = 0;       ///< real file bytes (report truth)
   std::uint64_t logicalWritten = 0;     ///< declared chunk estimates (budget basis)
@@ -1397,9 +1411,21 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
             {
               const std::string candidate =
                 mirrorDirectory + "/" + kMirrorChunkDir + "/" + candidateName;
+              // EN-16-F08: existence alone never blesses a payload. A chunk
+              // truncated after a successful pass (disk full, crash) must be
+              // REWRITTEN, not reported already-present: the declared size is
+              // the cheap proof; a same-size rewrite stays the strong-form
+              // job of verifyMirror's sha256 pass (and replay refuses corrupt
+              // payloads at read time regardless).
               VSIStatBufL existingStat;
-              if ( VSIStatL( candidate.c_str(), &existingStat ) == 0 )
+              const bool sizeOk = VSIStatL( candidate.c_str(), &existingStat ) == 0 &&
+                                  ( !tokenEntry[key]["bytes"].isUInt64() ||
+                                    static_cast<std::uint64_t>( existingStat.st_size ) ==
+                                      tokenEntry[key]["bytes"].asUInt64() );
+              if ( sizeOk )
                 existing = candidate;
+              else
+                tokenEntry.removeMember( key );   // corrupt payload: force a rewrite
             }
           }
         }
@@ -1675,6 +1701,13 @@ MirrorPruneReport pruneMirror( const std::string &mirrorDirectory,
     std::int64_t writtenNanos = 0;   // < 0 when unstamped (never ages)
   };
   std::vector<EntryRef> kept;
+  // EN-16-F21: expired/quota chunk FILES are unlinked only AFTER the pruned
+  // manifest publishes successfully. Deleting first used to leave the
+  // on-disk manifest naming deleted files whenever the publish failed
+  // (disk full, permission, lock) — every one of them then replayed as a
+  // typed skip until the next prune's dead-entry pass healed it. With the
+  // deferred order a failed publish deletes NOTHING and prune can retry.
+  std::vector<std::string> pendingChunkRemovals;
 
   for ( const std::string &token : manifest.getMemberNames() )
   {
@@ -1720,7 +1753,7 @@ MirrorPruneReport pruneMirror( const std::string &mirrorDirectory,
               : 0;
             if ( ageSeconds > options.maxAgeSeconds )
             {
-              atomic_fs::removeFileQuiet( fullPath );
+              pendingChunkRemovals.push_back( file );
               ++report.expiredEntriesRemoved;
               report.bytesRemoved += entryBytes;
               dropKeys.push_back( chunkKey );
@@ -1761,8 +1794,8 @@ MirrorPruneReport pruneMirror( const std::string &mirrorDirectory,
       Json::Value &chunks = manifest[ref->token];
       if ( !chunks.isObject() || !chunks.isMember( ref->key ) )
         continue;   // already dropped this pass
-      atomic_fs::removeFileQuiet( mirrorDirectory + "/" + kMirrorChunkDir + "/" +
-                                  chunks[ref->key]["file"].asString() );
+      // EN-16-F21: unlink deferred until after the manifest publishes.
+      pendingChunkRemovals.push_back( chunks[ref->key]["file"].asString() );
       chunks.removeMember( ref->key );
       total -= ref->bytes;
       report.bytesRemoved += ref->bytes;
@@ -1797,6 +1830,11 @@ MirrorPruneReport pruneMirror( const std::string &mirrorDirectory,
         referenced.insert( chunk["file"].asString() );
     }
   }
+  // EN-16-F21: deferred removals are not orphans yet — their manifest
+  // entries only leave the DISK when the publish below succeeds. Sweeping
+  // them here would repeat the delete-before-publish inconsistency.
+  for ( const std::string &file : pendingChunkRemovals )
+    referenced.insert( file );
   const std::string chunkDir = mirrorDirectory + "/" + kMirrorChunkDir;
   std::error_code ec;
   for ( std::filesystem::directory_iterator it( sicnu::portable::pathFromUtf8( chunkDir ), ec ), end;
@@ -1875,6 +1913,11 @@ MirrorPruneReport pruneMirror( const std::string &mirrorDirectory,
         throw GeoError( ErrorCode::IoError, "mirror manifest: write failed for " + staged );
     } );
     invalidateManifestSnapshot( mirrorDirectory );
+    // EN-16-F21: the pruned manifest is on disk — NOW the expired/quota
+    // payloads may go. Best-effort: a locked straggler is an unreferenced
+    // file the next prune's orphan scan classifies and removes.
+    for ( const std::string &file : pendingChunkRemovals )
+      (void)atomic_fs::removeFileQuiet( mirrorDirectory + "/" + kMirrorChunkDir + "/" + file );
   }
   return report;
 }
