@@ -197,7 +197,10 @@ QString numberToString(double v)
 // gains extra fields and the point is silently dropped on the next load.
 QString csvEscapeId(const QString& id)
 {
-    if (!id.contains(',') && !id.contains('"'))
+    // EN-01-F19: a CR/LF inside an id also needs RFC-4180 quoting — without
+    // it the row splits into two physical lines and the point is destroyed
+    // by the line-oriented reader on the next load.
+    if (!id.contains(',') && !id.contains('"') && !id.contains('\n') && !id.contains('\r'))
         return id;
     QString escaped = id;
     escaped.replace(QLatin1String("\""), QLatin1String("\"\""));
@@ -476,10 +479,26 @@ bool GcpManager::loadFromCsv(const QString& filePath)
         return false;
     std::vector<GcpPoint> parsed;
     QTextStream stream(&file);
+    bool firstRecord = true;
     while (!stream.atEnd()) {
-        const QString line = stream.readLine().trimmed();
-        if (line.isEmpty() || line.startsWith("id,"))
+        QString line = stream.readLine();
+        // EN-01-F19: a quoted id may itself contain a line break; keep
+        // appending physical lines until the quotes balance so the logical
+        // record survives the line-oriented reader (RFC 4180). csvEscapeId
+        // only ever quotes balanced, so an odd count means an open field.
+        while (line.count(QLatin1Char('"')) % 2 != 0 && !stream.atEnd())
+            line += QLatin1Char('\n') + stream.readLine();
+        line = line.trimmed();
+        if (line.isEmpty())
             continue;
+        // EN-01-F19: the header is exactly the first record — the old
+        // startsWith("id,") check also swallowed a data row whose id is
+        // literally "id".
+        if (firstRecord) {
+            firstRecord = false;
+            if (line.startsWith("id,"))
+                continue;
+        }
         // swarm-review PROC-A1-7: split on commas OUTSIDE quotes so a quoted
         // id containing commas round-trips instead of being dropped by the
         // old `fields.size() != 9` rejection.
@@ -538,21 +557,36 @@ bool GcpManager::fromJson(const QString& jsonStr)
     const QJsonValue value = doc.object().value("gcps");
     if (!value.isArray())
         return false;
+    // EN-01-F18: every field is type-checked — the typed accessors' silent
+    // defaults (toDouble() -> 0, toString() -> "", toBool() -> true) used to
+    // accept mistyped records and contradicted the parse-error contract.
+    const auto numericField = [](const QJsonObject& obj, const char* key, double* out) {
+        const QJsonValue v = obj.value(QLatin1String(key));
+        if (!v.isDouble())
+            return false;
+        *out = v.toDouble();
+        return true;
+    };
     std::vector<GcpPoint> parsed;
     for (const auto& v : value.toArray()) {
         if (!v.isObject())
             return false;
         const QJsonObject obj = v.toObject();
         GcpPoint pt;
+        if (!obj.value("id").isString())
+            return false;
         pt.id = obj.value("id").toString();
-        pt.sourceX = obj.value("source_x").toDouble();
-        pt.sourceY = obj.value("source_y").toDouble();
-        pt.targetX = obj.value("target_x").toDouble();
-        pt.targetY = obj.value("target_y").toDouble();
-        pt.residualX = obj.value("residual_x").toDouble();
-        pt.residualY = obj.value("residual_y").toDouble();
-        pt.residualTotal = obj.value("residual_total").toDouble();
-        pt.enabled = obj.value("enabled").toBool(true);
+        if (!numericField(obj, "source_x", &pt.sourceX) ||
+            !numericField(obj, "source_y", &pt.sourceY) ||
+            !numericField(obj, "target_x", &pt.targetX) ||
+            !numericField(obj, "target_y", &pt.targetY) ||
+            !numericField(obj, "residual_x", &pt.residualX) ||
+            !numericField(obj, "residual_y", &pt.residualY) ||
+            !numericField(obj, "residual_total", &pt.residualTotal))
+            return false;
+        if (!obj.value("enabled").isBool())
+            return false;
+        pt.enabled = obj.value("enabled").toBool();
         if (pt.id.isEmpty() || !allFinite(pt))
             return false;
         parsed.push_back(pt);
