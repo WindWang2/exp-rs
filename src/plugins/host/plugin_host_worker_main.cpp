@@ -43,6 +43,7 @@
 #include "exprs/plugin_ui_schema.h"
 #include "exprs/version.h"
 
+#include "operators/framework/rs_operator.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "plugins/host/plugin_host_protocol.h"
