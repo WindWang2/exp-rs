@@ -271,14 +271,16 @@ void McpHttpBridge::close()
     while ( !m_connections.isEmpty() )
     {
         Connection *connection = m_connections.first();
-        connection->idleTimer->stop();
+        if ( connection->idleTimer != nullptr ) // overflow-503 connections have none
+            connection->idleTimer->stop();
         connection->socket->abort();
         if ( m_connections.contains( connection ) )
         {
             // socket was already unconnected and will not emit again
             m_connections.removeAll( connection );
             connection->socket->deleteLater();
-            connection->idleTimer->deleteLater();
+            if ( connection->idleTimer != nullptr )
+                connection->idleTimer->deleteLater();
             delete connection;
         }
     }

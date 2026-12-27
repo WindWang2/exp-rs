@@ -1200,6 +1200,43 @@ TEST_CASE( "Multipolygon parsing selects the first exterior and reports every ri
   CHECK( triangle->ring.first() == triangle->ring.last() );
 }
 
+TEST_CASE( "Multipolygon bounds cover every member exterior ring", "[dataset][wkt]" )
+{
+  const auto bounds = parseWktBounds(
+    "MULTIPOLYGON(((0 0, 4 0, 4 4, 0 0),(1 1, 2 1, 2 2, 1 1)),((10 10, 11 10, 11 11, 10 10)))" );
+  {
+    INFO( diagInfo( bounds ) );
+    REQUIRE( bounds.has_value() );
+  }
+  REQUIRE( bounds->size() == 4 );
+  CHECK( bounds->at( 0 ) == 0.0 );
+  CHECK( bounds->at( 1 ) == 0.0 );
+  CHECK( bounds->at( 2 ) == 11.0 );
+  CHECK( bounds->at( 3 ) == 11.0 );
+}
+
+TEST_CASE( "Polygon sample validation rejects an unreadable later member exterior", "[dataset][wkt]" )
+{
+  SampleRecord sample;
+  sample.setSampleId( QStringLiteral( "sample-1" ) );
+  sample.setDatasetVersionId( QStringLiteral( "version-1" ) );
+  sample.setKind( SampleKind::Polygon );
+
+  PolygonSample polygon;
+  polygon.wkt = QStringLiteral(
+    "MULTIPOLYGON(((0 0, 4 0, 4 4, 0 0)),((10 10, broken 10, 11 11, 10 10)))" );
+  sample.payload() = polygon;
+
+  const auto validated = validateSample( sample );
+  REQUIRE_FALSE( validated.has_value() );
+  CHECK( validated.diagnostics().first().code == QStringLiteral( "dataset.sample_invalid" ) );
+
+  polygon.wkt = QStringLiteral(
+    "MULTIPOLYGON(((0 0, 4 0, 4 4, 0 0)),((10 10, 11 10, 11 11, 10 10)))" );
+  sample.payload() = polygon;
+  CHECK( validateSample( sample ).has_value() );
+}
+
 TEST_CASE( "source asset dedup includes band references", "[dataset][store]" )
 {
   QTemporaryDir dir;
