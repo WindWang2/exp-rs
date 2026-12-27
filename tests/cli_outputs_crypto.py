@@ -205,6 +205,65 @@ def main():
               env is not None and env.get("error_details", {}).get("code") == "E-5:MISSING_DEPENDENCY",
               str(env))
 
+        # ---------- outputs pack --check-backend (GOAL 05 / WP-A) ----------
+        code, env, stdout, stderr, _ = run_cli(cli, "pack", "--check-backend", "--json")
+        check("check-backend exits 0 or 5", code in (EXIT_OK, EXIT_MISSING_DEPENDENCY), f"exit={code}")
+        # The probe document IS the product: the FIRST "{" line parses as the
+        # sicnu.crypto-backend-status/1 doc (json mode prints just the doc).
+        doc = None
+        for line in stdout.splitlines():
+            line = line.strip()
+            if line.startswith("{"):
+                try:
+                    doc = json.loads(line)
+                except json.JSONDecodeError:
+                    pass
+                break
+        check("check-backend stdout is the status json", doc is not None and doc.get("schema") == "sicnu.crypto-backend-status/1", stdout[:200])
+        check("check-backend doc has backend/available/next_steps",
+              doc is not None and doc.get("backend") == "openssl-enc-aes-256-ctr"
+              and isinstance(doc.get("available"), bool) and len(doc.get("next_steps", [])) == 3,
+              str(doc))
+        check("check-backend exit agrees with available",
+              doc is not None and ((code == EXIT_OK) == doc.get("available", False)), f"exit={code} doc={doc}")
+        if doc is not None and doc.get("available"):
+            check("available probe carries a version line", bool(doc.get("version")), str(doc))
+
+        # unavailable path: fake PATH (empty dir) → 5 + missing + three steps
+        empty_path_dir = os.path.join(tmp, "empty-path")
+        os.makedirs(empty_path_dir, exist_ok=True)
+        code, env, stdout, stderr, _ = run_cli(
+            cli, "pack", "--check-backend", "--json",
+            env_extra={"PATH": empty_path_dir},
+        )
+        check("check-backend with fake PATH exits 5", code == EXIT_MISSING_DEPENDENCY, f"exit={code}")
+        doc2 = None
+        for line in stdout.splitlines():
+            line = line.strip()
+            if line.startswith("{"):
+                try:
+                    doc2 = json.loads(line)
+                except json.JSONDecodeError:
+                    pass
+                break
+        check("fake-PATH probe reports unavailable",
+              doc2 is not None and doc2.get("available") is False and doc2.get("missing"), str(doc2))
+        check("fake-PATH probe keeps three next steps",
+              doc2 is not None and len(doc2.get("next_steps", [])) == 3, str(doc2))
+        # text mode: doc on stdout + typed four-tuple on stderr
+        code3, _, stdout3, stderr3, _ = run_cli(
+            cli, "pack", "--check-backend", env_extra={"PATH": empty_path_dir},
+        )
+        check("check-backend text mode exits 5", code3 == EXIT_MISSING_DEPENDENCY, f"exit={code3}")
+        check("check-backend text mode still prints the json doc",
+              "sicnu.crypto-backend-status/1" in stdout3, stdout3[:200])
+        check("check-backend text mode typed four-tuple",
+              stderr3.strip().startswith("[E-5:MISSING_DEPENDENCY]"), stderr3[:160])
+        # hygiene: the probe output never carries env values or user paths
+        joined = stdout + stdout3 + stderr3
+        check("check-backend output leaks no env values", "staple" not in joined and "hunter2" not in joined, joined[:200])
+        check("check-backend output leaks no home paths", "/home/" not in joined, joined[:200])
+
         # ---------- manifest chain failure → 2 ----------
         bad_src = os.path.join(tmp, "bad-export")
         write_file(os.path.join(bad_src, "result.tif"), "payload")

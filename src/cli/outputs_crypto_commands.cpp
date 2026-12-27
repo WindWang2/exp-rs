@@ -21,6 +21,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <iostream>
 #include <string>
 
 namespace exprs_ns = exprs;
@@ -105,13 +106,75 @@ int exitCodeForVaultError( sicnu::outputs::VaultError error )
     }
 }
 
+/// One-line hint text for the BackendUnavailable failure path (GOAL 05 /
+/// WP-A): the fresh probe result plus the same three executable next steps
+/// `outputs pack --check-backend` prints. No env values, no user paths.
+std::string backendUnavailableHint()
+{
+    const sicnu::outputs::CryptoBackendStatus status = sicnu::outputs::probeCryptoBackend();
+    std::string hint = "backend probe: ";
+    hint += status.available ? ( "openssl present (" + status.version + ")" )
+                             : status.missing;
+    hint += "; next: 1) install the system openssl tool; ";
+    hint += "2) export without encryption via 'outputs export <project> --dest=<dir>'; ";
+    hint += "3) in-process crypto backend is a pending maintainer decision — see "
+            "docs/security/export-encryption.md";
+    return hint;
+}
+
+/// `outputs pack --check-backend` (GOAL 05 / WP-A): probes the cipher
+/// backend WITHOUT touching any user data and prints the
+/// sicnu.crypto-backend-status/1 document to stdout in every mode (the
+/// document IS this subfunction's product; GOAL autonomy default 1).
+/// Exit 0 when available, 5 (MISSING_DEPENDENCY) when not — and in text mode
+/// the standard ADR 0211 four-tuple accompanies the document on stderr.
+int runCheckBackend( const CliIO &io )
+{
+    const sicnu::outputs::CryptoBackendStatus status = sicnu::outputs::probeCryptoBackend();
+
+    Json::Value doc( Json::objectValue );
+    doc["schema"] = sicnu::outputs::OutputCrypto::kBackendStatusSchema;
+    doc["backend"] = status.backend;
+    doc["available"] = status.available;
+    if ( !status.missing.empty() )
+        doc["missing"] = status.missing;
+    if ( !status.version.empty() )
+        doc["version"] = status.version;
+    Json::Value steps( Json::arrayValue );
+    for ( const std::string &step : status.nextSteps )
+        steps.append( step );
+    doc["next_steps"] = steps;
+
+    const int exitCode = status.available
+                             ? exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok )
+                             : exprs_ns::exitCodeValue( exprs_ns::ExitCode::MissingDependency );
+
+    // The document IS this subfunction's product: stdout in every mode
+    // (GOAL autonomy default 1 / gate 1). In JSON mode it replaces the
+    // envelope (one document, no double print); in text mode the typed
+    // four-tuple accompanies the failure verdict on stderr (ADR 0211).
+    Json::StreamWriterBuilder builder;
+    builder["indentation"] = io.json ? "" : "  ";
+    std::cout << Json::writeString( builder, doc ) << "\n";
+    if ( !io.json && !status.available )
+    {
+        CliErrorDetails details;
+        details.exitCode = exitCode;
+        details.actual = status.missing;
+        details.hint = backendUnavailableHint();
+        std::cerr << "[" << details.codeToken() << "] cipher backend unavailable"
+                  << "; actual: " << details.actual << "; hint: " << details.hint << "\n";
+    }
+    return exitCode;
+}
+
 int vaultFailure( const CliIO &io, const sicnu::outputs::ExportArchiveResult &result )
 {
     CliErrorDetails details;
     details.exitCode = exitCodeForVaultError( result.error );
     details.actual = result.message;
     details.hint = result.error == sicnu::outputs::VaultError::BackendUnavailable
-                       ? "install the system openssl tool or link an in-process crypto backend"
+                       ? backendUnavailableHint()
                        : "";
     return io.finish( false, "outputs", Json::Value( Json::nullValue ), details.exitCode, {},
                       result.message.empty() ? std::string( vaultErrorToString( result.error ) )
@@ -355,7 +418,14 @@ int commandOutputsCrypto( const QString &sub, QStringList args, const CliIO &io 
     takeFlag( args, QStringLiteral( "--quiet" ) );
     takeFlag( args, QStringLiteral( "--progress-json" ) );
     if ( sub == QLatin1String( "pack" ) )
+    {
+        // `outputs pack --check-backend` (GOAL 05 / WP-A): intercepts before
+        // any argument validation — the probe touches no user data, so no
+        // source dir or --out is required (and any given ones are ignored).
+        if ( takeFlag( args, QStringLiteral( "--check-backend" ) ) )
+            return runCheckBackend( io );
         return runPack( io, std::move( args ) );
+    }
     if ( sub == QLatin1String( "unpack" ) )
         return runUnpack( io, std::move( args ) );
     return invalidUsage( io, sub.isEmpty() ? QStringLiteral( "<pack|unpack>" ) : sub,
