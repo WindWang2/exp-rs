@@ -289,6 +289,47 @@ def _repo_root_from_build_dir(build_dir: Path) -> Path | None:
     return None
 
 
+def _iter_add_test_invocations(text: str):
+    """Yield the raw argument text of every add_test(...) invocation.
+
+    A plain regex like `add_test\\s*\\((.*?)\\)` truncates at the first `)`
+    even when that paren sits inside a quoted or [=[bracketed]=] argument —
+    e.g. a build path containing `)` — silently dropping the executable
+    entries after it and letting a rebuild stale-resume. Scan with a small
+    quote/bracket-aware lexer instead."""
+    pos = 0
+    while True:
+        match = re.search(r"add_test\s*\(", text[pos:])
+        if not match:
+            return
+        i = pos + match.end()
+        start = i
+        depth = 1
+        while i < len(text) and depth:
+            char = text[i]
+            if char == '"':
+                i += 1
+                while i < len(text) and text[i] != '"':
+                    i += 2 if text[i] == "\\" else 1
+                i += 1
+                continue
+            if char == "[":
+                bracket = re.match(r"\[=*\[", text[i:])
+                if bracket:
+                    close = "]" + "=" * (bracket.end() - 2) + "]"
+                    end = text.find(close, i + bracket.end())
+                    i = len(text) if end < 0 else end + len(close)
+                    continue
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    yield text[start:i]
+            i += 1
+        pos = i
+
+
 def _registered_test_binaries(build_dir: Path) -> list[Path]:
     """Executables the ctest registration actually runs.
 
@@ -299,7 +340,6 @@ def _registered_test_binaries(build_dir: Path) -> list[Path]:
     at unchanged registration text could stale-resume."""
     executables: set[Path] = set()
     include_pattern = re.compile(r"TEST_EXECUTABLE\s+\[==\[(.*?)\]==\]")
-    add_test_pattern = re.compile(r"add_test\s*\((.*?)\)", re.DOTALL)
     quoted_arg_pattern = re.compile(r'"((?:\\.|[^"\\])*)"')
     for base, _dirnames, filenames in os.walk(build_dir):
         for filename in filenames:
@@ -316,8 +356,8 @@ def _registered_test_binaries(build_dir: Path) -> list[Path]:
                     if candidate.is_file():
                         executables.add(candidate.resolve())
                 continue
-            for invocation in add_test_pattern.finditer(text):
-                for argument in quoted_arg_pattern.finditer(invocation.group(1)):
+            for invocation in _iter_add_test_invocations(text):
+                for argument in quoted_arg_pattern.finditer(invocation):
                     candidate = Path(argument.group(1).replace('\\"', '"'))
                     if not candidate.is_absolute():
                         continue
