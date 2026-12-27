@@ -574,10 +574,12 @@ CrsBoundingBox CrsTransform::forwardBounds( const CrsBoundingBox &box, int edgeS
   // success[i] == 0. Silently dropping them would publish a shrunken envelope
   // (e.g. a STAC bbox) that under-covers the real footprint, so a partially
   // failed sampling refuses the bounds instead of quietly guessing.
+  // A sample that "succeeds" with a non-finite ordinate (the pole in Web
+  // Mercator) is just as unusable: it would otherwise leak inf into the bounds.
   int failedSamples = 0;
   for ( int i = 0; i < count; ++i )
   {
-    if ( !success[i] )
+    if ( !success[i] || !std::isfinite( xs[i] ) || !std::isfinite( ys[i] ) )
       ++failedSamples;
   }
   if ( failedSamples > 0 )
