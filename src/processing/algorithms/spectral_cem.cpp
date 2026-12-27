@@ -2,7 +2,7 @@
 
 #include "operators/algorithms/spectral_cem.h"
 
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "operators/algorithms/primitives/dense_linalg.h"
 
 #include <algorithm>

@@ -13,7 +13,7 @@
 #include "operators/framework/rs_schema.h"
 #include "operators/algorithms/satellite_products.h"
 #include "operators/algorithms/spectral_indices.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 
 #include "operators/algorithms/temporal/temporal_band_roles.h"
 #include "data/raster/gdal_dataset_wrapper.h"

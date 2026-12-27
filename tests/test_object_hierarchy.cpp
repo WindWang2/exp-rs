@@ -15,7 +15,7 @@
 #include "analysis/segmentation/rs_majority_vote.h"
 #include "analysis/segmentation/rs_roi_labeler.h"
 #include "analysis/classification/rs_pixel_rasterizer.h"
-#include "operators/framework/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 
 #include <QDir>
 #include <QFile>

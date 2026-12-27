@@ -256,6 +256,51 @@ class SameDirectoryIncludes(_ScanCase):
         self.assertEqual(res["sites"], [])
 
 
+class ClaimedHeadersWithoutOwner(_ScanCase):
+    """A header that no target compiles but exactly one module claims is that
+    module's header for the direction check (arch-debt-layer2 review F-1: a
+    same-layer pair formed through such headers was invisible before)."""
+
+    REGISTRY = {"modules": [
+        {"name": "analysis", "directory": "src/analysis", "layer": 2,
+         "public_headers": ["*.h", "classification/a.h"]},
+        {"name": "operators", "directory": "src/operators", "layer": 2,
+         "public_headers": ["*.h", "algorithms/*.h"]},
+    ]}
+    FILE_MOD = {"src/analysis/classification/a.cpp": "analysis",
+                "src/analysis/classification/a.h": "analysis",
+                "src/operators/rs/o.cpp": "operators"}
+    FILES = {"src/operators/algorithms/math_utils.h": "#pragma once\n",
+             "src/analysis/classification/a.h": "#pragma once\n",
+             "src/analysis/classification/a.cpp":
+                 '#include "operators/algorithms/math_utils.h"\n',
+             "src/operators/rs/o.cpp": '#include "analysis/classification/a.h"\n'}
+
+    def test_a_single_claimant_is_attributed(self):
+        res = ci.scan(self.tree(self.FILES), self.header({}), self.FILE_MOD)
+        self.assertEqual(res["sites"], [])
+        self.assertEqual(res["claimed_target_includes"], 1)
+        self.assertIn(("analysis", "operators"), res["pair_counts"])
+        self.assertIn(("operators", "analysis"), res["pair_counts"])
+
+    def test_the_pair_through_a_claimed_header_is_bidirectional(self):
+        res = ci.scan(self.tree(self.FILES), self.header({}), self.FILE_MOD)
+        records = [dict(r, reverse_exists=(r["to_module"], r["from_module"]) in res["pair_counts"])
+                   for r in res["cross_records"]]
+        direction = ci.direction_check(self.REGISTRY, records)
+        self.assertFalse(direction["ok"])
+        self.assertEqual(
+            sorted((d["from_module"], d["header"]) for d in direction["bidirectional"]),
+            [("analysis", "src/operators/algorithms/math_utils.h"),
+             ("operators", "src/analysis/classification/a.h")])
+
+    def test_two_claimants_stay_unattributed(self):
+        registry = self.header({"analysis": ["src/operators/algorithms/*.h"]})
+        res = ci.scan(self.tree(self.FILES), registry, self.FILE_MOD)
+        self.assertEqual(res["claimed_target_includes"], 0)
+        self.assertNotIn(("analysis", "operators"), res["pair_counts"])
+
+
 class AngleIncludes(_ScanCase):
     """`#include <x.h>` is judged like a quoted one, through the src/ root."""
 

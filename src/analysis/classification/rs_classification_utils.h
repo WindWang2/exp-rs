@@ -6,7 +6,7 @@
 
 #include <QColor>
 
-#include "operators/algorithms/portable_random.h"
+#include "platform/portable_random.h"
 
 #include <algorithm>
 #include <cstddef>

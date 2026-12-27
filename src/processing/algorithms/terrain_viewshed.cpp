@@ -1,7 +1,7 @@
 // terrain_viewshed.cpp — see terrain_viewshed.h for contracts.
 
 #include "operators/algorithms/terrain_viewshed.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846

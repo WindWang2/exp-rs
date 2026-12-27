@@ -35,7 +35,7 @@ function(_sicnu_explain_configure_target target_name)
   # compose them).
   foreach(SICNU_EXPLAIN_FORBIDDEN_LINK Qt6::Core Qt6::Widgets Qt6::Network
       qgis_core qgis_gui Sicnu::app Sicnu::operators Sicnu::help
-      Sicnu::workflow_runtime Sicnu::data sicnu_verifier sicnu_grader)
+      Sicnu::workflow_runtime Sicnu::data sicnu_verification sicnu_grader)
     get_target_property(SICNU_EXPLAIN_DIRECT_LINKS ${target_name} LINK_LIBRARIES)
     if(SICNU_EXPLAIN_FORBIDDEN_LINK IN_LIST SICNU_EXPLAIN_DIRECT_LINKS)
       message(FATAL_ERROR

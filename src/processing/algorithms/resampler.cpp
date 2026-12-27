@@ -1,7 +1,7 @@
 // resampler.cpp — D14 Package E implementation (ADR 0159).
 #include "operators/algorithms/resampler.h"
 
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 
 #include <algorithm>
 #include <array>

@@ -8,7 +8,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "operators/algorithms/endmember_extraction.h"
-#include "operators/algorithms/portable_random.h"
+#include "platform/portable_random.h"
 #include "operators/algorithms/spectral_table.h"
 #include "operators/algorithms/spectral_wavelength.h"
 #include "data/raster/gdal_dataset_wrapper.h"

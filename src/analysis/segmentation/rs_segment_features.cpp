@@ -1,7 +1,7 @@
 // rs_segment_features.cpp — Phase 10B Task 10B.1
 #include "rs_segment_features.h"
-#include "operators/algorithms/math_utils.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/math_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "sicnu_logging.h"
 
 #include <gdal.h>

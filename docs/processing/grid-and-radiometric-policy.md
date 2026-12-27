@@ -80,7 +80,7 @@ Policy:
    magnitude and falsely flipped unit-reflectance scenes into DN scale,
    collapsing the additive-constant indices). Inventing sentinel constants
    inside operators is review-rejected; sentinel resolution lives in
-   `src/operators/algorithms/nodata_utils.h` (declared metadata only). The
+   `src/data/raster/nodata_utils.h` (declared metadata only). The
    removed re-probing block in `rs_spectral_index_operator.cpp` is the
    canonical regression. Enforced by `tests/test_scientific_defects_9.cpp`
    and `tests/test_semantic_drift_9.cpp`.

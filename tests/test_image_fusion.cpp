@@ -4,7 +4,7 @@
 
 #include "operators/algorithms/fusion_quality_report.h"
 #include "operators/algorithms/image_fusion.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "data/raster/gdal_dataset_wrapper.h"
 
 #include <json/json.h>

@@ -1,7 +1,7 @@
 // terrain_analysis.cpp — Phase 11.2
 #include "operators/algorithms/terrain_analysis.h"
-#include "operators/algorithms/nodata_utils.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/nodata_utils.h"
+#include "data/raster/math_utils.h"
 #include "core/sicnu_logging.h"
 #include "framework/input_validator.h"
 

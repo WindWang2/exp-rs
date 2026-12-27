@@ -4,7 +4,7 @@
 #include "generic_cli_algorithm.h"
 #include "exprs/external_process.h"
 #include "processing/algorithm_help_catalog.h"
-#include "operators/framework/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 
 #include <QJsonArray>
 #include <QJsonObject>

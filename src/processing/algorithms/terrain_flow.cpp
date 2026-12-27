@@ -1,7 +1,7 @@
 // terrain_flow.cpp — see terrain_flow.h for contracts.
 
 #include "operators/algorithms/terrain_flow.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 
 #include <algorithm>
 #include <cmath>

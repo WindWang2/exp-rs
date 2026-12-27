@@ -1,5 +1,5 @@
 // nodata_utils.cpp — see nodata_utils.h for the policy contract.
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 
 #include "data/raster/gdal_dataset_wrapper.h"
 

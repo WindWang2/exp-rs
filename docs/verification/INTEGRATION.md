@@ -1,5 +1,11 @@
 # Integrating the Unified Scientific Verifier
 
+> **Superseded (2026-12, arch-debt layer2 / ADR 0218 follow-up):** the
+> `src/verify/` forwarding layer and its `sicnu_verifier` alias are deleted;
+> `src/verification/` (target `sicnu_verification`) is the single verification
+> core. The 2026-11-14 note below is kept as history.
+
+
 > **Read this first (2026-11-14, R30-T04 / issue #1601):** this guide
 > describes the **archived** `src/verification/` reference implementation,
 > which has **zero production consumers**. Production verification goes

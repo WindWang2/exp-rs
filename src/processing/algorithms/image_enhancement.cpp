@@ -1,6 +1,6 @@
 #include "operators/algorithms/image_enhancement.h"
-#include "operators/algorithms/math_utils.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/math_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "chunked_processor.h"
 #include "data/raster/gdal_dataset_wrapper.h"
 #include "core/sicnu_logging.h"

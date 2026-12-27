@@ -5,7 +5,7 @@
 
 #include "operators/framework/rs_operator_error.h"
 #include "operators/algorithms/change_detection.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "operators/algorithms/ir_mad_kernels.h"
 #include "data/raster/gdal_cell_geometry.h"
 

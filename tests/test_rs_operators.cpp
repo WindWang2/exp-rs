@@ -26,7 +26,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/gdal/gdal_operator_utils.h"
 #include "data/raster/gdal_dataset_wrapper.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "operators/algorithms/spectral_indices.h"
 #include "raster_bit_compare.h"
 

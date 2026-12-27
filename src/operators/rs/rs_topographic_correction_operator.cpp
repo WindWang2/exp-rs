@@ -17,7 +17,7 @@
 #include "operators/framework/rs_schema.h"
 #include "operators/algorithms/satellite_products.h"
 #include "operators/algorithms/topographic_correction.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "data/raster/gdal_cell_geometry.h"
 #include "operators/framework/resource_estimation.h"
 #include "data/raster/gdal_block_stream.h"

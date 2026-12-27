@@ -97,7 +97,7 @@
 #include "processing/providers/otb_tools/provider.h"
 #include "processing/providers/qgis_algorithms/provider.h"
 #include "processing/providers/generic_cli/provider.h"
-#include "operators/framework/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 #include "runtime/observability/trace.h"
 #include "app/sicnu_icons.h"
 

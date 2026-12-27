@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 
 #include <cmath>
 #include <limits>

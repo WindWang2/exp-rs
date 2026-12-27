@@ -397,6 +397,7 @@
         "sicnu_spectral_analysis"
       ],
       "depends_on": [
+        "data",
         "geospatial",
         "platform",
         "processing",
@@ -445,7 +446,6 @@
         "framework/rs_progress_callback.h",
         "framework/rs_schema.h",
         "framework/runtime_paths.h",
-        "framework/tool_path_manager.h",
         "rs/rs_operators_init.h",
         "rs/rs_product_import_plan.h",
         "runtime/model_runtime.h",

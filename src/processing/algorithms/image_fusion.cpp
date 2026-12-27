@@ -3,8 +3,8 @@
 #include <array>
 #include "operators/algorithms/fusion_quality_report.h"
 #include "operators/algorithms/image_enhancement.h"
-#include "operators/algorithms/math_utils.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/math_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "platform/radiometric_vocabulary.h"
 #include "core/sicnu_logging.h"
 #include "data/raster_grid_compat.h"

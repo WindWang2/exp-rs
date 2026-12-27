@@ -8,7 +8,7 @@
 #include "operators/framework/rs_schema.h"
 #include "operators/rs/rs_temporal_collection_input.h"
 #include "operators/rs/rs_temporal_output.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "operators/algorithms/spectral_indices.h"
 #include "operators/algorithms/temporal/temporal_stream.h"
 #include "operators/framework/resource_estimation.h"

@@ -8,7 +8,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "operators/algorithms/terrain_analysis.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "data/raster/gdal_block_stream.h"
 #include "data/raster/gdal_dataset_wrapper.h"
 #include "data/raster/gdal_multiband_block_stream.h"

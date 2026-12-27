@@ -1,7 +1,7 @@
 // src/processing/algorithms/radiometric_calibration.cpp — DN to physical units
 #include "operators/algorithms/radiometric_calibration.h"
-#include "operators/algorithms/math_utils.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/math_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "operators/algorithms/satellite_products.h"
 #include "data/raster/gdal_block_stream.h"
 #include "data/raster/gdal_dataset_wrapper.h"

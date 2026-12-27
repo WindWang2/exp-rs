@@ -12,7 +12,7 @@
 #include "operators/otb/otb_segmentation_operator.h"
 #include "operators/otb/otb_svm_classification_operator.h"
 #include "data/raster/gdal_dataset_wrapper.h"
-#include "operators/framework/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 
 #include <gdal.h>
 #include <cpl_string.h>

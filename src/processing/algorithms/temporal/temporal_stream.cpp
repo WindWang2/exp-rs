@@ -1,7 +1,7 @@
 // src/processing/algorithms/temporal/temporal_stream.cpp
 #include "operators/algorithms/temporal/temporal_stream.h"
 
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "operators/algorithms/qa_mask.h"
 #include "operators/algorithms/temporal/temporal_band_roles.h"
 #include "data/raster/gdal_dataset_wrapper.h"

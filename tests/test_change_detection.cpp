@@ -3,7 +3,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include "operators/algorithms/change_detection.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "data/raster/gdal_dataset_wrapper.h"
 #include "operators/rs/rs_spectral_index_operator.h"
 #include "operators/rs/rs_change_primitives.h"

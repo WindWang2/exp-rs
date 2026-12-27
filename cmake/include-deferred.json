@@ -2,7 +2,7 @@
   {
     "site": "src/python/isolated/python_plugin_adapter.cpp",
     "header": "src/app/python/sicnu_app_interface.h",
-    "reason": "arch-debt-layer2 D-013: upward app seam (python L3 -> app-layer interface compiled into sicnu_core/cli) owned by the embedded-python console epic; inverting it changes the SicnuAppInterface contract. Compiled only under SICNU_EMBED_PYTHON."
+    "reason": "arch-debt-layer2 D-013: upward app seam (python L3 -> app-layer interface compiled into sicnu_core/cli) owned by the embedded-python console epic; inverting it changes the SicnuAppInterface contract. The TU always compiles; it is linked into the desktop app only under SICNU_EMBED_PYTHON."
   },
   {
     "site": "src/agent/spatial_tools/mission_tools.h",

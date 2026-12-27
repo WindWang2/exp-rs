@@ -34,7 +34,7 @@
 #include "operators/algorithms/image_enhancement.h"
 #include "operators/algorithms/image_enhancement_streaming.h"
 #include "operators/algorithms/image_fusion.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "operators/algorithms/spectral_indices.h"
 #include "operators/algorithms/terrain_analysis.h"
 #include "operators/algorithms/terrain_flow.h"

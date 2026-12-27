@@ -2,7 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include "operators/algorithms/image_enhancement.h"
 #include "operators/algorithms/band_tools.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "processing/algorithms/chunked_processor.h"
 #include <QThread>
 #include <atomic>

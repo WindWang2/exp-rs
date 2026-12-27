@@ -3,7 +3,7 @@
 
 #include "data/raster_grid_compat.h"
 #include "operators/algorithms/image_enhancement_streaming.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "operators/algorithms/sar/sar_metadata.h"
 #include "data/raster/gdal_block_stream.h"
 #include "data/raster/gdal_dataset_wrapper.h"

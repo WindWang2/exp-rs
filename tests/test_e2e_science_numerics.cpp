@@ -37,9 +37,9 @@ CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 #include <cpl_conv.h>
 #include <ogr_spatialref.h>
 
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "data/raster_grid_compat.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "operators/algorithms/spectral_indices.h"
 #include "operators/algorithms/radiometric_calibration.h"
 #include "operators/algorithms/terrain_analysis.h"

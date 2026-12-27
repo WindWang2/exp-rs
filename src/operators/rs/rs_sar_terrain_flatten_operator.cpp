@@ -7,7 +7,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "operators/algorithms/sar/sar_metadata.h"
 #include "operators/algorithms/sar/sar_terrain.h"
 #include "operators/algorithms/sar/sar_terrain_geometry.h"

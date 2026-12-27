@@ -9,7 +9,10 @@ legal: processing consumes the operator SPI through declared seams.
 
 Run standalone (repo root):
 
-    python3 -I -B -m unittest tests.test_operators_processing_direction -v
+    python3 -I -B tests/test_operators_processing_direction.py -v
+
+(the script form, not `-m unittest tests.…`: `-I` implies `-P`, so the
+working directory is not on sys.path and the package spelling cannot import)
 
 Registered as the ctest lane ``operators_processing_direction``.
 """

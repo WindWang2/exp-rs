@@ -9,7 +9,7 @@
 // coverage.
 
 #include "operators/algorithms/primitives/distance_transform.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

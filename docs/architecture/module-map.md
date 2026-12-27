@@ -74,7 +74,7 @@ Each module also has an aggregate CMake target `module_<name>` (e.g. `module_pro
 | `runtime` | 1 | `src/runtime` | `sicnu_runtime` | `platform` | Execution runtime: chunked tile pipeline, GPU plane, telemetry/fault registry, worker protocol. |
 | `sdk` | 1 | `src/sdk` | `sicnu_sdk` | `platform` | Headless/plugin SDK: plugin discovery/loader/registry, external process, IPC framing, workflow schema/builder. |
 | `verification` | 1 | `src/verification` | `sicnu_verify_adapters`, `sicnu_verify_adapters_gdal`, `sicnu_verification` | `contracts`, `geospatial` | Unified Scientific Verifier (ADR 0172): verifier, verify adapters (+ gdal), result lattice. |
-| `analysis` | 2 | `src/analysis` | `qgis_analysis`, `sicnu_spectral_analysis` | `geospatial`, `platform`, `processing`, `qgis_core` | QGIS analysis (vendored) + spectral analysis library. |
+| `analysis` | 2 | `src/analysis` | `qgis_analysis`, `sicnu_spectral_analysis` | `data`, `geospatial`, `platform`, `processing`, `qgis_core` | QGIS analysis (vendored) + spectral analysis library. |
 | `dataset` | 2 | `src/dataset` | `sicnu_dataset` | `data`, `runtime` | Dataset foundation: SQLite store for datasets/versions/samples/splits, label schemas, fingerprints, leakage/fold audits. |
 | `operators` | 2 | `src/operators` | `sicnu_operators` | `analysis`, `data`, `geospatial`, `operators_core`, `processing`, `runtime`, `sdk` | RSOperator families (rs:, gdal:, otb:, opencv:) + operator runtime providers. |
 | `planner` | 2 | `src/planner` | `sicnu_planner`, `sicnu_planner_live` | `contracts`, `preflight` | Planner: plan proposals/validation (+ live planner). |
@@ -192,6 +192,7 @@ graph LR
   sdk --> platform
   verification --> contracts
   verification --> geospatial
+  analysis --> data
   analysis --> geospatial
   analysis --> platform
   analysis --> processing

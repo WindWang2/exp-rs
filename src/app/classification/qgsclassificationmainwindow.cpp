@@ -1,7 +1,7 @@
 #include "qgsclassificationmainwindow.h"
 #include "dialogs/dialog_help_catalog.h"
 
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "processing/framework/task_center.h"
 #include "core/sicnu_logging.h"
 #include "rs_accuracy_dialog.h"

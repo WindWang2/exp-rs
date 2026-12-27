@@ -8,7 +8,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "operators/algorithms/spectral_unmixing.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "data/raster/gdal_dataset_wrapper.h"
 #include "geospatial/util/atomic_fs.h"
 #include "rs_spectral_reference_input.h"

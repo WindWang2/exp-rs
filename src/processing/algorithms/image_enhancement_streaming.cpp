@@ -9,8 +9,8 @@
 #include "operators/algorithms/image_enhancement_streaming.h"
 
 #include "operators/algorithms/image_enhancement.h"
-#include "operators/algorithms/nodata_utils.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/nodata_utils.h"
+#include "data/raster/math_utils.h"
 #include "data/raster/gdal_dataset_wrapper.h"
 #include "data/raster/gdal_multiband_block_stream.h"
 

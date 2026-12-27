@@ -14,7 +14,7 @@
 #include "operators/algorithms/sar/sar_terrain_geometry.h"
 #include "operators/algorithms/sar/sar_orbit.h"
 #include "operators/algorithms/sar/sar_metadata.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "data/raster/gdal_cell_geometry.h"
 #include "operators/algorithms/topographic_correction.h" // hornGradient (shared Horn kernels)
 #include "operators/framework/resource_estimation.h"

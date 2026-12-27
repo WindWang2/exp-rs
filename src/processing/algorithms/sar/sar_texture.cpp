@@ -1,6 +1,6 @@
 // src/processing/algorithms/sar/sar_texture.cpp
 #include "operators/algorithms/sar/sar_texture.h"
-#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/nodata_utils.h"
 
 #include "operators/algorithms/sar/sar_metadata.h"
 #include "data/raster/gdal_block_stream.h"

@@ -11,7 +11,7 @@
 // added in the GREEN step together with the fix; this file's legacy-API
 // cases alone constitute the runtime RED evidence.
 
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"

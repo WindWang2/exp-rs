@@ -9,7 +9,7 @@
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/rs/rs_spectral_index_operator.h"
 #include "operators/rs/rs_change_streaming.h"
-#include "operators/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "operators/algorithms/spectral_indices.h"
 #include "processing/framework/output_committer.h"
 #include "data/raster/gdal_dataset_wrapper.h"

@@ -45,7 +45,8 @@ include":
     session, app_shell): an in-family include, not a cross-module one;
   * otherwise it must be covered by some module's declared surface (the
     top-level headers of a declared directory, or an explicit claim such as
-    `operators: framework/runtime_paths.h`).
+    `operators: framework/runtime_paths.h`). When exactly one module claims
+    it, that module is taken as the header's for the direction check.
 
 Anything else is a site like any other private include, reported with the
 owner `unowned` and listed under `unmapped_target_headers`.
@@ -56,7 +57,9 @@ Waivers
 `{"site": "<including file>", "header": "<included header>", "reason": "..."}`.
 A site matches on both file and header and must carry a reason. Waived sites
 are reported separately (`deferred`) and do not fail the gate; a waiver whose
-site no longer exists is stale and does fail the gate.
+site no longer exists is stale and does fail the gate. Without `--deferred`
+the repository's standing file `cmake/include-deferred.json` is used when it
+exists.
 
 Direction
 ---------
@@ -89,6 +92,9 @@ import dev_common as dc  # noqa: E402
 import narrow_targets as nt  # noqa: E402
 
 REGISTRY_REL = Path("cmake") / "modules.json"
+# The repository's standing waivers: loaded by default, so a bare invocation
+# and the ctest lane judge the same thing.
+DEFERRED_REL = Path("cmake") / "include-deferred.json"
 UPSTREAM_ALL_PUBLIC = ("qgis_core", "qgis_gui", "qgis_native")
 DEFAULT_PUBLIC = ["*.h"]
 INC_RE = re.compile(r'^\s*#include\s*(?:"(?P<quoted>[^"]+)"|<(?P<angled>[^>]+)>)', re.M)
@@ -169,14 +175,12 @@ def validate_public_headers(registry: dict) -> None:
                                f"list of relative glob strings (got {declared!r})", dc.EXIT_REFUSED)
 
 
-def header_is_public(header_rel: str, owner: dict | None, modules: list[dict]) -> bool:
-    """Public for its owning module: an explicit declaration always counts;
-    the default rule never makes a private-by-name header public. When the
-    owner could not be derived (owner is None) the header is public only if
-    some module's surface covers it (upstream trees, top-level headers of a
-    declared directory)."""
-    candidates = [owner] if owner is not None else modules
-    for mod in candidates:
+def surface_claimants(header_rel: str, modules: list[dict]) -> list[str]:
+    """The modules among `modules` whose declared surface covers `header_rel`.
+    An explicit declaration always counts; the default rule never makes a
+    private-by-name header public."""
+    names: list[str] = []
+    for mod in modules:
         directory = (mod.get("directory") or "").rstrip("/")
         explicit = _declared(mod)
         for pattern in public_globs(mod):
@@ -186,8 +190,17 @@ def header_is_public(header_rel: str, owner: dict | None, modules: list[dict]) -
             # implicit default still defers to the naming convention.
             named_explicitly = any(glob_matches(directory, g, header_rel) for g in explicit)
             if named_explicitly or not PRIVATE_BY_NAME.search(header_rel):
-                return True
-    return False
+                names.append(mod["name"])
+                break
+    return names
+
+
+def header_is_public(header_rel: str, owner: dict | None, modules: list[dict]) -> bool:
+    """Public for its owning module. When the owner could not be derived
+    (owner is None) the header is public only if some module's surface covers
+    it (upstream trees, top-level headers of a declared directory)."""
+    candidates = [owner] if owner is not None else modules
+    return bool(surface_claimants(header_rel, candidates))
 
 
 def build_file_module_map(repo: Path, registry: dict, wiring: nt.Wiring) -> tuple[dict, int]:
@@ -292,7 +305,7 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
     pair_counts: dict[tuple[str, str], int] = {}
     cross_records: list[dict] = []
     unmapped_targets: dict[str, int] = {}
-    public_unknown = unmapped_includers = cross = family_internal = 0
+    public_unknown = unmapped_includers = cross = family_internal = claimed = 0
     for f in sorted(src_root.rglob("*")):
         if f.suffix not in SRC_EXTS or not f.is_file():
             continue
@@ -329,12 +342,23 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
                 family = declared_family(trel.rpartition("/")[0], dir_mods)
                 if family and mf in family:
                     family_internal += 1
-                elif header_is_public(trel, None, modules):
-                    public_unknown += 1
-                else:
-                    unmapped_targets[trel] = unmapped_targets.get(trel, 0) + 1
-                    sites.append({"file": rel, "line": text.count("\n", 0, match.start()) + 1,
-                                  "header": trel, "from_module": mf, "to_module": "unowned"})
+                    continue
+                claimants = surface_claimants(trel, modules)
+                if claimants:
+                    if len(claimants) == 1 and claimants[0] != mf:
+                        # Claimed by exactly one module: that module is the
+                        # header's for direction purposes, so a pair formed
+                        # through claimed-but-unowned headers is seen too.
+                        claimed += 1
+                        pair_counts[(mf, claimants[0])] = pair_counts.get((mf, claimants[0]), 0) + 1
+                        cross_records.append({"file": rel, "header": trel,
+                                              "from_module": mf, "to_module": claimants[0]})
+                    else:
+                        public_unknown += 1  # own module, or ambiguous
+                    continue
+                unmapped_targets[trel] = unmapped_targets.get(trel, 0) + 1
+                sites.append({"file": rel, "line": text.count("\n", 0, match.start()) + 1,
+                              "header": trel, "from_module": mf, "to_module": "unowned"})
                 continue
             if mt == mf:
                 continue  # intra-module
@@ -356,6 +380,7 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
         "unmapped_includer_directives": unmapped_includers,
         "unowned_family_internal": family_internal,
         "unmapped_target_public": public_unknown,
+        "claimed_target_includes": claimed,
         "unmapped_target_includes": sum(unmapped_targets.values()),
         "unmapped_target_headers": sorted(unmapped_targets),
     }
@@ -371,7 +396,6 @@ def direction_check(registry: dict, records: list[dict],
     (site file, header) — the same instrument and staleness rules as the
     privacy gate, so deferred direction debt stays visible and self-expiring."""
     layers = {m["name"]: m["layer"] for m in registry.get("modules", [])}
-    pair_dirs: dict[tuple[str, str], set[tuple[str, str]]] = {}
     upward: list[dict] = []
     bidirectional: list[dict] = []
     waived: list[dict] = []
@@ -485,6 +509,7 @@ def _summary(result: dict) -> list[str]:
             f"coverage: cross_module_includes={result['cross_module_includes']} "
             f"unmapped_files={result['unmapped_files']} "
             f"unmapped_target_includes={result['unmapped_target_includes']} "
+            f"claimed_target_includes={result.get('claimed_target_includes', 0)} "
             f"unowned_family_internal={result['unowned_family_internal']}"]
     text += [f"  {p['from']} -> {p['to']}: {p['directives']} directive(s)"
              for p in result["pairs"][:25]]
@@ -514,7 +539,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="print the include-direction report (the check itself "
                              "is always on and fails the gate)")
     parser.add_argument("--deferred", type=Path, default=None,
-                        help="JSON list of waived sites (site + header + reason)")
+                        help="JSON list of waived sites (site + header + reason); "
+                             "defaults to the repository's cmake/include-deferred.json "
+                             "when that file exists")
     parser.add_argument("--registry", type=Path, default=REGISTRY_REL)
     args = parser.parse_args(argv)
 
@@ -529,7 +556,10 @@ def main(argv: list[str] | None = None) -> int:
         deferred_path = None
         if args.deferred is not None:
             deferred_path = args.deferred if args.deferred.is_absolute() else repo / args.deferred
+        elif (repo / DEFERRED_REL).is_file():
+            deferred_path = repo / DEFERRED_REL
         result = evaluate(repo, registry, load_waivers(deferred_path))
+        result["deferred_file"] = deferred_path.relative_to(repo).as_posix() if deferred_path else None
         dc.emit(result, args.json, _summary(result))
         return dc.EXIT_OK if result["ok"] else dc.EXIT_FAILURE
     except dc.ToolError as exc:

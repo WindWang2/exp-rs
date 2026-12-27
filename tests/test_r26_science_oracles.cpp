@@ -46,7 +46,7 @@
 
 #include "processing/algorithms/change_detector.h"
 #include "operators/algorithms/image_enhancement.h"
-#include "operators/algorithms/portable_random.h"
+#include "platform/portable_random.h"
 #include "processing/algorithms/trend_analysis.h"
 
 #include "operators/framework/rs_operator_context.h"

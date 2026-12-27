@@ -1,4 +1,4 @@
-// src/operators/framework/tool_path_manager.h
+// src/data/tool_path_manager.h
 #pragma once
 
 #include <QString>
