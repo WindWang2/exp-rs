@@ -75,6 +75,7 @@ class FastSuiteNumbering(unittest.TestCase):
             self.assertTrue(summary["ctest_index_coverage"])
             tail_meta = json.loads((logs / "chunk-01.meta.json").read_text(encoding="utf-8"))
             self.assertEqual(tail_meta["numbers"], [4])
+            self.assertEqual(tail_meta["names"], ["tail"])
             self.assertEqual(tail_meta["passed"], 1)
 
     def test_partial_chunk_selection_is_not_reported_as_full_coverage(self):
@@ -98,11 +99,11 @@ class FastSuiteNumbering(unittest.TestCase):
 
 
 class FastSuiteLegacyMetaCoverage(unittest.TestCase):
-    def test_legacy_dense_position_metas_do_not_report_false_coverage_gap(self):
-        # Pre-#2956 metas carry no `numbers` key; their start/end are dense
-        # positions in the filtered -N list. With a label hole (slow at
-        # index 3), positions 1..3 map to ctest indices 1, 2, 4 — a complete
-        # legacy run must still summarize as full coverage.
+    def test_legacy_dense_position_metas_fail_closed_without_stable_names(self):
+        # Pre-#2956 metas carry no stable test identity. Their start/end are
+        # positions in one historical filtered -N list; after the test or
+        # label selection changes those positions can belong to different
+        # tests, so aggregate-only must not borrow coverage from them.
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp) / "build"
             logs = Path(tmp) / "logs"
@@ -124,8 +125,35 @@ class FastSuiteLegacyMetaCoverage(unittest.TestCase):
                 env=env, capture_output=True, text=True, timeout=30)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             summary = json.loads((logs / "summary.json").read_text(encoding="utf-8"))
-            self.assertTrue(summary["ctest_index_coverage"],
-                            proc.stdout + proc.stderr)
+            self.assertFalse(summary["ctest_index_coverage"],
+                             proc.stdout + proc.stderr)
+
+    def test_index_only_metas_do_not_credit_coverage_after_selection_changes(self):
+        # Even newer pre-name metas only prove that positions/indices ran in
+        # some historical discovery list. If those numbers happen to match the
+        # current list, they still do not prove the same tests ran.
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build"
+            logs = Path(tmp) / "logs"
+            build.mkdir()
+            logs.mkdir()
+            _write_fast_fixture(build)
+            meta = {"chunk": 0, "start": 1, "end": 4,
+                    "numbers": [1, 2, 4], "total": 3, "passed": 3,
+                    "failed": 0, "skipped": 0, "not_run": 0, "killed": 0,
+                    "exit": 0, "wall_sec": 0.1, "failures": []}
+            (logs / "chunk-00.meta.json").write_text(
+                json.dumps(meta) + "\n", encoding="utf-8")
+            env = _ctest_env()
+            proc = subprocess.run(
+                [sys.executable, str(REPO / "scripts/dev/run_fast_suite.py"),
+                 "--build-dir", str(build), "--chunk-size", "2",
+                 "--aggregate-only", "--log-root", str(logs)],
+                env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            summary = json.loads((logs / "summary.json").read_text(encoding="utf-8"))
+            self.assertFalse(summary["ctest_index_coverage"],
+                             proc.stdout + proc.stderr)
 
 
 class VerificationLadderIdentity(unittest.TestCase):

@@ -345,6 +345,7 @@ def main() -> int:
     chunk_count = len(chunks)
     covered = [number for chunk in chunks for number, _name in chunk]
     expected = [number for number, _name in tests]
+    expected_names = [name for _number, name in tests]
     if covered != expected:
         print("refused: chunking does not cover every filtered ctest index",
               file=sys.stderr)
@@ -366,6 +367,7 @@ def main() -> int:
         for chunk in parse_chunk_selection(args.chunks, chunk_count):
             selected = chunks[chunk]
             numbers = [number for number, _name in selected]
+            names = [name for _number, name in selected]
             start, end = min(numbers), max(numbers)
             meta_path = log_root / f"chunk-{chunk:02d}.meta.json"
             log_path = log_root / f"chunk-{chunk:02d}.log"
@@ -375,7 +377,7 @@ def main() -> int:
                                 numbers, args.timeout,
                                 args.max_chunk_minutes)
             meta = {"chunk": chunk, "start": start, "end": end,
-                    "numbers": numbers, **summary}
+                    "numbers": numbers, "names": names, **summary}
             meta_path.write_text(json.dumps(meta, indent=2) + "\n",
                                  encoding="utf-8")
             print(f"[chunk {chunk:02d}] passed={summary['passed']} "
@@ -418,25 +420,22 @@ def main() -> int:
     # Coverage must reflect execution evidence, not the chunking plan: with
     # `--chunks 3,7-9` (or a killed chunk) only a subset of the suite ran, so
     # comparing the plan against the discovery list would always report full
-    # coverage. A ctest index counts as covered when a completed (not
-    # wall-clock-killed) chunk actually selected it.
-    executed_numbers: set[int] = set()
+    # coverage. Test identity is the stable test name, not the ctest index:
+    # label/test selection changes renumber indices, so old `numbers` or
+    # legacy dense positions cannot prove that the currently discovered test
+    # actually ran. Metas without `names` fail closed instead of borrowing
+    # coverage from a possibly stale numbering scheme.
+    executed_names: set[str] = set()
     for meta in metas:
         if meta.get("killed"):
             continue
-        meta_numbers = meta.get("numbers")
-        if meta_numbers is None:
-            # Legacy metas (pre-#2956 chunking) carry no `numbers`; their
-            # start/end are dense positions in the filtered -N list, not
-            # ctest indices. Treating positions as indices reports false
-            # coverage gaps whenever label exclusions leave holes above
-            # len(expected), so map positions back through the current
-            # discovery order (1-based: position p <-> expected[p - 1]).
-            start, end = meta.get("start", 0), meta.get("end", -1)
-            meta_numbers = (expected[start - 1:end]
-                            if 1 <= start <= end <= len(expected) else [])
-        executed_numbers.update(meta_numbers)
-    total["ctest_index_coverage"] = all(n in executed_numbers for n in expected)
+        meta_names = meta.get("names")
+        if isinstance(meta_names, list):
+            executed_names.update(str(name) for name in meta_names)
+    total["test_name_coverage"] = all(name in executed_names for name in expected_names)
+    # Backwards-compatible summary key consumed by the initial rollout of this
+    # gate. Its value is now the stable-name coverage result above.
+    total["ctest_index_coverage"] = total["test_name_coverage"]
     summary_path.write_text(json.dumps(total, indent=2) + "\n",
                             encoding="utf-8")
 
