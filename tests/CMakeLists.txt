@@ -479,18 +479,6 @@ function(sicnu_add_study_test NAME)
   sicnu_discover_tests(${NAME})
 endfunction()
 
-# Per-header mocs for a test fixture library (docs/development/test-build-layout.md).
-# qt6_wrap_cpp(... TARGET <fixture>) also marks every input SKIP_AUTOMOC for
-# the whole directory, which silently strips that moc from every other target
-# that still compiles the implementation TU; the reset keeps AUTOMOC behaviour
-# outside the fixture exactly as it was.
-function(sicnu_test_fixture_moc outvar)
-    qt6_wrap_cpp(${outvar} ${ARGN})
-    set(${outvar} "${${outvar}}" PARENT_SCOPE)
-    cmake_parse_arguments(ARG "" "TARGET" "" ${ARGN})
-    set_source_files_properties(${ARG_UNPARSED_ARGUMENTS} PROPERTIES SKIP_AUTOMOC OFF)
-endfunction()
-
 # Test fixture library (test-build-debt track): the app-shell/dialog
 # production sources that this helper and its hand-written mimic used to
 # compile into every consumer binary. Building them once keeps each dialog
@@ -498,12 +486,16 @@ endfunction()
 # surface; a STATIC archive pulls the same objects per binary) while a
 # one-line change to any of them no longer recompiles the whole family.
 #
-# MOC handling is deliberate: AUTOMOC would bundle every moc into one
-# mocs_compilation.cpp object, and consumers whose own AUTOMOC still
-# generates some of the same mocs (their own sources include these headers)
-# would collide with it at archive pull-in. sicnu_test_fixture_moc (qt6_wrap_cpp
-# underneath) keeps one object per header, so a consumer pulls exactly the
-# mocs it is missing — same granularity as the class objects themselves.
+# MOC handling (all Qt-bearing fixtures, docs/development/test-build-layout.md):
+# AUTOMOC ON — the build-wiring drift gate requires it for a target whose TUs
+# touch Q_OBJECT, and it resolves the in-source `.moc` includes — plus one moc
+# object per Q_OBJECT header through qt6_wrap_cpp(TARGET). A single AUTOMOC
+# bundle would collide at archive pull-in with the bundle of a production
+# static library that compiles the same TU (libqgis_app_classify vs
+# test_r27_t04_async_bench). qt6_wrap_cpp marks its inputs SKIP_AUTOMOC for the
+# whole tests/ directory, so AUTOMOC never duplicates them here — and a target
+# that compiles a fixture member itself must link that fixture for the moc
+# (test_mission_timeline_surface).
 set(TEST_FIXTURE_DIALOG_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/shell/gui_job_adapter.h
   ${CMAKE_SOURCE_DIR}/src/app/widgets/raster_layer_combo.h
@@ -511,7 +503,7 @@ set(TEST_FIXTURE_DIALOG_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.h
 )
 
-sicnu_test_fixture_moc(TEST_FIXTURE_DIALOG_MOC_SRCS
+qt6_wrap_cpp(TEST_FIXTURE_DIALOG_MOC_SRCS
   ${TEST_FIXTURE_DIALOG_MOC_HEADERS}
   TARGET test_fixture_dialog
 )
@@ -527,7 +519,7 @@ add_library(test_fixture_dialog STATIC
   ${TEST_FIXTURE_DIALOG_MOC_SRCS}
 )
 
-set_target_properties(test_fixture_dialog PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_dialog PROPERTIES AUTOMOC ON)
 # The compile surface replicates what the consumers used when they compiled
 # these sources themselves (include dirs, CMAKE_SOURCE_DIR define, the
 # libraries whose interface includes the sources' headers pull in).
@@ -752,7 +744,7 @@ sicnu_add_dialog_test(test_notification_center_dialog
 
 # Test fixture library (test-build-debt track): the run-history panel cluster
 # (dialog + model/delegate/aggregate model) shared by the three run-history
-# dialog tests. Same per-header moc pattern as test_fixture_dialog.
+# dialog tests. AUTOMOC ON + per-header mocs, like test_fixture_dialog.
 set(TEST_FIXTURE_RUN_HISTORY_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.h
   ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.h
@@ -760,7 +752,7 @@ set(TEST_FIXTURE_RUN_HISTORY_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.h
 )
 
-sicnu_test_fixture_moc(TEST_FIXTURE_RUN_HISTORY_MOC_SRCS
+qt6_wrap_cpp(TEST_FIXTURE_RUN_HISTORY_MOC_SRCS
   ${TEST_FIXTURE_RUN_HISTORY_MOC_HEADERS}
   TARGET test_fixture_run_history
 )
@@ -773,7 +765,7 @@ add_library(test_fixture_run_history STATIC
   ${TEST_FIXTURE_RUN_HISTORY_MOC_SRCS}
 )
 
-set_target_properties(test_fixture_run_history PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_run_history PROPERTIES AUTOMOC ON)
 # Compile/link surface mirrors what sicnu_add_dialog_test consumers use for
 # these sources (Qt + qgis + the shell-stack libraries the panel touches).
 target_link_libraries(test_fixture_run_history PRIVATE
@@ -2307,12 +2299,13 @@ target_include_directories(test_spatial_notifications_tool PRIVATE
 )
 sicnu_discover_tests(test_spatial_notifications_tool TEST_PREFIX "test_spatial_notifications_tool::")
 
-# Test fixture library (test-build-debt track): the Qt-free outputs-framework
-# sources (catalog / export / retention + the MCP resources surface they
-# back) that eleven lane binaries each compiled for themselves. AUTOMOC OFF
-# (no Q_OBJECT in these TUs); the compile surface mirrors the narrow lanes:
-# Sicnu::Geospatial for output_export's conversion kernels, jsoncpp for the
-# catalog crypto, src/ + src/processing include roots.
+# Test fixture library (test-build-debt track): the outputs-framework sources
+# (catalog / export / retention + the MCP resources surface they back) that
+# eleven lane binaries each compiled for themselves. AUTOMOC OFF (no Q_OBJECT
+# in these TUs); the compile surface mirrors the narrow lanes: Sicnu::Geospatial
+# for output_export's conversion kernels, Qt6::Core for the QString the MCP
+# resources header chain includes, jsoncpp for the catalog crypto, and the
+# src/ + src/processing include roots.
 add_library(test_fixture_outputs_framework STATIC
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
@@ -2321,8 +2314,11 @@ add_library(test_fixture_outputs_framework STATIC
 )
 
 set_target_properties(test_fixture_outputs_framework PROPERTIES AUTOMOC OFF)
+# mcp_resources.cpp reaches execution_id.h, which includes <QString>: Qt Core
+# headers belong to the compile surface (no Qt code is linked, AUTOMOC stays OFF).
 target_link_libraries(test_fixture_outputs_framework PRIVATE
   Sicnu::Geospatial
+  Qt6::Core
 )
 
 sicnu_link_jsoncpp(test_fixture_outputs_framework)
@@ -4683,11 +4679,13 @@ if(TARGET sicnu_operators)
 endif()
 if(TARGET jsoncpp)
   target_link_libraries(surface_snapshot_gen PRIVATE jsoncpp)
+endif()
+# Unconditional, like surface_mcp_host: these fixtures replace the
+# mcp_server.cpp / processing_job_adapter.cpp sources.
 target_link_libraries(surface_snapshot_gen PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-endif()
 target_include_directories(surface_snapshot_gen PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/src/app
@@ -5046,11 +5044,14 @@ if(TARGET sicnu_operators)
 endif()
 if(TARGET jsoncpp)
   target_link_libraries(surface_mcp_host PRIVATE jsoncpp)
+endif()
+# Unconditional: the fixtures replace the mcp_server.cpp / processing_job_adapter.cpp
+# sources this target used to compile, so their link must not inherit a guard
+# (jsoncpp is not a target on pkg-config-only distros).
 target_link_libraries(surface_mcp_host PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-endif()
 target_include_directories(surface_mcp_host PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/src/app
@@ -13187,7 +13188,10 @@ target_link_libraries(test_m2_batch_a_dialogs PRIVATE
 
 
 # Milestone 2 Batch B Dialogs Empirical Challenge Suite
+# sicnu_algorithm_dialog.cpp is compiled here on purpose (see the note at
+# test_fixture_dialog_forms).
 sicnu_add_dialog_test(test_m2_batch_b_dialogs
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/sicnu_algorithm_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/classification/rs_accuracy_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/classification/rs_classifier_load_dialog.cpp
   EXTRA_LIBS GDAL::GDAL Sicnu::Geospatial qgis_analysis
@@ -13204,7 +13208,10 @@ target_link_libraries(test_m2_batch_b_dialogs PRIVATE
 # wave8: QgsProcessingAlgorithmDialogBase::moveShortHelpToTab double free
 # regression (#2875 table 4 item 2) — open an algorithm dialog with short
 # help offscreen and close it; the delete-before-addTab fix must hold.
+# sicnu_algorithm_dialog.cpp is compiled here on purpose (see the note at
+# test_fixture_dialog_forms).
 sicnu_add_dialog_test(test_gui_wave8_short_help_dialog
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/sicnu_algorithm_dialog.cpp
   TEST_PREFIX "test_gui_wave8_short_help_dialog::"
   EXTRA_LIBS GDAL::GDAL Sicnu::Geospatial qgis_analysis
 )
@@ -15104,9 +15111,16 @@ sicnu_discover_tests(test_mission_e2e_scaffolding)
 # gates stay cheap to build and run. The desktop wiring and the MCP tool
 # provider live in the sicnu_geo_rs / sicnu_agent targets instead.
 # ---------------------------------------------------------------------------
-# test-build-debt: the former SICNU_MISSION_TASK_SPACE_SOURCES list
-# (mission_stage / mission_projection / mission_timeline_model) rides
-# test_fixture_workbench_shell now.
+# This list stays literal and exactly equal to the gates' include closure:
+# test_mission_surface_parity ([build-wiring]) parses this very set() call
+# and fails on a missing or stale entry (#1300). It is compiled once by
+# test_fixture_workbench_shell, whose archive (objects pulled on demand) the
+# gates below link instead of embedding the sources each.
+set(SICNU_MISSION_TASK_SPACE_SOURCES
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_projection.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_model.cpp
+)
 
 function(sicnu_add_mission_test NAME)
   add_executable(${NAME} ${NAME}.cpp)
@@ -15137,13 +15151,22 @@ sicnu_add_mission_test(test_mission_scale_benchmark)
 # incremental apply refreshes its status). The panel is a QgsDockWidget, so
 # this target — unlike the task-space gates above — links qgis_gui; the value
 # model underneath stays Qt Core only.
+# It compiles these workbench TUs directly, not via test_fixture_workbench_shell:
+# test_mission_surface_parity ([build-wiring]) pins this literal add_executable
+# list — every TU of the panel's include closure must be spelled out here.
+# It compiles workbench members itself, so AUTOMOC skips their (wrapped)
+# headers; the fixture supplies those mocs.
 add_executable(test_mission_timeline_surface
   test_mission_timeline_surface.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_panel.cpp
-)
-
-target_link_libraries(test_mission_timeline_surface PRIVATE
-  test_fixture_workbench_shell
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_model.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_projection.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/adapters.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
 )
 target_link_libraries(test_mission_timeline_surface PRIVATE
   Catch2::Catch2WithMain
@@ -15156,6 +15179,7 @@ target_link_libraries(test_mission_timeline_surface PRIVATE
   sicnu_data
   # R6: mission sidecar writes route through the platform authority.
   Sicnu::Platform
+  test_fixture_workbench_shell
 )
 if(TARGET jsoncpp)
   target_link_libraries(test_mission_timeline_surface PRIVATE jsoncpp)
@@ -17124,12 +17148,12 @@ target_include_directories(test_perf_observatory PRIVATE
 sicnu_link_jsoncpp(test_perf_observatory)
 if(TARGET Sicnu::session_map)
   target_link_libraries(test_perf_observatory PRIVATE Sicnu::session_map)
-
+endif()
+# Outside the guard: the fixture replaces the workspace_browser_panel.cpp source.
 target_link_libraries(test_perf_observatory PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-endif()
 
 # Link-set note, recorded because it was measured rather than assumed: the
 # observatory uses no agent API, but sicnu_data / sicnu_task_center /
@@ -17296,7 +17320,7 @@ set(TEST_FIXTURE_WORKBENCH_SHELL_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.h
 )
 
-sicnu_test_fixture_moc(TEST_FIXTURE_WORKBENCH_SHELL_MOC_SRCS
+qt6_wrap_cpp(TEST_FIXTURE_WORKBENCH_SHELL_MOC_SRCS
   ${TEST_FIXTURE_WORKBENCH_SHELL_MOC_HEADERS}
   TARGET test_fixture_workbench_shell
 )
@@ -17310,12 +17334,10 @@ add_library(test_fixture_workbench_shell STATIC
   ${CMAKE_SOURCE_DIR}/src/app/workbench/inspector_host.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_projection.cpp
+  ${SICNU_MISSION_TASK_SPACE_SOURCES}
   ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_run_authority.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_runtime_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_bridge.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_model.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_store.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_tool_authority.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
@@ -17326,7 +17348,7 @@ add_library(test_fixture_workbench_shell STATIC
   ${TEST_FIXTURE_WORKBENCH_SHELL_MOC_SRCS}
 )
 
-set_target_properties(test_fixture_workbench_shell PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_workbench_shell PROPERTIES AUTOMOC ON)
 target_link_libraries(test_fixture_workbench_shell PRIVATE
   Qt6::Core
   Qt6::Gui
@@ -17367,6 +17389,8 @@ target_link_libraries(test_fixture_agent_tools PRIVATE
   Qt6::Core
   Qt6::Xml
   Sicnu::Platform
+  sicnu_agent
+  test_fixture_workbench_shell
 )
 
 sicnu_link_jsoncpp(test_fixture_agent_tools)
@@ -17396,7 +17420,7 @@ add_library(test_fixture_workflow_narrow STATIC
   ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run.cpp
 )
 
-set_target_properties(test_fixture_workflow_narrow PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_workflow_narrow PROPERTIES AUTOMOC ON)
 target_link_libraries(test_fixture_workflow_narrow PRIVATE
   Qt6::Core
   Qt6::Network
@@ -17414,7 +17438,7 @@ set(TEST_FIXTURE_WF_NARROW_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/workflow/pipeline_run_coordinator.h
 )
 
-sicnu_test_fixture_moc(TEST_FIXTURE_WF_NARROW_MOC_HEADERS_SRCS ${TEST_FIXTURE_WF_NARROW_MOC_HEADERS} TARGET test_fixture_workflow_narrow)
+qt6_wrap_cpp(TEST_FIXTURE_WF_NARROW_MOC_HEADERS_SRCS ${TEST_FIXTURE_WF_NARROW_MOC_HEADERS} TARGET test_fixture_workflow_narrow)
 target_sources(test_fixture_workflow_narrow PRIVATE ${TEST_FIXTURE_WF_NARROW_MOC_HEADERS_SRCS})
 # Test fixture library (test-build-debt track): test_fixture_workflow_canvas cluster.
 add_library(test_fixture_workflow_canvas STATIC
@@ -17425,7 +17449,7 @@ add_library(test_fixture_workflow_canvas STATIC
   ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_scene.cpp
 )
 
-set_target_properties(test_fixture_workflow_canvas PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_workflow_canvas PROPERTIES AUTOMOC ON)
 target_link_libraries(test_fixture_workflow_canvas PRIVATE
   Qt6::Core
   Qt6::Gui
@@ -17450,7 +17474,7 @@ set(TEST_FIXTURE_WF_CANVAS_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_port_item.h
   ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_scene.h
 )
-sicnu_test_fixture_moc(TEST_FIXTURE_WF_CANVAS_MOC_HEADERS_SRCS ${TEST_FIXTURE_WF_CANVAS_MOC_HEADERS} TARGET test_fixture_workflow_canvas)
+qt6_wrap_cpp(TEST_FIXTURE_WF_CANVAS_MOC_HEADERS_SRCS ${TEST_FIXTURE_WF_CANVAS_MOC_HEADERS} TARGET test_fixture_workflow_canvas)
 target_sources(test_fixture_workflow_canvas PRIVATE ${TEST_FIXTURE_WF_CANVAS_MOC_HEADERS_SRCS})
 
 add_library(test_fixture_experiment_studio STATIC
@@ -17459,7 +17483,7 @@ add_library(test_fixture_experiment_studio STATIC
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
 )
 
-set_target_properties(test_fixture_experiment_studio PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_experiment_studio PROPERTIES AUTOMOC ON)
 target_link_libraries(test_fixture_experiment_studio PRIVATE
   Qt6::Core
   Qt6::Gui
@@ -17483,7 +17507,7 @@ set(TEST_FIXTURE_EXPSTUDIO_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
 
-sicnu_test_fixture_moc(TEST_FIXTURE_EXPSTUDIO_MOC_HEADERS_SRCS ${TEST_FIXTURE_EXPSTUDIO_MOC_HEADERS} TARGET test_fixture_experiment_studio)
+qt6_wrap_cpp(TEST_FIXTURE_EXPSTUDIO_MOC_HEADERS_SRCS ${TEST_FIXTURE_EXPSTUDIO_MOC_HEADERS} TARGET test_fixture_experiment_studio)
 target_sources(test_fixture_experiment_studio PRIVATE ${TEST_FIXTURE_EXPSTUDIO_MOC_HEADERS_SRCS})
 
 add_library(test_fixture_display_stretch STATIC
@@ -17581,11 +17605,12 @@ add_library(test_fixture_app_pipeline STATIC
   ${CMAKE_SOURCE_DIR}/src/app/pipeline/pipeline_connection_item.cpp
   ${CMAKE_SOURCE_DIR}/src/app/pipeline/labspec_workflow_lift.cpp
 )
-set_target_properties(test_fixture_app_pipeline PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_app_pipeline PROPERTIES AUTOMOC ON)
 target_link_libraries(test_fixture_app_pipeline PRIVATE
   Qt6::Core
   Qt6::Gui
   Qt6::Widgets
+  sicnu_workflow
 )
 sicnu_link_jsoncpp(test_fixture_app_pipeline)
 target_include_directories(test_fixture_app_pipeline PUBLIC
@@ -17598,7 +17623,7 @@ set(TEST_FIXTURE_APP_PIPELINE_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/pipeline/pipeline_node_item.h
   ${CMAKE_SOURCE_DIR}/src/app/pipeline/pipeline_scene.h
 )
-sicnu_test_fixture_moc(TEST_FIXTURE_APP_PIPELINE_MOC_HEADERS_SRCS ${TEST_FIXTURE_APP_PIPELINE_MOC_HEADERS} TARGET test_fixture_app_pipeline)
+qt6_wrap_cpp(TEST_FIXTURE_APP_PIPELINE_MOC_HEADERS_SRCS ${TEST_FIXTURE_APP_PIPELINE_MOC_HEADERS} TARGET test_fixture_app_pipeline)
 target_sources(test_fixture_app_pipeline PRIVATE ${TEST_FIXTURE_APP_PIPELINE_MOC_HEADERS_SRCS})
 
 
@@ -17607,6 +17632,11 @@ target_sources(test_fixture_app_pipeline PRIVATE ${TEST_FIXTURE_APP_PIPELINE_MOC
 # dialogs, their shared CRS presets and the async runners) that the m2 dialog
 # stress/batch suites and the per-dialog tests each compiled for themselves.
 # Per-header mocs for the Q_OBJECT headers whose implementation TU is a member.
+# sicnu_algorithm_dialog.cpp deliberately stays out: its bare
+# `#include "main_window.h"` makes the build-wiring drift gate require the
+# embedding target to link sicnu_geo_rs_shell (the only target compiling
+# main_window.cpp), which a 25-consumer fixture must not drag in — its two
+# consumers keep compiling it themselves.
 add_library(test_fixture_dialog_forms STATIC
   ${CMAKE_SOURCE_DIR}/src/app/classification/rs_accuracy_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/classification/rs_merge_classes_dialog.cpp
@@ -17633,7 +17663,6 @@ add_library(test_fixture_dialog_forms STATIC
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/product_import_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/qa_mask_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/radiometric_calibration_dialog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/sicnu_algorithm_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/spatial_filter_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/speckle_filter_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_index_dialog.cpp
@@ -17645,7 +17674,7 @@ add_library(test_fixture_dialog_forms STATIC
   ${CMAKE_SOURCE_DIR}/src/app/widgets/histogram_stretch_widget.cpp
 )
 
-set_target_properties(test_fixture_dialog_forms PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_dialog_forms PROPERTIES AUTOMOC ON)
 target_link_libraries(test_fixture_dialog_forms PRIVATE
   Qt6::Core
   Qt6::Gui
@@ -17662,6 +17691,7 @@ target_link_libraries(test_fixture_dialog_forms PRIVATE
   sicnu_task_center
   sicnu_processing
   sicnu_data
+  sicnu_ui_language
   # members reference app_shell (BandRoleCombo / StacClient / AsyncRunnerBase)
   # and dialog (SicnuUi / RsScanPool / RasterLayerCombo) symbols; both
   # archives are re-emitted after this one (rule 6).
@@ -17703,7 +17733,6 @@ set(TEST_FIXTURE_DIALOG_FORMS_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/product_import_dialog.h
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/qa_mask_dialog.h
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/radiometric_calibration_dialog.h
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/sicnu_algorithm_dialog.h
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/spatial_filter_dialog.h
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/speckle_filter_dialog.h
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/spectral_index_dialog.h
@@ -17714,7 +17743,7 @@ set(TEST_FIXTURE_DIALOG_FORMS_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_template_match_dialog.h
   ${CMAKE_SOURCE_DIR}/src/app/widgets/histogram_stretch_widget.h
 )
-sicnu_test_fixture_moc(TEST_FIXTURE_DIALOG_FORMS_MOC_SRCS ${TEST_FIXTURE_DIALOG_FORMS_MOC_HEADERS} TARGET test_fixture_dialog_forms)
+qt6_wrap_cpp(TEST_FIXTURE_DIALOG_FORMS_MOC_SRCS ${TEST_FIXTURE_DIALOG_FORMS_MOC_HEADERS} TARGET test_fixture_dialog_forms)
 target_sources(test_fixture_dialog_forms PRIVATE ${TEST_FIXTURE_DIALOG_FORMS_MOC_SRCS})
 
 # Test fixture library (test-build-debt track): the vector-editing session
@@ -17733,7 +17762,7 @@ add_library(test_fixture_editing STATIC
   ${CMAKE_SOURCE_DIR}/src/app/editing/rs_sample_brush_tool.cpp
   ${CMAKE_SOURCE_DIR}/src/app/editing/rs_sample_erase_tool.cpp
 )
-set_target_properties(test_fixture_editing PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_editing PROPERTIES AUTOMOC ON)
 target_link_libraries(test_fixture_editing PRIVATE
   Qt6::Core
   Qt6::Gui
@@ -17744,6 +17773,7 @@ target_link_libraries(test_fixture_editing PRIVATE
   qgis_analysis
   sicnu_processing
   test_fixture_atomic_fs
+  sicnu_agent
 )
 
 target_include_directories(test_fixture_editing PUBLIC
@@ -17762,7 +17792,7 @@ set(TEST_FIXTURE_EDITING_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/editing/rs_sample_brush_tool.h
   ${CMAKE_SOURCE_DIR}/src/app/editing/rs_sample_erase_tool.h
 )
-sicnu_test_fixture_moc(TEST_FIXTURE_EDITING_MOC_SRCS ${TEST_FIXTURE_EDITING_MOC_HEADERS} TARGET test_fixture_editing)
+qt6_wrap_cpp(TEST_FIXTURE_EDITING_MOC_SRCS ${TEST_FIXTURE_EDITING_MOC_HEADERS} TARGET test_fixture_editing)
 target_sources(test_fixture_editing PRIVATE ${TEST_FIXTURE_EDITING_MOC_SRCS})
 # The sample-tool headers hold a QPointer to the forward-declared RsEditSession;
 # in the consumers' bundled AUTOMOC TU the sibling moc_rs_edit_session included
@@ -17782,7 +17812,7 @@ add_library(test_fixture_teaching STATIC
   ${CMAKE_SOURCE_DIR}/src/app/teaching/lab_operator_launch.cpp
   ${CMAKE_SOURCE_DIR}/src/app/teaching/lab_validate_service.cpp
 )
-set_target_properties(test_fixture_teaching PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_teaching PROPERTIES AUTOMOC ON)
 target_link_libraries(test_fixture_teaching PRIVATE
   Qt6::Core
   Qt6::Gui
@@ -17811,7 +17841,7 @@ set(TEST_FIXTURE_TEACHING_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/teaching/guided_lab_workspace.h
   ${CMAKE_SOURCE_DIR}/src/app/teaching/lab_cockpit_dock.h
 )
-sicnu_test_fixture_moc(TEST_FIXTURE_TEACHING_MOC_SRCS ${TEST_FIXTURE_TEACHING_MOC_HEADERS} TARGET test_fixture_teaching)
+qt6_wrap_cpp(TEST_FIXTURE_TEACHING_MOC_SRCS ${TEST_FIXTURE_TEACHING_MOC_HEADERS} TARGET test_fixture_teaching)
 target_sources(test_fixture_teaching PRIVATE ${TEST_FIXTURE_TEACHING_MOC_SRCS})
 
 # Test fixture library (test-build-debt track): the map-spec condition evaluator
@@ -17950,10 +17980,9 @@ set(TEST_FIXTURE_APP_SHELL_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/widgets/spectral_profile_widget.h
   ${CMAKE_SOURCE_DIR}/src/app/widgets/spectral_workbench_panel.h
   ${CMAKE_SOURCE_DIR}/src/app/widgets/timeline_scrubber_widget.h
-  ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_bridge.cpp
 )
 
-sicnu_test_fixture_moc(TEST_FIXTURE_APP_SHELL_MOC_SRCS
+qt6_wrap_cpp(TEST_FIXTURE_APP_SHELL_MOC_SRCS
   ${TEST_FIXTURE_APP_SHELL_MOC_HEADERS}
   TARGET test_fixture_app_shell
 )
@@ -17962,7 +17991,7 @@ target_sources(test_fixture_app_shell PRIVATE
   ${TEST_FIXTURE_APP_SHELL_MOC_SRCS}
 )
 
-set_target_properties(test_fixture_app_shell PROPERTIES AUTOMOC OFF)
+set_target_properties(test_fixture_app_shell PROPERTIES AUTOMOC ON)
 target_link_libraries(test_fixture_app_shell PRIVATE
   Qt6::Core
   Qt6::Gui
@@ -17982,6 +18011,8 @@ target_link_libraries(test_fixture_app_shell PRIVATE
   # app_shell members reference dialog members (AsyncRunnerBase callers,
   # raster_processing_dialog_base); the dialog archive must follow this one.
   test_fixture_dialog
+  sicnu_workflow_runtime
+  test_fixture_workflow_canvas
 )
 
 sicnu_link_jsoncpp(test_fixture_app_shell)
@@ -17990,11 +18021,9 @@ target_include_directories(test_fixture_app_shell PUBLIC
   ${CMAKE_SOURCE_DIR}/src/app
   ${CMAKE_BINARY_DIR}
 )
-# qt6_wrap_cpp mirrors the source tree under tests/__/src/... — the two
-# members with old-style in-source moc includes (async_runner_base.cpp,
-# mcp_http_bridge.cpp) need the moc output directories on their include path.
+# qt6_wrap_cpp mirrors the source tree under tests/__/src/... — async_runner_base.cpp's
+# old-style `#include "moc_async_runner_base.cpp"` needs that output directory.
 target_include_directories(test_fixture_app_shell PRIVATE
-  ${CMAKE_CURRENT_BINARY_DIR}/__/src/agent
   ${CMAKE_CURRENT_BINARY_DIR}/__/src/app
   ${CMAKE_CURRENT_BINARY_DIR}/__/src/app/dialogs
   ${CMAKE_CURRENT_BINARY_DIR}/__/src/app/panels
@@ -25681,11 +25710,11 @@ if(TARGET test_app_swarm_w4_16)
   target_link_libraries(test_app_swarm_w4_16 PRIVATE qgis_analysis)
   if(TARGET qgis_app_classify)
     target_link_libraries(test_app_swarm_w4_16 PRIVATE qgis_app_classify)
-target_link_libraries(test_app_swarm_w4_16 PRIVATE
-  test_fixture_app_shell
-  test_fixture_dialog
-)
   endif()
+  target_link_libraries(test_app_swarm_w4_16 PRIVATE
+    test_fixture_app_shell
+    test_fixture_dialog
+  )
   target_include_directories(test_app_swarm_w4_16 PRIVATE
     ${CMAKE_SOURCE_DIR}/src/app
     ${CMAKE_BINARY_DIR}/src/ui
