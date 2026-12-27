@@ -43,7 +43,11 @@
 - `cmake --build --preset linux-dev --target test_m2_dialog_stress test_batch_processing_dialog test_edit_roi_semantics test_mission_runtime_parity test_obia_main_window test_buildci_swarm_w6b_01 test_build_wiring_drift test_gdal_errors test_network_probe` → 后台运行中（全量依赖图 4344 步，-j2 预设上限），BUILD_EXIT 待补。
 - 资源监视：`/tmp/rsz-resmon3.log`（60 s 间隔）。实测 load 峰值 < 8（阈值 24，未触发降级）；mem 待补。
 
-### 编译探针（Phase 0 步 8）—— 基线（修复前）rc=1
+### 编译探针（Phase 0 步 8）—— 基线（修复前）rc=1 / 修复后 rc=0
+
+**修复后复验（R4，gate 2 要求粘入）**：`bash /tmp/rsz-probe-clean.sh`（同一命令：真实 ci-full 编译命令剥 `-o/-c/-MD/-MT/-MF/-MMD` 加 `-fsyntax-only`）→ **exit 0**，输出 grep "error" 计 **0**（`/tmp/rsz-probe-after.txt`，2026-12-28 实测）。gate 2 另一断言：`rg -n 'Qt::ConvertInvalidToNull' src` → 无命中（RG_RC=1）。
+
+**修复前基线**（下表保留）：
 
 命令来源：`ninja -t commands "tests/CMakeFiles/test_python_engine.dir/__/src/python/qgis_python.cpp.o"`（cwd `.build/ci-full`，tail -1，16,497 字节真实编译命令；该命令已含 `-DSICNU_EMBED_PYTHON` 定义与 Qt 包含路径；探针脚本剥去 `-o/-c/-MD/-MT/-MF/-MMD` 后加 `-fsyntax-only`，存 `.planning/.../probe-clean.sh`（本地留档，markdown 白名单不入库））。
 
@@ -143,6 +147,21 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 - rule 10/11/12 的 3 个真实漂移修复（range_cache jsoncpp 链接、rs_operators provider 链接、swarm includes）。
 - A 组 5 目标复现（构建已在后台恢复，等 libqgis_gui 修复后重链）。
 
+## R6/R7/R8 — 验证组 ctest 终局记录（全部真实注册名匹配，0 空匹配）
+
+| 组 | 命令（`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R '<pat>' -j1 --output-on-failure`） | 结果 |
+| --- | --- | --- |
+| lab14 门禁 | `-R 'test_buildci_swarm_w6b_01'` | **exit 0，23/23 passed**（含 `scientific-recipe preflight operators match executable stages`） |
+| 配方漂移 | `-R 'Committed artifacts are drift-free'` | **exit 0，1/1 passed** |
+| 教学链 E2E | `-R 'teaching_foundation_e2e'` | **exit 0，4/4 passed** |
+| 布线门禁 | `-R 'build wiring drift'` | **exit 0，11/11 passed**（单节 ~90 s，全树文本解析） |
+| gdal_errors ×2 | `-R 'GdalErrorHandler'`（两遍） | **exit 0，两遍各 6/6 passed**（R7 双跑要求） |
+| network_probe | `-R 'QgisNetworkProbe\|GetCapabilities over loopback'` | **exit 0，9/9 passed**；`9/9 Test #750: the production blocking fetcher fetches GetCapabilities over loopback … Passed 0.63s`（新用例实抓 loopback 假 WMS-CAPS，仅 127.0.0.1） |
+| mission parity | 四用例名联合正则 | **exit 0，4/4 passed**（含 `the mission family is wired into every surface`） |
+| m2/batch/obia | `'M2 Dialogs'` / `'Batch (dialog\|run)'` / `'ObiaMainWindow'` | **3/3、5/5、11/11 passed** |
+
+日志：`/tmp/rsz-ct2-*.log`。结论：GOAL gate 1/3/4 的本地断言全绿。
+
 ## R7 — 两条 P2（execution_id.h 与 test_gdal_errors.cpp）
 
 ### item-12：`src/processing/framework/execution_id.h`（GOAL 写 `src/execution/`，实际路径见 §6.c）
@@ -158,7 +177,7 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 
 - master 现状：路径全部来自 `QTemporaryDir`（line 35/62 两处 static）——`QDir::current()` 已不存在（#2996 之后被上游修复）。
 - 本 track 收尾：删除残留的未使用 `#include <QDir>`（line 8，rule 12 类表不含 QDir、无门禁影响）。
-- 验证：`ctest -R '^test_gdal_errors' -j1` 两次（见 R7 运行记录，待构建完成）。
+- 验证：`-R 'GdalErrorHandler'` 两遍 → **两遍各 6/6 passed**（见 R6/R7/R8 终局表）。
 
 ## OUT_OF_SCOPE
 

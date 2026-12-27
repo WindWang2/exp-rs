@@ -115,3 +115,32 @@
 ## 由来的说明
 
 本 track 的 GOAL 原定亲手收口这 8 项。Phase 0 的开放 PR 比对发现两个开放 PR（#2882、#2883）已合计覆盖全部 8 项，触发 GOAL 的 tripwire（覆盖 ≥ 50% → 停止实现、只交基线与台账）；随后 #2883 合入，#2882 rebase 到其上并收敛。本 track 因此**未改动任何源码、测试或数据**，交付的是：两个时点的本机实测证据、覆盖度审计、决策与审查记录（`.planning/master-residual-deep-water-202612/`），以及本台账。作战图原文见 `.planning/master-test-burndown-202612/TRIAGE.md`（随 #2882 分发）；其 `ac436ba469` 时点全文与 #2883 合入后的 reconciliation 段落已固化在本 track 的 `BASELINE.md`。
+
+---
+
+# GOAL 03 · 全量套件残余清零——13 项处置台账（foundation-residual-red-zero-202612）
+
+> **用途**：#2996（fast-suite-green c 轮）移交的 5 个基线红目标 + 3 条范围外 P1 + #2883 行 6（lab14 preflight）+ #2883 行 3（mission wired 用例）+ #2991 遗留 5（network_probe loopback 用例），另随附 2 条 P2 清偿——共 13 行。
+> **读法**：全部结论出自本机实测（无 CI 证据）；命令 + 退出码在 `.planning/foundation-residual-red-zero-202612/EVIDENCE.md`，归因与裁决在 `DECISIONS.md`（D-001…D-009），失败原文摘录在 `BASELINE.md` §2/§3。行内「复验」均指 worktree 根目录 `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R '<注册名>' -j1 --output-on-failure`。
+> **基线漂移注记**：GOAL 撰写后 master 合入 #2994/#3000，①`libqgis_gui.so` 断链（PR #3003 标题缺陷，其文件归 #3003——本 track 以**本地未提交解锁**绕行，零提交 src/gui）；②`test_build_wiring_drift` 在 pristine 基线 221 条违例。两者按 GOAL 让位条款 + D-006 处置（②已随 item-7 修复）。
+> **注册名注记**：本 track 的对话框/窗口/mission/probe 族测试按纯 TEST_CASE 名注册（无目标名前缀），`ctest -R '<目标名>'` 会空匹配且 exit 0（假绿）——下表命令一律使用真实注册名；GOAL gate 1 的字面命令同样受此影响，其等价执行见 EVIDENCE「过程注记」。
+
+## 总表
+
+| # | 项 | 基线 | 处置 | 状态 | 复验 | 剩余缺口 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `test_m2_dialog_stress`（`minimumWidth>=500`） | 红（#2996 记录） | 当前基线态红未再现（3/3 绿） | `closed-as-passing` | `-R 'M2 Dialogs'` → 100%（3 用例） | 无 |
+| 2 | `test_batch_processing_dialog`（2 败） | 红（#2996 记录） | 红未再现（5/5 绿） | `closed-as-passing` | `-R 'Batch (dialog\|run)'` → 100%（5 用例） | 无 |
+| 3 | `test_edit_roi_semantics`（NoData 交集 1 败） | 红（exit 8：`validPixelCount 30≠12`、`band1 max 255≠169`） | 夹具双哨兵（255/1255）违反 GeoTIFF 单 GDAL_NODATA 约束（GDAL 警告实证）→ 共享 255 哨兵；产品 `RsRoiSemantics` 无缺陷，oracle 断言逐字保留 | `fixed`（夹具） | `-R '^test_edit_roi_semantics$'` → 100%（5/5 用例） | 无 |
+| 4 | `test_mission_runtime_parity` needle（pi 源钉住） | 红（ts 默认清单尾部新增 `asset` 族） | 测试侧 needle 更新为 12 族含 `asset`（整串精确断言不变）；`pi/**` 归 track 06 不改 | `fixed`（测试侧） | 4 用例 100%（含 `the mission family is wired into every surface`） | 无 |
+| 5 | `test_obia_main_window` 链接失败 | 红（两层断链） | ①#3003 gui 缺陷：本地未提交解锁（零提交）；②归档序：`qgis_app_classify` 提为直接依赖置于 `test_fixture_dialog` 之前（`a1029d69d9` 引入的 GuiJobHandle/RsScanPool 用法） | `fixed`（测试链接序） | 链接 exit 0 + `-R 'ObiaMainWindow'` → 100%（11 用例） | 若 #3003 未先合入，rebase 后需按 D-006 让位协议处置其文件 |
+| 6 | `qgis_python.cpp:827` `Qt::ConvertInvalidToNull` | 编译探针 rc=1（2 错误） | `QStringConverterBase::Flag::ConvertInvalidToNull` + 显式指针/长度 `toUnicode` 重载（QtCore5Compat 语义逐字保留）；探针 rc=0 | `fixed` | `-fsyntax-only` 探针 exit 0（ci-full 真实编译命令） | 无 |
+| 7 | `test_build_wiring_drift` Rule 11 / 13 判定缺陷 | pristine 基线 221 违例（含 #2994/#3000 漂移） | 门禁六缺陷修复（PARSE_ARGV erase+2 本体、__positional 别名、list(APPEND) 折叠、`$<TARGET_OBJECTS:>` 承载边、Rule 11 定义点归属、Rule 13 显式 moc）+ 3 真实漂移修复；3 个人造违规 SECTION 证明规则仍报错 | `fixed` | `-R 'build wiring drift'` → 11/11 绿；pristine 复测 exit 42/221 → 修复后 exit 0 | 无 |
+| 8 | `test_build_debt.py` 无豁免机制 | 默认 exit 1（8 条双编源） | 7 条由 `test_fixture_python_host` 夹具清偿（debt 8→2）；`--allowlist`（schema + stale/dup/坏 JSON 退出码契约）落地，未登记债务仍 exit 1 | `fixed` | `--allowlist` exit 0 / 无参 exit 1 / PARTIAL→1 / `--json` 恒 0（8 分支实测） | `sicnu_algorithm_dialog.cpp`(2) 走书面豁免（seam 属后续 track） |
+| 9 | lab14 preflight（3 required vs 1 executable） | drift（#2480 手工对齐被再生成覆盖） | 编译器侧裁决：`required_operators` 恒 = 可执行 operator 阶段，不再并入 `requiredOperatorIds`（D-004/D-006 依据）；再生成后 `--check` 0 drifted，15 artifacts 仅 lab14 变更 | `fixed` | `-R 'test_buildci_swarm_w6b_01'` → 23/23 绿（含 preflight 用例）；`-R 'Committed artifacts are drift-free'` → 绿 | 无 |
+| 10 | mission family wired 用例（#2883 行 3） | 红（同 item-4 根因） | 同 item-4（needle 更新） | `fixed`（测试侧） | 同 item-4 复验 | 无 |
+| 11 | `test_network_probe.cpp` 缺真 fetcher loopback 用例（#2991 遗留 5） | 缺用例 | 新增 `the production blocking fetcher fetches GetCapabilities over loopback`：worker 线程 `QTcpServer` 假 WMS-CAPS + `makeProductionCapabilitiesFetcher` 实抓 | `fixed` | `-R 'QgisNetworkProbe\|GetCapabilities over loopback'` → 9/9 绿 | 无 |
+| 12 | `execution_id.h` 头不自带 Qt 包含面（P2） | 线索修正 | `<QString>` 深度用于接口，GOAL 两路径均不适用；实际危害已被结构性解决（sicnu_processing PUBLIC Qt6::Core + 两测试消费者显式链） | `closed-as-passing` | 消费者编译面核查（EVIDENCE R7） | 无 |
+| 13 | `test_gdal_errors.cpp` `QDir::current()`（P2） | 线索已失效 | master 现用 `QTemporaryDir`；仅删残留未使用 `#include <QDir>` | `closed-as-passing` | `-R 'GdalErrorHandler'` ×2 → 两次 100%（6 用例） | 无 |
+
+**open = 0**。本节补充的两个清偿性产出（非清单行）：`test_fixture_python_host`（嵌入 lane 6 目标改链夹具，链接验证见 EVIDENCE R5）、mission parity 二进制首次在本机可编译（补 QJson/object_identity 包含面）。
