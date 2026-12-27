@@ -23,6 +23,19 @@ TMP = "data/labs/_tmp"
 results = []
 
 
+def load_json_bounded(path, limit=64 * 1024 * 1024):
+    # X-IO-01-F08: byte-capped read + decoded error instead of a raw
+    # traceback dump for corrupt or bloated JSON input.
+    with open(path, "rb") as handle:
+        blob = handle.read(limit + 1)
+    if len(blob) > limit:
+        raise SystemExit(f"error: {path} exceeds the {limit >> 20} MiB JSON bound")
+    try:
+        return json.loads(blob)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"error: {path} is not valid UTF-8 JSON: {exc}")
+
+
 def band(path, idx=1):
     ds = gdal.Open(path)
     arr = ds.GetRasterBand(idx).ReadAsArray().astype(np.float64)
@@ -177,7 +190,7 @@ def verify_hyperspectral():
     out = os.path.join(TMP, "out/lab10")
     zones = zones_of(os.path.join(TMP, "hyperspectral/hsi_zones.tif"))
 
-    lib = json.load(open("data/labs/spectral-library/lab10_sicnu_library.json"))
+    lib = load_json_bounded("data/labs/spectral-library/lab10_sicnu_library.json")
     truth = [np.array(e["spectrum"]) for e in lib["entries"]]
 
     mnf = os.path.join(out, "mnf_components.tif")
@@ -196,7 +209,7 @@ def verify_hyperspectral():
     # PPI result lives in the runner's step JSON; the run script exports it to a sidecar.
     ppi_path = os.path.join(out, "ppi_result.json")
     if os.path.exists(ppi_path):
-        ppi = json.load(open(ppi_path))
+        ppi = load_json_bounded(ppi_path)
         ends = [np.array(e) for e in ppi.get("endmembers", [])]
         def sam_deg(a, b):
             cos = float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
