@@ -1047,7 +1047,8 @@
         "session/recent_projects.h",
         "session/safe_mode.h",
         "shell/rs_session_map_workspace.h",
-        "dialogs/dialog_help_catalog.h"
+        "dialogs/dialog_help_catalog.h",
+        "dialogs/dialog_utils.h"
       ],
       "targets": [
         "sicnu_session_core",

@@ -29,5 +29,6 @@ The three reviews above ran against `0324b80b61` (base `343362fdc4`). The mandat
 | Seven `public_headers` claims for upstream's new cross-module headers | upstream never declared them (D-022) | each site's layer direction is downward or equal-layer one-way; gate exit 0 |
 | `scientific_contracts.cpp` placed in `sicnu_data_core`; `contract_inventory` kept in cli on upstream's restructured cli CMake | upstream split the data and cli libraries | build of those targets |
 | ADR 0218 follow-up bullet, repo-layout rows, `docs/math-utils.md`, `docs/datasets/spectral-library.md` | they described the withdrawn moves | grep for the superseded paths across living docs → 0 |
+| Second rebase before the push (`bcdc18da23`, D-024): three additive conflicts; eighth registry claim (`dialogs/dialog_utils.h`, exposed by upstream's own tightening of the same-directory rule); one upstream test's stale include | master moved by 57 commits during verification | gate exit 0 on the new base; lanes OK; build `[5170/5170]` and FAST/SLOW with the three reverted shims |
 
 Not re-reviewed by a second reader and not verifiable on this host beyond compile level: everything that links `libqgis_gui`, because master itself does not (D-023).

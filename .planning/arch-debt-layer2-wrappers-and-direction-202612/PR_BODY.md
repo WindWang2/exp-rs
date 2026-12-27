@@ -2,7 +2,7 @@
 
 > **未使用 CI，验收全部来自本地命令。** 本 PR 不读取任何 workflow 运行结果或 PR 检查状态；下文每条结论都对应 `.planning/arch-debt-layer2-wrappers-and-direction-202612/EVIDENCE.md` 里的一条本地命令与退出码。**不要合并**（按 GOAL：仅创建 PR）。
 
-> **⚠️ 验证状态（先读）。** 本 PR 的完整绿色验证（全量构建、FAST 13156/13160、SLOW 106/115、local-gate）是在变基前的基线 `343362fdc4` 上做的。按 runbook 变基到 `17f3f48436` 之后，**master 自身此刻构建不过**——三处，全部在 #2993–#3001 拆库 epic 的文件里，本 PR 一个都没碰（诊断见"变基"一节）。因此变基后的验证分两态如实记录：① 原样提交的树：`libqgis_gui` 依赖锥以外全部目标构建通过；② 加三处**仅本地、未提交**的垫片绕过那三处之后：全量构建退出码 0，FAST 13149/13160、SLOW 106/115（失败逐条归属见验收表）。垫片不在本 PR 里。
+> **⚠️ 验证状态（先读）。** 本 PR 的完整绿色验证（全量构建、FAST 13156/13160、SLOW 106/115、local-gate）是在变基前的基线 `343362fdc4` 上做的。按 runbook 两次变基（先到 `17f3f48436`，push 前再到 `bcdc18da23`）之后，**master 自身此刻构建不过**——三处，全部在 #2993–#3001 拆库 epic 的文件里，本 PR 一个都没碰（诊断见"变基"一节）。因此变基后的验证分两态如实记录：① 原样提交的树：`libqgis_gui` 依赖锥以外全部目标构建通过；② 加三处**仅本地、未提交**的垫片绕过那三处之后（在 push 前的基线 `bcdc18da23` 上）：全量构建退出码 0，FAST 13167/13178、SLOW 105/115，`local-gate` 的 ctest 步骤因一条上游红测试失败（失败逐条归属见验收表）。垫片不在本 PR 里。
 
 ## 做了什么
 
@@ -40,7 +40,7 @@
 三份只读审查（`.planning/…/REVIEW_LOG.md`）在提交的树上找到了一处 **P1**，提交 PR 前已修复并有复测：
 
 1. **本轨自己造出了一对同层双向 `analysis ↔ operators`，而门禁看不见。** master 上 `analysis` 包含 5 个 `processing` 文件、0 个 `operators` 文件；WP C 把 `analysis` 消费的 4 个 processing 头搬进 `src/operators/`，而 `operators` 本来就包含 `analysis`（6 个文件）。门禁之所以没响：无源文件目录下的头没有归属，对它们的包含只进了一个计数器，从不进入模块对的统计。修复分两半——门禁现在把"被唯一模块公开面认领的无主头"归属到该模块再判方向（补单元测试）；4 个头按"下移到双方都依赖的低层模块"落地（见上），`analysis` 新增一条下行声明边 `analysis → data`。复测：`analysis → operators` 0，`analysis → processing` 0，`analysis → data` 4 个文件。
-2. **变基后门禁在 master 自己身上是红的。** 上游 #2993–#3001 把各库拆成了未登记的 OBJECT 子目标，聚合库不再直接列 `.cpp`，`check_includes.py` 的"源列表归属"规则找不到任何源文件：在 master `17f3f48436` 上实测退出码 1（229 处"私有包含"、488 个无归属文件），`include_root_policy` 通道在 master 上即已失败。本 PR 让归属规则跟随 `$<TARGET_OBJECTS:…>` 组合关系（含 `set` / `list(APPEND)` 变量展开，补 3 个单元测试），并为上游新增、被跨模块包含却未声明的 7 个头补上 `public_headers` 声明。结果：私有包含 0、上行 0、同层双向 0，退出码 0。
+2. **变基后门禁在 master 自己身上是红的。** 上游 #2993–#3001 把各库拆成了未登记的 OBJECT 子目标，聚合库不再直接列 `.cpp`，`check_includes.py` 的"源列表归属"规则找不到任何源文件：在 master `17f3f48436` 上实测退出码 1（229 处"私有包含"、488 个无归属文件），`include_root_policy` 通道在 master 上即已失败。本 PR 让归属规则跟随 `$<TARGET_OBJECTS:…>` 组合关系（含 `set` / `list(APPEND)` 变量展开，补 3 个单元测试），并为上游新增、被跨模块包含却未声明的 8 个头补上 `public_headers` 声明（最后一个——`dialogs/dialog_utils.h`——是 push 前第二次变基时，上游自己刚收紧的"同目录包含也判归属"规则暴露出来的）。结果：私有包含 0、上行 0、同层双向 0，退出码 0。
 3. GOAL 的字面门禁命令 `check_includes.py --json --direction` 曾因两处弃权只能靠 `--deferred` 生效而退出 1；常设弃权文件改为默认加载后单独通过。变基后上游已把这两处站点都修掉，弃权文件随之删除，该机制保留但目前为空。
 4. `src/explain` 的"禁止链接"守卫仍在匹配已删除的 `sicnu_verifier`，已改为 `sicnu_verification`，守卫重新有效。
 5. 两篇验证文档（`docs/verification/README.md`、`INTEGRATION.md`）开头的权威声明仍把 `src/verify/` 写成生产实现；各加一段带日期的"已被取代"说明，旧声明保留为历史。
@@ -68,14 +68,16 @@ rebase 的两次停顿（WP B 一处、WP C 11 个文件）逐个按此原则解
 | `mission-runtime-gate/tests/test_mission_runtime_parity.cpp`（#2993） | 编译失败：`QJsonArray` 不完整、`objectKindToken` 未声明 | 依赖的传递包含随 mission 头文件改动消失 | 补 `#include <QJsonArray>` 与 `#include "app/workbench/object_identity.h"` |
 | `tests/CMakeLists.txt`（#3000） | `test_active_view_host_data_context`、`test_active_view_host_viewport`、`test_r22_workbench_view_tree`、`test_r30_t06_group_zoom` 链接：`ActiveViewHost` moc 重复 | 这四个测试自己编译 `src/app/active_view_host.cpp`，而 #3000 又把它编进了 `sicnu_qgis_display` | 测试不再嵌入该源文件（或不再链接该库） |
 
+push 前又按 runbook 变基了一次（到 `bcdc18da23`，57 个提交，含本轨此前避让的开放 PR #2882）：三处停顿都是双方在同一位置各自追加的内容（`.gitignore` 的两条 track 白名单、`tests/CMakeLists.txt` 的 `ci_gate_scripts` 与本轨的方向通道、`test_include_root_policy.py` 的两个测试类），两边全部保留；上游新增的 `tests/test_pi_p5_visible_rows.cpp` 引用了已搬走的 `gdal_dataset_wrapper.h`，随头改写。上面三处构建损坏在 `bcdc18da23` 上原样存在。
+
 本地验证用的三处垫片分别是：`qgis_gui` 与那四个测试目标上的 `-Wl,--allow-multiple-definition`（重复的 moc 来自同一个头、内容相同），以及上表的两个 include。它们都带 `LOCAL VERIFICATION HACK` 标记，验证后已全部撤回。
 
 ## 变更面
 
-- 相对 `origin/master`（`17f3f48436`）：874 个文件，+3348 / −2173（重命名 117 / 新增 11 / 删除 15 / 修改 731）
+- 相对变基基线 `bcdc18da23`：875 个文件，+3391 / −2173（重命名 117 / 新增 11 / 删除 15 / 修改 732）。push 时 master 已再前进 25 个提交（#2917、#2996），与本分支重叠的只有 `.gitignore` 与 `tests/CMakeLists.txt` 的追加区域
 - `src` + `tests` 下 39 个文件（含新增文件）有 include、注释、路径字符串以外的改动；其余均为 include 改写、路径 pin、被搬文件自身路径注释
-- 模块注册表：`processing` 公开头 147 → 36（#2879 §6 所记"146 个嵌套公开头"自然收窄）；`operators` 14 → 24；`data` 11 → 12；`depends_on` 仅新增 `cli → contracts` 与 `analysis → data`（都是头级别、无链接边）；`sicnu_verifier` 离开 `excluded_targets`；另为上游新增的 7 个跨模块头补了 `public_headers` 声明（见上第 2 条）
-- `modules.py includes`（信息性报告）：`cross_module_includes` 1018 → 1173（4 个头从 `operators` 内部包含变成跨模块包含）；`violating_directives` 5 → 6——3 对都是基线即有的"头包含 + `digest.cpp` 直接编入、无链接边"（faultlab/grader/repair_planner → platform）。其中 grader 的指令数 1 → 2 是因为 WP A 把 include 从包装头移进了两个 TU
+- 模块注册表：`processing` 公开头 147 → 36（#2879 §6 所记"146 个嵌套公开头"自然收窄）；`operators` 14 → 24；`data` 11 → 12；`depends_on` 仅新增 `cli → contracts` 与 `analysis → data`（都是头级别、无链接边）；`sicnu_verifier` 离开 `excluded_targets`；另为上游新增的 8 个跨模块头补了 `public_headers` 声明（见上第 2 条）
+- `modules.py includes`（信息性报告）：`cross_module_includes` 1028 → 1183（4 个头从 `operators` 内部包含变成跨模块包含）；`violating_directives` 5 → 6——3 对都是基线即有的"头包含 + `digest.cpp` 直接编入、无链接边"（faultlab/grader/repair_planner → platform）。其中 grader 的指令数 1 → 2 是因为 WP A 把 include 从包装头移进了两个 TU
 
 ## 验收（逐条对应 Completion gate）
 
@@ -88,12 +90,12 @@ rebase 的两次停顿（WP B 一处、WP C 11 个文件）逐个按此原则解
 | 3 方向 | `modules.py includes --json` 的 `operators → processing` 对 | `[]` |
 | 3 | `check_includes.py --json --direction`（GOAL 字面形式，不传 `--deferred`） | 退出码 0：私有包含 0、上行 0、同层双向 0、弃权 0、陈旧弃权 0 |
 | 3 | `python3 -I -B tests/test_operators_processing_direction.py` | OK（2 tests）。GOAL 写的 `-I -B -m unittest tests/…py` 形式在 Python ≥ 3.11 上结构性不可用（`-I` 隐含 `-P`，cwd 不在 `sys.path`），等价的两种调用均 OK，ctest 通道 `operators_processing_direction` 已注册并通过 |
-| 4 注册表 | `modules.py check`；`ctest -R '^module_registry$'` | **变基后不满足，原因在上游**：该命令在 master `17f3f48436` 上同样退出码 1——同样的 108 条"library target … is not in any module"（#2993–#3001 新增的 OBJECT 子目标没有登记）。本轨没有增加任何一条；登记它们属于拆库 epic 自己的后续。变基前该命令在本轨树上为 OK（51 / 6 / 81 / 223） |
-| 4 构建 | `cmake --preset linux-dev` + `cmake --build --preset linux-dev`（全量，-j2） | **变基后原样提交的树：不满足，原因在上游**——构建在 `src/gui/libqgis_gui.so` 链接处停止（见"变基"一节的诊断），其依赖锥以外全部构建通过。加三处仅本地的垫片后：退出码 0，0 FAILED。变基前的树上为退出码 0（`[1495/1495]`） |
+| 4 注册表 | `modules.py check`；`ctest -R '^module_registry$'` | **变基后不满足，原因在上游**：该命令在 master `17f3f48436` 与 `bcdc18da23` 上同样退出码 1——同样的 108 条"library target … is not in any module"（#2993–#3001 新增的 OBJECT 子目标没有登记）。本轨没有增加任何一条；登记它们属于拆库 epic 自己的后续。变基前该命令在本轨树上为 OK（51 / 6 / 81 / 223） |
+| 4 构建 | `cmake --preset linux-dev` + `cmake --build --preset linux-dev`（全量，-j2） | **变基后原样提交的树：不满足，原因在上游**——构建在 `src/gui/libqgis_gui.so` 链接处停止（见"变基"一节的诊断），其依赖锥以外全部构建通过。加三处仅本地的垫片后：退出码 0，`[5170/5170]`。变基前的树上为退出码 0（`[1495/1495]`） |
 | 5 接缝与文档 | `ls src/data/internal/network_probe.h`；`grep -c check_includes scripts/dev/README.md`；模块映射再生成 | 不存在 / 1 / 由 `modules.py graph --format markdown` 生成，与注册表一致 |
-| 6 行为不变 | FAST 标签全套（13160 条） | 垫片在位的变基树：13149 通过，11 条失败——4 条为此前的基线红，7 条为上游新增的红或抖动（`module_registry` 与 4 条 `build wiring drift` 是上游新门禁对着上游自己的拆库欠账；1 条是 #2993 改了实现而测试未改；1 条复跑 3/3 通过），这些测试及其读取的文件与 master 逐字节一致。变基前：13156 / 13160，4 条基线红 |
-| 6 | SLOW 标签全套（115 条） | 106 通过，9 条失败，与变基前完全相同，全部为基线红 / 本机环境（逐条归属见 EVIDENCE） |
-| 6 | `bash scripts/local-gate.sh --fast` | 垫片在位的变基树：退出码 1——configure / build / ctest / words / github PASS，node 与 translations FAIL（GOAL 的 Tests 行预先允许记录的两项；`pi/`、`resources/` 相对 master 0 改动）；`--skip node,translations` → 退出码 0。变基前结果相同 |
+| 6 行为不变 | FAST 标签全套（13178 条） | 垫片在位的变基树：13167 通过，11 条失败——4 条为此前的基线红，7 条为上游的红（`module_registry` 与 5 条 `build wiring drift` 是上游新门禁对着上游自己的欠账；1 条是 #2993 改了实现而测试未改），这些测试及其读取的文件与基线逐字节一致。变基前：13156 / 13160，4 条基线红 |
+| 6 | SLOW 标签全套（115 条） | 105 通过，10 条失败：9 条与变基前完全相同（基线红 / 本机环境），1 条 `cli_history_export` 为上游在两次基线之间新引入——它在上一个基线上通过，测试与 run-history 源码与基线逐字节一致（逐条归属见 EVIDENCE） |
+| 6 | `bash scripts/local-gate.sh --fast` | 垫片在位的变基树：退出码 1——configure / build / node / words / github PASS，**ctest FAIL**（gate 的 ctest 步骤跑 run-history 家族，其中的 `cli_history_export` 是上游红）与 translations FAIL（GOAL 的 Tests 行预先允许记录；`resources/` 相对基线 0 改动）；`--skip node,translations` → 仍因 ctest 退出码 1。变基前：退出码 1（仅 node、translations），`--skip` 后为 0 |
 | 7 | `git diff --name-only origin/master -- .github` | 无输出 |
 | 8 | 三份独立审查，P0/P1 = 0 | 见 `REVIEW_LOG.md`：#2 报出的 1 条 P1 已修复并复测；`grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` → 0 |
 
@@ -101,7 +103,7 @@ rebase 的两次停顿（WP B 一处、WP C 11 个文件）逐个按此原则解
 
 ## 未完成工作包
 
-无。四个工作包全部完成。变基后不满足的验收子句有两条，原因与归属已写明：第 4 条的 `modules.py check`（上游 108 个子目标未登记）与第 4 / 6 条在**原样提交的树**上的全量构建（上游 `libqgis_gui` 链接损坏；加垫片后的结果见表）。
+无。四个工作包全部完成。变基后不满足的验收子句有三条，原因与归属已写明：第 4 条的 `modules.py check`（上游 108 个子目标未登记）；第 4 / 6 条在**原样提交的树**上的全量构建（上游 `libqgis_gui` 链接损坏；加垫片后的结果见表）；第 6 条的 `local-gate.sh --fast` 在加垫片后仍因上游红测试 `cli_history_export` 而失败。
 
 ## 暂缓链路
 
@@ -114,7 +116,7 @@ Phase 0 预判的 `output_export.cpp` / `output_crypto.cpp`（开放 PR #2882）
 本 PR 不处理、如实留下：
 
 - **master 自身构建不过**（三处，见"变基"一节的诊断与修复方向）；在它修好之前，任何基于 `17f3f48436` 的 PR 都只能在加垫片的情况下做全量验证
-- **`modules.py check` 在 master 上是红的**：#2993–#3001 新增的 108 个 OBJECT 子目标没有登记进 `cmake/modules.json`（`module_registry` 通道因此失败）。本 PR 只补了 7 个头的公开声明，没有登记子目标——那需要拆库 epic 自己决定子目标与模块的对应关系
+- **`modules.py check` 在 master 上是红的**：#2993–#3001 新增的 108 个 OBJECT 子目标没有登记进 `cmake/modules.json`（`module_registry` 通道因此失败）。本 PR 只补了 8 个头的公开声明，没有登记子目标——那需要拆库 epic 自己决定子目标与模块的对应关系
 - **门禁对 OBJECT 组合的读取是文本启发式**：`composed_objects` 展开 `set` / `list(APPEND)` 变量但不求值 `if()`，条件未定义的子目标靠"接线里不存在"自然跳过；被两个模块同时组合的文件保持无归属而不是猜
 - **算法契约头的归宿**：归 `operators` 模块、processing 不声明依赖（只有头）。长期应落到独立的低层契约模块，而不是两个同层模块互相知道对方的目录。本轨不新增模块
 - **注册表 glob 的副作用**：`algorithms/*.h` 这类声明会把该目录下**未来新增**的任何头也认领为公开（名为私有的除外）。这是机制的属性，新增私有头时要显式命名
@@ -127,6 +129,7 @@ Phase 0 预判的 `output_export.cpp` / `output_crypto.cpp`（开放 PR #2882）
 - **测试基础设施**：`sicnu_discover_tests` 用 `DISCOVERY_MODE PRE_TEST`，用例发现在 ctest 内部写共享的 `_tests.cmake` 且无锁——两个 ctest 并发（同一构建树上的两个 agent）会互相写坏（本轨实测踩到，已串行重跑）；某个 FAST 测试会把 `data/spectral/tools/__pycache__/` 留在源码树里；`test_faultlab_params_r8` 在 ctest 发现下没有用例名
 - `sicnu::data::internal` 仍是公开探针接缝的命名空间（与真正留在 `internal/` 的 `source_provider` / `catalog_record_store` 共用，D-015）
 - 本轨基线红的测试（FAST 4 条、SLOW 9 条），逐条归属见 EVIDENCE；均与本轨改动无关
+- **基线上另有一批上游的红测试**（`module_registry`、5 条 `build wiring drift`、`llm settings … design tokens`、`cli_history_export`），同样逐条归属在 EVIDENCE；它们的输入与基线逐字节一致
 
 ## 超出枚举写权限、但已记录的改动
 
@@ -135,7 +138,7 @@ Phase 0 预判的 `output_export.cpp` / `output_crypto.cpp`（开放 PR #2882）
 - **测试目标接线**：16 个测试 TU + 3 个插件宿主 TU 显式包含 `rs_operator.h`；方向通道注册在 `include_root_policy` 旁并使用框架钉死的解释器变量（我最初的注册方式违反了 `tests use the harness-pinned Python interpreter` 这条测试，已改）；`test_include_root_policy.py` 新增 6 个单元测试（认领头归属 3 个、OBJECT 组合 3 个）
 - **模块 `CMakeLists.txt` 的源列表**：`scientific_contracts.cpp` processing → data（落在 `sicnu_data_core` 子目标）；`contract_inventory` 目标 contracts → cli；`rs_operator.cpp` / `rs_operation_logger.cpp` 曾试移入 `operators_core`，因后者依赖 `<QFile>` 而撤回
 - **`check_includes.py` 的 `--deferred` 默认值**：未传时加载 `cmake/include-deferred.json`（存在才加载；显式传参仍可覆盖，显式路径不存在仍报错）
-- **为上游新增的 7 个头补 `public_headers` 声明**（runtime ×2、plugins ×2、session、display、agent 各 1）：它们的 TU 被上游移进新目标、又被别的模块包含，却从未声明；这是让门禁在变基后仍能成立的最小修正
+- **为上游新增的 8 个头补 `public_headers` 声明**（runtime ×2、plugins ×2、session ×2、display、agent 各 1）：它们的 TU 被上游移进新目标、又被别的模块包含，却从未声明；这是让门禁在变基后仍能成立的最小修正
 
 ## 评审
 

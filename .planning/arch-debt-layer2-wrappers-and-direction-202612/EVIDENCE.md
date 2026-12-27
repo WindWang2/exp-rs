@@ -238,7 +238,26 @@ The fourth pre-rebase FAST failure (`tests use the harness-pinned Python interpr
 | local-gate, rebased tree | `bash scripts/local-gate.sh --fast`; `--fast --skip node,translations` (`/tmp/l2-r4-local-gate-{fast,skip}.log`) | **1** / **0** | with the shims in place: as specified → configure PASS · build PASS · ctest PASS (56 matched) · node FAIL · translations FAIL · words PASS · github PASS, "failed steps: node translations" (the two steps the GOAL's Tests row anticipates; `pi/` and `resources/` differ from master by 0 files); `--skip node,translations` → exit 0 |
 | existence assertions (final, rebased tree) | goal-template "存在性断言" two commands; `git diff --name-only origin/master -- .github` | 0 | both outputs empty; `git diff --name-only origin/master -- .github` → 0 lines. Gate literals on the committed tree: glob → `src/preflight/sha256.h` only; `src/verify` 0 entries; `check_includes.py --json --direction` exit 0; `test_include_root_policy.py` 30 tests OK; direction unittest OK; README 1 hit; `src/data/internal/network_probe.h` absent |
 
-**The seven FAST failures that are new on the rebased tree (all with their inputs byte-identical to `origin/master`):**
+### Second rebase before the push: `bcdc18da23` (D-024)
+
+`origin/master` had moved by 57 commits (#2882 — the open PR this track yielded to — #2988, #2991, swarm-fix merges). The D-023 verification was repeated on the new base; the three local shims were applied again for the build and test runs and reverted before the commit.
+
+| Claim | Command | Exit | Result |
+| --- | --- | --- | --- |
+| rebase | `git fetch origin --prune && git rebase origin/master` | 0 after three stops | `.gitignore` (two track whitelists), `tests/CMakeLists.txt` (`ci_gate_scripts` lane + this track's direction lane), `tests/test_include_root_policy.py` (`SameDirectoryIncludes` + `ClaimedHeadersWithoutOwner`) — additive on both sides, both kept |
+| upstream's tightened gate | `check_includes.py --json --direction` | 1 → 0 | upstream removed the blanket same-directory exemption; 29 sites appeared, all `src/app/dialogs/*.cpp` (app_shell) → `dialogs/dialog_utils.h` (compiled into `sicnu_session_map` by the splits, never declared). Declared under `session` (eighth claim of the D-022 kind): privacy 0 · upward 0 · bidirectional 0 · exit 0 |
+| new upstream test, old path | include resolver (includes that resolved on the base) | 0 | 1: `tests/test_pi_p5_visible_rows.cpp` (#2988) → `processing/gdal/gdal_dataset_wrapper.h`; rewritten to `data/raster/…` |
+| lanes and gates | `test_include_root_policy.py`; direction unittest; `check_module_includes.py --report-only`; `modules.py check --no-text-links` | 0 / 0 / 0 / **1** | 32 unit tests OK + repository gate OK; OK (2 tests); upward leaks 0; the same 108 "not in any module" as master (`link_edges` 228) |
+| `modules.py includes --json` | base checkout vs this tree | 0 | `cross_module_includes` 1028 → 1183; `violating_directives` 5 → 6 (the 3 baseline pairs) |
+| build, three shims in place | `cmake --preset linux-dev` + `cmake --build --preset linux-dev` | 0 / 0 | `[5170/5170]`, 0 FAILED; load peak 3.56 on 16 cores, memory ≤ 13 GiB (`/tmp/l2_build_monitor_r9.log`) |
+| inventory | `ctest -N` from `.build/linux-dev` | 0 | 13327 tests, `_NOT_BUILT` 0 |
+| FAST / SLOW | `QT_QPA_PLATFORM=offscreen ctest -L FAST -j1 --output-on-failure`, then `ctest -L SLOW -j1 --output-on-failure`, one process at a time (`/tmp/l2-r5-ctest-{fast,slow}.log`) | 8 / 8 | FAST **13167 passed, 11 failed** of 13178 (5086 s); SLOW **105 passed, 10 failed** of 115 — see the table below |
+| local-gate | `bash scripts/local-gate.sh --fast`; `--fast --skip node,translations` (`/tmp/l2-r5-local-gate-{fast,skip}.log`) | **1** / **1** | as specified: configure PASS · build PASS · **ctest FAIL** · node PASS · translations FAIL · words PASS · github PASS — "failed steps: ctest translations"; with the two steps skipped: **ctest FAIL** → exit 1. The gate's ctest step runs the run-history family, and `cli_history_export` (below) is upstream-red on this base |
+| shims reverted | `git checkout -- <three files>`; `git grep 'LOCAL VERIFICATION HACK'` | 0 | 0 markers; `src/gui/CMakeLists.txt` and the parity test byte-identical to master; `tests/CMakeLists.txt` differs from the base by this track's changes only (57 lines) |
+| change surface vs `bcdc18da23` | `git diff --cached -M --shortstat bcdc18da23` | 0 | 875 files, +3391 / −2173 (renamed 117 · added 11 · deleted 15 · modified 732); 39 files under `src` + `tests` with changes beyond include / comment / path tokens |
+| master at push time | `git fetch origin; git rev-list --count HEAD..origin/master`; file overlap | 0 | `origin/master` = `12906c22f3`, 25 commits ahead (#2917, #2996); overlapping files: `.gitignore`, `tests/CMakeLists.txt` (additive regions); the three build breaks are unchanged there. Not rebased a third time (D-024) |
+
+**The FAST failures that are new on the rebased trees (all with their inputs byte-identical to the base):**
 
 | Test | Attribution |
 | --- | --- |
@@ -248,7 +267,9 @@ The fourth pre-rebase FAST failure (`tests use the harness-pinned Python interpr
 | `build wiring drift: embedded sources' companion bodies are provided` | upstream: `cli_history_export_fixture` / `surface_mcp_host` embed sources whose bodies now live in the new sub-targets |
 | `build wiring drift: Q_OBJECT embeds have moc output available` | upstream: `gui_job_adapter.cpp` embedded by `test_interactive_session_contract` (AUTOMOC off) |
 | `test_app_swarm_w4_21::x-ag-01-p3-5: llm settings status colors come from design tokens` | upstream #2993 replaced the design tokens in `src/app/llm_settings_dialog.cpp` with local palettes; the test is unchanged |
-| `agent_ops UI dock: rapid restart cancels prior worker and preserves running flag` | flaky: `ctest -R 'rapid restart cancels prior worker'` rerun → 3/3 passed; sources identical to master |
+| `agent_ops UI dock: rapid restart cancels prior worker and preserves running flag` | flaky: `ctest -R 'rapid restart cancels prior worker'` rerun → 3/3 passed; sources identical to master; passed again on the second rebased tree |
+| `build wiring drift: test TUs include the Qt classes they use` (second rebase only) | upstream's newest gate against upstream's own `tests/test_analysis_swarm_w1_07.cpp` (uses `QJsonArray` / `QJsonDocument` without including them); file identical to master |
+| `cli_history_export` (SLOW, second rebase only; also the local-gate ctest step) | "prune apply deletes the old unpinned candidate" fails with `candidate_count: 0`; isolated rerun 3/3 failed; passed on the previous base with this branch applied; upstream commits between the two bases touched the run-history / persistence path and this test; the test, its fixture and `src/app/run_history/**` are identical to master, and this branch's changes under `src/cli` are include lines plus the `contract_inventory` target. Not reproduced on a master build (master does not build) |
 
 ## OUT_OF_SCOPE (findings recorded, not pursued)
 

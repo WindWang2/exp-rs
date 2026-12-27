@@ -180,3 +180,16 @@ Verification on the rebased tree, in the order it was measured:
 The evidence therefore carries three states, labelled as such: the pre-rebase tree without any workaround (full green), the rebased tree as committed (everything outside `libqgis_gui`'s cone builds), and the rebased tree with the three shims (full build and test runs).
 
 Push and PR: taken — the GOAL's runbook orders push and `gh pr create` after the rebase, nothing in it makes a green *master* a precondition, and the alternative (an unpushed, unreviewable branch) serves the reader worse than a PR whose banner says exactly what could and could not be re-verified. The PR body carries that banner in its first lines, the `libqgis_gui` diagnosis, and the two verification states side by side. Alternative rejected: stopping under runbook step 9 — that clause is for steps this track cannot execute; every step here executes, one of them with a red result that belongs to upstream.
+
+# D-024 · A second rebase before the push: `bcdc18da23`, 57 commits on
+
+Between the first rebase and the push, `origin/master` moved again (57 commits: #2882 — the open PR this track had yielded to — #2988, #2991 and the swarm-fix merges). The runbook orders a rebase before the push, so the branch was rebased a second time and the verification of D-023 repeated on the new base. Three stops, all additive: `.gitignore` (two track whitelists — both kept, as D-003 planned), `tests/CMakeLists.txt` (upstream's `ci_gate_scripts` lane and this track's `operators_processing_direction` lane, both appended at the end — both kept), `tests/test_include_root_policy.py` (upstream's `SameDirectoryIncludes` class and this track's `ClaimedHeadersWithoutOwner` — both kept).
+
+Two consequences of the new commits, both handled the same way as before:
+
+- Upstream removed the blanket same-directory exemption from `check_includes.py` (a same-directory include is now judged when ownership differs). With the mapping repaired by D-022 that exposes one more undeclared header of the splits: `src/app/dialogs/dialog_utils.h` is compiled into `sicnu_session_map` and included by 29 `app_shell` dialogs in the same directory. Declared public under `session` — the eighth claim of the D-022 kind. Gate: privacy 0, direction 0 / 0, exit 0.
+- Upstream's new `tests/test_pi_p5_visible_rows.cpp` (#2988) includes the old `processing/gdal/gdal_dataset_wrapper.h`; the include follows the header to `data/raster/`.
+
+Master's three build breaks (D-023) are unchanged on `bcdc18da23`, so the full build and the test runs were again made with the three local, uncommitted shims and the shims reverted before the commit.
+
+If `origin/master` moves once more before the push, this track does not loop: the PR is opened on `bcdc18da23` and the report states how far behind it is and whether the new commits touch this branch's files.
