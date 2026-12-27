@@ -4165,6 +4165,7 @@ TEST_CASE("recode preserves declared finite NoData as a non-class sentinel (#276
     params["output"] = outputPath.toStdString();
     Json::Value map(Json::objectValue);
     map["1"] = 2;
+    map["255"] = 255; // identity entry for the sentinel: inert, not a class collision
     params["recode_map"] = map;
 
     RSOperatorContext ctx;

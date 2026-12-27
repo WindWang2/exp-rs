@@ -296,7 +296,11 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
     // the collision instead of silently deleting a category (#2959).
     if (hasInputNoData) {
         for (auto it = recodeMap.cbegin(); it != recodeMap.cend(); ++it) {
-            if (static_cast<double>(it.value()) == declaredNoData) {
+            // Sentinel-sourced entries are inert: declared void pixels bypass
+            // the mapping, so a full identity table may legitimately carry
+            // NoData -> NoData without creating a valid class at that id.
+            if (static_cast<double>(it.key()) != declaredNoData
+                && static_cast<double>(it.value()) == declaredNoData) {
                 throw RSOperatorError(
                     ErrorCode::InvalidParameter,
                     "recode mapping '" + std::to_string(it.key()) + "' targets class id "
