@@ -42,6 +42,8 @@
 | R2b | `test_fixture_run_history`（4 源） | 3 个 run-history 目标 | hits 168→164；986→974 | 链接面迭代 3 轮（+Qt6::Widgets、+qgis_core、+TaskCenter 全栈）后 **exit 0** | 3/3 rc=0 | 3/3 rc=0，用例集差集 0 | ✓ |
 | R3 | `test_fixture_workbench_shell`（21 源 + 10 moc 头）+ `test_fixture_agent_tools`（4 源） | 48 个消费者（36 直链 + 4 gate-helper + 3 mission-helper + 3 d15 foreach + r33_paging + recipe→agent 夹具） | hits 164→139；974→769 | 前建 47/48 可跑；后建修复链：+Qt6::Xml（workbench/agent 夹具）、help_gui 档序（D-019）→ **exit 0** | 47/48 rc=0（`test_mission_runtime_parity` rc=42 = 基线红：5/6 过，source-pin 断言 `pi/exp-rs-spatial.ts` 工具清单——前后一致，归属 master 既有） | 46/48 rc=0，2 基线红前后一致；用例集差集 0（48/48） | （本节下方） |
 | R4 | `test_fixture_app_shell`（22 独占源 + 23 moc 输入；dialog-7 保持归属 test_fixture_dialog——D-022 成员互斥） | 112 个消费者（121 候选 − 暂缓 stress − 7 幻影 − 2 基线坏构建豁免） | hits 139→111；769→447 | 后相修复链（每步实测）：configure moc 路径冲突（D-022 去重）→ qt6_wrap_cpp 目标顺序 → 老式 moc include 解析（D-023）→ 双夹具依赖序（D-019 扩充）→ **112 目标中 110 构建成功** | 前态（=master 配方）：**51/112 构建失败**（基线坏构建，master 既有 AUTOMOC/链接缺陷）、2 基线红运行（surface_snapshot_gen rc=2、batch_processing_dialog rc=42）、59 rc=0 | **108/112 rc=0**（含 50 个前态构建失败目标被夹具库修复转绿）；4 个非零中 2×基线红运行（前后同码）、2×基线坏构建（前后同为失败，错误细节见下）；有效对比的 60 目标用例集差集 0 | （本节下方） |
+| R5 | `test_fixture_workflow_narrow`（14 源 + moc pipeline_run_coordinator）+ `test_fixture_workflow_canvas`（5 源 + 4 moc） | 21 个 workflow 族消费者（/tmp/tbd-r5-consumers.txt） | hits 111→94；447→372 | 前建 exit 0；后建 exit 0（/tmp/tbd-r5-summary.txt） | 21 目标：20 rc=0 + `test_canonical_digest_parity` rc=127（基线红：master 配方下该二进制本就链接失败） | 21 目标：20 rc=0 + 同一目标 rc=127（前后同码）；用例集差集 0 | ✓ |
+| R6 | `test_fixture_experiment_studio`（3 源 + 2 moc；链接面 +qgis_core/+qgis_gui/+sicnu_experiment_studio_live）+ `test_fixture_display_stretch`（5 源）；python_host 夹具撤回（D-024） | 8 个消费者（experiment_studio 5：dock / r28_t04_teardown / r29_t04 ×2 / r30_t07；display 3：display_stretch / histogram_stretch_widget / r26_workbench_roi_histogram） | hits 94→87；372→267 | 前建（R5 态）exit 0；后建迭代 3 次（qgsdockwidget.h → +qgis_gui；`live::*` 未定义 → +sicnu_experiment_studio_live；CMake generate 重复 moc 尾巴 → 清理）→ **exit 0，0 FAILED**（/tmp/tbd-build-r6e.log），`ninja -n` 无待办 | 8/8 rc=0（/tmp/tbd-run-*-r6before.txt） | 8/8 rc=0，用例集差集 0；experiment_studio 4 目标二进制 mtime 10:31、display 4 目标 04:26（输入未变、ninja 判定最新） | ✓ |
 
 ### R4 基线坏构建清单（51 个，master 既有、前后同为失败或不适用；夹具库修复 49 个）
 
@@ -76,6 +78,13 @@ transformer v1 归因错串 → git revert 重做；configure 级 moc 路径冲�
 - 干跑复测：`touch src/app/widgets/rs_scan_pool.cpp && ninja -n <族目标>` → **94 步 → 26 步**（1 对象 + 1 ar + 24 链接；基线为 23×4 步 + 2 噪声）
 - nm 抽查（gate 5）：`nm --defined-only tests/libtest_fixture_dialog.a | grep -c _ZN5sicnu3app10RsScanPoolC1Ev` → **1**（夹具内恰一次定义）；`nm -C tests/test_data_doctor_dialog | grep "T sicnu::app::RsScanPool::RsScanPool"` → 单一定义（来自夹具档拉取）
 - 债务脚本：`python3 -I scripts/dev/test_build_debt.py` → `250 (1027 target compilations)`、hits 174、`rs_scan_pool.cpp 42`
+
+### R6 证据明细（含两次事故）
+
+- python 簇：夹具建成后在 `SICNU_EMBED_PYTHON=OFF` 的 linux-dev 上编译失败（`Python.h` 缺失）；6 个消费者经 `ninja -t targets all` 交叉核对均为幻影。编译探针（`/tmp/tbd-probe.sh`：取 ninja 真实编译命令，追加 `-DSICNU_EMBED_PYTHON=1 -I/usr/include/python3.14`）：sicnu_app_interface / plugin_host / sicnu_python_api / sicnu_python_runner **rc=0**，qgis_python **rc=1**（`Qt::ConvertInvalidToNull` 不存在，master 既有）→ 整簇撤回（D-024）。
+- 撤回脚本一次误删：`rfind('\n\n')` 起点落在 workflow_canvas 块的 `target_include_directories`，连带删除其尾部 → 从 HEAD 同段恢复；随后 CMake generate 报 `moc_pipeline_canvas_widget.cpp_parameters` 多命令生成 → 审计发现 display_stretch 块后残留一段重复的 workflow_canvas moc 尾巴 → 删除后 generate 通过。重复审计：`add_library(test_fixture_*)` 11 个、`qt6_wrap_cpp(TEST_FIXTURE_*)` 7 个，均无重复。
+- 排版：变换器在消费者块内留下 128 个仅含空白的行 → 全部删除；对**仅新增行**恢复语句分隔空行（夹具块内 `)` 后、插入链接块前后），master 既有排版零触碰。
+- 暂缓目标复核（`/tmp/tbd-deferred-audit.py`）：BASELINE §2 名单中 master 上存在的 21 个目标（含 batch_a / batch_b）调用块 + 后续链接语句与 master 归一化逐字一致。
 
 ## 挂起噪声说明
 

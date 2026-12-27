@@ -498,10 +498,12 @@ set(TEST_FIXTURE_DIALOG_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/raster_processing_dialog_base.h
   ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.h
 )
+
 qt6_wrap_cpp(TEST_FIXTURE_DIALOG_MOC_SRCS
   ${TEST_FIXTURE_DIALOG_MOC_HEADERS}
   TARGET test_fixture_dialog
 )
+
 add_library(test_fixture_dialog STATIC
   ${CMAKE_SOURCE_DIR}/src/app/widgets/raster_layer_combo.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/raster_processing_dialog_base.cpp
@@ -512,6 +514,7 @@ add_library(test_fixture_dialog STATIC
   ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.cpp
   ${TEST_FIXTURE_DIALOG_MOC_SRCS}
 )
+
 set_target_properties(test_fixture_dialog PROPERTIES AUTOMOC OFF)
 # The compile surface replicates what the consumers used when they compiled
 # these sources themselves (include dirs, CMAKE_SOURCE_DIR define, the
@@ -530,15 +533,16 @@ target_link_libraries(test_fixture_dialog PUBLIC
   sicnu_processing
   sicnu_data
 )
+
 target_include_directories(test_fixture_dialog PUBLIC
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/src/app
   ${CMAKE_BINARY_DIR}
 )
+
 target_compile_definitions(test_fixture_dialog PUBLIC
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-
 # Helper function to add a Catch2 offscreen UI dialog test executable
 function(sicnu_add_dialog_test NAME)
   cmake_parse_arguments(PARSE_ARGV 1 ARG "NO_DEFAULT_MAIN" "MAIN_SOURCE;TEST_PREFIX" "SOURCES;EXTRA_LIBS;EXTRA_INCLUDES")
@@ -735,10 +739,12 @@ set(TEST_FIXTURE_RUN_HISTORY_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.h
   ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.h
 )
+
 qt6_wrap_cpp(TEST_FIXTURE_RUN_HISTORY_MOC_SRCS
   ${TEST_FIXTURE_RUN_HISTORY_MOC_HEADERS}
   TARGET test_fixture_run_history
 )
+
 add_library(test_fixture_run_history STATIC
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.cpp
@@ -746,6 +752,7 @@ add_library(test_fixture_run_history STATIC
   ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.cpp
   ${TEST_FIXTURE_RUN_HISTORY_MOC_SRCS}
 )
+
 set_target_properties(test_fixture_run_history PROPERTIES AUTOMOC OFF)
 # Compile/link surface mirrors what sicnu_add_dialog_test consumers use for
 # these sources (Qt + qgis + the shell-stack libraries the panel touches).
@@ -765,15 +772,16 @@ target_link_libraries(test_fixture_run_history PRIVATE
   Sicnu::run_history_core
   Sicnu::session_core
 )
+
 target_include_directories(test_fixture_run_history PUBLIC
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/src/app
   ${CMAKE_BINARY_DIR}
 )
+
 target_compile_definitions(test_fixture_run_history PUBLIC
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-
 # GOAL 04 WP B — run history panel (offscreen, thin shell over the Qt-free
 # run-history core): newest-first projection, search + the four filters,
 # details pane, pin and the outputs link seam.
@@ -941,7 +949,6 @@ target_link_libraries(test_stac_cog_validation PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Phase-2 WP D — whole-item / whole-page batch COG validation + JSON export
 # (same local-loopback fixture discipline; cog_batch rides the geospatial lib).
 sicnu_add_dialog_test(test_stac_cog_batch
@@ -955,7 +962,6 @@ target_link_libraries(test_stac_cog_batch PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # RS14-07 Parameter Sensitivity & Uncertainty Studio (light study targets).
 sicnu_add_study_test(test_study_spec)
 sicnu_add_study_test(test_study_report_export)
@@ -1667,7 +1673,6 @@ target_link_libraries(test_interaction_tools PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_raster_display_tools test_raster_display_tools.cpp)
 target_link_libraries(test_raster_display_tools PRIVATE
   Catch2::Catch2WithMain
@@ -1695,7 +1700,6 @@ target_link_libraries(test_raster_display_tools PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # ToolCallDispatcher (ADR 0021) — headless; fake sink/watcher, real registry.
 # Deliberately avoids the full sicnu_add_test link set: the dispatcher module
 # is GUI-free (QtCore + jsoncpp only).
@@ -1820,7 +1824,6 @@ target_link_libraries(test_workspace_snapshot PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Workspace Understanding 3.0 — stable entity ids + WorkspaceState contract.
 qt_add_executable(test_workspace_state
   test_workspace_state.cpp
@@ -2021,7 +2024,6 @@ target_link_libraries(test_ui_task_center_contract PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_async_algorithm_runner
   test_async_algorithm_runner.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_algorithm_runner.cpp
@@ -2045,7 +2047,6 @@ target_link_libraries(test_async_algorithm_runner PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_theme_selector_parity
   test_theme_selector_parity.cpp
 )
@@ -2274,19 +2275,21 @@ add_library(test_fixture_outputs_framework STATIC
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/mcp_resources.cpp
 )
+
 set_target_properties(test_fixture_outputs_framework PROPERTIES AUTOMOC OFF)
 target_link_libraries(test_fixture_outputs_framework PRIVATE
   Sicnu::Geospatial
 )
+
 sicnu_link_jsoncpp(test_fixture_outputs_framework)
 target_include_directories(test_fixture_outputs_framework PUBLIC
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/src/processing
 )
+
 target_compile_definitions(test_fixture_outputs_framework PUBLIC
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-
 # Test fixture library (test-build-debt track): the platform digest + vault
 # crypto pair shared by the encryption-track lanes. Kept separate from
 # test_fixture_outputs_framework so the Catch2+jsoncpp-only lanes do not
@@ -2295,15 +2298,16 @@ add_library(test_fixture_digest_crypto STATIC
   ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
 )
+
 set_target_properties(test_fixture_digest_crypto PROPERTIES AUTOMOC OFF)
 sicnu_link_jsoncpp(test_fixture_digest_crypto)
 target_include_directories(test_fixture_digest_crypto PUBLIC
   ${CMAKE_SOURCE_DIR}/src
 )
+
 target_compile_definitions(test_fixture_digest_crypto PUBLIC
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-
 # Outputs management track (GOAL 05 / WP-A): Qt-free OutputCatalog +
 # output_export contract suite. Compiles the framework TUs directly so the
 # binary links only Catch2 + jsoncpp — no Qt, no QGIS.
@@ -2600,7 +2604,6 @@ target_link_libraries(test_preferences_outputs PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Outputs management track (GOAL 05 / WP-C): the Dock outputs panel model +
 # widget action-state contract (grouping, filters, referenced-discard gate).
 qt_add_executable(test_results_panel
@@ -2673,6 +2676,7 @@ sicnu_discover_tests(test_toolbar_flow_host)
 add_executable(test_workbench_host
   test_workbench_host.cpp
 )
+
 target_link_libraries(test_workbench_host PRIVATE
   test_fixture_workbench_shell
 )
@@ -2701,6 +2705,7 @@ add_executable(test_workbench_shutdown_policy
 target_link_libraries(test_workbench_shutdown_policy PRIVATE
   test_fixture_workbench_shell
 )
+
 target_link_libraries(test_workbench_shutdown_policy PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -2720,6 +2725,7 @@ add_executable(test_provenance_section
   test_provenance_section.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/provenance_section.cpp
 )
+
 target_link_libraries(test_provenance_section PRIVATE
   test_fixture_workbench_shell
 )
@@ -2751,6 +2757,7 @@ add_executable(test_explain_step_panel
   ${CMAKE_SOURCE_DIR}/src/app/workbench/step_explanation_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/step_explanation_section.cpp
 )
+
 target_link_libraries(test_explain_step_panel PRIVATE
   test_fixture_workbench_shell
 )
@@ -2783,6 +2790,7 @@ sicnu_discover_tests(test_explain_step_panel TEST_PREFIX "test_explain_step_pane
 add_executable(test_processing_history_model
   test_processing_history_model.cpp
 )
+
 target_link_libraries(test_processing_history_model PRIVATE
   test_fixture_workbench_shell
 )
@@ -2821,6 +2829,7 @@ sicnu_discover_tests(test_temporal_scene_model)
 add_executable(test_selection_context
   test_selection_context.cpp
 )
+
 target_link_libraries(test_selection_context PRIVATE
   test_fixture_workbench_shell
 )
@@ -2845,6 +2854,7 @@ sicnu_discover_tests(test_selection_context)
 add_executable(test_command_registry
   test_command_registry.cpp
 )
+
 target_link_libraries(test_command_registry PRIVATE
   test_fixture_workbench_shell
 )
@@ -2869,6 +2879,7 @@ add_executable(test_command_palette
   test_command_palette.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/command_palette.cpp
 )
+
 target_link_libraries(test_command_palette PRIVATE
   test_fixture_workbench_shell
 )
@@ -2893,6 +2904,7 @@ sicnu_discover_tests(test_command_palette)
 add_executable(test_inspector_host
   test_inspector_host.cpp
 )
+
 target_link_libraries(test_inspector_host PRIVATE
   test_fixture_workbench_shell
 )
@@ -2934,6 +2946,7 @@ sicnu_discover_tests(test_sci_inspector)
 add_executable(test_adversarial_m4
   test_adversarial_m4.cpp
 )
+
 target_link_libraries(test_adversarial_m4 PRIVATE
   test_fixture_workbench_shell
 )
@@ -2993,7 +3006,6 @@ target_link_libraries(test_adversarial_m5 PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_adversarial_m6
   test_adversarial_m6.cpp
 )
@@ -3065,7 +3077,6 @@ target_link_libraries(test_interactive_session_contract PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 qt_add_executable(test_data_manager
   test_data_manager.cpp
 )
@@ -4337,7 +4348,6 @@ target_link_libraries(test_gui_job_adapter PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # MCP server tests
 add_executable(test_mcp_server test_mcp_server.cpp)
 target_link_libraries(test_mcp_server PRIVATE
@@ -4383,7 +4393,6 @@ target_link_libraries(test_mcp_server PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Outputs encryption track (GOAL 04 / WP-D): Streamable HTTP transport —
 # same registration shape as test_mcp_server (source-inlined server TU),
 # plus the bridge TU and Qt6::Network. Loopback sockets only.
@@ -4439,7 +4448,6 @@ target_link_libraries(test_mcp_http_bridge PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Track 02 WP B — MCP prompts surface (recipe-catalog projection).
 add_executable(test_mcp_prompts agent/test_mcp_prompts.cpp)
 target_link_libraries(test_mcp_prompts PRIVATE
@@ -4472,7 +4480,6 @@ target_link_libraries(test_mcp_prompts PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Phase-2 WP E — prompts argument schemas + localized descriptions (same
 # in-process compile pattern as test_mcp_prompts).
 add_executable(test_mcp_prompts_schema agent/test_mcp_prompts_schema.cpp)
@@ -4506,7 +4513,6 @@ target_link_libraries(test_mcp_prompts_schema PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # R14-C: run_workflow / resume_workflow server-side cancellation over the
 # real protocol entry (same compile-in-process pattern as test_mcp_server).
 add_executable(test_r14_C_mcp_workflow_cancel test_r14_C_mcp_workflow_cancel.cpp)
@@ -4555,7 +4561,6 @@ target_link_libraries(test_r14_C_mcp_workflow_cancel PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Surface-11 discovery parity gate: union projection vs MCP tools/list vs
 # dispatch tables. Compiles mcp_server.cpp in-process (same pattern as
 # test_mcp_server) so both sides share one registry state.
@@ -4598,7 +4603,6 @@ target_link_libraries(test_surface_parity PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Track 9 (mcp-surface-r4): three-surface parity LOCK. The snapshot
 # tests/surface_diff_snapshot.json is the shared contract consumed by BOTH
 # ends: test_surface_snapshot (C++: registry vs projection vs tools/list
@@ -4629,7 +4633,6 @@ if(TARGET sicnu_operators)
 endif()
 if(TARGET jsoncpp)
   target_link_libraries(surface_snapshot_gen PRIVATE jsoncpp)
-
 target_link_libraries(surface_snapshot_gen PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -4683,7 +4686,6 @@ target_link_libraries(test_surface_snapshot PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Track 9 (mcp-surface-r4) WP-C: protocol robustness (malformed frames,
 # -32002 gate, #644 id contract, #634 cancellation bookkeeping, surface
 # filter). Separate file from test_surface_protocol.cpp so in-flight #1334
@@ -4723,14 +4725,12 @@ target_link_libraries(test_surface_protocol_r4 PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Track D1 (ds41-capability-help-sync): capability surface parity gate.
 # registry descriptors <-> sidecar A <-> sidecar B <-> help operator topics
 # <-> MCP list_algorithms/get_algorithm_schema <-> CLI algorithms list/--schema.
 # Compiles mcp_server.cpp in-process (same pattern as test_surface_parity) so
 # the MCP handlers share one registry state with the assertions.
 add_executable(test_capability_surface_parity test_capability_surface_parity.cpp
-  
   ${CMAKE_SOURCE_DIR}/data/help/help_content.qrc)
 target_link_libraries(test_capability_surface_parity PRIVATE
   Catch2::Catch2WithMain
@@ -4769,7 +4769,6 @@ target_link_libraries(test_capability_surface_parity PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Track D1: capability completeness gate (summary / failure_modes / io
 # contracts, with the enumerated collection-style io.inputs exemptions).
 sicnu_add_test(test_capability_completeness)
@@ -4816,7 +4815,6 @@ target_link_libraries(test_algorithm_search PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Surface-11 protocol suite: progress relay, artifact_read, redaction,
 # initialize negatives. Same in-process mcp_server.cpp pattern.
 add_executable(test_surface_protocol test_surface_protocol.cpp)
@@ -4854,7 +4852,6 @@ target_link_libraries(test_surface_protocol PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # R18-C C03: TaskCenter progress-contract pin. TaskCenter progress is a 0..1
 # fraction (rs_operator_context.h, completion stamps 1.0); the
 # notifications/progress relay must emit true-scale values and honour the
@@ -4895,7 +4892,6 @@ target_link_libraries(test_r18_c_progress_units PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # R18-C C05: JSON-RPC id type namespace in the cancel bookkeeping. Same
 # in-process harness pattern as test_r14_C_mcp_workflow_cancel.
 add_executable(test_r18_c_rpc_cancel_id_namespace test_r18_c_rpc_cancel_id_namespace.cpp)
@@ -4933,7 +4929,6 @@ target_link_libraries(test_r18_c_rpc_cancel_id_namespace PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # R18-C C01: discovery-surface authority (cursor typing + cross-surface
 # schema parity). Same in-process harness pattern as test_surface_protocol.
 add_executable(test_r18_c_surface_pagination test_r18_c_surface_pagination.cpp)
@@ -4971,7 +4966,6 @@ target_link_libraries(test_r18_c_surface_pagination PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Surface-11 WP-H: real stdio E2E. The host binary speaks the wire protocol
 # through the same mcp_server.cpp the desktop binary hosts; the test spawns
 # it and drives the full agent loop twice.
@@ -5002,7 +4996,6 @@ if(TARGET sicnu_operators)
 endif()
 if(TARGET jsoncpp)
   target_link_libraries(surface_mcp_host PRIVATE jsoncpp)
-
 target_link_libraries(surface_mcp_host PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -6814,7 +6807,6 @@ target_link_libraries(test_roi_statistics_widget PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Comparison widget tests
 add_executable(test_comparison_widget test_comparison_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/gdal/gdal_dataset_wrapper.cpp
@@ -6843,7 +6835,6 @@ target_link_libraries(test_comparison_widget PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Panel persistence tests
 add_executable(test_panel_persistence test_panel_persistence.cpp)
 target_link_libraries(test_panel_persistence PRIVATE
@@ -6935,7 +6926,6 @@ target_link_libraries(test_preferences_dialog PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Processing dialog tests
 add_executable(test_processing_dialog test_processing_dialog.cpp)
 target_link_libraries(test_processing_dialog PRIVATE
@@ -6997,6 +6987,7 @@ sicnu_add_test(test_layer_tree_bridge)
 add_executable(test_layer_sync_contract
   test_layer_sync_contract.cpp
 )
+
 target_link_libraries(test_layer_sync_contract PRIVATE
   test_fixture_workbench_shell
 )
@@ -7133,7 +7124,6 @@ target_link_libraries(test_log_panel PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Image enhancement tests
 add_executable(test_image_enhancement test_image_enhancement.cpp)
 target_link_libraries(test_image_enhancement PRIVATE
@@ -7491,7 +7481,6 @@ target_link_libraries(test_georef_session_adapters PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Georef task list (Apply → enqueue UI)
 add_executable(test_georef_task_list test_georef_task_list.cpp)
 target_link_libraries(test_georef_task_list PRIVATE
@@ -7804,7 +7793,6 @@ target_link_libraries(test_georef_window_rpc_mode PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Task 11.5.4 — DEM Z-offset wired into RPC pipeline
 add_executable(test_dem_z_offset test_dem_z_offset.cpp)
 target_link_libraries(test_dem_z_offset PRIVATE
@@ -8161,7 +8149,6 @@ target_link_libraries(test_classification_task_center PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # Shell QObject TUs live on sicnu_geo_rs only (not qgis_app_classify) to avoid
   # MOC ODR. Full-window classify tests must compile the same shell sources here.
   # Follow-up: extract a shared OBJECT/static lib (e.g. sicnu_app_shell) once more
@@ -8202,7 +8189,6 @@ target_link_libraries(test_classification_window PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # Phase 10A Task 10.3 — Class table widget tests.
   add_executable(test_class_table_widget test_class_table_widget.cpp
   )
@@ -8230,7 +8216,6 @@ target_link_libraries(test_class_table_widget PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # Global help/tooltip/confirmation sweep — catalog entries + dialog help buttons.
   add_executable(test_global_help_tips test_global_help_tips.cpp
   )
@@ -8259,7 +8244,6 @@ target_link_libraries(test_global_help_tips PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # RS Studio Help System & User Guide verification suite
   add_executable(test_help_system test_help_system.cpp
     ${CMAKE_SOURCE_DIR}/src/app/dialogs/help_viewer_dialog.cpp)
@@ -8287,7 +8271,6 @@ target_link_libraries(test_help_system PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # Layout Designer & Tools verification suite
   add_executable(test_layout_designer test_layout_designer.cpp
     ${CMAKE_SOURCE_DIR}/src/app/layout/qgslayoutdesignerdialog.cpp)
@@ -8355,7 +8338,6 @@ target_link_libraries(test_roi_tool_polygon PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # Magic-wand ROI tool: roiDrawn geometry must reproduce the flooded pixels (#283).
   add_executable(test_roi_tool_magicwand test_roi_tool_magicwand.cpp
   )
@@ -8384,7 +8366,6 @@ target_link_libraries(test_roi_tool_magicwand PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # Phase 10A Task 10.5 — Spectral curve widget tests.
   add_executable(test_spectral_curve test_spectral_curve.cpp
   )
@@ -8409,7 +8390,6 @@ target_link_libraries(test_spectral_curve PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # Phase 10A Task 10.6 — Jeffries-Matusita separability tests.
   add_executable(test_jm_separability test_jm_separability.cpp)
   target_link_libraries(test_jm_separability PRIVATE
@@ -8736,7 +8716,6 @@ target_link_libraries(test_classify_workflow_controller PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # Phase 10A Task 10.9 — confusion matrix + Kappa accuracy assessment.
   add_executable(test_accuracy_assessment test_accuracy_assessment.cpp)
   target_link_libraries(test_accuracy_assessment PRIVATE
@@ -8784,7 +8763,6 @@ target_link_libraries(test_accuracy_panel_wiring PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # Classification workflow — post-process pure operators (sieve/majority/clump/recode).
   add_executable(test_post_process test_post_process.cpp)
   target_link_libraries(test_post_process PRIVATE
@@ -8887,7 +8865,6 @@ target_link_libraries(test_classification_e2e PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # ADR 0019 S1 — unified training-sample extraction module tests.
   add_executable(test_training_data_extraction test_training_data_extraction.cpp)
   target_link_libraries(test_training_data_extraction PRIVATE
@@ -9141,7 +9118,6 @@ target_link_libraries(test_obia_integration PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   # Phase 10B.5 — OBIA main window UI smoke tests
   add_executable(test_obia_main_window
     test_obia_main_window.cpp
@@ -9180,7 +9156,6 @@ target_link_libraries(test_obia_main_window PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
   add_executable(test_obia_segmentation test_obia_segmentation.cpp)
   target_link_libraries(test_obia_segmentation PRIVATE
     Catch2::Catch2WithMain
@@ -10078,13 +10053,9 @@ target_link_libraries(test_histogram_widget PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Display stretch core — pure resolve + port apply (no GUI)
 add_executable(test_display_stretch
   test_display_stretch.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_types.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_resolve.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_apply.cpp
 )
 target_link_libraries(test_display_stretch PRIVATE
   Catch2::Catch2WithMain
@@ -10096,15 +10067,14 @@ target_include_directories(test_display_stretch PRIVATE
 )
 sicnu_discover_tests(test_display_stretch)
 
+target_link_libraries(test_display_stretch PRIVATE
+  test_fixture_display_stretch
+)
+
 # Display stretch panel — algorithm switch / deleted-layer safety (UAF regression)
 add_executable(test_histogram_stretch_widget
   test_histogram_stretch_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/histogram_stretch_widget.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_types.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_resolve.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_apply.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/piecewise_linear_enhancement.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/qgs_display_stretch.cpp
 )
 target_link_libraries(test_histogram_stretch_widget PRIVATE
   Catch2::Catch2WithMain
@@ -10130,6 +10100,10 @@ sicnu_discover_tests(test_histogram_stretch_widget)
 target_link_libraries(test_histogram_stretch_widget PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_histogram_stretch_widget PRIVATE
+  test_fixture_display_stretch
 )
 
 # Guided Workflow Widget tests — the LabSpec data layer AND the widget's own
@@ -10166,15 +10140,14 @@ target_link_libraries(test_guided_workflow_widget PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # LabSpec drift guards: shipped labs vs the Processing Registry (operator ids,
 # param schemas, grading refs, generated docs). Full processing stack needed.
 sicnu_add_test(test_labspec)
-
 target_link_libraries(test_labspec PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
 target_sources(test_labspec PRIVATE
 )
 
@@ -10203,7 +10176,6 @@ target_link_libraries(test_stac_client PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # GDAL Safe Call tests
 add_executable(test_gdal_safe_call test_gdal_safe_call.cpp)
 target_link_libraries(test_gdal_safe_call PRIVATE
@@ -10579,7 +10551,6 @@ target_link_libraries(test_active_view_host_data_context PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 qt_add_executable(test_active_view_host_viewport
   test_active_view_host_viewport.cpp
 )
@@ -10602,16 +10573,10 @@ target_link_libraries(test_active_view_host_viewport PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 qt_add_executable(test_workflow_session_controller
   test_workflow_session_controller.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/workflow_session_controller.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/task_panel_host.cpp
-  
-  
-  
-  
-  
 )
 target_link_libraries(test_workflow_session_controller PRIVATE
   Catch2::Catch2WithMain
@@ -10668,6 +10633,7 @@ sicnu_discover_tests(test_classify_workflow_bridge)
 if(SICNU_EMBED_PYTHON)
 qt_add_executable(test_python_engine
   test_python_engine.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/active_view_host.cpp
   ${CMAKE_SOURCE_DIR}/src/python/qgis_python.cpp
   ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_api.cpp
   ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_runner.cpp
@@ -10834,6 +10800,7 @@ sicnu_discover_tests(test_python_plugin_host RUN_SERIAL TRUE)
 
 qt_add_executable(test_python_processing_provider
   test_python_processing_provider.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/active_view_host.cpp
   ${CMAKE_SOURCE_DIR}/src/python/qgis_python.cpp
   ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_api.cpp
   ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_runner.cpp
@@ -10876,6 +10843,7 @@ qt_add_executable(test_python_script_editor
   ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_runner.cpp
   ${CMAKE_SOURCE_DIR}/src/python/qgis_python.cpp
   ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_api.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/active_view_host.cpp
 )
 target_link_libraries(test_python_script_editor PRIVATE
   Catch2::Catch2WithMain
@@ -10903,11 +10871,11 @@ target_compile_definitions(test_python_script_editor PRIVATE
   TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
 )
 sicnu_discover_tests(test_python_script_editor RUN_SERIAL TRUE)
-
 target_link_libraries(test_python_script_editor PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
 endif()
 
 sicnu_add_test(test_llm_streaming_client)
@@ -10974,11 +10942,6 @@ sicnu_add_dialog_test(test_dialog_wave3_pool_marshal
 
 qt_add_executable(test_agent_canvas_sync
   test_agent_canvas_sync.cpp
-  
-  
-  
-  
-  
 )
 target_link_libraries(test_agent_canvas_sync PRIVATE
   Catch2::Catch2WithMain
@@ -11074,7 +11037,6 @@ target_link_libraries(test_data_manager_panel PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Desktop Workbench UX 4.0 — 工作区治理 panel wiring contract (Milestone A)
 add_executable(test_workspace_browser_wiring
   test_workspace_browser_wiring.cpp
@@ -11692,7 +11654,6 @@ target_link_libraries(test_product_import_dialog PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Orthorectification dialog tests - headless param building over the
 # gdal:orthorectification operator contract (mirrors the base-class test's
 # JobEngine-backed dependency chain).
@@ -11738,7 +11699,6 @@ target_link_libraries(test_batch_processing_dialog PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Dialog grid-preflight helper — shared pre-run compatibility check
 add_executable(test_grid_compat_dialog_utils
   test_grid_compat_dialog_utils.cpp
@@ -11772,7 +11732,6 @@ target_link_libraries(test_grid_compat_dialog_utils PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Change-detection dialog — method/mask parameter alignment with the backend
 sicnu_add_dialog_test(test_change_detection_dialog
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/change_detection_dialog.cpp
@@ -11828,7 +11787,6 @@ target_link_libraries(test_spectral_library_dialog PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Post-classification comparison dialog — operator JSON assembly
 sicnu_add_dialog_test(test_post_classification_dialog
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/post_classification_dialog.cpp
@@ -11867,7 +11825,6 @@ target_link_libraries(test_band_role_combo PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Shared raster layer picker widget (C5)
 add_executable(test_raster_layer_combo
   test_raster_layer_combo.cpp
@@ -11896,7 +11853,6 @@ target_link_libraries(test_raster_layer_combo PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Shared CRS input widget (C5)
 add_executable(test_crs_selector
   test_crs_selector.cpp
@@ -11923,7 +11879,6 @@ target_link_libraries(test_crs_selector PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Schema-driven Operator UI (UX 4.0 Milestone B)
 add_executable(test_schema_form_builder_v2
   test_schema_form_builder_v2.cpp
@@ -11954,7 +11909,6 @@ target_link_libraries(test_schema_form_builder_v2 PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # SchemaForm 4.0 (Professional Workbench 8.0): nested objects, object arrays,
 # dynamic enum sources, async checks, a11y.
 add_executable(test_schema_form_4
@@ -11987,7 +11941,6 @@ target_link_libraries(test_schema_form_4 PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # AssetPreviewService (Professional Workbench 8.0, package E): bounded async
 # raster/vector previews with cache + cancellation semantics.
 add_executable(test_asset_preview_service
@@ -12016,11 +11969,11 @@ target_link_libraries(test_asset_preview_service PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Context facts + suggested next action (Professional Workbench 8.0, package C)
 add_executable(test_context_facts_8
   test_context_facts_8.cpp
 )
+
 target_link_libraries(test_context_facts_8 PRIVATE
   test_fixture_workbench_shell
 )
@@ -12078,7 +12031,6 @@ target_link_libraries(test_asset_catalog_index PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Shared RsResultSummary widget (UX 4.0 Milestone E)
 add_executable(test_rs_result_summary
   test_rs_result_summary.cpp
@@ -12104,7 +12056,6 @@ target_link_libraries(test_rs_result_summary PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Keyboard conflict guardrail (UX 4.0 Milestone G)
 add_executable(test_shortcut_conflicts
   test_shortcut_conflicts.cpp
@@ -12127,6 +12078,7 @@ sicnu_discover_tests(test_shortcut_conflicts)
 add_executable(test_shortcut_hosting
   test_shortcut_hosting.cpp
 )
+
 target_link_libraries(test_shortcut_hosting PRIVATE
   test_fixture_workbench_shell
 )
@@ -12169,12 +12121,12 @@ target_link_libraries(test_scan_pool PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # ── Workbench 9.0 M8: plugin command lifecycle (placement → registry) ──────
 add_executable(test_plugin_ui_placement
   test_plugin_ui_placement.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/plugin_command_defs.cpp
 )
+
 target_link_libraries(test_plugin_ui_placement PRIVATE
   test_fixture_workbench_shell
 )
@@ -12228,7 +12180,6 @@ target_link_libraries(test_catalog_pagination PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # ── Workbench 9.0 M6: production schema enum provider ──────────────────────
 add_executable(test_workbench_enum_provider
   test_workbench_enum_provider.cpp
@@ -12260,12 +12211,12 @@ target_link_libraries(test_workbench_enum_provider PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # ── Workbench 9.0 M1: explicit workbench state model ───────────────────────
 add_executable(test_workbench_state_model
   test_workbench_state_model.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_state.cpp
 )
+
 target_link_libraries(test_workbench_state_model PRIVATE
   test_fixture_workbench_shell
 )
@@ -12357,7 +12308,6 @@ sicnu_add_dialog_test(test_m2_dialog_stress
     ${CMAKE_SOURCE_DIR}/src/app/classification
     ${CMAKE_SOURCE_DIR}/src/app/georeferencer
 )
-
 
 # Virtual raster recipe tests - recipe value type + JSON round-trip (#55)
 qt_add_executable(test_virtual_raster_recipe
@@ -12586,11 +12536,6 @@ sicnu_discover_tests(test_workflow_pipeline)
 
 qt_add_executable(test_workflow_pipeline_ui
   test_workflow_pipeline_ui.cpp
-  
-  
-  
-  
-  
   ${CMAKE_SOURCE_DIR}/src/app/workflow/preset_catalog_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_editor_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/workflow_session_controller.cpp
@@ -12721,7 +12666,6 @@ target_link_libraries(test_subsystem_stability PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_e2e_phase2 test_e2e_phase2.cpp)
 target_link_libraries(test_e2e_phase2 PRIVATE
   Catch2::Catch2WithMain
@@ -12756,6 +12700,7 @@ sicnu_discover_tests(test_e2e_phase2)
 add_executable(test_e2e_open_issues
   test_e2e_open_issues.cpp
 )
+
 target_link_libraries(test_e2e_open_issues PRIVATE
   test_fixture_workbench_shell
 )
@@ -13130,11 +13075,6 @@ sicnu_add_dialog_test(test_m2_batch_a_dialogs
   EXTRA_LIBS GDAL::GDAL
 )
 
-target_link_libraries(test_m2_batch_a_dialogs PRIVATE
-  test_fixture_app_shell
-  test_fixture_dialog
-)
-
 # Milestone 2 Batch B Dialogs Empirical Challenge Suite
 sicnu_add_dialog_test(test_m2_batch_b_dialogs
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/orthorectification_dialog.cpp
@@ -13166,7 +13106,6 @@ target_link_libraries(test_m2_batch_b_dialogs PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # wave8: QgsProcessingAlgorithmDialogBase::moveShortHelpToTab double free
 # regression (#2875 table 4 item 2) — open an algorithm dialog with short
 # help offscreen and close it; the delete-before-addTab fix must hold.
@@ -13199,7 +13138,6 @@ target_link_libraries(test_rs_empty_state_widget PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Milestone 3 Empirical Challenger Stress Suite
 add_executable(test_m3_stress
   test_m3_stress.cpp
@@ -13232,7 +13170,6 @@ target_link_libraries(test_m3_stress PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 
 
 
@@ -13272,7 +13209,6 @@ target_link_libraries(test_m3_adversarial_challenge PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Final Challenger 1 Verification Suite
 add_executable(test_final_challenge
   test_final_challenge.cpp
@@ -13300,7 +13236,6 @@ target_link_libraries(test_final_challenge PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Final Challenger 2 Empirical Verification Suite
 add_executable(test_final_challenger_2_empirical
   test_final_challenger_2_empirical.cpp
@@ -13334,7 +13269,6 @@ target_link_libraries(test_final_challenger_2_empirical PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 ###############################################################################
 # ExpRS Developer Platform 3.0 — plugin/SDK/CLI test matrix
 ###############################################################################
@@ -14261,9 +14195,11 @@ add_executable(test_recipe_output_extensions test_recipe_output_extensions.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/harness/recipe_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/harness/harness_error.cpp
 )
+
 target_link_libraries(test_recipe_output_extensions PRIVATE
   test_fixture_agent_tools
 )
+
 target_link_libraries(test_recipe_output_extensions PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -14448,7 +14384,6 @@ target_include_directories(test_contract_fuzz_io PRIVATE ${CMAKE_CURRENT_SOURCE_
 add_executable(test_contract_fuzz_lang
   test_contract_fuzz_lang.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/mapspec/mapspec_conditions.cpp
-  
 )
 target_link_libraries(test_contract_fuzz_lang PRIVATE
   Catch2::Catch2WithMain
@@ -14936,6 +14871,7 @@ add_executable(test_object_identity
   # Qt-only, so link the REAL implementation instead of stubbing it (the
   # out-of-tree targets were link-broken since the Workbench 5.0 seam).
 )
+
 target_link_libraries(test_object_identity PRIVATE
   test_fixture_workbench_shell
 )
@@ -14966,6 +14902,7 @@ add_executable(test_mission_context
   # selection_context.cpp references WorkbenchHost (same pairing as
   # test_object_identity / test_mission_runtime_store).
 )
+
 target_link_libraries(test_mission_context PRIVATE
   test_fixture_workbench_shell
 )
@@ -14999,6 +14936,7 @@ add_executable(test_mission_runtime_store
   # selection_context pulls ContextRules + WorkbenchHost (same pair as
   # test_workbench_host); mission_context pulls ContextRules helpers.
 )
+
 target_link_libraries(test_mission_runtime_store PRIVATE
   test_fixture_workbench_shell
 )
@@ -15029,6 +14967,7 @@ add_executable(test_mission_e2e_scaffolding
   # selection_context.cpp references WorkbenchHost (same pairing as
   # test_object_identity / test_mission_runtime_store).
 )
+
 target_link_libraries(test_mission_e2e_scaffolding PRIVATE
   test_fixture_workbench_shell
 )
@@ -15100,6 +15039,7 @@ add_executable(test_mission_timeline_surface
   test_mission_timeline_surface.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_panel.cpp
 )
+
 target_link_libraries(test_mission_timeline_surface PRIVATE
   test_fixture_workbench_shell
 )
@@ -15129,6 +15069,7 @@ sicnu_discover_tests(test_mission_timeline_surface)
 add_executable(test_agent_workbench_context
   test_agent_workbench_context.cpp
 )
+
 target_link_libraries(test_agent_workbench_context PRIVATE
   test_fixture_workbench_shell
 )
@@ -15174,7 +15115,6 @@ target_link_libraries(test_visual_analytics PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_view_link
   test_view_link.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/view_link_controller.cpp
@@ -15208,7 +15148,6 @@ target_link_libraries(test_view_link PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_processing_catalog_ux
   test_processing_catalog_ux.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/rs_operator_catalog_panel.cpp
@@ -15593,9 +15532,6 @@ sicnu_add_d17_test(test_workflow_dag_analysis
 # digest authority — every target compiling that TU links it.)
 sicnu_add_d17_test(test_workflow_composition
   SOURCES ${D17_ENGINE_SOURCES}
-  
-  
-  
   LIBS sicnu_data
 )
 
@@ -15606,8 +15542,6 @@ target_link_libraries(test_workflow_composition PRIVATE
 # --- Package C: contract checker + repair engine
 sicnu_add_d17_test(test_workflow_repair_rules
   SOURCES ${D17_ENGINE_SOURCES}
-  
-  
 )
 
 target_link_libraries(test_workflow_repair_rules PRIVATE
@@ -15617,8 +15551,6 @@ target_link_libraries(test_workflow_repair_rules PRIVATE
 # --- Package D: plan optimizer + cost estimator
 sicnu_add_d17_test(test_workflow_cost_estimator
   SOURCES ${D17_ENGINE_SOURCES}
-  
-  
   LIBS sicnu_data
 )
 
@@ -15629,12 +15561,6 @@ target_link_libraries(test_workflow_cost_estimator PRIVATE
 # --- D18: IR2 port→param mapping + registry executor honesty (#1002/#1006)
 sicnu_add_d17_test(test_ir2_port_param_mapping
   SOURCES ${D17_ENGINE_SOURCES}
-  
-  
-  
-  
-  
-  
     ${CMAKE_SOURCE_DIR}/src/workflow/ir2_port_param_mapping.cpp
     ${CMAKE_SOURCE_DIR}/src/workflow/ir2_registry_node_executor.cpp
     ${SICNU_FAULT_REGISTRY_SOURCE}
@@ -15648,12 +15574,6 @@ target_link_libraries(test_ir2_port_param_mapping PRIVATE
 # --- Package E: run coordinator + checkpoints
 sicnu_add_d17_test(test_workflow_checkpoint_cache
   SOURCES ${D17_ENGINE_SOURCES}
-  
-  
-  
-  
-  
-  
     ${SICNU_FAULT_REGISTRY_SOURCE}
   LIBS Qt6::Widgets Qt6::Test Qt6::Network sicnu_data
 )
@@ -15666,12 +15586,6 @@ target_link_libraries(test_workflow_checkpoint_cache PRIVATE
 # keep the run-ownership flock held (peer resume refused).
 sicnu_add_d17_test(test_r14_C_d17_terminal_persist
   SOURCES ${D17_ENGINE_SOURCES}
-  
-  
-  
-  
-  
-  
     ${SICNU_FAULT_REGISTRY_SOURCE}
   LIBS Qt6::Widgets Qt6::Test Qt6::Network sicnu_data
 )
@@ -15683,7 +15597,6 @@ target_link_libraries(test_r14_C_d17_terminal_persist PRIVATE
 # --- Package F: canvas
 sicnu_add_d17_test(test_pipeline_canvas_widget
   SOURCES ${D17_CANVAS_SOURCES}
-  
   LIBS Qt6::Widgets
 )
 
@@ -15696,8 +15609,6 @@ sicnu_add_d17_test(test_guided_workflow_sync
   SOURCES ${D17_CANVAS_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/app/pipeline/guided_workflow_workbench.cpp
     ${CMAKE_SOURCE_DIR}/src/app/pipeline/labspec_workflow_lift.cpp
-  
-  
   LIBS Qt6::Widgets Qt6::Test jsoncpp
 )
 
@@ -15713,8 +15624,6 @@ target_link_libraries(test_guided_workflow_sync PRIVATE
 # --- Package H: agent orchestrator tool
 sicnu_add_d17_test(test_workflow_agent_tools
   SOURCES ${D17_ENGINE_SOURCES}
-  
-  
     ${CMAKE_SOURCE_DIR}/src/agent/tools/workflow_orchestrator_tool.cpp
   LIBS sicnu_operators
 )
@@ -15726,12 +15635,6 @@ target_link_libraries(test_workflow_agent_tools PRIVATE
 # --- Package I: end-to-end (labs corpus needs the LabSpec loader -> jsoncpp)
 sicnu_add_d17_test(test_d17_workflow_pipeline_e2e
   SOURCES ${D17_ENGINE_SOURCES}
-  
-  
-  
-  
-  
-  
     ${CMAKE_SOURCE_DIR}/src/app/pipeline/labspec_workflow_lift.cpp
     ${SICNU_FAULT_REGISTRY_SOURCE}
   LIBS Qt6::Widgets Qt6::Test Qt6::Network jsoncpp sicnu_data
@@ -15767,11 +15670,6 @@ endforeach()
 # sources are compiled directly so the suite stays independent of the
 # qgis/task_center chain (same pattern as the D17 targets above).
 add_executable(test_workflow_durability_13 test_workflow_durability_13.cpp
-  
-  
-  
-  
-  
   ${CMAKE_SOURCE_DIR}/src/geospatial/util/atomic_fs.cpp
   ${SICNU_FAULT_REGISTRY_SOURCE}
 )
@@ -15799,11 +15697,6 @@ target_link_libraries(test_workflow_durability_13 PRIVATE
 # registry so the PRODUCTION workflow_checkpoint.write/.publish fault points
 # route through their real failure branches).
 add_executable(test_workflow_run_lock_r4 test_workflow_run_lock_r4.cpp
-  
-  
-  
-  
-  
   ${CMAKE_SOURCE_DIR}/src/geospatial/util/atomic_fs.cpp
   ${SICNU_FAULT_REGISTRY_SOURCE}
 )
@@ -15949,11 +15842,8 @@ endforeach()
 # through the public seams — no file dialogs, no display server.
 add_executable(test_experiment_studio_dock
   test_experiment_studio_dock.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
 target_link_libraries(test_experiment_studio_dock PRIVATE
@@ -15982,16 +15872,17 @@ sicnu_link_jsoncpp(test_experiment_studio_dock)
 set_target_properties(test_experiment_studio_dock PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_experiment_studio_dock TIMEOUT 300 TEST_PREFIX "test_experiment_studio_dock::")
 
+target_link_libraries(test_experiment_studio_dock PRIVATE
+  test_fixture_experiment_studio
+)
+
 # ── R29-T04 (Workbench、实验复现与教学交付) registration block ──────────────
 # Studio spec unification (D1): the designer and the live run consume ONE
 # normalized spec — real registry schema, real input raster field.
 add_executable(test_r29_t04_studio_spec_unification
   test_r29_t04_studio_spec_unification.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
 target_link_libraries(test_r29_t04_studio_spec_unification PRIVATE
@@ -16018,14 +15909,15 @@ sicnu_link_jsoncpp(test_r29_t04_studio_spec_unification)
 set_target_properties(test_r29_t04_studio_spec_unification PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r29_t04_studio_spec_unification TIMEOUT 300 TEST_PREFIX "test_r29_t04_studio_spec::")
 
+target_link_libraries(test_r29_t04_studio_spec_unification PRIVATE
+  test_fixture_experiment_studio
+)
+
 # Studio session persistence + offline bundle import through the dock (D4).
 add_executable(test_r29_t04_studio_session_and_import
   test_r29_t04_studio_session_and_import.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
 target_link_libraries(test_r29_t04_studio_session_and_import PRIVATE
@@ -16052,6 +15944,10 @@ sicnu_link_jsoncpp(test_r29_t04_studio_session_and_import)
 set_target_properties(test_r29_t04_studio_session_and_import PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r29_t04_studio_session_and_import TIMEOUT 300 TEST_PREFIX "test_r29_t04_studio_session::")
 
+target_link_libraries(test_r29_t04_studio_session_and_import PRIVATE
+  test_fixture_experiment_studio
+)
+
 # History action identity + selection restore + multi-artifact pick (D2).
 add_executable(test_r29_t04_history_actions
   test_r29_t04_history_actions.cpp
@@ -16061,6 +15957,7 @@ add_executable(test_r29_t04_history_actions
 target_link_libraries(test_r29_t04_history_actions PRIVATE
   test_fixture_workbench_shell
 )
+
 target_link_libraries(test_r29_t04_history_actions PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -16088,6 +15985,7 @@ add_executable(test_r29_t04_run_comparison
 target_link_libraries(test_r29_t04_run_comparison PRIVATE
   test_fixture_workbench_shell
 )
+
 target_link_libraries(test_r29_t04_run_comparison PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -17207,7 +17105,6 @@ target_include_directories(test_r35_t02_ensemble_acquire_cancel PRIVATE
 # file and drives its own targets).
 set(SICNU_MISSION_SRC_ROOT "${CMAKE_SOURCE_DIR}")
 include("${CMAKE_SOURCE_DIR}/cmake/SicnuMissionRuntimeSources.cmake")
-
 # Test fixture libraries (test-build-debt track): the workbench shell cluster
 # (21 app-shell/mission TUs) and the agent tool objects (mission tools,
 # spatial tool registry, contracts, harness actions) that the workbench
@@ -17230,10 +17127,12 @@ set(TEST_FIXTURE_WORKBENCH_SHELL_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.h
   ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.h
 )
+
 qt6_wrap_cpp(TEST_FIXTURE_WORKBENCH_SHELL_MOC_SRCS
   ${TEST_FIXTURE_WORKBENCH_SHELL_MOC_HEADERS}
   TARGET test_fixture_workbench_shell
 )
+
 add_library(test_fixture_workbench_shell STATIC
   ${CMAKE_SOURCE_DIR}/src/app/workbench/adapters.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/agent_context_tool.cpp
@@ -17258,6 +17157,7 @@ add_library(test_fixture_workbench_shell STATIC
   ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
   ${TEST_FIXTURE_WORKBENCH_SHELL_MOC_SRCS}
 )
+
 set_target_properties(test_fixture_workbench_shell PROPERTIES AUTOMOC OFF)
 target_link_libraries(test_fixture_workbench_shell PRIVATE
   Qt6::Core
@@ -17276,11 +17176,13 @@ target_link_libraries(test_fixture_workbench_shell PRIVATE
   sicnu_agent
   Sicnu::Platform
 )
+
 target_include_directories(test_fixture_workbench_shell PUBLIC
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/src/app
   ${CMAKE_BINARY_DIR}
 )
+
 target_compile_definitions(test_fixture_workbench_shell PUBLIC
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
@@ -17291,17 +17193,20 @@ add_library(test_fixture_agent_tools STATIC
   ${CMAKE_SOURCE_DIR}/src/agent/contracts/spatial_contracts.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/harness/harness_actions.cpp
 )
+
 set_target_properties(test_fixture_agent_tools PROPERTIES AUTOMOC OFF)
 target_link_libraries(test_fixture_agent_tools PRIVATE
   Qt6::Core
   Qt6::Xml
   Sicnu::Platform
 )
+
 sicnu_link_jsoncpp(test_fixture_agent_tools)
 target_include_directories(test_fixture_agent_tools PUBLIC
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
+
 target_compile_definitions(test_fixture_agent_tools PUBLIC
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
@@ -17322,6 +17227,7 @@ add_library(test_fixture_workflow_narrow STATIC
   ${CMAKE_SOURCE_DIR}/src/workflow/workflow_repair_engine.cpp
   ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run.cpp
 )
+
 set_target_properties(test_fixture_workflow_narrow PROPERTIES AUTOMOC OFF)
 target_link_libraries(test_fixture_workflow_narrow PRIVATE
   Qt6::Core
@@ -17329,6 +17235,7 @@ target_link_libraries(test_fixture_workflow_narrow PRIVATE
   sicnu_workflow_runtime
   Sicnu::Platform
 )
+
 target_include_directories(test_fixture_workflow_narrow PUBLIC
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR})
@@ -17338,9 +17245,9 @@ target_compile_definitions(test_fixture_workflow_narrow PUBLIC
 set(TEST_FIXTURE_WF_NARROW_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/workflow/pipeline_run_coordinator.h
 )
+
 qt6_wrap_cpp(TEST_FIXTURE_WF_NARROW_MOC_HEADERS_SRCS ${TEST_FIXTURE_WF_NARROW_MOC_HEADERS} TARGET test_fixture_workflow_narrow)
 target_sources(test_fixture_workflow_narrow PRIVATE ${TEST_FIXTURE_WF_NARROW_MOC_HEADERS_SRCS})
-
 # Test fixture library (test-build-debt track): test_fixture_workflow_canvas cluster.
 add_library(test_fixture_workflow_canvas STATIC
   ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_canvas_widget.cpp
@@ -17349,6 +17256,7 @@ add_library(test_fixture_workflow_canvas STATIC
   ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_port_item.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_scene.cpp
 )
+
 set_target_properties(test_fixture_workflow_canvas PROPERTIES AUTOMOC OFF)
 target_link_libraries(test_fixture_workflow_canvas PRIVATE
   Qt6::Core
@@ -17361,6 +17269,7 @@ target_link_libraries(test_fixture_workflow_canvas PRIVATE
   sicnu_workflow_runtime
   Sicnu::Platform
 )
+
 target_include_directories(test_fixture_workflow_canvas PUBLIC
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR})
@@ -17375,6 +17284,65 @@ set(TEST_FIXTURE_WF_CANVAS_MOC_HEADERS
 )
 qt6_wrap_cpp(TEST_FIXTURE_WF_CANVAS_MOC_HEADERS_SRCS ${TEST_FIXTURE_WF_CANVAS_MOC_HEADERS} TARGET test_fixture_workflow_canvas)
 target_sources(test_fixture_workflow_canvas PRIVATE ${TEST_FIXTURE_WF_CANVAS_MOC_HEADERS_SRCS})
+
+add_library(test_fixture_experiment_studio STATIC
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+)
+
+set_target_properties(test_fixture_experiment_studio PROPERTIES AUTOMOC OFF)
+target_link_libraries(test_fixture_experiment_studio PRIVATE
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  Sicnu::experiment_studio
+  sicnu_experiment_studio_live
+)
+
+target_include_directories(test_fixture_experiment_studio PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR})
+target_compile_definitions(test_fixture_experiment_studio PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+set(TEST_FIXTURE_EXPSTUDIO_MOC_HEADERS
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
+)
+
+qt6_wrap_cpp(TEST_FIXTURE_EXPSTUDIO_MOC_HEADERS_SRCS ${TEST_FIXTURE_EXPSTUDIO_MOC_HEADERS} TARGET test_fixture_experiment_studio)
+target_sources(test_fixture_experiment_studio PRIVATE ${TEST_FIXTURE_EXPSTUDIO_MOC_HEADERS_SRCS})
+
+add_library(test_fixture_display_stretch STATIC
+  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_apply.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_resolve.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_types.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/display/piecewise_linear_enhancement.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/display/qgs_display_stretch.cpp
+)
+
+set_target_properties(test_fixture_display_stretch PROPERTIES AUTOMOC OFF)
+target_link_libraries(test_fixture_display_stretch PRIVATE
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  Sicnu::qgis_display
+  sicnu_processing
+)
+
+target_include_directories(test_fixture_display_stretch PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR})
+target_compile_definitions(test_fixture_display_stretch PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
 
 # Test fixture library (test-build-debt track): the app-shell surface
 # cluster (widgets / shell adapters / dialogs / panels / preview / STAC
@@ -17406,7 +17374,6 @@ add_library(test_fixture_app_shell STATIC
   ${CMAKE_SOURCE_DIR}/src/agent/mcp_server.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_bridge.cpp
 )
-
 set(TEST_FIXTURE_APP_SHELL_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/active_view_host.h
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/async_runner_base.h
@@ -17429,13 +17396,16 @@ set(TEST_FIXTURE_APP_SHELL_MOC_HEADERS
   ${CMAKE_SOURCE_DIR}/src/app/preview/asset_preview_service.h
   ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_bridge.cpp
 )
+
 qt6_wrap_cpp(TEST_FIXTURE_APP_SHELL_MOC_SRCS
   ${TEST_FIXTURE_APP_SHELL_MOC_HEADERS}
   TARGET test_fixture_app_shell
 )
+
 target_sources(test_fixture_app_shell PRIVATE
   ${TEST_FIXTURE_APP_SHELL_MOC_SRCS}
 )
+
 set_target_properties(test_fixture_app_shell PROPERTIES AUTOMOC OFF)
 target_link_libraries(test_fixture_app_shell PRIVATE
   Qt6::Core
@@ -17454,6 +17424,7 @@ target_link_libraries(test_fixture_app_shell PRIVATE
   sicnu_agent
   Sicnu::Platform
 )
+
 sicnu_link_jsoncpp(test_fixture_app_shell)
 target_include_directories(test_fixture_app_shell PUBLIC
   ${CMAKE_SOURCE_DIR}/src
@@ -17472,6 +17443,7 @@ target_include_directories(test_fixture_app_shell PRIVATE
   ${CMAKE_CURRENT_BINARY_DIR}/__/src/app/shell
   ${CMAKE_CURRENT_BINARY_DIR}/__/src/app/widgets
 )
+
 target_compile_definitions(test_fixture_app_shell PUBLIC
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
@@ -18409,6 +18381,7 @@ sicnu_discover_tests(test_workbench_full_shell_lifecycle)
 add_executable(test_spatial_tool_registration
   test_spatial_tool_registration.cpp
 )
+
 target_link_libraries(test_spatial_tool_registration PRIVATE
   test_fixture_workbench_shell
 )
@@ -18954,8 +18927,6 @@ sicnu_add_teaching_admin_test(test_teaching_authoring_failures_r4)
 # directly (the D17 pattern) so the lock exercises the real lineage code
 # without linking the sicnu_workflow shared library.
 add_executable(test_canonical_digest_parity test_canonical_digest_parity.cpp
-  
-  
 )
 target_link_libraries(test_canonical_digest_parity PRIVATE
   Catch2::Catch2WithMain
@@ -19129,6 +19100,7 @@ sicnu_link_jsoncpp(test_parity_async_late_arrival_r4)
 add_executable(test_parity_selection_authority_r4
   test_parity_selection_authority_r4.cpp
 )
+
 target_link_libraries(test_parity_selection_authority_r4 PRIVATE
   test_fixture_workbench_shell
 )
@@ -19196,7 +19168,6 @@ target_link_libraries(test_parity_state_mirror_r4 PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_parity_restore_failsafe_r4
   test_parity_restore_failsafe_r4.cpp
 )
@@ -19371,7 +19342,6 @@ target_link_libraries(test_roi_statistics_teardown_r4 PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_maptool_teardown_r4 test_maptool_teardown_r4.cpp)
 target_link_libraries(test_maptool_teardown_r4 PRIVATE
   Catch2::Catch2WithMain
@@ -20108,7 +20078,6 @@ target_include_directories(test_r22_workbench_async_runner PRIVATE
 )
 set_target_properties(test_r22_workbench_async_runner PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r22_workbench_async_runner)
-
 target_link_libraries(test_r22_workbench_async_runner PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -20122,6 +20091,7 @@ qt_add_executable(test_r22_workbench_view_tree
   test_r22_workbench_view_tree.cpp
   ${CMAKE_SOURCE_DIR}/src/app/layer_tree_menu.cpp
 )
+
 target_link_libraries(test_r22_workbench_view_tree PRIVATE
   test_fixture_workbench_shell
 )
@@ -20146,7 +20116,6 @@ target_link_libraries(test_r22_workbench_view_tree PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # W2: temporal dialog parameter-page routing (Temporal Intelligence 11.0 gap).
 # NO_DEFAULT_MAIN: the test file carries its own QgsApplication-aware main.
 sicnu_add_dialog_test(test_r22_workbench_temporal_pages NO_DEFAULT_MAIN
@@ -20183,7 +20152,6 @@ target_link_libraries(test_r22_workbench_log_tagfilter PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # W4/W6/W7/W8/W9/extras: source-level UI contracts (readSource pattern).
 add_executable(test_r22_workbench_ui_contract
   test_r22_workbench_ui_contract.cpp
@@ -21054,6 +21022,7 @@ sicnu_add_teaching_admin_test(test_r25_e_adversarial_checkpoint)
 add_executable(test_r25_d_cartography_ux
   test_r25_d_cartography_ux.cpp
 )
+
 target_link_libraries(test_r25_d_cartography_ux PRIVATE
   test_fixture_workbench_shell
 )
@@ -21124,7 +21093,6 @@ target_compile_definitions(test_r25_d_operator_preflight PRIVATE
 )
 sicnu_link_jsoncpp(test_r25_d_operator_preflight)
 sicnu_discover_tests(test_r25_d_operator_preflight TEST_PREFIX test_r25_d_operator_preflight::)
-
 target_link_libraries(test_r25_d_operator_preflight PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -21226,7 +21194,6 @@ target_include_directories(test_r25_c_capability_honesty PRIVATE
 )
 set_target_properties(test_r25_c_capability_honesty PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r25_c_capability_honesty TEST_PREFIX test_r25_c_capability_honesty:: TIMEOUT 300)
-
 target_link_libraries(test_r25_c_capability_honesty PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -21263,7 +21230,6 @@ target_include_directories(test_r25_c_workflow_resume_diagnostics PRIVATE
 )
 set_target_properties(test_r25_c_workflow_resume_diagnostics PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r25_c_workflow_resume_diagnostics TEST_PREFIX test_r25_c_workflow_resume_diagnostics:: TIMEOUT 300)
-
 target_link_libraries(test_r25_c_workflow_resume_diagnostics PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -21467,11 +21433,6 @@ add_executable(test_r26_workbench_roi_histogram
   test_r26_workbench_roi_histogram.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/roi_statistics_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/histogram_stretch_widget.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_types.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_resolve.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/display_stretch_apply.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/piecewise_linear_enhancement.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/display/qgs_display_stretch.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/gdal/gdal_dataset_wrapper.cpp
 )
 target_link_libraries(test_r26_workbench_roi_histogram PRIVATE
@@ -21493,11 +21454,15 @@ target_include_directories(test_r26_workbench_roi_histogram PRIVATE
 )
 set_target_properties(test_r26_workbench_roi_histogram PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r26_workbench_roi_histogram)
-
 target_link_libraries(test_r26_workbench_roi_histogram PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
+target_link_libraries(test_r26_workbench_roi_histogram PRIVATE
+  test_fixture_display_stretch
+)
+
 # WP1–WP4: classification studio interaction honesty (full window)
 add_executable(test_r26_workbench_classification_ux
   test_r26_workbench_classification_ux.cpp
@@ -21530,7 +21495,6 @@ target_compile_definitions(test_r26_workbench_classification_ux PRIVATE
   SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 sicnu_discover_tests(test_r26_workbench_classification_ux)
-
 target_link_libraries(test_r26_workbench_classification_ux PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -21571,7 +21535,6 @@ target_compile_definitions(test_r26_workbench_guided PRIVATE
 )
 set_target_properties(test_r26_workbench_guided PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r26_workbench_guided)
-
 target_link_libraries(test_r26_workbench_guided PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -22015,7 +21978,6 @@ target_link_libraries(test_r27_t04_classification_orphan PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_r27_t04_recompute_async
   test_r27_t04_recompute_async.cpp
 )
@@ -22049,7 +22011,6 @@ target_link_libraries(test_r27_t04_recompute_async PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_r27_t04_export_atomic
   test_r27_t04_export_atomic.cpp
 )
@@ -22083,7 +22044,6 @@ target_link_libraries(test_r27_t04_export_atomic PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_r27_t04_project_downgrade
   test_r27_t04_project_downgrade.cpp
 )
@@ -22137,7 +22097,6 @@ target_link_libraries(test_r27_t04_stac_pagination PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_r27_t04_cross_section_async
   test_r27_t04_cross_section_async.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/cross_section_widget.cpp
@@ -22163,7 +22122,6 @@ target_link_libraries(test_r27_t04_cross_section_async PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_r27_t04_magicwand_async
   test_r27_t04_magicwand_async.cpp
 )
@@ -22193,7 +22151,6 @@ target_link_libraries(test_r27_t04_magicwand_async PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_r27_t04_pipeline_json
   test_r27_t04_pipeline_json.cpp
 )
@@ -22221,6 +22178,7 @@ sicnu_discover_tests(test_r27_t04_pipeline_json)
 add_executable(test_r27_t04_mission_sidecar
   test_r27_t04_mission_sidecar.cpp
 )
+
 target_link_libraries(test_r27_t04_mission_sidecar PRIVATE
   test_fixture_workbench_shell
 )
@@ -22296,7 +22254,6 @@ target_include_directories(test_r27_t04_async_bench PRIVATE
 )
 set_target_properties(test_r27_t04_async_bench PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r27_t04_async_bench)
-
 target_link_libraries(test_r27_t04_async_bench PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -22417,7 +22374,6 @@ target_link_libraries(test_swarm_fix_agent_harness PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # agent cartography/mapspec/layout — AG-M series (ramp/point/colorbar/atlas).
 qt_add_executable(test_swarm_fix_agent_cartography test_swarm_fix_agent_cartography.cpp)
 target_link_libraries(test_swarm_fix_agent_cartography PRIVATE
@@ -22466,11 +22422,6 @@ sicnu_discover_tests(test_swarm_fix_core TIMEOUT 300)
 # rewrite and the canvas↔runtime desync on Run).
 qt_add_executable(test_swarm_fix_app
   test_swarm_fix_app.cpp
-  
-  
-  
-  
-  
   ${CMAKE_SOURCE_DIR}/src/app/shell/workflow_session_controller.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/task_panel_host.cpp
   ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_georef_params_panel.cpp
@@ -22656,11 +22607,8 @@ sicnu_discover_tests(test_r28_t04_cartography_watchdog TIMEOUT 300)
 
 add_executable(test_r28_t04_experiment_teardown
   test_r28_t04_experiment_teardown.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
 target_link_libraries(test_r28_t04_experiment_teardown PRIVATE
@@ -22685,6 +22633,10 @@ target_include_directories(test_r28_t04_experiment_teardown PRIVATE
 sicnu_link_jsoncpp(test_r28_t04_experiment_teardown)
 set_target_properties(test_r28_t04_experiment_teardown PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r28_t04_experiment_teardown TIMEOUT 900 TEST_PREFIX "test_r28_t04_experiment_teardown::")
+
+target_link_libraries(test_r28_t04_experiment_teardown PRIVATE
+  test_fixture_experiment_studio
+)
 
 add_executable(test_r28_t04_layout_template_safety
   test_r28_t04_layout_template_safety.cpp
@@ -22731,11 +22683,8 @@ add_executable(test_r28_t04_workflow_panel_consistency
   test_r28_t04_workflow_panel_consistency.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/workflow_session_controller.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/task_panel_host.cpp
-  
-  
-  
-  
    )
+
 target_link_libraries(test_r28_t04_workflow_panel_consistency PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -22759,7 +22708,6 @@ target_include_directories(test_r28_t04_workflow_panel_consistency PRIVATE
 sicnu_link_jsoncpp(test_r28_t04_workflow_panel_consistency)
 set_target_properties(test_r28_t04_workflow_panel_consistency PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r28_t04_workflow_panel_consistency TIMEOUT 600 TEST_PREFIX "test_r28_t04_workflow_panel::")
-
 target_link_libraries(test_r28_t04_workflow_panel_consistency PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -22768,6 +22716,7 @@ target_link_libraries(test_r28_t04_workflow_panel_consistency PRIVATE
 target_link_libraries(test_r28_t04_workflow_panel_consistency PRIVATE
   test_fixture_workflow_canvas
 )
+
 # ── end R28-T04 registration ─────────────────────────────────────────────
 # --- begin R28-T05 (t05-workflow-teaching-delivery) registrations ---
 # Placeholder integrity + metric semantics + planner context guards
@@ -23126,7 +23075,6 @@ target_include_directories(test_r29_t03_production_driver PRIVATE
 )
 set_target_properties(test_r29_t03_production_driver PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r29_t03_production_driver)
-
 target_link_libraries(test_r29_t03_production_driver PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -23454,17 +23402,15 @@ sicnu_discover_tests(test_r30_t07_core TIMEOUT 300 TEST_PREFIX "test_r30_t07_cor
 # schemas. Only the two T07-owned UI translation units are compiled in.
 add_executable(test_r30_t07_gui
   test_r30_t07_gui.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
-  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
   ${CMAKE_SOURCE_DIR}/src/app/workbench/dataset_experiment_panel.h
 )
 target_link_libraries(test_r30_t07_gui PRIVATE
   test_fixture_workbench_shell
 )
+
 target_link_libraries(test_r30_t07_gui PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -23489,6 +23435,10 @@ target_include_directories(test_r30_t07_gui PRIVATE
 sicnu_link_jsoncpp(test_r30_t07_gui)
 set_target_properties(test_r30_t07_gui PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_r30_t07_gui TIMEOUT 300 TEST_PREFIX "test_r30_t07_gui::")
+target_link_libraries(test_r30_t07_gui PRIVATE
+  test_fixture_experiment_studio
+)
+
 # ── end R30-T07 registration block ─────────────────────────────────────────
 
 # ── R31-T01 compute/data/execution result-contract registration block ──
@@ -23563,6 +23513,7 @@ add_executable(test_r30_t06_history_action_parity
 target_link_libraries(test_r30_t06_history_action_parity PRIVATE
   test_fixture_workbench_shell
 )
+
 target_link_libraries(test_r30_t06_history_action_parity PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -23586,6 +23537,7 @@ qt_add_executable(test_r30_t06_group_zoom
   test_r30_t06_group_zoom.cpp
   ${CMAKE_SOURCE_DIR}/src/app/layer_tree_menu.cpp
 )
+
 target_link_libraries(test_r30_t06_group_zoom PRIVATE
   test_fixture_workbench_shell
 )
@@ -23610,7 +23562,6 @@ target_link_libraries(test_r30_t06_group_zoom PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Managed Python tasks through the real product MCP/TaskCenter/asset seam.
 add_executable(test_python_agent_mvp
   test_python_agent_mvp.cpp
@@ -23639,7 +23590,6 @@ target_link_libraries(test_python_agent_mvp PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # #2106: 2200 s is a full-scale session — LONG_RUN tier per TEST_INFRA.md.
 sicnu_add_test(test_python_agent_gui_delivery TIMEOUT 2200 LABELS LONG_RUN RUN_SERIAL TRUE TEST_PREFIX "python_gui::")
 target_link_libraries(test_python_agent_gui_delivery PRIVATE GDAL::GDAL Qt6::Network sicnu_ui_language)
@@ -23751,7 +23701,6 @@ target_link_libraries(test_r31_t03_desktop_delivery PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 add_executable(test_r31_t03_post_process_cancel
   test_r31_t03_post_process_cancel.cpp
   test_r31_t03_post_process_cancel_main.cpp
@@ -23830,6 +23779,7 @@ sicnu_discover_tests(test_r32_t06_chart_and_symbology
 add_executable(test_r32_t06_selection_context_i18n
   test_r32_t06_selection_context_i18n.cpp
 )
+
 target_link_libraries(test_r32_t06_selection_context_i18n PRIVATE
   test_fixture_workbench_shell
 )
@@ -23942,7 +23892,6 @@ target_link_libraries(test_r33_t06_preview_identity PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # ── R33-T02: model runtime admission & wire typing boundaries ──
 # WP01: GPU session pool checked admission (Qt-free leaf, fake backend).
 sicnu_add_test(test_r33_t02_gpu_pool_budget TEST_PREFIX "r33_t02_gpu::" TIMEOUT 120)
@@ -24020,6 +23969,7 @@ sicnu_discover_tests(test_r33_t05_journal_bounds TEST_PREFIX "r33_t05_journal::"
 add_executable(test_r33_t05_sidecar_recovery
   test_r33_t05_sidecar_recovery.cpp
 )
+
 target_link_libraries(test_r33_t05_sidecar_recovery PRIVATE
   test_fixture_workbench_shell
 )
@@ -24158,10 +24108,10 @@ sicnu_add_platform_tier_alias(test_platform_portability)
 sicnu_add_platform_tier_alias(test_portability_source_contract)
 sicnu_add_platform_tier_alias(test_plugin_host_process)
 sicnu_add_platform_tier_alias(test_workflow_run_lock_r4)
-
 target_link_libraries(test_workflow_run_lock_r4 PRIVATE
   test_fixture_workflow_narrow
 )
+
 sicnu_add_platform_tier_alias(test_agent_ops_ui_smoke)
 # #2833: without this alias the macOS tier3 step never executed the 12
 # cli_batch cases — the ctest regex matched a Catch2 TAG, not any test name.
@@ -25111,7 +25061,6 @@ if(TARGET test_app_swarm_w4_16)
   target_link_libraries(test_app_swarm_w4_16 PRIVATE qgis_analysis)
   if(TARGET qgis_app_classify)
     target_link_libraries(test_app_swarm_w4_16 PRIVATE qgis_app_classify)
-
 target_link_libraries(test_app_swarm_w4_16 PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -25297,7 +25246,6 @@ target_link_libraries(test_mcp_resources_subscribe PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Outputs management phase-3 (GOAL 05 三期 / WP-B): subscription session-key
 # isolation — dual instances generate distinct stdio-<pid>-<seq> keys and
 # never cross-notify, one session's unsubscribe/drop leaves the other
@@ -25338,7 +25286,6 @@ target_link_libraries(test_mcp_resources_sessions PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 # Outputs management phase-2 (GOAL 05 二期 / WP-B): persistent reverse index
 # (sicnu.output-index/1) over OutputCatalog — O(1) execution lookup,
 # invalidation on mutation, stale fallback with same-frame rebuild,
@@ -25531,7 +25478,6 @@ target_link_libraries(test_app_jsonio_sites PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-
 
 # Module registry gate: validates cmake/modules.json against the configured
 # build graph (coverage of src/** library targets, layered acyclic depends_on,

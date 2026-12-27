@@ -83,3 +83,10 @@ Phase 0 盘点：前 20 项债务源全部无桩（直译：`tests/support/**` �
 
 ## D-018 · R3 夹具边界：workbench_shell 与 agent_tools 分立
 `test_fixture_workbench_shell`（21 个 `src/app/workbench/*.cpp` + 10 个同实现体 Q_OBJECT 头）服务异构消费集（33+ 目标，按需拉对象）；`test_fixture_agent_tools`（mission_tools/spatial_tool_registry/spatial_contracts/harness_actions 4 个 agent 源）服务 mission 门禁族。mission 门禁（17 源列表经 include 变量）改链两个夹具 + 保留其剩余直接源（`SICNU_MISSION_RUNTIME_SOURCES_FULL` 变量本身不动语义——门禁 helper 的源列表参数改为"夹具链接 + 差集直接编译"或者整表搬移，按轮内实测决定）。
+
+## D-024 · python 簇撤回（R6 实测）
+`test_fixture_python_host`（5 源：sicnu_app_interface / plugin_host / qgis_python / sicnu_python_api / sicnu_python_runner）在 R6 初版已建并切换 6 个消费者，实测后**整体撤回**，理由三条：① 6 个消费者（test_python_engine / test_python_plugin_manager / test_plugin_host / test_python_plugin_host / test_python_processing_provider / test_python_script_editor）全部位于 `if(SICNU_EMBED_PYTHON)` 守卫内，linux-dev 预设下为幻影目标（构建图不存在）；② 成员 `src/python/qgis_python.cpp:827` 使用 `Qt::ConvertInvalidToNull`（Qt4 枚举，Qt6 中仅有 `QStringConverterBase::ConvertInvalidToNull`）——用 ninja 真实编译命令 + `-DSICNU_EMBED_PYTHON=1` + 系统 Python 头做编译探针：其余 4 个 TU 全部通过，该 TU 在任何 Qt6 lane（含 ci-full）都编不过，属 master 既有基线坏构建，`src/**` 只读不可修；③ 夹具链接面（Python::Python 等）在本 lane 无法验证——提交未验证的 CMake 违反 AGENTS.md 3.4。处置：5 个源保留原直接编译形态，列入 PR_BODY deferred 表（python 嵌入簇：基线坏 + 幻影消费者）。同轮 `sicnu_experiment_studio_live` 挂入 experiment_studio 夹具链接面（档序：夹具成员引用 `experiment_studio::live::*`，该档需排在夹具之后）。
+
+## D-025 · 暂缓集合按 Phase 0 以来的实测清单收缩（R6 末复核）
+`gh pr view 2882 --json files`（R6 末，零 CI 读取）显示其测试 `.cpp` 已缩为 5 个：test_analysis_swarm_w1_07 / test_cartography_templates / test_classifier_mlp / test_gdal_errors / test_runtime_pool_recovery_r5；其余 18 个已随批次合入 master，不再属开放 PR。暂缓集 = 这 5 个 + #2917 的 test_descriptor_outputs。BASELINE §2 的 24 个名单保留为历史记录；R7 起按新口径执行，`test_m2_dialog_stress` / `test_m2_batch_a_dialogs` / `test_m2_batch_b_dialogs` 与 io_* 族进入可收敛范围。
+
