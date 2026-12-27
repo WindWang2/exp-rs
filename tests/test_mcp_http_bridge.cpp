@@ -17,6 +17,7 @@
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTcpServer>
 #include <QTcpSocket>
 
 #include <cstring>
@@ -572,4 +573,43 @@ TEST_CASE( "connection cap: past maxConnections a 503 is answered and the cap fr
     REQUIRE( after.status == 200 );
 
     bridge.close();
+}
+
+TEST_CASE( "close tolerates a still-registered overflow connection without an idle timer",
+           "[mcp_http_bridge]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    McpHttpBridge::Options options;
+    options.maxConnections = 1;
+    bridge.setOptions( options );
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0 ) );
+
+    // The bridge connected its own newConnection slot in the constructor.
+    // This second slot therefore runs immediately after accept/overflow
+    // handling but before the event loop can deliver the overflow socket's
+    // disconnected cleanup — exactly the teardown window that dereferenced
+    // the absent idleTimer (#2968).
+    QTcpServer *listener = bridge.findChild<QTcpServer *>();
+    REQUIRE( listener != nullptr );
+    int accepted = 0;
+    QObject::connect( listener, &QTcpServer::newConnection, &bridge, [&] {
+        ++accepted;
+        if ( accepted > 1 )
+            bridge.close();
+    } );
+
+    QTcpSocket squatter;
+    squatter.connectToHost( QHostAddress::LocalHost, bridge.port() );
+    REQUIRE( waitUntil( [&] { return squatter.state() == QAbstractSocket::ConnectedState; } ) );
+    squatter.write( "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 99\r\n\r\n{x" );
+    REQUIRE( waitUntil( [&] { return accepted == 1; } ) );
+
+    QTcpSocket overflowClient;
+    overflowClient.connectToHost( QHostAddress::LocalHost, bridge.port() );
+    overflowClient.write( "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 46\r\n\r\n"
+                          "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}" );
+    REQUIRE( waitUntil( [&] { return accepted > 1; } ) );
+    CHECK( bridge.port() == 0 ); // close() ran inside the overflow accept window
+    bridge.close();              // close stays safe to invoke again
 }

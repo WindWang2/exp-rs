@@ -49,6 +49,35 @@ bool sessionIdCharsetSafe( const std::string &id )
     return id != "." && id != "..";
 }
 
+bool containsJsonComment( const std::string &body )
+{
+    bool inString = false;
+    bool escaped = false;
+    for ( std::size_t i = 0; i < body.size(); ++i )
+    {
+        const char c = body[ i ];
+        if ( inString )
+        {
+            if ( escaped )
+                escaped = false;
+            else if ( c == '\\' )
+                escaped = true;
+            else if ( c == '"' )
+                inString = false;
+            continue;
+        }
+        if ( c == '"' )
+        {
+            inString = true;
+            continue;
+        }
+        if ( c == '/' && i + 1 < body.size() &&
+             ( body[ i + 1 ] == '/' || body[ i + 1 ] == '*' ) )
+            return true;
+    }
+    return false;
+}
+
 
 bool writeFileAtomic( const fs::path &target, const std::string &body, std::string &error )
 {
@@ -391,6 +420,15 @@ std::optional< SessionJournal > SessionJournal::load( const std::string &directo
     // here would terminate the process rather than honor the documented
     // fail-closed nullopt. The 128 bound sits far above every legal
     // document (root → entries → entry → payload/decision are shallow).
+    // jsoncpp 1.9.x still consumes comments before honoring allowComments=false
+    // in this build, so strict input needs the lexical comment gate below.
+    if ( containsJsonComment( body ) )
+    {
+        if ( error )
+            *error = "session journal: corrupt document " +
+                     sicnu::portable::pathToUtf8( path ) + ": comments are not allowed";
+        return std::nullopt;
+    }
     Json::CharReaderBuilder builder;
     builder[ "stackLimit" ] = 128;
     builder[ "failIfExtra" ] = true;

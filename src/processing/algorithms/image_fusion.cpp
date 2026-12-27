@@ -5,7 +5,7 @@
 #include "image_enhancement.h"
 #include "math_utils.h"
 #include "nodata_utils.h"
-#include "core/radiometric_state.h"
+#include "platform/radiometric_vocabulary.h"
 #include "core/sicnu_logging.h"
 #include "data/raster_grid_compat.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"

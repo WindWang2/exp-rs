@@ -123,6 +123,12 @@ bool Layer::registerFeature( QgsLabelFeature *lf )
     {
       continue;
     }
+    // empty parts are VALID per GEOS but carry no coordinates — downstream
+    // candidate creation reads x[0]/y[0] unconditionally
+    if ( GEOSisEmpty_r( geosctxt, geom ) == 1 )
+    {
+      continue;
+    }
 
     const int type = GEOSGeomTypeId_r( geosctxt, geom );
 

@@ -29,7 +29,7 @@
 #pragma once
 
 #include "agent/spatial_tools/spatial_tool.h"
-#include "app/workbench/mission_runtime_store.h"
+#include "agent/spatial_tools/mission_value_types.h"
 #include "app/workbench/mission_run_authority.h"
 
 #include <QDomDocument>

@@ -220,7 +220,11 @@ bool QgsMeshEditor::isFaceGeometricallyCompatible( const QList<int> &vertexIndex
             {
               int vertInNewFace1 = vertexIndexes.at( vi );
               int vertInNewFace2 = vertexIndexes.at( ( vi + 1 ) % newFaceSize );
-              bool hasToBeTest = false;
+              // the else-branch only accumulates with &= — it must start
+              // from true or edges touching a NEW vertex never get the
+              // self-intersection compatibility test at all (the if-branch
+              // assigns outright, so the initial value is moot there).
+              bool hasToBeTest = true;
 
               if ( vertInNewFace1 != -1 && vertInNewFace2 != -1 )
               {

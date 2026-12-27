@@ -2,11 +2,11 @@
   "schema": "sicnu.pi-vendor-patches/1",
   "package": "@earendil-works/pi-coding-agent",
   "upstream": {
-    "version": "1.11.0",
+    "version": "1.12.0",
     "repository": "https://github.com/earendil-works/pi",
-    "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
-    "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.11.0.tgz",
-    "integrity": "sha512-fbrXgetaUwe5gn6rU4KUe5kzqZOzuupjmerbTNCa+0KPtkdJpVUkQEMC1WF93T1zT6qC+oOk961uUFKv24WbPA=="
+    "commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
+    "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.12.0.tgz",
+    "integrity": "sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ=="
   },
   "patches": [
     {

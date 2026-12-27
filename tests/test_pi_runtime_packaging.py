@@ -23,15 +23,15 @@ SPEC.loader.exec_module(runtime)
 
 class PiRuntimePackagingTests(unittest.TestCase):
     def test_release_recipes_pin_one_coherent_sdk_and_node(self):
-        pi = runtime.read_json(ROOT / "vendor/pi/pi-1.11.0-runtime.lock.json")
+        pi = runtime.read_json(ROOT / "vendor/pi/pi-1.12.0-runtime.lock.json")
         node = runtime.read_json(ROOT / "vendor/node/runtime.lock.json")
         package = runtime.read_json(ROOT / "vendor/pi/package.json")
-        self.assertEqual(pi["pi_version"], "1.11.0")
-        self.assertEqual(pi["source"]["commit"], "968e93846beaa5c881d32ed95dd8b7be072e323f")
+        self.assertEqual(pi["pi_version"], "1.12.0")
+        self.assertEqual(pi["source"]["commit"], "145f6b3a1f9239e82e587ad60a17290227ae1b55")
         # The audited source-archive digest is informational for prepare/verify
         # but pinned here so a drifted lock cannot silently rewrite it.
         self.assertEqual(pi["source"]["archive_sha256"],
-                         "3055d38ddd7a8038647ee03c2d8d831df4c209106a4e1551c72593d98cbf3f66")
+                         "d4da29dfb5fb926af0a639d6786b3749541628d80fc5b4b0ad250c1e22717477")
         self.assertEqual(set(package["dependencies"].values()), {pi["pi_version"]})
         self.assertEqual(node["node_version"], "24.22.3")
         windows = node["distributions"]["x86_64-pc-windows-msvc"]

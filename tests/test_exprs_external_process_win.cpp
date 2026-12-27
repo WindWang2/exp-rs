@@ -8,6 +8,7 @@
 
 #include <json/json.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -140,6 +141,42 @@ TEST_CASE( "windows filtered environment preserves the host SystemRoot",
     REQUIRE( result.started );
     REQUIRE( result.exitedCleanly() );
     REQUIRE( trim( result.stdOut ) == hostSystemRoot );
+}
+
+TEST_CASE( "windows baseline environment reads non-ASCII values through the wide API",
+           "[external][win][environment_baseline]" )
+{
+    // SetEnvironmentVariableW deliberately bypasses the CRT's narrow getenv
+    // view. baselineChildEnvironment feeds Qt consumers that decode std::string
+    // as UTF-8, so it must use the same wide system API and convert explicitly.
+    const wchar_t *unicodeValue = L"zh-CN-雪";
+    std::wstring original;
+    bool hadOriginal = false;
+    const DWORD needed = ::GetEnvironmentVariableW( L"LANG", nullptr, 0 );
+    if ( needed > 0 )
+    {
+        original.resize( needed );
+        const DWORD copied = ::GetEnvironmentVariableW( L"LANG", original.data(), needed );
+        if ( copied > 0 && copied < needed )
+        {
+            original.resize( copied );
+            hadOriginal = true;
+        }
+    }
+
+    REQUIRE( ::SetEnvironmentVariableW( L"LANG", unicodeValue ) != 0 );
+    const auto entries = baselineChildEnvironment();
+    if ( hadOriginal )
+        ::SetEnvironmentVariableW( L"LANG", original.c_str() );
+    else
+        ::SetEnvironmentVariableW( L"LANG", nullptr );
+
+    const auto it = std::find_if( entries.begin(), entries.end(), []( const auto &entry ) {
+        return entry.first == "LANG";
+    } );
+    REQUIRE( it != entries.end() );
+    const std::string expected = reinterpret_cast<const char *>( u8"zh-CN-雪" );
+    CHECK( it->second == expected );
 }
 
 TEST_CASE( "windows mixed-case explicit environment overrides the filtered baseline",

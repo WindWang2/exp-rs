@@ -2364,6 +2364,12 @@ target_link_libraries(test_output_catalog PRIVATE
   # GDAL-linked, same recipe as test_stac_publish.
   Sicnu::Geospatial
 )
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_output_catalog PRIVATE
+  test_fixture_fault_registry
+)
 target_include_directories(test_output_catalog PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/src/processing
@@ -2382,6 +2388,12 @@ target_link_libraries(test_mcp_resources PRIVATE
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
+)
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_mcp_resources PRIVATE
+  test_fixture_fault_registry
 )
 target_include_directories(test_mcp_resources PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -2402,6 +2414,12 @@ target_link_libraries(test_output_archived_read PRIVATE
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
+)
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_output_archived_read PRIVATE
+  test_fixture_fault_registry
 )
 target_include_directories(test_output_archived_read PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -2460,6 +2478,12 @@ target_link_libraries(test_export_archive PRIVATE
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial # output_export's conversion kernels (see test_output_catalog)
+)
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_export_archive PRIVATE
+  test_fixture_fault_registry
 )
 target_include_directories(test_export_archive PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -2520,6 +2544,12 @@ target_link_libraries(test_output_export_convert PRIVATE
   jsoncpp
   Sicnu::Geospatial
 )
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_output_export_convert PRIVATE
+  test_fixture_fault_registry
+)
 target_include_directories(test_output_export_convert PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
@@ -2539,6 +2569,12 @@ target_link_libraries(test_stac_publish PRIVATE
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial
+)
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_stac_publish PRIVATE
+  test_fixture_fault_registry
 )
 target_include_directories(test_stac_publish PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -2586,6 +2622,12 @@ target_link_libraries(test_output_retention PRIVATE
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_output_retention PRIVATE
+  test_fixture_fault_registry
+)
 target_include_directories(test_output_retention PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
@@ -2607,6 +2649,12 @@ target_link_libraries(test_output_retention_archive PRIVATE
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
+)
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_output_retention_archive PRIVATE
+  test_fixture_fault_registry
 )
 target_include_directories(test_output_retention_archive PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -24266,6 +24314,27 @@ if(_p4_acceptance_host_node)
 endif()
 add_dependencies(test_python_agent_gui_delivery sicnu_i18n)
 
+# pi-sdk-1-12-and-acceptance-closure-202612: the P5 visible-row harness
+# (result-card show-on-map click, application-level exit/reopen, bilingual
+# error dialog and Python task titles) is phase-selected per process via
+# SICNU_PI_P5_VISIBLE_* env vars; the release probe drives it as the extra
+# per-language delivery processes and enforces its screenshot inventory.
+# Same staged-prefix and pinned-version inputs as the four-way harness above.
+sicnu_add_test(test_pi_p5_visible_rows TIMEOUT 2200 LABELS LONG_RUN RUN_SERIAL TRUE TEST_PREFIX "visible_rows::")
+# The show-on-map proof constructs a real ActiveViewHost and the task-title
+# proof the real Task Center (RsJobPanel). Both live in the app shell static
+# library the product executable links (sicnu_geo_rs_shell) — the SAME link
+# test_workbench_full_shell_lifecycle uses, no embedded TU copy; the project
+# data/display authorities come from Sicnu::qgis_display.
+target_link_libraries(test_pi_p5_visible_rows PRIVATE GDAL::GDAL Qt6::Network sicnu_ui_language Sicnu::qgis_display sicnu_geo_rs_shell)
+target_compile_definitions(test_pi_p5_visible_rows PRIVATE
+  SICNU_TEST_TRANSLATIONS_DIR="${CMAKE_BINARY_DIR}/resources/translations"
+  SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  SICNU_PI_RECIPE_DIGEST="${SICNU_PI_RECIPE_DIGEST}"
+  SICNU_PI_SDK_VERSION="${CMAKE_MATCH_1}"
+  SICNU_PI_NODE_VERSION="${_sicnu_pi_fixture_node_version}")
+add_dependencies(test_pi_p5_visible_rows sicnu_i18n)
+
 add_executable(test_python_runtime_selection test_python_runtime_selection.cpp)
 target_link_libraries(test_python_runtime_selection PRIVATE
   Catch2::Catch2WithMain sicnu_operators Qt6::Core)
@@ -25945,6 +26014,12 @@ target_link_libraries(test_output_catalog_index PRIVATE
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_output_catalog_index PRIVATE
+  test_fixture_fault_registry
+)
 target_include_directories(test_output_catalog_index PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/src/processing
@@ -25966,6 +26041,12 @@ target_link_libraries(test_output_export_split_resume PRIVATE
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_output_export_split_resume PRIVATE
+  test_fixture_fault_registry
+)
 target_include_directories(test_output_export_split_resume PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/src/processing
@@ -25984,6 +26065,12 @@ target_link_libraries(test_output_export_ocr_p1_2834 PRIVATE
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial
+)
+
+# #2987 added SICNU_FAULT_POINT in output_retention.cpp; keep this narrow lane on
+# the shared Qt-free fault_registry fixture rather than linking sicnu_runtime.
+target_link_libraries(test_output_export_ocr_p1_2834 PRIVATE
+  test_fixture_fault_registry
 )
 target_include_directories(test_output_export_ocr_p1_2834 PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -26150,6 +26237,17 @@ add_test(
 )
 set_tests_properties(include_root_policy PROPERTIES TIMEOUT 300 LABELS SLOW)
 sicnu_set_test_env(include_root_policy)
+
+# CI/gate runner trustworthiness regressions (#2955/#2956/#2957/#2967/#2975):
+# fast-suite ctest index coverage, bare-add_test resume identity, POSIX scanner
+# ownership, platform-tier target parity, and local-gate fail-closed behavior.
+add_test(
+  NAME ci_gate_scripts
+  COMMAND ${_sicnu_py_module_registry} ${CMAKE_SOURCE_DIR}/tests/test_ci_gate_scripts.py
+)
+set_tests_properties(ci_gate_scripts PROPERTIES TIMEOUT 120 LABELS FAST)
+sicnu_set_test_env(ci_gate_scripts)
+
 # GOAL 01 WP B (wiring follow-up): `history export|prune` routed through the
 # REAL sicnu_geo_rs_cli dispatch; the store is seeded through the real store
 # API via cli_history_export_fixture. POSIX-only (popen), like the r4 family.

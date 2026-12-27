@@ -111,8 +111,8 @@ std::string lastOsError()
 #endif
 }
 
-/// Writes the staged temp file completely. False with @p error on open or
-/// short-write/stream failure.
+/// Writes the staged temp file completely. False with @p error on open,
+/// short-write/stream failure, or close-time flush failure.
 bool writeTempFile( const std::string &stagedPath, const std::string &bytes, std::string &error )
 {
   std::FILE *file = portable::fileOpenUtf8( stagedPath, "wb" );
@@ -123,10 +123,14 @@ bool writeTempFile( const std::string &stagedPath, const std::string &bytes, std
   }
   const std::size_t written = bytes.empty() ? 0u : std::fwrite( bytes.data(), 1, bytes.size(), file );
   const bool streamError = std::ferror( file ) != 0;
-  std::fclose( file );
-  if ( written != bytes.size() || streamError )
+  // fclose is the first point where a fully-buffered small write can hit
+  // ENOSPC/EFBIG: fwrite may already have reported success while the bytes
+  // still live only in the stdio buffer. Treat a close/flush failure as a
+  // write failure so the truncated staged file is never published.
+  const int closeResult = std::fclose( file );
+  if ( written != bytes.size() || streamError || closeResult != 0 )
   {
-    error = "short write on staged file (" + std::to_string( written ) + " of " +
+    error = "write/flush failed on staged file (" + std::to_string( written ) + " of " +
             std::to_string( bytes.size() ) + " bytes)";
     return false;
   }

@@ -149,14 +149,14 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def discover(build_dir: Path, exclude_le: str) -> list[str]:
-    """Return the fast-suite test names, in ctest -N order."""
+def discover(build_dir: Path, exclude_le: str) -> list[tuple[int, str]]:
+    """Return the fast-suite (ctest number, name) pairs, in ctest -N order."""
     cmd = ["ctest", "-N", "-LE", exclude_le]
     proc = subprocess.run(cmd, cwd=build_dir, capture_output=True, text=True)
     if proc.returncode != 0:
         sys.stderr.write(proc.stdout + proc.stderr)
         raise SystemExit(EXIT_REFUSED)
-    names: list[str] = []
+    tests: list[tuple[int, str]] = []
     # ctest -N prints `  Test     #12: <name>` (indented, multi-space); test
     # names may themselves contain '#<digits>:' (swarm case ids), so match
     # the line shape rather than splitting on ':'.
@@ -164,8 +164,8 @@ def discover(build_dir: Path, exclude_le: str) -> list[str]:
     for line in proc.stdout.splitlines():
         match = line_re.match(line)
         if match:
-            names.append(match.group(2).strip())
-    return names
+            tests.append((int(match.group(1)), match.group(2).strip()))
+    return tests
 
 
 def parse_chunk_selection(spec: str, count: int) -> list[int]:
@@ -274,9 +274,15 @@ def parse_chunk_log(text: str, base: dict) -> dict:
     return summary
 
 
-def run_chunk(build_dir: Path, log_path: Path, start: int, end: int,
-              exclude_le: str, timeout: int, max_minutes: int) -> dict:
-    cmd = ["ctest", "-I", f"{start},{end}", "-LE", exclude_le,
+def run_chunk(build_dir: Path, log_path: Path, numbers: list[int],
+              timeout: int, max_minutes: int) -> dict:
+    # `-I` numbers are evaluated against the filtered index space whenever
+    # -LE is present, while `ctest -N -LE` still prints the underlying test
+    # numbers. Select the exact discovered numbers and do not repeat -LE in
+    # the execution command: the explicit list is already label-filtered, and
+    # repeating the filter would reinterpret those numbers densely (#2956).
+    selection = "0,0,1," + ",".join(str(n) for n in numbers)
+    cmd = ["ctest", "-I", selection,
            "--timeout", str(timeout), "--output-on-failure"]
     env = dict(os.environ)
     env.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -297,7 +303,7 @@ def run_chunk(build_dir: Path, log_path: Path, start: int, end: int,
                       f"{max_minutes} min wall clock ***\n")
     wall = time.monotonic() - began
     text = log_path.read_text(encoding="utf-8", errors="replace")
-    return parse_chunk_log(text, {"total": end - start + 1,
+    return parse_chunk_log(text, {"total": len(numbers),
                                   "killed": int(killed),
                                   "exit": proc.returncode,
                                   "wall_sec": round(wall, 2)})
@@ -332,15 +338,26 @@ def main() -> int:
               file=sys.stderr)
         return EXIT_REFUSED
 
-    names = discover(build_dir, args.exclude_le)
-    count = len(names)
-    chunk_count = (count + args.chunk_size - 1) // args.chunk_size
+    tests = discover(build_dir, args.exclude_le)
+    count = len(tests)
+    chunks = [tests[i:i + args.chunk_size]
+              for i in range(0, count, args.chunk_size)]
+    chunk_count = len(chunks)
+    covered = [number for chunk in chunks for number, _name in chunk]
+    expected = [number for number, _name in tests]
+    expected_names = [name for _number, name in tests]
+    if covered != expected:
+        print("refused: chunking does not cover every filtered ctest index",
+              file=sys.stderr)
+        return EXIT_REFUSED
+    max_number = max(expected, default=0)
     log_root = (args.log_root or
                 build_dir / "build-logs" / "fast-suite").resolve()
 
     if args.dry_run:
         print(f"fast suite: {count} tests -> {chunk_count} chunks of "
-              f"{args.chunk_size} (log root: {log_root})")
+              f"{args.chunk_size} (max ctest index: {max_number}; "
+              f"log root: {log_root})")
         return EXIT_OK
 
     log_root.mkdir(parents=True, exist_ok=True)
@@ -348,16 +365,19 @@ def main() -> int:
 
     if not (args.aggregate_only or args.reparse):
         for chunk in parse_chunk_selection(args.chunks, chunk_count):
-            start = chunk * args.chunk_size + 1
-            end = min((chunk + 1) * args.chunk_size, count)
+            selected = chunks[chunk]
+            numbers = [number for number, _name in selected]
+            names = [name for _number, name in selected]
+            start, end = min(numbers), max(numbers)
             meta_path = log_root / f"chunk-{chunk:02d}.meta.json"
             log_path = log_root / f"chunk-{chunk:02d}.log"
-            print(f"[chunk {chunk:02d}] tests {start}-{end} -> "
-                  f"{log_path.name}", flush=True)
+            print(f"[chunk {chunk:02d}] {len(numbers)} tests "
+                  f"(ctest indices {start}-{end}) -> {log_path.name}", flush=True)
             summary = run_chunk(build_dir, log_path,
-                                start, end, args.exclude_le, args.timeout,
+                                numbers, args.timeout,
                                 args.max_chunk_minutes)
-            meta = {"chunk": chunk, "start": start, "end": end, **summary}
+            meta = {"chunk": chunk, "start": start, "end": end,
+                    "numbers": numbers, "names": names, **summary}
             meta_path.write_text(json.dumps(meta, indent=2) + "\n",
                                  encoding="utf-8")
             print(f"[chunk {chunk:02d}] passed={summary['passed']} "
@@ -375,7 +395,8 @@ def main() -> int:
                 continue
             text = log_path.read_text(encoding="utf-8", errors="replace")
             parsed = parse_chunk_log(text, {
-                "total": meta["end"] - meta["start"] + 1,
+                "total": len(meta.get("numbers", [])) or
+                         meta["end"] - meta["start"] + 1,
                 "killed": meta.get("killed", 0),
                 "exit": meta.get("exit"),
                 "wall_sec": meta.get("wall_sec", 0.0)})
@@ -395,6 +416,26 @@ def main() -> int:
     total["command"] = "scripts/dev/run_fast_suite.py"
     total["build_dir"] = str(build_dir)
     total["test_count"] = count
+    total["max_ctest_index"] = max_number
+    # Coverage must reflect execution evidence, not the chunking plan: with
+    # `--chunks 3,7-9` (or a killed chunk) only a subset of the suite ran, so
+    # comparing the plan against the discovery list would always report full
+    # coverage. Test identity is the stable test name, not the ctest index:
+    # label/test selection changes renumber indices, so old `numbers` or
+    # legacy dense positions cannot prove that the currently discovered test
+    # actually ran. Metas without `names` fail closed instead of borrowing
+    # coverage from a possibly stale numbering scheme.
+    executed_names: set[str] = set()
+    for meta in metas:
+        if meta.get("killed"):
+            continue
+        meta_names = meta.get("names")
+        if isinstance(meta_names, list):
+            executed_names.update(str(name) for name in meta_names)
+    total["test_name_coverage"] = all(name in executed_names for name in expected_names)
+    # Backwards-compatible summary key consumed by the initial rollout of this
+    # gate. Its value is now the stable-name coverage result above.
+    total["ctest_index_coverage"] = total["test_name_coverage"]
     summary_path.write_text(json.dumps(total, indent=2) + "\n",
                             encoding="utf-8")
 

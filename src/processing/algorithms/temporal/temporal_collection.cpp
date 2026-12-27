@@ -777,8 +777,17 @@ bool TemporalCollection::load( const QString &filePath, TemporalCollection *out,
       *error = QStringLiteral( "cannot open collection descriptor: %1" ).arg( filePath );
     return false;
   }
-  const QByteArray raw = f.readAll();
-  // #2759: bounded parse — depth pin + byte cap.
+  constexpr qint64 kMaxDescriptorBytes = 64 * 1024 * 1024;
+  const QByteArray raw = f.read( kMaxDescriptorBytes + 1 );
+  if ( raw.size() > kMaxDescriptorBytes )
+  {
+    if ( error )
+      *error = QStringLiteral( "collection descriptor exceeds the 64 MiB size limit: %1" ).arg( filePath );
+    return false;
+  }
+  // #2759: bounded parse — depth pin + byte cap. The QFile read above is
+  // bounded too, so the cap constrains peak memory rather than only the
+  // already-materialized parser input.
   Json::Value v;
   std::string parseErr;
   if ( !sicnu::jsonio::parseBounded( std::string_view( raw.constData(), static_cast<std::size_t>( raw.size() ) ), v, &parseErr, 128, 64 * 1024 * 1024 ) )

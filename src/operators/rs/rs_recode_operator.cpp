@@ -290,6 +290,27 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
         hasInputNoData ? static_cast<float>(declaredNoData)
                        : std::numeric_limits<float>::quiet_NaN();
 
+    // A class id that collides with the declared NoData sentinel would be
+    // written successfully and then read back as void by every downstream
+    // GDAL consumer. Recode is a class remap, not a masking operator: refuse
+    // the collision instead of silently deleting a category (#2959).
+    if (hasInputNoData) {
+        for (auto it = recodeMap.cbegin(); it != recodeMap.cend(); ++it) {
+            // Sentinel-sourced entries are inert: declared void pixels bypass
+            // the mapping, so a full identity table may legitimately carry
+            // NoData -> NoData without creating a valid class at that id.
+            if (static_cast<double>(it.key()) != declaredNoData
+                && static_cast<double>(it.value()) == declaredNoData) {
+                throw RSOperatorError(
+                    ErrorCode::InvalidParameter,
+                    "recode mapping '" + std::to_string(it.key()) + "' targets class id "
+                        + std::to_string(it.value())
+                        + ", which equals the input NoData value; use an explicit masking "
+                          "operator to invalidate pixels instead of recoding a class to NoData");
+            }
+        }
+    }
+
     // Float read windows deliver exact values for Byte/UInt16 label rasters,
     // but a float NoData sentinel (e.g. -3.4e38) or NaN must never reach the
     // int cast: converting an out-of-range float is UB (x86 cvttss2si yields

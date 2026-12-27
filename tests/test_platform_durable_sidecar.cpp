@@ -15,6 +15,7 @@
 #include <catch2/catch_all.hpp>
 
 #include <atomic>
+#include <cerrno>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -25,7 +26,10 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <signal.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -241,6 +245,59 @@ TEST_CASE( "WriteTemp fault leaves the target untouched and no residue",
   REQUIRE( slurp( target ) == kOldPayload );
   REQUIRE( countTempResidue( dir ) == 0 );
 }
+
+#ifndef _WIN32
+TEST_CASE( "close-time write failure refuses to replace the old artifact",
+           "[platform][sidecar][fault][posix]" )
+{
+  ScratchDir dir( "closeflush" );
+  const std::string target = dir.file( "state.json" );
+  spit( target, kOldPayload );
+
+  // RLIMIT_FSIZE=0 makes the first kernel write fail with EFBIG. The payload
+  // is smaller than the stdio buffer, so fwrite itself succeeds and the
+  // failure only surfaces when fclose flushes the buffer — exactly the
+  // close-error window that must refuse publication. The child ignores
+  // SIGXFSZ so the write returns an error instead of killing the process.
+  const pid_t child = ::fork();
+  REQUIRE( child >= 0 );
+  if ( child == 0 )
+  {
+    rlimit limit{};
+    limit.rlim_cur = 0;
+    limit.rlim_max = 0;
+    if ( ::setrlimit( RLIMIT_FSIZE, &limit ) != 0 )
+      ::_exit( 90 );
+    ::signal( SIGXFSZ, SIG_IGN );
+
+    WriteRequest request;
+    request.targetPath = target;
+    request.bytes = kNewPayload;
+    request.lastGoodSuffix.clear();
+    request.verifyReadBack = false;
+    const WriteResult result = write( request );
+    if ( result.status != WriteStatus::WriteFailed )
+      ::_exit( 10 );
+    if ( slurp( target ) != kOldPayload )
+      ::_exit( 11 );
+    if ( countTempResidue( dir ) != 0 )
+      ::_exit( 12 );
+    ::_exit( 0 );
+  }
+
+  int status = 0;
+  pid_t waited = -1;
+  do
+  {
+    waited = ::waitpid( child, &status, 0 );
+  } while ( waited < 0 && errno == EINTR );
+  REQUIRE( waited == child );
+  REQUIRE( WIFEXITED( status ) );
+  INFO( "close-failure child exit status: " << WEXITSTATUS( status ) );
+  REQUIRE( WEXITSTATUS( status ) == 0 );
+  REQUIRE( slurp( target ) == kOldPayload );
+}
+#endif
 
 TEST_CASE( "Durability fault refuses the publish and discards the temp",
            "[platform][sidecar][fault]" )

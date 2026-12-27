@@ -91,6 +91,10 @@ qt_add_library(sicnu_qgis_display STATIC
     display/qgs_display_stretch.h
     project_context.cpp
     project_context.h
+    active_view_host.cpp
+    active_view_host.h
+    python/sicnu_app_interface.cpp
+    python/sicnu_app_interface.h
     workbench/project_session_boundary.cpp
     workbench/project_session_boundary.h
 )
@@ -98,6 +102,7 @@ add_library(Sicnu::qgis_display ALIAS sicnu_qgis_display)
 target_include_directories(sicnu_qgis_display
     PUBLIC
         ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/app
         ${CMAKE_BINARY_DIR}
 )
 target_link_libraries(sicnu_qgis_display
@@ -121,6 +126,7 @@ target_link_libraries(sicnu_qgis_display
         sicnu_task_center
 )
 set_target_properties(sicnu_qgis_display PROPERTIES
+    AUTOMOC ON
     CXX_STANDARD 20
     CXX_STANDARD_REQUIRED ON
     POSITION_INDEPENDENT_CODE ON
@@ -131,6 +137,10 @@ set_target_properties(sicnu_qgis_display PROPERTIES
 qt_add_library(sicnu_session_map STATIC
     shell/rs_session_map_workspace.cpp
     shell/rs_session_map_workspace.h
+    dialogs/dialog_help_catalog.cpp
+    dialogs/dialog_help_catalog.h
+    dialogs/dialog_utils.cpp
+    dialogs/dialog_utils.h
 )
 add_library(Sicnu::session_map ALIAS sicnu_session_map)
 target_include_directories(sicnu_session_map
@@ -170,6 +180,37 @@ endif()
 # Defined before the shell so Sicnu::help_gui resolves below.
 add_subdirectory(help)
 
+# Phase 6 — Headless-testable main shell componentization bridge.
+# Unites sicnu_runtime (ComponentManager) + sicnu_domain_assembly
+# (DomainFeatureRegistry + UiComponentHost) with ZERO qgis_core/qgis_gui/Widgets
+# compile-time dependencies so it builds and tests in seconds.
+add_library(sicnu_app_component_bootstrap OBJECT
+    component_shell_bootstrap.cpp
+    component_shell_bootstrap.h
+)
+target_include_directories(sicnu_app_component_bootstrap PUBLIC
+    ${CMAKE_SOURCE_DIR}/src
+    ${SICNU_FEATURE_FLAGS_GENERATED_DIR}
+)
+target_link_libraries(sicnu_app_component_bootstrap PUBLIC
+    sicnu_runtime
+    sicnu_domain_assembly
+    Qt6::Core
+)
+target_compile_features(sicnu_app_component_bootstrap PUBLIC cxx_std_20)
+set_target_properties(sicnu_app_component_bootstrap PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    AUTOMOC OFF
+    AUTOUIC OFF
+)
+get_target_property(_bootstrap_links sicnu_app_component_bootstrap LINK_LIBRARIES)
+foreach(_forbidden Qt6::Widgets qgis_gui qgis_core)
+    if(_forbidden IN_LIST _bootstrap_links)
+        message(FATAL_ERROR
+            "sicnu_app_component_bootstrap must stay headless and never link ${_forbidden}")
+    endif()
+endforeach()
+
 # The desktop shell's translation units live in ONE static library
 # (sicnu_geo_rs_shell) that both the product executable and the
 # full-shell offscreen lifecycle test link. A duplicated source list in the
@@ -179,6 +220,8 @@ add_subdirectory(help)
 # call (main_window.cpp) to retain resources in the product and shell tests.
 set(SICNU_ICON_RESOURCE_DIR "${CMAKE_SOURCE_DIR}/docs/design/ui/svg-icons")
 add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
+    $<TARGET_OBJECTS:sicnu_domain_assembly>
+    $<TARGET_OBJECTS:sicnu_app_component_bootstrap>
     main_window.cpp
     main_window_menus.cpp
     main_window_docks.cpp
@@ -297,7 +340,6 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     pipeline/pipeline_canvas_widget.cpp
     pipeline/ir2_pipeline_designer_dock.cpp
     pipeline/labspec_workflow_lift.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_ir_v2.cpp
     layer_tree_menu.cpp
     crs_presets.cpp
     log_panel.cpp
@@ -326,8 +368,6 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     dialogs/mosaic_dialog.cpp
     dialogs/temporal_analysis_dialog.cpp
     dialogs/change_detection_dialog.cpp
-    dialogs/dialog_utils.cpp
-    dialogs/dialog_help_catalog.cpp
     dialogs/comparison_dialog.cpp
     dialogs/batch_processing_dialog.cpp
     dialogs/stac_browser_dialog.cpp
@@ -395,7 +435,6 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     qgis_app_facade.cpp
 
     # Layer and map tool managers
-    active_view_host.cpp
     shell/secondary_map_view_widget.cpp
     shell/secondary_map_view_session.cpp
     shell/rs_dual_viewport_sync_controller.cpp

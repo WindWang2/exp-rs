@@ -160,6 +160,107 @@
       "targets": [
         "package"
       ]
+    },
+    {
+      "name": "debug-raster-base",
+      "displayName": "Domain Debug: Raster Base (Headless)",
+      "configurePreset": "linux-dev",
+      "jobs": 2,
+      "targets": [
+        "module_platform",
+        "module_runtime",
+        "module_geospatial",
+        "module_data",
+        "module_dataset",
+        "module_operators_core",
+        "module_processing",
+        "module_operators",
+        "test_component_framework"
+      ]
+    },
+    {
+      "name": "debug-vector-base",
+      "displayName": "Domain Debug: Vector Base (Headless)",
+      "configurePreset": "linux-dev",
+      "jobs": 2,
+      "targets": [
+        "module_platform",
+        "module_runtime",
+        "module_geospatial",
+        "module_qgis_core",
+        "module_analysis",
+        "module_processing",
+        "test_component_framework"
+      ]
+    },
+    {
+      "name": "debug-preprocess",
+      "displayName": "Domain Debug: RS Preprocessing (Headless)",
+      "configurePreset": "linux-dev",
+      "jobs": 2,
+      "targets": [
+        "module_platform",
+        "module_runtime",
+        "module_geospatial",
+        "module_data",
+        "module_operators_core",
+        "module_processing",
+        "module_operators",
+        "test_component_framework"
+      ]
+    },
+    {
+      "name": "debug-classification",
+      "displayName": "Domain Debug: Classification & OBIA",
+      "configurePreset": "linux-dev",
+      "jobs": 2,
+      "targets": [
+        "module_platform",
+        "module_runtime",
+        "module_geospatial",
+        "module_data",
+        "module_operators_core",
+        "module_processing",
+        "module_operators",
+        "module_app_classify",
+        "module_app_obia",
+        "test_component_framework"
+      ]
+    },
+    {
+      "name": "debug-spatial-analysis",
+      "displayName": "Domain Debug: Spatial Analysis (Headless)",
+      "configurePreset": "linux-dev",
+      "jobs": 2,
+      "targets": [
+        "module_platform",
+        "module_runtime",
+        "module_geospatial",
+        "module_data",
+        "module_dataset",
+        "module_analysis",
+        "module_suitability",
+        "module_processing",
+        "module_operators",
+        "test_component_framework"
+      ]
+    },
+    {
+      "name": "debug-display-shell",
+      "displayName": "Domain Debug: Minimal Display Shell",
+      "configurePreset": "linux-dev",
+      "jobs": 2,
+      "targets": [
+        "module_platform",
+        "module_runtime",
+        "module_qgis_core",
+        "module_qgis_native",
+        "module_qgis_gui",
+        "module_ui",
+        "module_display",
+        "module_session",
+        "test_component_framework"
+      ]
     }
   ],
   "testPresets": [

@@ -2,12 +2,12 @@
   "name": "exp-rs-pi-bridge",
   "version": "1.0.0",
   "private": true,
-  "description": "Pi agent-runtime adapter for exp-rs (ADR 0122) — bridge lifecycle tests",
+  "description": "Pi agent-runtime adapter for exp-rs (ADR 0122) \u2014 bridge lifecycle tests",
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "1.11.0"
+    "@earendil-works/pi-coding-agent": "1.12.0"
   }
 }

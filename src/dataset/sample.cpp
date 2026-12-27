@@ -665,10 +665,11 @@ sicnu::data::Result<void> validateSample( const SampleRecord &sample )
     }
     if ( sample.kind() == SampleKind::Polygon )
     {
-        // Reuses the module's own WKT reader: a non-empty wkt that cannot
-        // parse is illegal, never a silent guess (wkt.h contract).
+        // Reuses the same all-member exterior-ring reader as the spatial
+        // audit: accepting a multipart geometry whose later exterior cannot
+        // parse would admit a sample the audit can only treat as unknown.
         const auto &polygon = std::get<PolygonSample>( sample.payload() );
-        if ( !polygon.wkt.isEmpty() && !parseWktPolygon( polygon.wkt ).has_value() )
+        if ( !polygon.wkt.isEmpty() && !parseWktBounds( polygon.wkt ).has_value() )
             return fail( QStringLiteral( "wkt" ),
                          QStringLiteral( "polygon geometry does not parse" ) );
     }

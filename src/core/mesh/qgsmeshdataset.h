@@ -411,7 +411,7 @@ class CORE_EXPORT QgsMeshDatasetGroupMetadata
      * The quantity can be used to collect dataset groups which represent a single quantity
      * but at different values (e.g. groups which represent different elevations).
      *
-     * \since QGIS 3.38
+     * \since QGIS 3.48
      */
     QString parentQuantityName() const;
 
@@ -914,6 +914,16 @@ class CORE_EXPORT QgsMeshDatasetGroupTreeItem
      * \since QGIS 3.16
      */
     void removeChild( QgsMeshDatasetGroupTreeItem *item SIP_TRANSFER );
+
+    /**
+     * Remaps dataset group indexes after the group with \a removedIndex was removed:
+     * children representing the removed group are dropped, indexes above it shift down.
+     * Must be called on the root item after store reindexing or the tree keeps
+     * pointing at the wrong (shifted) dataset groups.
+     *
+     * \since QGIS 3.48
+     */
+    void remapDatasetGroupIndexesAfterRemoval( int removedIndex );
 
     /**
      * Returns a child

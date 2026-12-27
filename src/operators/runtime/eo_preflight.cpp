@@ -5,7 +5,7 @@
 #include "geospatial/metadata/canonical_metadata.h"
 // #1450: the single radiometric vocabulary (header-only) — the preflight
 // comparison routes through it instead of a parallel exact-string dialect.
-#include "core/radiometric_state.h"
+#include "platform/radiometric_vocabulary.h"
 
 #include <algorithm>
 #include <cmath>

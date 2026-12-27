@@ -190,5 +190,7 @@ TEST_CASE( "a single-instant WMS-T time value builds a start==end TIME request (
   // The contract: one legal instant, not a broken/garbled range. Master read
   // timeParts.at(1) out of bounds (assert abort) and never sent TIME at all.
   INFO( "captured query: " + query.toStdString() );
-  CHECK( timeValue.contains( QStringLiteral( "2026-01-01T00:00:00Z" ) ) );
+  CHECK( timeValue == QStringLiteral( "2026-01-01T00:00:00Z" ) );
+  CHECK_FALSE( timeValue.contains( QLatin1Char( '/' ) ) );
+  CHECK( parsed.allQueryItemValues( QStringLiteral( "TIME" ) ).size() == 1 );
 }

@@ -6,6 +6,7 @@
 
 #include <QString>
 #include <QDir>
+#include <QFile>
 #include <QTemporaryDir>
 #include <gdal.h>
 #include <cpl_conv.h>
@@ -32,9 +33,23 @@ static QString validRasterPath()
 
 static QString invalidRasterPath()
 {
-    // CTest runs this binary from <source>/.build/<preset>/tests.
-    return QDir::cleanPath( QDir::current().absoluteFilePath(
-      QStringLiteral( "../../../CMakeLists.txt" ) ) );
+    // A non-raster text file synthesised at runtime: independent of the
+    // build-tree layout (CI uses build/, the preset uses .build/<preset> —
+    // a relative "../../../CMakeLists.txt" lands outside the repo in one
+    // of them, and the wrapper refuses missing files before reaching
+    // GDAL, so no error is ever captured).
+    static QTemporaryDir dir;
+    static const QString path = []() {
+      const QString p = dir.path() + QStringLiteral( "/not_a_raster.txt" );
+      QFile f( p );
+      if ( f.open( QIODevice::WriteOnly ) )
+      {
+        f.write( "this is not a raster file\n" );
+        f.close();
+      }
+      return p;
+    }();
+    return path;
 }
 
 TEST_CASE("GdalErrorHandler captures GDAL errors", "[gdal][errors]")

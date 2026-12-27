@@ -196,6 +196,13 @@ test("endpoint parsing accepts only loopback http URLs with an explicit port", (
     assert.equal(parsed.error, null, raw);
     assert.ok(parsed.endpoint instanceof URL, raw);
   }
+  // WHATWG normalization erases http's default port from url.port; explicit
+  // :80 is still a valid user-written endpoint (#2974).
+  for (const raw of ["http://127.0.0.1:80", "http://localhost:080", "http://[::1]:80"]) {
+    const parsed = parseHttpEndpoint(raw);
+    assert.equal(parsed.error, null, raw);
+    assert.ok(parsed.endpoint instanceof URL, raw);
+  }
   // The env var names the ORIGIN: an empty/root path lands on the server's
   // single /mcp endpoint. (The real C++ server answers any other path with
   // 404 "unknown endpoint" — the real-entry test below caught the raw origin

@@ -102,6 +102,24 @@ export const HTTP_TRANSPORT_ENV = "EXP_RS_MCP_HTTP";
 
 const HTTP_LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 
+/** WHATWG URL normalization drops a default port (`:80` for http), so the
+ * normalized `url.port` cannot tell whether the user wrote one. Inspect the
+ * original authority instead; userinfo is stripped first and IPv6 brackets
+ * are handled explicitly (#2974). */
+function rawAuthorityHasExplicitPort(raw: string): boolean {
+  const schemeEnd = raw.trim().indexOf("://");
+  if (schemeEnd < 0) return false;
+  let authority = raw.trim().slice(schemeEnd + 3).split(/[/?#]/, 1)[0];
+  const userinfoEnd = authority.lastIndexOf("@");
+  if (userinfoEnd >= 0) authority = authority.slice(userinfoEnd + 1);
+  if (authority.startsWith("[")) {
+    const bracketEnd = authority.indexOf("]");
+    if (bracketEnd < 0) return false;
+    return /^:\d+$/.test(authority.slice(bracketEnd + 1));
+  }
+  return /:\d+$/.test(authority);
+}
+
 /** Invariant: a valid loopback URL → {endpoint, error: null}; unset/empty →
  * {endpoint: null, error: null} (stdio stays); anything else →
  * {endpoint: null, error: <typed reason>}. */
@@ -127,7 +145,7 @@ export function parseHttpEndpoint(
       error: `${HTTP_TRANSPORT_ENV} must point at loopback (127.0.0.1, localhost, ::1); got ${url.hostname}`,
     };
   }
-  if (!url.port) {
+  if (!rawAuthorityHasExplicitPort(raw)) {
     return {
       endpoint: null,
       error: `${HTTP_TRANSPORT_ENV} must carry an explicit port (form: http://127.0.0.1:<port>)`,

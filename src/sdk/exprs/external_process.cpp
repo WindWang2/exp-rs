@@ -1070,30 +1070,6 @@ int execvpeCompat( const char *file, char *const argv[], char *const envp[] )
 
 } // namespace
 
-std::vector<std::pair<std::string, std::string>> baselineChildEnvironment()
-{
-    std::vector<std::pair<std::string, std::string>> entries;
-#ifdef _WIN32
-    for ( const char *name : { "PATH", "USERPROFILE", "TEMP", "LANG" } )
-#else
-    for ( const char *name : { "PATH", "HOME", "TMPDIR", "LANG" } )
-#endif
-    {
-        if ( const char *value = std::getenv( name ) )
-            entries.emplace_back( name, value );
-    }
-#ifdef _WIN32
-    // SystemRoot is required by Windows runtime services used by Python's
-    // SSL and pip bootstrap; the inherited casing is preserved on Windows
-    // itself (this branch also runs under POSIX cross-tests).
-    if ( const char *value = std::getenv( "SystemRoot" ) )
-        entries.emplace_back( "SystemRoot", value );
-    else if ( const char *upper = std::getenv( "SYSTEMROOT" ) )
-        entries.emplace_back( "SYSTEMROOT", upper );
-#endif
-    return entries;
-}
-
 namespace {
 
 /// Builds the final child environment: minimal baseline (PATH, HOME, TMPDIR,
@@ -1744,5 +1720,74 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
 }
 
 #endif // !_WIN32
+
+#ifdef _WIN32
+namespace {
+
+/// Reads one Windows environment variable through the wide system API and
+/// returns UTF-8 bytes. std::getenv is the ANSI/CRT view: Qt consumers decode
+/// these bytes as UTF-8, so using it here corrupts non-ASCII PATH/TEMP
+/// values before the child process is even configured (#2972).
+bool environmentVariableUtf8( const char *name, std::string &value )
+{
+    std::wstring wideName;
+    while ( *name )
+        wideName.push_back( static_cast<unsigned char>( *name++ ) ); // fixed ASCII names
+
+    ::SetLastError( ERROR_SUCCESS );
+    const DWORD needed = ::GetEnvironmentVariableW( wideName.c_str(), nullptr, 0 );
+    if ( needed == 0 )
+    {
+        if ( ::GetLastError() == ERROR_ENVVAR_NOT_FOUND )
+            return false;
+        value.clear();
+        return true;
+    }
+    std::wstring wide( static_cast<std::size_t>( needed ), L'\0' );
+    const DWORD copied = ::GetEnvironmentVariableW( wideName.c_str(), wide.data(), needed );
+    if ( copied == 0 || copied >= needed )
+        return false;
+    wide.resize( copied );
+
+    const int utf8Size = ::WideCharToMultiByte( CP_UTF8, 0, wide.data(),
+                                                static_cast<int>( wide.size() ), nullptr, 0,
+                                                nullptr, nullptr );
+    if ( utf8Size <= 0 )
+        return false;
+    value.resize( static_cast<std::size_t>( utf8Size ) );
+    ::WideCharToMultiByte( CP_UTF8, 0, wide.data(), static_cast<int>( wide.size() ),
+                           value.data(), utf8Size, nullptr, nullptr );
+    return true;
+}
+
+} // namespace
+#endif
+
+std::vector<std::pair<std::string, std::string>> baselineChildEnvironment()
+{
+    std::vector<std::pair<std::string, std::string>> entries;
+#ifdef _WIN32
+    for ( const char *name : { "PATH", "USERPROFILE", "TEMP", "LANG" } )
+    {
+        std::string value;
+        if ( environmentVariableUtf8( name, value ) )
+            entries.emplace_back( name, value );
+    }
+    // SystemRoot is required by Windows runtime services used by Python's
+    // SSL and pip bootstrap.
+    std::string systemRoot;
+    if ( environmentVariableUtf8( "SystemRoot", systemRoot ) )
+        entries.emplace_back( "SystemRoot", systemRoot );
+    else if ( environmentVariableUtf8( "SYSTEMROOT", systemRoot ) )
+        entries.emplace_back( "SYSTEMROOT", systemRoot );
+#else
+    for ( const char *name : { "PATH", "HOME", "TMPDIR", "LANG" } )
+    {
+        if ( const char *value = std::getenv( name ) )
+            entries.emplace_back( name, value );
+    }
+#endif
+    return entries;
+}
 
 } // namespace exprs

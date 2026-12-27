@@ -2,6 +2,7 @@
  * cli_project_ops.cpp — see cli_project_ops.h for the contract.
  ***************************************************************************/
 #include "cli_project_ops.h"
+#include "platform/jsonio.h"
 
 #include <cstdio>
 #include <QDomDocument>
@@ -95,10 +96,9 @@ Json::Value qJsonObjectToJson( const QJsonObject &object )
 {
     const QByteArray raw = QJsonDocument( object ).toJson( QJsonDocument::Compact );
     Json::Value parsed;
-    Json::CharReaderBuilder builder;
-    std::string errors;
-    std::istringstream stream( raw.toStdString() );
-    if ( Json::parseFromStream( builder, stream, &parsed, &errors ) )
+    // bounded parse even though the bytes come from Qt's own serializer —
+    // the object graph they encode may originate in a deep hand-edited file
+    if ( sicnu::jsonio::parseBounded( std::string_view( raw.constData(), static_cast<std::size_t>( raw.size() ) ), parsed, nullptr ) )
         return parsed;
     return Json::Value( Json::objectValue );
 }

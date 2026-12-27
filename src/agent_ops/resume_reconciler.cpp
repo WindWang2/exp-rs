@@ -39,18 +39,41 @@ ReconcileResult ResumeReconciler::reconcile(const sicnu::agent_loop::SessionJour
     // selected["action"] == "run" (scientific_agent_session stageExecute),
     // before any outcome exists — so these are submitted runs, not
     // successful ones.
+    bool ambiguousRunRecord = false;
     for (const auto &entry : journal.entries())
     {
         if (!entry.decision || entry.stage != "execute")
             continue;
         const auto &decision = *entry.decision;
-        if (decision.selected.get("action", "").asString() == "run" &&
-            decision.inputs.isMember("run_id"))
+        const std::string runId = decision.inputs.get("run_id", "").asString();
+        const std::string action = decision.selected.get("action", "").asString();
+        if (action == "run" && decision.inputs.isMember("run_id"))
         {
-            const std::string runId = decision.inputs["run_id"].asString();
             if (!runId.empty())
                 r.submittedRunIds.insert(runId);
         }
+        else if (action.empty() && !runId.empty())
+        {
+            // Legacy journals may carry an empty selected object. That shape
+            // is parse-compatible, but once it is paired with a run id the
+            // journal no longer proves whether the run was submitted; resume
+            // reconciliation must surface review-required ambiguity instead
+            // of silently ignoring the evidence. Later execute decisions may
+            // legitimately carry the same run id with actions such as
+            // diagnose/verify/abort, so only a missing action is ambiguous.
+            ambiguousRunRecord = true;
+            r.details["ambiguous_run_id"] = runId;
+        }
+    }
+
+    if (ambiguousRunRecord)
+    {
+        r.ok = false;
+        r.resumable = false;
+        r.reasonCode = "CORRUPTED_OR_AMBIGUOUS_JOURNAL";
+        r.duplicateSubmitRisk = true;
+        r.details["review"] = "execute record carries run_id with missing selected.action";
+        return r;
     }
 
     if (!replay.terminalState.empty())

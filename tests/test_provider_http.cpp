@@ -480,8 +480,11 @@ TEST_CASE( "http provider marshals worker threads onto the session dispatcher",
     QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
     QThread::msleep( 1 );
   }
-  worker.join();
+  // Assert before join: if the marshalling path deadlocks, joining first
+  // would turn the regression into an indefinitely hung test process rather
+  // than a failing assertion.
   REQUIRE( workerDone.load() );
+  worker.join();
   // Marshalling contract (#2807): a dispatcher-less worker thread is NOT
   // refused — the forward is marshalled onto the session-owned dispatcher
   // thread, so the loopback IS contacted exactly once and the result is as

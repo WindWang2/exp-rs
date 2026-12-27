@@ -9,7 +9,13 @@ endif()
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${QGIS_OUTPUT_DIRECTORY}/${QGIS_PLUGIN_SUBDIR}")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${QGIS_OUTPUT_DIRECTORY}/${QGIS_PLUGIN_SUBDIR}")
 
+# Phase 3: functional-domain compile-time feature flags & UI component assembly.
+include(SicnuFeatureFlags)
+
+add_subdirectory(assembly)
 add_subdirectory(framework)
 add_subdirectory(host)
 add_subdirectory(layer_tree)
 add_subdirectory(processing)
+
+sicnu_apply_domain_plugin_gating()

@@ -247,14 +247,12 @@ Json::Value metricsFromTraceSink( long long limit )
         }
         const long long keep =
             std::min<long long>( limit, static_cast<long long>( matchedLines.size() ) );
-        Json::CharReaderBuilder builder;
         for ( long long i = static_cast<long long>( matchedLines.size() ) - keep;
               i < static_cast<long long>( matchedLines.size() ); ++i )
         {
             Json::Value line;
             std::string error;
-            std::istringstream stream( matchedLines[static_cast<std::size_t>( i )] );
-            if ( Json::parseFromStream( builder, stream, &line, &error ) )
+            if ( sicnu::jsonio::parseBounded( matchedLines[static_cast<std::size_t>( i )], line, &error ) )
                 records.append( line );
         }
         return records;

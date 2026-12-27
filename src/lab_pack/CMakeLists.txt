@@ -15,8 +15,7 @@ set( SICNU_LAB_PACK_SOURCES
 
 add_library( sicnu_lab_pack STATIC ${SICNU_LAB_PACK_SOURCES} )
 # ADR 0218: canonical pack digests ride the repository's single SHA-256.
-set_property(TARGET sicnu_lab_pack APPEND PROPERTY SOURCES ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp)
-target_link_libraries( sicnu_lab_pack PUBLIC jsoncpp sicnu_grader )
+target_link_libraries( sicnu_lab_pack PUBLIC jsoncpp sicnu_grader Sicnu::Platform )
 target_include_directories( sicnu_lab_pack PUBLIC ${CMAKE_SOURCE_DIR}/src )
 target_compile_features( sicnu_lab_pack PUBLIC cxx_std_20 )
 set_target_properties( sicnu_lab_pack PROPERTIES POSITION_INDEPENDENT_CODE ON )
@@ -26,10 +25,10 @@ set_target_properties( sicnu_lab_pack PROPERTIES POSITION_INDEPENDENT_CODE ON )
 # the add_library block). Qt/GDAL/app linkage would defeat the purpose of the
 # Qt-free shared leaf.
 get_target_property( SICNU_LAB_PACK_LINK_LIBRARIES sicnu_lab_pack LINK_LIBRARIES )
-set( SICNU_LAB_PACK_ALLOWED_LINKS jsoncpp jsoncpp_lib sicnu_grader )
+set( SICNU_LAB_PACK_ALLOWED_LINKS jsoncpp jsoncpp_lib sicnu_grader Sicnu::Platform )
 foreach( SICNU_LAB_PACK_LINK IN LISTS SICNU_LAB_PACK_LINK_LIBRARIES )
   if ( NOT SICNU_LAB_PACK_LINK IN_LIST SICNU_LAB_PACK_ALLOWED_LINKS )
     message( FATAL_ERROR
-      "sicnu_lab_pack must link jsoncpp + sicnu_grader only — found '${SICNU_LAB_PACK_LINK}' (leaf discipline)" )
+      "sicnu_lab_pack must link jsoncpp + sicnu_grader + Sicnu::Platform only — found '${SICNU_LAB_PACK_LINK}' (leaf discipline)" )
   endif()
 endforeach()

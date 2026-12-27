@@ -70,6 +70,9 @@ constexpr int kAggregateMaxVolumes = 30;
 
 } // namespace
 
+// Keep tr() fully qualified: moc uses the namespace-qualified class name as
+// the runtime translation context, and whole-tree lupdate scans must extract
+// the same context.
 RunHistoryDialog::RunHistoryDialog( QWidget *parent )
     : QWidget( parent )
     , m_model( new RunHistoryModel( this ) )
@@ -81,25 +84,25 @@ RunHistoryDialog::RunHistoryDialog( QWidget *parent )
                                        SicnuUi::Tokens::spacing( 2 ),
                                        SicnuUi::Tokens::spacing( 2 ), 0 );
 
-    m_allProjectsCheck = new QCheckBox( tr( "All projects" ), this );
+    m_allProjectsCheck = new QCheckBox( sicnu::app::RunHistoryDialog::tr( "All projects" ), this );
     m_allProjectsCheck->setObjectName( QStringLiteral( "runHistoryAllProjectsCheck" ) );
     m_allProjectsCheck->setToolTip(
-        tr( "Read-only view over every recent project's run history "
+        sicnu::app::RunHistoryDialog::tr( "Read-only view over every recent project's run history "
             "(the current project stays writable)" ) );
     toolbarLayout->addWidget( m_allProjectsCheck );
 
     m_searchEdit = new QLineEdit( this );
     m_searchEdit->setObjectName( QStringLiteral( "runHistorySearchEdit" ) );
-    m_searchEdit->setPlaceholderText( tr( "Search algorithm, execution or parameter…" ) );
+    m_searchEdit->setPlaceholderText( sicnu::app::RunHistoryDialog::tr( "Search algorithm, execution or parameter…" ) );
     m_searchEdit->setClearButtonEnabled( true );
     toolbarLayout->addWidget( m_searchEdit, 1 );
 
     m_statusCombo = new QComboBox( this );
     m_statusCombo->setObjectName( QStringLiteral( "runHistoryStatusCombo" ) );
-    m_statusCombo->addItem( tr( "All statuses" ), QString() );
-    m_statusCombo->addItem( tr( "Finished" ), QStringLiteral( "completed" ) );
-    m_statusCombo->addItem( tr( "Failed" ), QStringLiteral( "failed" ) );
-    m_statusCombo->addItem( tr( "Cancelled" ), QStringLiteral( "canceled" ) );
+    m_statusCombo->addItem( sicnu::app::RunHistoryDialog::tr( "All statuses" ), QString() );
+    m_statusCombo->addItem( sicnu::app::RunHistoryDialog::tr( "Finished" ), QStringLiteral( "completed" ) );
+    m_statusCombo->addItem( sicnu::app::RunHistoryDialog::tr( "Failed" ), QStringLiteral( "failed" ) );
+    m_statusCombo->addItem( sicnu::app::RunHistoryDialog::tr( "Cancelled" ), QStringLiteral( "canceled" ) );
     toolbarLayout->addWidget( m_statusCombo );
 
     m_algorithmCombo = new QComboBox( this );
@@ -108,15 +111,15 @@ RunHistoryDialog::RunHistoryDialog( QWidget *parent )
 
     m_timeCombo = new QComboBox( this );
     m_timeCombo->setObjectName( QStringLiteral( "runHistoryTimeCombo" ) );
-    m_timeCombo->addItem( tr( "Any time" ), 0LL );
-    m_timeCombo->addItem( tr( "Last 24 hours" ), 24LL * 3600 * 1000 );
-    m_timeCombo->addItem( tr( "Last 7 days" ), 7LL * 24 * 3600 * 1000 );
-    m_timeCombo->addItem( tr( "Last 30 days" ), 30LL * 24 * 3600 * 1000 );
+    m_timeCombo->addItem( sicnu::app::RunHistoryDialog::tr( "Any time" ), 0LL );
+    m_timeCombo->addItem( sicnu::app::RunHistoryDialog::tr( "Last 24 hours" ), 24LL * 3600 * 1000 );
+    m_timeCombo->addItem( sicnu::app::RunHistoryDialog::tr( "Last 7 days" ), 7LL * 24 * 3600 * 1000 );
+    m_timeCombo->addItem( sicnu::app::RunHistoryDialog::tr( "Last 30 days" ), 30LL * 24 * 3600 * 1000 );
     toolbarLayout->addWidget( m_timeCombo );
 
     m_surfaceCombo = new QComboBox( this );
     m_surfaceCombo->setObjectName( QStringLiteral( "runHistorySurfaceCombo" ) );
-    m_surfaceCombo->addItem( tr( "All sources" ), QString() );
+    m_surfaceCombo->addItem( sicnu::app::RunHistoryDialog::tr( "All sources" ), QString() );
     m_surfaceCombo->addItem( QStringLiteral( "GUI" ), QStringLiteral( "gui" ) );
     m_surfaceCombo->addItem( QStringLiteral( "CLI" ), QStringLiteral( "cli" ) );
     m_surfaceCombo->addItem( QStringLiteral( "MCP" ), QStringLiteral( "mcp" ) );
@@ -152,13 +155,15 @@ RunHistoryDialog::RunHistoryDialog( QWidget *parent )
 
     m_paramsTree = new QTreeWidget( detailsPane );
     m_paramsTree->setObjectName( QStringLiteral( "runHistoryParamsTree" ) );
-    m_paramsTree->setHeaderLabels( { tr( "Parameter" ), tr( "Type" ), tr( "Value" ) } );
+    m_paramsTree->setHeaderLabels( { sicnu::app::RunHistoryDialog::tr( "Parameter" ),
+                                     sicnu::app::RunHistoryDialog::tr( "Type" ),
+                                     sicnu::app::RunHistoryDialog::tr( "Value" ) } );
     m_paramsTree->setRootIsDecorated( false );
     m_paramsTree->setColumnWidth( 0, 180 );
     m_paramsTree->setColumnWidth( 1, 80 );
     detailsLayout->addWidget( m_paramsTree, 2 );
 
-    QLabel *logLabel = new QLabel( tr( "Log tail (last 200 lines)" ), detailsPane );
+    QLabel *logLabel = new QLabel( sicnu::app::RunHistoryDialog::tr( "Log tail (last 200 lines)" ), detailsPane );
     detailsLayout->addWidget( logLabel );
     m_logTail = new QPlainTextEdit( detailsPane );
     m_logTail->setObjectName( QStringLiteral( "runHistoryLogTail" ) );
@@ -166,7 +171,7 @@ RunHistoryDialog::RunHistoryDialog( QWidget *parent )
     m_logTail->setMaximumHeight( 160 );
     detailsLayout->addWidget( m_logTail );
 
-    QLabel *metricsLabel = new QLabel( tr( "Metrics" ), detailsPane );
+    QLabel *metricsLabel = new QLabel( sicnu::app::RunHistoryDialog::tr( "Metrics" ), detailsPane );
     detailsLayout->addWidget( metricsLabel );
     m_metrics = new QPlainTextEdit( detailsPane );
     m_metrics->setObjectName( QStringLiteral( "runHistoryMetrics" ) );
@@ -175,27 +180,27 @@ RunHistoryDialog::RunHistoryDialog( QWidget *parent )
     detailsLayout->addWidget( m_metrics );
 
     auto *detailsButtons = new QHBoxLayout();
-    m_pinButton = new QPushButton( tr( "Pin" ), detailsPane );
+    m_pinButton = new QPushButton( sicnu::app::RunHistoryDialog::tr( "Pin" ), detailsPane );
     m_pinButton->setObjectName( QStringLiteral( "runHistoryPinButton" ) );
     m_pinButton->setEnabled( false );
     detailsButtons->addWidget( m_pinButton );
-    m_rerunButton = new QPushButton( tr( "Rerun" ), detailsPane );
+    m_rerunButton = new QPushButton( sicnu::app::RunHistoryDialog::tr( "Rerun" ), detailsPane );
     m_rerunButton->setObjectName( QStringLiteral( "runHistoryRerunButton" ) );
     m_rerunButton->setEnabled( false );
     detailsButtons->addWidget( m_rerunButton );
-    m_outputsButton = new QPushButton( tr( "Show outputs" ), detailsPane );
+    m_outputsButton = new QPushButton( sicnu::app::RunHistoryDialog::tr( "Show outputs" ), detailsPane );
     m_outputsButton->setObjectName( QStringLiteral( "runHistoryOutputsButton" ) );
     m_outputsButton->setEnabled( false );
     detailsButtons->addWidget( m_outputsButton );
-    m_jumpButton = new QPushButton( tr( "Go to project" ), detailsPane );
+    m_jumpButton = new QPushButton( sicnu::app::RunHistoryDialog::tr( "Go to project" ), detailsPane );
     m_jumpButton->setObjectName( QStringLiteral( "runHistoryJumpButton" ) );
     m_jumpButton->setEnabled( false );
     m_jumpButton->setVisible( false );
     detailsButtons->addWidget( m_jumpButton );
-    m_exportButton = new QPushButton( tr( "Export…" ), detailsPane );
+    m_exportButton = new QPushButton( sicnu::app::RunHistoryDialog::tr( "Export…" ), detailsPane );
     m_exportButton->setObjectName( QStringLiteral( "runHistoryExportButton" ) );
     detailsButtons->addWidget( m_exportButton );
-    m_pruneButton = new QPushButton( tr( "Clean up…" ), detailsPane );
+    m_pruneButton = new QPushButton( sicnu::app::RunHistoryDialog::tr( "Clean up…" ), detailsPane );
     m_pruneButton->setObjectName( QStringLiteral( "runHistoryPruneButton" ) );
     detailsButtons->addWidget( m_pruneButton );
     detailsButtons->addStretch( 1 );
@@ -321,7 +326,7 @@ void RunHistoryDialog::refreshSingle()
         m_openStorePath = QString::fromStdString( path );
         std::string error;
         if ( !store.open( path, &error ) )
-            emit actionFeedback( tr( "Run history stays session-local: %1" )
+            emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Run history stays session-local: %1" )
                                      .arg( QString::fromStdString( error ) ) );
     }
 
@@ -360,11 +365,11 @@ void RunHistoryDialog::refreshSingle()
 
     if ( !m_openStorePath.isEmpty() )
         m_countLabel->setText( store.memoryOnly()
-                                   ? tr( "%1 runs (session-local)" )
+                                   ? sicnu::app::RunHistoryDialog::tr( "%1 runs (session-local)" )
                                          .arg( m_model->rowCount() )
-                               : tr( "%1 runs" ).arg( m_model->rowCount() ) );
+                               : sicnu::app::RunHistoryDialog::tr( "%1 runs" ).arg( m_model->rowCount() ) );
     else
-        m_countLabel->setText( tr( "%1 runs (session-local)" ).arg( m_model->rowCount() ) );
+        m_countLabel->setText( sicnu::app::RunHistoryDialog::tr( "%1 runs (session-local)" ).arg( m_model->rowCount() ) );
 
     int reselect = previousIdentity.isEmpty() ? -1 : m_model->rowForIdentity( previousIdentity );
     if ( reselect < 0 && m_model->rowCount() > 0 )
@@ -422,9 +427,9 @@ void RunHistoryDialog::refreshAggregate()
 
     const int unreadable = result.unreadableCount();
     m_countLabel->setText( unreadable > 0
-                               ? tr( "%1 runs · %n project(s) unreadable", nullptr, unreadable )
+                               ? sicnu::app::RunHistoryDialog::tr( "%1 runs · %n project(s) unreadable", nullptr, unreadable )
                                      .arg( m_aggregateModel->rowCount() )
-                               : tr( "%1 runs · %n project(s)", nullptr,
+                               : sicnu::app::RunHistoryDialog::tr( "%1 runs · %n project(s)", nullptr,
                                      static_cast<int>( result.volumes.size() ) )
                                      .arg( m_aggregateModel->rowCount() ) );
 
@@ -525,7 +530,7 @@ void RunHistoryDialog::populateDetails()
         m_logTail->setPlainText( QString::fromStdString( entry->record.logTail ) );
         m_metrics->setPlainText( QString::fromStdString( metricsText( entry->record.metrics ) ) );
         m_pinButton->setEnabled( false );
-        m_pinButton->setText( tr( "Pin" ) );
+        m_pinButton->setText( sicnu::app::RunHistoryDialog::tr( "Pin" ) );
         m_rerunButton->setEnabled( false );
         m_outputsButton->setEnabled( false );
         m_pruneButton->setEnabled( false ); // aggregate stays read-only (D-4)
@@ -548,7 +553,7 @@ void RunHistoryDialog::populateDetails()
         m_pinButton->setEnabled( false );
         m_rerunButton->setEnabled( false );
         m_outputsButton->setEnabled( false );
-        m_pinButton->setText( tr( "Pin" ) );
+        m_pinButton->setText( sicnu::app::RunHistoryDialog::tr( "Pin" ) );
         return;
     }
     for ( const sicnu::run_history::RunParamValue &param : record->paramSummary )
@@ -561,7 +566,9 @@ void RunHistoryDialog::populateDetails()
     m_logTail->setPlainText( QString::fromStdString( record->logTail ) );
     m_metrics->setPlainText( QString::fromStdString( metricsText( record->metrics ) ) );
     m_pinButton->setEnabled( true );
-    m_pinButton->setText( record->pinnedAtMs > 0 ? tr( "Unpin" ) : tr( "Pin" ) );
+    m_pinButton->setText( record->pinnedAtMs > 0
+                              ? sicnu::app::RunHistoryDialog::tr( "Unpin" )
+                              : sicnu::app::RunHistoryDialog::tr( "Pin" ) );
     m_rerunButton->setEnabled( true );
     m_outputsButton->setEnabled( record->outputCount > 0 );
 }
@@ -578,8 +585,8 @@ void RunHistoryDialog::togglePin()
     const bool ok = pinned ? store.unpin( executionId.toStdString() )
                            : store.pin( executionId.toStdString() );
     if ( ok )
-        emit actionFeedback( pinned ? tr( "Unpinned %1" ).arg( executionId )
-                                    : tr( "Pinned %1" ).arg( executionId ) );
+        emit actionFeedback( pinned ? sicnu::app::RunHistoryDialog::tr( "Unpinned %1" ).arg( executionId )
+                                    : sicnu::app::RunHistoryDialog::tr( "Pinned %1" ).arg( executionId ) );
     populateDetails();
     refresh();
 }
@@ -706,26 +713,26 @@ void RunHistoryDialog::rerun()
     if ( !drifts.isEmpty() )
     {
         QMessageBox box( this );
-        box.setWindowTitle( tr( "Algorithm schema changed" ) );
-        box.setText( tr( "The algorithm schema changed since this run. "
+        box.setWindowTitle( sicnu::app::RunHistoryDialog::tr( "Algorithm schema changed" ) );
+        box.setText( sicnu::app::RunHistoryDialog::tr( "The algorithm schema changed since this run. "
                          "Review the differences before resubmitting." ) );
         box.setDetailedText( drifts.join( QLatin1Char( '\n' ) ) );
         box.setStandardButtons( QMessageBox::Ok | QMessageBox::Cancel );
         box.setDefaultButton( QMessageBox::Cancel );
         if ( box.exec() != QMessageBox::Ok )
         {
-            emit actionFeedback( tr( "Rerun cancelled for %1" ).arg( executionId ) );
+            emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Rerun cancelled for %1" ).arg( executionId ) );
             return;
         }
     }
 
     const long taskId = submitRerun( *record );
     if ( taskId > 0 )
-        emit actionFeedback( tr( "Resubmitted %1 as task-%2" )
+        emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Resubmitted %1 as task-%2" )
                                  .arg( executionId )
                                  .arg( taskId ) );
     else
-        emit actionFeedback( tr( "Rerun rejected for %1" ).arg( executionId ) );
+        emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Rerun rejected for %1" ).arg( executionId ) );
 }
 
 void RunHistoryDialog::exportRuns()
@@ -759,10 +766,11 @@ void RunHistoryDialog::exportRuns()
     }
 
     QFileDialog dialog( this );
-    dialog.setWindowTitle( tr( "Export run history" ) );
+    dialog.setWindowTitle( sicnu::app::RunHistoryDialog::tr( "Export run history" ) );
     dialog.setAcceptMode( QFileDialog::AcceptSave );
-    dialog.setNameFilters( { tr( "JSON (*.json)" ), tr( "CSV (*.csv)" ) } );
-    dialog.selectNameFilter( tr( "JSON (*.json)" ) );
+    dialog.setNameFilters( { sicnu::app::RunHistoryDialog::tr( "JSON (*.json)" ),
+                             sicnu::app::RunHistoryDialog::tr( "CSV (*.csv)" ) } );
+    dialog.selectNameFilter( sicnu::app::RunHistoryDialog::tr( "JSON (*.json)" ) );
     if ( dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty() )
         return;
     const QString path = dialog.selectedFiles().first();
@@ -787,11 +795,11 @@ void RunHistoryDialog::exportRuns()
             m_allProjectsCheck->isChecked() ? &projectLabels : nullptr );
     if ( !result.ok )
     {
-        emit actionFeedback( tr( "Export failed: %1" )
+        emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Export failed: %1" )
                                  .arg( QString::fromStdString( result.error ) ) );
         return;
     }
-    emit actionFeedback( tr( "Exported %1 runs to %2" ).arg( result.rows ).arg( path ) );
+    emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Exported %1 runs to %2" ).arg( result.rows ).arg( path ) );
 }
 
 void RunHistoryDialog::pruneRuns()
@@ -804,8 +812,8 @@ void RunHistoryDialog::pruneRuns()
 
     bool ok = false;
     const int days = QInputDialog::getInt(
-        this, tr( "Clean up run history" ),
-        tr( "Delete unpinned runs finished longer than this many days ago:" ),
+        this, sicnu::app::RunHistoryDialog::tr( "Clean up run history" ),
+        sicnu::app::RunHistoryDialog::tr( "Delete unpinned runs finished longer than this many days ago:" ),
         static_cast<int>( sicnu::run_history::RunHistoryPrunePlan::kDefaultOlderThanDays ),
         /*min=*/1, /*max=*/3650, /*step=*/1, &ok );
     if ( !ok )
@@ -817,14 +825,14 @@ void RunHistoryDialog::pruneRuns()
             sicnu::run_history::runRecordNowMs() );
     if ( !plan.readable )
     {
-        emit actionFeedback( tr( "Prune plan failed: %1" )
+        emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Prune plan failed: %1" )
                                  .arg( QString::fromStdString( plan.error ) ) );
         return;
     }
 
     QMessageBox box( this );
-    box.setWindowTitle( tr( "Clean up run history" ) );
-    box.setText( tr( "%1 run(s) match: finished before %2 and not pinned.\n"
+    box.setWindowTitle( sicnu::app::RunHistoryDialog::tr( "Clean up run history" ) );
+    box.setText( sicnu::app::RunHistoryDialog::tr( "%1 run(s) match: finished before %2 and not pinned.\n"
                      "%3 pinned run(s) are always kept.\n"
                      "Delete these %1 run(s) from %4?" )
                      .arg( static_cast<qulonglong>( plan.candidates.size() ) )
@@ -836,7 +844,7 @@ void RunHistoryDialog::pruneRuns()
     box.setDefaultButton( QMessageBox::Cancel );
     if ( box.exec() != QMessageBox::Ok )
     {
-        emit actionFeedback( tr( "Cleanup cancelled" ) );
+        emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Cleanup cancelled" ) );
         return;
     }
 
@@ -844,11 +852,11 @@ void RunHistoryDialog::pruneRuns()
         sicnu::run_history::applyRunHistoryPrune( plan );
     if ( !result.ok )
     {
-        emit actionFeedback( tr( "Cleanup failed (rolled back): %1" )
+        emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Cleanup failed (rolled back): %1" )
                                  .arg( QString::fromStdString( result.error ) ) );
         return;
     }
-    emit actionFeedback( tr( "Deleted %1 run(s)" )
+    emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Deleted %1 run(s)" )
                              .arg( static_cast<qulonglong>( result.deleted ) ) );
     refresh();
 }

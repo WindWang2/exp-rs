@@ -881,6 +881,27 @@ std::string ResourceUri::display() const
   return redactEmbeddedCredentials( out );
 }
 
+std::string ResourceUri::redactedLocator() const
+{
+  if ( kind == ResourceKind::VsiRemote )
+  {
+    // Same embedded-URL handling as display(): redact the inner URL without
+    // decoding it.
+    const std::string inner = remoteUrl();
+    if ( startsWithIgnoreCase( inner, "http://" ) || startsWithIgnoreCase( inner, "https://" ) )
+    {
+      const ResourceUri embedded = ResourceUri::parse( inner );
+      return vsiPrefix + "/" + embedded.redactedLocator();
+    }
+  }
+  // canonical() keeps percent-encoding, userinfo, query and fragment as
+  // written; the uniform pass masks userinfo and credential-shaped query
+  // values without decoding anything, so the result re-parses to the same
+  // resource (display() cannot promise that: percent-decoding turns an
+  // escaped "%23" into a literal '#' fragment start).
+  return redactEmbeddedCredentials( canonical() );
+}
+
 std::string ResourceUri::remoteUrl() const
 {
   if ( kind == ResourceKind::VsiRemote )

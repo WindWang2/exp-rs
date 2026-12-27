@@ -137,3 +137,40 @@ TEST_CASE( "RoiIO: re-export over an existing group stays consistent and leaves 
   for ( const QString &entry : entries )
     REQUIRE_FALSE( entry.contains( QStringLiteral( ".tmp" ) ) );
 }
+
+TEST_CASE( "RoiIO: last-good recovery tracks the latest committed generation (#2969)",
+           "[classify][roi][io][p2-2969]" )
+{
+  QTemporaryDir tmp;
+  REQUIRE( tmp.isValid() );
+  const QString path = tmp.path() + QStringLiteral( "/rois.shp" );
+
+  // Generation 1: class "Forest".
+  RsRoiCollection first;
+  first.setClassDef( RsClassDef( 1, QStringLiteral( "Forest" ), QColor( "#2da44e" ) ) );
+  first.appendRoi( RsRoi( 1,
+                          QgsGeometry::fromWkt( QStringLiteral( "POLYGON((0 0,10 0,10 10,0 10,0 0))" ) ),
+                          QVector<quint64>{} ) );
+  REQUIRE( RsRoiIO::save( path, first ) );
+  // The rotation channel must exist from the first committed generation on.
+  REQUIRE( QFile::exists( tmp.path() + QStringLiteral( "/rois.classes.json.last-good" ) ) );
+
+  // Generation 2: different class definitions overwrite the same shapefile.
+  RsRoiCollection second;
+  second.setClassDef( RsClassDef( 7, QStringLiteral( "Urban" ), QColor( "#cf222e" ) ) );
+  second.appendRoi( RsRoi( 7,
+                           QgsGeometry::fromWkt( QStringLiteral( "POLYGON((20 20,30 20,30 30,20 30,20 20))" ) ),
+                           QVector<quint64>{} ) );
+  REQUIRE( RsRoiIO::save( path, second ) );
+
+  // Main sidecar lost (torn write / user deletion): recovery must surface the
+  // LATEST committed generation — class 7 "Urban", not the frozen first
+  // generation "Forest" that an un-rotated last-good would resurrect.
+  REQUIRE( QFile::remove( tmp.path() + QStringLiteral( "/rois.classes.json" ) ) );
+
+  RsRoiCollection recovered;
+  REQUIRE( RsRoiIO::load( path, recovered ) );
+  REQUIRE( recovered.classDefs().size() == 1 );
+  REQUIRE( recovered.classDef( 7 ).name() == QStringLiteral( "Urban" ) );
+  REQUIRE_FALSE( recovered.classDefs().contains( 1 ) );
+}

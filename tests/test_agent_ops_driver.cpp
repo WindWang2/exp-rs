@@ -267,6 +267,43 @@ TEST_CASE("ops driver refuses a named re-run of a cancelled session that already
     REQUIRE(seams.executorFake().beginCount() == 0);
 }
 
+TEST_CASE("ops driver warns about ambiguous submitted-run journals on unnamed launches",
+          "[ops_driver][crash]")
+{
+    FakeScenario scenario;
+    FakeSeams seams(scenario);
+    OpsDriver driver(wiredOptions(seams));
+
+    const std::string dir = uniqueTemp("ambiguous-scan");
+    SessionJournal ambiguous("sess-ambiguous-scan");
+    REQUIRE(ambiguous.append("stage_enter", "execute", {}, 1));
+    DecisionRecord legacy;
+    legacy.decisionId = "dec-legacy";
+    legacy.sessionId = "sess-ambiguous-scan";
+    legacy.stage = "execute";
+    legacy.reason = "legacy submit shape";
+    legacy.inputs["run_id"] = "run-legacy-scan";
+    REQUIRE(ambiguous.append("decision", "execute", {}, 2, legacy));
+    LiveSessionRecorder rec;
+    std::string err;
+    REQUIRE(rec.persistJournal(ambiguous, dir, &err));
+
+    Json::Value launch = runArgs();
+    launch["journal_directory"] = dir;
+    auto doc = driver.apply("run", launch);
+    REQUIRE(doc["ok"].asBool());
+    REQUIRE(doc["restart_hazards"].isArray());
+    bool warned = false;
+    for (const auto &hazard : doc["restart_hazards"])
+    {
+        if (hazard["session_id"].asString() != "sess-ambiguous-scan")
+            continue;
+        warned = true;
+        REQUIRE(hazard["reason_code"].asString() == "CORRUPTED_OR_AMBIGUOUS_JOURNAL");
+    }
+    REQUIRE(warned);
+}
+
 namespace {
 
 /// Restores the process-wide holder default when the test scope exits —

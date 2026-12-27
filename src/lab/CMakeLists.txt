@@ -6,7 +6,6 @@ add_library(sicnu_lab_runtime STATIC
   checkpoint_verify.cpp
   hint_policy.cpp
   # ADR 0218: the repository's single SHA-256 (compiled in; no new link).
-  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
   session_state.cpp
   session_store.cpp
   spec_runtime.cpp

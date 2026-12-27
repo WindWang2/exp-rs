@@ -96,6 +96,7 @@ TEST_CASE( "Surface projection legs: session refusal -> CLI exit code", "[harnes
   CHECK( cliExitCodeForSessionRefusal( "UNKNOWN_SESSION" ) == 2 );
   CHECK( cliExitCodeForSessionRefusal( "AUTONOMY_LEVEL_TOO_LOW" ) == 2 );
   CHECK( cliExitCodeForSessionRefusal( "CORRUPTED_OR_MISSING_JOURNAL" ) == 2 );
+  CHECK( cliExitCodeForSessionRefusal( "CORRUPTED_OR_AMBIGUOUS_JOURNAL" ) == 2 );
   CHECK( cliExitCodeForSessionRefusal( "RESUME_REJECTED" ) == 2 );
   CHECK( cliExitCodeForSessionRefusal( "SEAMS_UNAVAILABLE" ) == 5 );
   // Unknown refusal: the legacy generic value, unchanged.

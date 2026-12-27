@@ -110,10 +110,18 @@ TEST_CASE( "cartography template registry: hostile descriptors are load problems
   const auto dir = makeTempDir( "sicnu_loader_templates" );
 
   writeFile( dir, "depth.template.json", depthBomb() );
+  // One descriptor with a valid string id is the positive control: without
+  // it, a loader that drops every entry still satisfies the negative checks.
+  writeFile( dir, "good.template.json",
+             R"({"id":"good","kind":"map_template","version":2,"title":"good"})" );
   // AG-09-F01 family: a non-string template id used to throw out of the
   // dock constructor at startup.
   writeFile( dir, "badid.template.json",
              R"({"id":[1,2],"kind":"map_template","version":2,"title":"bad"})" );
+  writeFile( dir, "badtitle.template.json",
+             R"({"id":"badtitle","kind":"map_template","version":2,"title":[1,2]})" );
+  writeFile( dir, "childbadparent.template.json",
+             R"({"id":"childbadparent","kind":"map_template","version":2,"extends":"badtitle"})" );
 
   auto &registry = sicnu::agent::cartography::TemplateRegistry::instance();
   registry.setDirectory( QString::fromStdString( dir.string() ) );
@@ -126,15 +134,25 @@ TEST_CASE( "cartography template registry: hostile descriptors are load problems
   REQUIRE_FALSE( problems.isEmpty() );
   bool depthRecorded = false;
   bool badIdRecorded = false;
+  bool badTitleRecorded = false;
+  bool childBadParentRecorded = false;
   for ( const QString &problem : problems )
   {
     depthRecorded = depthRecorded || problem.contains( QStringLiteral( "depth.template.json" ) );
     badIdRecorded = badIdRecorded || problem.contains( QStringLiteral( "badid.template.json" ) );
+    badTitleRecorded = badTitleRecorded || problem.contains( QStringLiteral( "badtitle" ) );
+    childBadParentRecorded = childBadParentRecorded || problem.contains( QStringLiteral( "childbadparent" ) );
   }
   CHECK( depthRecorded );
   CHECK( badIdRecorded );
+  CHECK( badTitleRecorded );
+  CHECK( childBadParentRecorded );
   CHECK( registry.templates().isArray() );
+  CHECK( registry.templates().size() == 1 );
+  CHECK( registry.find( QStringLiteral( "good" ) ).isObject() );
   CHECK( registry.find( QStringLiteral( "bad" ) ).isNull() );
+  CHECK( registry.find( QStringLiteral( "badtitle" ) ).isNull() );
+  CHECK( registry.find( QStringLiteral( "childbadparent" ) ).isNull() );
 
   std::filesystem::remove_all( dir );
 }
