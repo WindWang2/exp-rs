@@ -89,8 +89,8 @@ P0 确定可配置的启动/握手、帧、并发、turn/tool/token 和资源预
 
 ## 3. 本机前置自检（原样输出）
 
-Command: `python scripts/pi_p4_acceptance.py --preflight --json`  
-Exit code: `0`  
+Command: `python scripts/pi_p4_acceptance.py --preflight --json`
+Exit code: `0`
 Matrix written to `build-logs/pi-acceptance/matrix.json`.
 
 ```text
