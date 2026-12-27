@@ -57,6 +57,39 @@
 - 门禁中间态：`python3 scripts/dev/check_phase8_processing_shell.py` → exit 1，`subtargets=21 tus=260 duplicates=0 missing=11`（仅剩 shell 侧预期缺项）。
 - Commit `bf9679ae30` + planning commit `100f891c98`；`git fetch origin && git rebase origin/master` → 最新（origin 未动）。
 
+## P5 / WP C+E — 门禁复跑全景（gate 5）
+
+| 脚本 | 基线 exit | 分支 exit | 判定 |
+|---|---|---|---|
+| `check_phase3_assembly.py` | 0 | 0 | PASS："74 TUs / 11 OBJECT / 0 duplicates / 0 GUI leaks" |
+| `check_phase4_domains.py` | 0 | 0 | PASS："6 libraries, 22 OBJECT, 106 TUs, 0 duplicates" |
+| `check_phase5_domains.py` | 0 | 0 | PASS："9 libraries, 28 subtargets, 86 tus, 0 duplicates" |
+| `check_phase6_heavy_domains.py` | 0 | 0 | PASS："4 libs / 19 OBJECT / 301 TUs + 10 domain_* + bootstrap" |
+| `check_phase7_display_cli.py` | 0 | 0 | PASS："8 rs_gui_* + 13 core/cli = 21 OBJECT, 11 domain_*"（13 域登记不触发其存在性断言） |
+| `check_domain_targets.py` | 0 | 0 | PASS："sicnu_agent_core 226 TUs / 9 OBJECT / 9 domain_*" |
+| `check_module_includes.py`（裸跑） | 0 | 0 | PASS（基线 probe worktree 实测） |
+| `check_module_includes.py --build .build/linux-dev` | 未运行（基线无此形态） | 1 | **pre-existing 重复编译**：`platform/digest.cpp` 双目标——基线为 `['sicnu_processing','sicnu_platform']`（原父库即编入该文件），分支为 `['rs_processing_framework','sicnu_platform']`（同名重复、参与者改名，delta=0）。修复需动 platform 所有权，超写入范围 |
+| `check_includes.py` | **1** | **1** | **pre-existing 红**：违规集与基线**逐项相同**（`src/agent/harness/tool_shortlist.cpp:6 includes spatial_tool.h (processing private)`；probe worktree diff 仅 coverage 计数行微移：cross 1698→1688、unmapped 488→490、unowned 122→127，纯归因口径变化，无新增违规） |
+| `modules.py check` | 1（108） | 1（108，集合逐项相同） | pre-existing 红，delta=0；library_targets 190→211、link_edges 234→652 全部已声明 |
+
+基线取证方式：临时 detached worktree（origin/master）内运行后 `git worktree remove`（非 --force）移除。
+
+## P3 / WP C — 拆分主壳（完成，受 D-10 墙限定验证形态）
+
+- Reconfigure（吸收主壳拆分 + domain_app_shell + modules.json app_shell 字段）：`cmake --preset linux-dev` → **exit 0**（60.6s），"SicnuDomains: registered 13 functional-domain aggregate targets"。
+- 组件测试（gate 7 证据）：`cmake --build --preset linux-dev --target test_phase8_assembly test_shell_component_bootstrap` → **exit 0**；`QT_QPA_PLATFORM=offscreen ctest -R 'test_phase8_assembly|test_shell_component_bootstrap' -j1` → **2/2 Passed (100%)**。两测试闭包 `ninja -t inputs` qgis_gui 引用数 = 0（无头可达性实证）。
+- 11 个 rs_app_shell_* OBJECT 的 TU 编译验证被 pre-existing-full-break 阻断：CMake 对所有带链接项目标施加 `cmake_object_order_depends_target_<t>` 排序（含 qgis_gui 的 .so 工件），旧图的 shell TU 同样排后（sicnu_geo_rs_shell 原本就链接 qgis_gui）→ 非拆分引入；`ninja -k 0` 亦无法越过 order-only 依赖（实测 3 FAILED / 0 shell .o）。文本层验证由门禁承担。
+- 中间修复：`test_phase8_assembly` 注册块的 `${SICNU_FEATURE_FLAGS_GENERATED_DIR}` 在 tests/components 作用域为空（变量仅在 src/plugins 目录作用域存在）→ 改用 `${CMAKE_BINARY_DIR}/generated` 并注释根因。
+- 门禁（WP C 落位后）：`check_phase8_processing_shell.py` 裸跑与 `--build .build/linux-dev` 均 **exit 0**："2 parents / 21 OBJECT sub-targets / tus=505 duplicates=0 missing=0 + 13 domain_* targets + test_phase8_assembly + Ninja graph"。
+- Completion gate 断言数字：`git grep -c -E 'add_library\(rs_processing_[a-z_]+ OBJECT' -- src/processing/CMakeLists.txt` → **10**（≥4 ✓）；`git grep -c -E 'add_library\(rs_app_shell_[a-z_]+ OBJECT' -- src/app/CMakeLists.txt` → **11**（≥5 ✓）；shell 父库主块直接 .cpp **240 → 0**（gate 3 "较基线下降" ✓，降幅 240）。
+- Commit：WP C `refactor(build): phase8 WP C — …`（4 files, +374/−172）。
+
+## P5 / WP E — 文档
+
+- `scripts/dev/README.md`：工具表追加 `check_phase8_processing_shell.py` 一行（GOAL"补一行"；与 #3002 的追加式重叠约定见 D-01）。
+- `docs/architecture/module-map.md`：`python3 scripts/dev/modules.py graph --format markdown > docs/architecture/module-map.md` 再生成（diff 仅 processing/app_shell 两行模块表更新，新 targets 全部入表）。
+- `docs/repo-layout.md`：Modules 节追加 Phase 8 拆分说明三句。
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | 级别 | 发现 | 证据 | 处置 |
