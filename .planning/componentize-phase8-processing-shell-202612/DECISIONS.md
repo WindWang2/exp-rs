@@ -97,3 +97,12 @@ providers 按家族拆（GOAL autonomy default 2）：四个目录即四个家�
 - 备选方案：(a) 按 runbook 第 9 步立即停止、不出 PR——将丢弃 WP A–E 中全部可独立验证的成果（configure、OBJECT 拆分、无头 domain_*、裁剪配置、门禁、Qt-free 测试均不需要 qgis_gui 链接）；(b) 由本 track 顺手修 gui——违反写入范围（src/gui/**、src/**/*.cpp|h 只读）与"外科手术式改动"准则；(c) **继续 track，收尾复测**。
 - 决策：**(c)**。具体执行：全部验收项中依赖"链接 qgis_gui"的子项（完整构建收尾段、GUI exe、GUI 测试、local-gate 中涉及 gui 链接的部分）按 `pre-existing-full-break` 记录（类比 autonomy default 2 的 `pre-existing-cropped-break`）；收尾用第二次完整构建复测（若 #3003 已合入 rebase 即恢复完整绿）；若仍红，PR 按"预算条款"的披露机制交付——PR_BODY 顶部 `P1 (out of scope)` + 未完成子项清单，绝不静默。
 - 对 Completion gate 的影响：gate 4 的"完整构建退出码 0"子句与 gate 7 的 GUI 测试子句受此墙影响；其余 gate（1/2/3/5/6/8 的 diff 断言/9/10）不受影响。REVIEW_LOG R-PRE-2 的"pending build"判定更新为"已复现（pre-existing-full-break）"。
+## D-11 其余两个 pre-existing 红门禁的披露（子代理 #3 P1 修复）
+
+- 事实（基线 probe worktree 实测，证据 → EVIDENCE §P5 表）：`check_includes.py` 基线 exit **1**（`cross_module_private_includes=285`，代表违规 `src/agent/harness/tool_shortlist.cpp:6 → spatial_tool.h (processing private)`；分支违规集逐项相同，仅 coverage 归因计数微移）；`check_module_includes.py --build <dir>` 的 duplicate-compiled 项基线即为红等价（`platform/digest.cpp` 双目标 `['sicnu_processing','sicnu_platform']`，分支为 `['rs_processing_framework','sicnu_platform']`——同名重复、参与者改名，delta=0）。裸跑形态 `check_module_includes.py` 基线/分支均 exit 0。
+- 处置（与 D-03 同机制）：不修（修复涉及 platform 文件所有权 / agent 头归位，超写入范围）；PR_BODY 顶部披露扩展为三个 pre-existing 红门禁（modules.py check、check_includes.py、check_module_includes --build 的重复编译项），统一标注 `P1 (out of scope, pre-existing)`；本 track 承诺三者 problem/violation 集 delta=0 且有快照/探针证据。
+
+## D-12 文档事实修正（子代理 #3 P2-3）
+
+- D-02/D-05 原表述"teaching/ 整组本来就是条件 target_sources"不准确：master 的 `target_sources(sicnu_geo_rs_shell PRIVATE teaching/…)` 为**无条件**块（src/app/CMakeLists.txt:662），仅 Sicnu::teaching 的链接行带 `if(TARGET)` 守卫；且 root CMakeLists.txt:943 无条件 `add_subdirectory(src/teaching)` → `Sicnu::teaching` 在任何 configure 下都存在。提交代码与此事实一致（`rs_app_shell_teaching` 无条件定义 + 无条件 `target_link_libraries(... Sicnu::teaching)`），PR_BODY 表述正确，仅决策文档措辞在此更正。
+
