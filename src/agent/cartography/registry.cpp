@@ -932,6 +932,12 @@ Json::Value resolveTemplateChain( const Json::Value &raw, const QString &id, QSt
       *problem = QStringLiteral( "template '%1' is not an object" ).arg( id );
     return Json::Value();
   }
+  if ( self.isMember( "title" ) && !self["title"].isString() )
+  {
+    if ( problem )
+      *problem = QStringLiteral( "template '%1' title must be a string" ).arg( id );
+    return Json::Value();
+  }
   std::string parentProblem;
   const std::vector<std::string> parents = templateParentIds( self, &parentProblem );
   if ( !parentProblem.empty() )
