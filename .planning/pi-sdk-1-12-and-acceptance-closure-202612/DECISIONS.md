@@ -62,7 +62,7 @@ autonomy=full：每个决策记录"选项 + 采用默认 + 依据"。后续追�
 
 ## D14 — 探针 run 1 作废：rebase 与探针并发污染 configure（2026-12-27）
 
-- **事故**：探针 run 1（`build-logs/pi-p5-aborted-run1`，out 名 `pi-p5-5b1374d413`）启动后，主代理在 WP C commit 后立即执行 `git rebase origin/master`。rebase 在 `.gitignore` 冲突窗口内把工作树切到上游内容（上游 CMakeLists 无本 track 目标、vendor 仍为 1.11.0）；探针的 release configure 恰在该窗口读取了上游树——`.build/release-package/build.ninja` 中 `test_pi_p5_visible_rows`/`test_pi_p5_probe_schema` 出现次数均为 **0**（证据：`grep -c`），该构建产物必然缺 visible 夹具且按 1.11.0 打包。
+- **事故**：探针 run 1（`build-logs/p5-probe-history/pi-p5-aborted-run1`，out 名 `pi-p5-5b1374d413`）启动后，主代理在 WP C commit 后立即执行 `git rebase origin/master`。rebase 在 `.gitignore` 冲突窗口内把工作树切到上游内容（上游 CMakeLists 无本 track 目标、vendor 仍为 1.11.0）；探针的 release configure 恰在该窗口读取了上游树——`.build/release-package/build.ninja` 中 `test_pi_p5_visible_rows`/`test_pi_p5_probe_schema` 出现次数均为 **0**（证据：`grep -c`），该构建产物必然缺 visible 夹具且按 1.11.0 打包。
 - **处置**：abort rebase（恢复 76e1dfe32e 树，与探针启动树一致）→ 终止探针进程组（含 ninja 编译子进程）→ `rm -rf .build/release-package`（清除毒化缓存）→ run 1 目录改名 `pi-p5-aborted-run1` 留证，不作为任何证据行引用。
 - **裁决**：「发布构建只执行一次」指**完成态** release 构建；run 1 在编译早期被终止、其 configure 输入已被证明错误，属探针基础设施事故，与 D12 同类，不消耗该预算。完成态构建 = run 2（重启后）。
 - **流程红线（新增）**：探针运行期间**禁止一切 rebase / 检出切换 / 触碰 tracked 文件的操作**；rebase 推迟到探针退出之后。WP C 的 rebase 在 Phase 7 统一补做。
@@ -73,7 +73,7 @@ autonomy=full：每个决策记录"选项 + 采用默认 + 依据"。后续追�
 
 ## D15 — 探针 run 2 的发布构建超预算判定与 `--skip-build` 续跑（2026-12-27）
 
-- 事实：run 2 的 `cmake --build … --target package -j2` 完成态成功（`[4256/4257] CPack … generated`，0 error，`build-logs/pi-p5-run2-09d6959f0d/probe-build.log`），耗时 104 min；探针在构建**成功之后**才执行 `budget_exceeded 90`，判 infrastructure error → exit 1（报告 `steps.error.message`）。构建期间同宿主另有其它 worktree 的 ninja 在跑（会话内 `pgrep` 可见），属宿主争用，非本 track 改动所致（本 track 对发布内容的改动仅 vendor lock 名与版本常量）。
+- 事实：run 2 的 `cmake --build … --target package -j2` 完成态成功（`[4256/4257] CPack … generated`，0 error，`build-logs/p5-probe-history/pi-p5-run2-09d6959f0d/probe-build.log`），耗时 104 min；探针在构建**成功之后**才执行 `budget_exceeded 90`，判 infrastructure error → exit 1（报告 `steps.error.message`）。构建期间同宿主另有其它 worktree 的 ninja 在跑（会话内 `pgrep` 可见），属宿主争用，非本 track 改动所致（本 track 对发布内容的改动仅 vendor lock 名与版本常量）。
 - 选项：a) 上调探针 90 min 预算后整体重跑（重做发布构建，违反"发布构建仅一次"，且属放宽既有守卫）；b) 不改预算，`--skip-build` 复用该完成态构建续跑剩余生命周期步骤（报告 build 步如实记 `mode: reused`）；c) 以 exit 1 交付并把 result_ui/bilingual 留为 partial。
 - **采用 b**：PLAN Phase 3 第 5 条本就规定"探针全链路（`--skip-build` 复用同一次 release 构建）"。超预算事实原样记入 EVIDENCE，不改守卫、不隐瞒。
 
@@ -84,20 +84,20 @@ autonomy=full：每个决策记录"选项 + 采用默认 + 依据"。后续追�
 
 ## D17 — 可见行证据质量修正（自查 P1）：空画布截图与无任务行的标题截图（2026-12-27）
 
-- 发现（探针 run 2 续跑 passed 之后逐图目检 + sha256）：`visible-*-show-on-map.png` 与 `visible-*-reopened.png` 四图 sha256 全等且为空白白底——画布从未 `show()`，`QWidget::grab()` 抓到的是空后备存储；`visible-*-task-titles.png` 只含折叠的 run monitor 头部（"运行监视器 — <id>"），不含任何任务标题。且原标题断言走 `QCoreApplication::translate("RsJobPanel", taskName)`，而 `taskTitle()`（`src/app/shell/rs_job_panel.cpp:153`）在 `jobRequest.title` 非空时原样显示、不翻译——断言路径与面板实际渲染路径不保证一致。
+- 发现（探针 run 2 续跑 passed 之后逐图目检 + sha256）：`visible-*-show-on-map.png` 与 `visible-*-reopened.png` 四图 sha256 全等且为空白白底——画布从未 `show()`，`QWidget::grab()` 抓到的是空后备存储；标题截图（当时文件名为 `task` + `-titles`，D19 改名 `job-titles`）只含折叠的 run monitor 头部（"运行监视器 — <id>"），不含任何任务标题。且原标题断言走 `QCoreApplication::translate("RsJobPanel", taskName)`，而 `taskTitle()`（`src/app/shell/rs_job_panel.cpp:153`）在 `jobRequest.title` 非空时原样显示、不翻译——断言路径与面板实际渲染路径不保证一致。
 - 处置：
   - ① **画布**：离屏 `show()`，等待画布自身 `QgsMapCanvas::renderComplete`（30 s 超时即 FAIL）再抓图；抓图**逐格对照交付掩膜文件**（GDAL 读取；未变化格同色、变化格同色、两色不同）——空图/陈旧图必然失败（负向实验实证：喂空白图 → `unchangedColor != changedColor` 失败，exit 42）。
   - ② **任务标题**：loopback 夹具改为与真实 agent 同序的两次工具调用（`python_environment` prepare → `python_run_script`），均经 Tool Call Dispatcher 进入 Task Center；实例化真实 `RsJobPanel`（链接产品同款 `sicnu_geo_rs_shell` 静态库，先例 `test_workbench_full_shell_lifecycle`），读取 `rsJobTree` 两行的实际文本（en："Run Python script"/"Python environment"；zh："运行 Python 脚本"/"Python 环境"），只截该任务表（无模型文本、无路径）。dock 每个工具调用追加一张审批卡且保留已审批卡——harness 逐卡审批（每卡一次），并断言审批前无任务运行。
   - ③ harness 不再 `target_sources` 内嵌 `active_view_host.cpp`（库内已有，避免 TU 副本漂移）——更新 D2 的注册方式，D2 的"注册属必要伴随改动"结论不变。
 - **产品侧观察（不在本 track 修复，`src/app/**` 只读）**：`displayAsset(id, /*zoomToLayer=*/true)` 先 `setLayers` 后 `setExtent`；`QgsMapCanvas::setLayersPrivate` 末尾的 `refresh()` 在 extent 仍为空时因 map settings 无效直接返回，而 `setExtent` 不再触发刷新——**extent 为空的画布**（全新工程、尚无视图设置）上该调用不会自行调度渲染（信号时刻采样：`layersChanged: valid=0 ext=Null` → `extentsChanged: valid=1`）。产品主画布正常持有有效 extent（`main_window_view.cpp:481` 等），未见用户可见影响；harness 在显示调用后补发一次画布自身 `refresh()`。建议后续在 `displayAsset` 末尾统一 `refresh()`，记入 PR body。
 - 代价：visible harness 的构建前置新增"应用 shell 静态库"（本机 linux-dev 一次 627 步、约 15 min，ccache 跨 worktree 命中）；探针 `.sh`/`.ps1`、12 图清单与 schema 锁不变。
-- `build-logs/pi-p5-run2-skipbuild-09d6959f0d` 保留为"修前"记录，不作为 result_ui/bilingual 两行的最终证据引用；最终证据集由修正后的 harness 重跑生成。
+- `build-logs/p5-probe-history/pi-p5-run2-skipbuild-09d6959f0d` 保留为"修前"记录，不作为 result_ui/bilingual 两行的最终证据引用；最终证据集由修正后的 harness 重跑生成。
 
 ## D18 — Python 运行时 stage 被本机 dev 腿污染（收据守卫拦截）与原样恢复（2026-12-27）
 
-- 事故：D17 修正后的首次探针重跑在 staging 步被拒——`Vendored Python install refused: … Python runtime file integrity differs from its receipt`（`build-logs/pi-p5-final-b2be2f1ae7-stage-refused/`）。原因是我用 dev 腿直驱 harness 时把 `SICNU_PYTHON_EXECUTABLE` 指向了 **stage 内**的解释器且未设 `PYTHONDONTWRITEBYTECODE`，解释器重写了 `lib/python3.12/encodings/__pycache__/{__init__,aliases,utf_8}.cpython-312.pyc`（新文件各比收据版本大 111 字节——`co_filename` 路径更长）。**收据完整性守卫工作正常**，拦住的是我造成的污染。
+- 事故：D17 修正后的首次探针重跑在 staging 步被拒——`Vendored Python install refused: … Python runtime file integrity differs from its receipt`（`build-logs/p5-probe-history/pi-p5-final-b2be2f1ae7-stage-refused/`）。原因是我用 dev 腿直驱 harness 时把 `SICNU_PYTHON_EXECUTABLE` 指向了 **stage 内**的解释器且未设 `PYTHONDONTWRITEBYTECODE`，解释器重写了 `lib/python3.12/encodings/__pycache__/{__init__,aliases,utf_8}.cpython-312.pyc`（新文件各比收据版本大 111 字节——`co_filename` 路径更长）。**收据完整性守卫工作正常**，拦住的是我造成的污染。
 - 误判与纠正：我先误以为这 3 个 pyc 是收据之外的外来文件而删除 → 第二次被拒 `file inventory differs`。用脚本自带函数比对后确认：共享收据（`c84aa534…`，四个 worktree 字节相同）**本就包含**这 3 个 pyc 条目。
-- 恢复：10:29 成功 install 的发布 ZIP（`build-logs/pi-p5-run2-skipbuild-09d6959f0d/release-package.zip`）内含收据版本的原始字节（sha256 逐一相等），从该产物取回 3 个文件；`prepare_python_runtime.py::verify_stage` → OK（4594 条全等）。**未重备 stage、未重做发布构建**。随后探针重跑 exit 0 passed。
+- 恢复：10:29 成功 install 的发布 ZIP（`build-logs/p5-probe-history/pi-p5-run2-skipbuild-09d6959f0d/release-package.zip`）内含收据版本的原始字节（sha256 逐一相等），从该产物取回 3 个文件；`prepare_python_runtime.py::verify_stage` → OK（4594 条全等）。**未重备 stage、未重做发布构建**。随后探针重跑 exit 0 passed。
 - 流程红线（新增）：不得直接运行 `build-managed/**` 内的解释器；确需本机直驱 harness 时一律 `env -i … PYTHONDONTWRITEBYTECODE=1`（dev 辅助脚本已加）。探针本身只使用迁移后的随包副本，不触及 stage。
 - 遗留观察（不在本 track 写范围）：共享收据含由解释器启动生成的 pyc，使 stage 对任何非 `-B` 的解释器运行都脆弱；建议后续在 `prepare_python_runtime.py` 的 inventory 中排除 `__pycache__` 或准备后清除。记入 PR body。
 

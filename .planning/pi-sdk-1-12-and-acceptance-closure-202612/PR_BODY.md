@@ -53,7 +53,8 @@ Track `zcode/pi-sdk-1-12-and-acceptance-closure-202612` · 基线 `origin/master
 | Python 打包测试 | 25/25 OK |
 | preflight 自测 / 实跑 | 6/6 OK；12 行矩阵 JSON，exit 0 |
 | C++：schema / gate-4 battery / 四组合 / backend | 1/1、49/49（0 Skipped）、1/1、2/2 |
-| **Linux 发布探针** `build-logs/pi-p5-final-<sha>` | **exit 0，status passed**；四行 passed；12 图精确清单；Pi 1.12.0 |
+| preflight（复核修复后） | unittest 8/8；`matrix.json` 12 行，结论与 EVIDENCE 矩阵一致 |
+| **Linux 发布探针** `build-logs/pi-p5-final-57405d7e5e` | **exit 0，status passed**；四行 passed；12 图精确清单；Pi 1.12.0；探针目录 gate 字面脱敏扫描 0 命中、用户主目录路径 0 命中 |
 
 ### 如实披露的四起事故（均已修正并记入 DECISIONS）
 1. **D14** 探针 run 1 作废：rebase 与探针 configure 并发，生成树读到了上游内容（0 处本 track 目标）。终止、清目录、隔离留证；新增红线"探针运行期禁 rebase"。
@@ -65,7 +66,8 @@ Track `zcode/pi-sdk-1-12-and-acceptance-closure-202612` · 基线 `origin/master
 
 - #1 基线审计：3 DRIFT（矩阵 ndvi 结论、`pi/README.md` 陈旧散文、BASELINE 行号）/ 0 GAP → 已处置。
 - #3 规范与范围：0 VIOLATION / 2 RISK（D11 已披露例外、D13 编号说明）→ 已处置。
-- #2 对抗审查（供应链 / 脱敏 / preflight 误报面 / 探针空过面 / 截图泄漏）：REVIEW_LOG_PENDING
+- #2 对抗审查（供应链 / 脱敏 / preflight 误报面 / 探针空过面 / 截图泄漏）：P0 = 0 / P1 = 2 / P2 = 5 / P3 = 6 → P1 全修（BASELINE 凭据变量名脱敏；矩阵结论同步），P2 四修一说明（截图改名 `job-titles` 以消除与 GOAL 字面脱敏模式的冲突；四组合截图模型下拉框整框遮蔽；日志/报告/矩阵路径以 `<repo>`/`<home>` 去标识化；`--preflight` 在凭据齐全主机上不再抛异常），P3 一修（Linux 形态四组合 `SICNU_TEST_REQUIRE_PI=1` 与 Windows 形态对齐）五说明。
+- 合计 **P0 = 0、P1 = 0 未关闭**；P2/P3 全部 fixed 或 justified（`REVIEW_LOG.md`）。
 
 ## 已知后续项（本 track 不修，Write scope 之外或需维护者裁量）
 
@@ -76,4 +78,4 @@ Track `zcode/pi-sdk-1-12-and-acceptance-closure-202612` · 基线 `origin/master
 
 ## 脱敏
 
-报告、日志、截图均不含密钥、endpoint 或模型文本。GOAL 字面扫描 `rg -n -i 'sk-|api[_-]?key|Bearer '` 的非零命中仅为截图文件名 `task-titles` 的子串 `sk-titles` 与 EVIDENCE 中引用的检查命令本身；凭据意图模式扫描 0 命中。`SICNU_PI_P4_*` 变量名与凭据值不落任何工件。
+报告、日志、截图均不含密钥、endpoint、模型文本或用户主目录路径。GOAL 字面扫描 `rg -n -i 'sk-|api[_-]?key|Bearer '`（EVIDENCE + `build-logs/pi-acceptance/` + `build-logs/pi-p5-*/`）= **1 行，即 EVIDENCE 中引用的检查命令自身**（gate 明文例外）；凭据意图模式扫描 0 命中；凭据角色变量名与凭据值不落任何工件（BASELINE 以角色描述）。

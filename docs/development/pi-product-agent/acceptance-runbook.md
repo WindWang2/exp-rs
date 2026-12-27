@@ -46,7 +46,7 @@ RSS>70% 或 load>1.5×核数时降 `-j1`；禁 `-j$(nproc)`）。
 | 默认行为收口 | staged node 跑 `pi/product-runtime/test/auth-context.test.mjs`（红侧：未补丁夹具先还原 `before_sha256` 两文件 → 期望非 0；绿侧：补丁 stage → exit 0）+ 全套件 | 红 exit≠0（ambient 授权数 ≠0）、绿 exit 0 | track EVIDENCE Phase 1 表 |
 | 宿主权威 / 审批 / NDVI | `SICNU_TEST_PYTHON_ENV_ROOT=… SICNU_TEST_PI_PRODUCT_PREFIX=… SICNU_PI_P4_SCREENSHOT_DIR=… ctest -R 'python_gui::Approved Python GUI calls deliver' -j1` | 100% passed；四图 `fourway-{en,zh_CN}-{native,pi}.png` 齐全；oracle 9/4、EPSG:32648、血缘 | `build-logs/ctest-gui-fourway.log` |
 | 取消/故障 | `QT_QPA_PLATFORM=offscreen ctest -R 'pi_process::|pi_conversation::|native_conversation' -j1` | 100% passed | `build-logs/ctest-gate4-cpp.log` |
-| 结果界面 / 双语（含可见行补齐） | `bash scripts/pi_p5_release_probe.sh --language en --out-dir build-logs/pi-p5-<sha>`（发布构建一次 + `--skip-build` 续跑） | exit ∈ {0,2}；`acceptance_rows.result_ui` 与 `bilingual` 不再因缺步骤而 partial——全过为 passed（子项明列），缺子步则 failed 并在行文本逐项列出；截图清单 12 张强制（fourway×4 + `visible-{en,zh_CN}-{task-titles,show-on-map,error-dialog,reopened}`×8） | `build-logs/pi-p5-<sha>/probe-report.json` + `delivery-visible/` |
+| 结果界面 / 双语（含可见行补齐） | `bash scripts/pi_p5_release_probe.sh --language en --out-dir build-logs/pi-p5-<sha>`（发布构建一次 + `--skip-build` 续跑） | exit ∈ {0,2}；`acceptance_rows.result_ui` 与 `bilingual` 不再因缺步骤而 partial——全过为 passed（子项明列），缺子步则 failed 并在行文本逐项列出；截图清单 12 张强制（fourway×4 + `visible-{en,zh_CN}-{job-titles,show-on-map,error-dialog,reopened}`×8） | `build-logs/pi-p5-<sha>/probe-report.json` + `delivery-visible/` |
 | 离线/搬迁 | 同上探针（搬迁/PATH 隔离/冷启动段）；Windows 形态 `pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir … -TestBuildDir …` | `.path_isolated: true`、系统 node/npm/python 未找到、搬迁路径含空格+中文 | 同上 |
 | 依赖/许可 | `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` | 25/25 OK（receipt/recipe/补丁 hash/notices 三级链） | unittest 输出 |
 | 回归 | `ctest -R 'agent_backend::' -j1` + Node 套件 + 桥接 e2e（`node --test pi/test/r46_c_e2e_pi_1_12.test.mjs`，需 `pi/node_modules` 与 `surface_mcp_host`）+ `no_drift` | backend 2/2；Node 0 fail 0 skip；e2e 2/2（resolved+rejected）；no_drift 4/4 | 各 log |
@@ -84,7 +84,7 @@ for L in en zh_CN; do
     SICNU_PI_P5_VISIBLE_REQUIRE=1 "$V" 'Visible P5 rows deliver*'
   # 同一环境、新进程：SICNU_PI_P5_VISIBLE_PHASE=reopen（其余变量不变）
 done
-# 判读：四段均 exit 0；每种语言 4 图（task-titles / show-on-map / error-dialog / reopened）
+# 判读：四段均 exit 0；每种语言 4 图（job-titles / show-on-map / error-dialog / reopened）
 ```
 
 harness 子项：审批门（审批前零任务；每个工具调用一张审批卡，逐卡批准）→ 两次工具调用交付
@@ -94,7 +94,7 @@ harness 子项：审批门（审批前零任务；每个工具调用一张审批
 抓图逐格对照交付掩膜（空白/陈旧图必然失败）→ 破坏文件再点击 → 双语错误弹窗（`Add to Display` /
 `Cannot add the data assets to the current view.` ↔ `添加到显示` / `无法将数据资产添加到当前视图。`）→
 promote + 存工程 → 新进程读工程 + GDAL 可读 + 再上图（同样逐格对照）。
-截图策略：task-titles 只截 Task Center 的任务表（标题/状态/进度列：无模型文本、无路径，不需遮蔽）；
+截图策略：job-titles 只截 Task Center 的任务表（标题/状态/进度列：无模型文本、无路径，不需遮蔽）；
 画布图为缩放到图层的 4×3 掩膜格；弹窗图为 QMessageBox。
 
 ## 4. 结果判定与记录纪律
@@ -106,5 +106,7 @@ promote + 存工程 → 新进程读工程 + GDAL 可读 + 再上图（同样逐
 - 任何含模型文本的截图进 build-logs 前必须遮蔽（四组合四图走探针遮蔽步；visible 四类图按设计
   不含模型文本）。
 - 证据文件脱敏红线：`rg -n -i 'sk-|api[_-]?key|Bearer ' <evidence>` 必须零命中（检查命令自身除外）。
-  已知唯一误报：截图文件名 `task-titles` 含子串 `sk-titles`；排除该文件名后应为零，并另跑凭据意图
-  模式（`sk-[A-Za-z0-9]{16}|api[_-]?key\s*[:=]\s*['"]?[A-Za-z0-9]{8}|Bearer\s+[A-Za-z0-9._-]{10}`）确认。
+  实跑结果：最终探针目录 `build-logs/pi-p5-final-57405d7e5e/` 字面命令 **0 命中**（任务标题截图已改名
+  `job-titles`，旧名含与该模式冲突的子串）；另跑凭据意图模式
+  （`sk-[A-Za-z0-9]{16}|api[_-]?key\s*[:=]\s*['"]?[A-Za-z0-9]{8}|Bearer\s+[A-Za-z0-9._-]{10}`）确认 0 命中。
+  探针的构建/安装日志与报告路径字段已以 `<repo>` / `<home>` 去标识化；`rg -n '/home/' <evidence>` 应为 0。

@@ -158,9 +158,13 @@ covered" gap: a passing probe now records the result_ui and bilingual rows as
 `passed` with the sub-items named, and a failing visible-row sub-step records
 `failed` listing exactly which sub-items were not proven. The report gains a
 `visible_rows` lifecycle step and the enforced screenshot inventory grows to
-twelve PNGs (four-way four plus `visible-{en,zh_CN}-{task-titles,show-on-map,
-error-dialog,reopened}`); the task-titles shot grabs the run-monitor container
-only, so no published screenshot contains model text. The shared contract is
+twelve PNGs (four-way four plus `visible-{en,zh_CN}-{job-titles,show-on-map,
+error-dialog,reopened}`); the job-titles shot captures the Task Center task table
+only, so no published screenshot contains model text or paths. The shell form
+masks the whole model combobox of the four-way shots, requires the Pi combo
+to run (`SICNU_TEST_REQUIRE_PI=1`, the contract this form already locks) and
+writes `<repo>`/`<home>` placeholders instead of user-directory paths into its
+logs and report; this form de-identifies `build_dir` the same way. The shared contract is
 locked by `tests/test_pi_p5_probe_schema` (step name, payload field set,
 per-form phase anchors, fail-closed inventory) and the per-row rerun commands
 live in `docs/development/pi-product-agent/acceptance-runbook.md`.

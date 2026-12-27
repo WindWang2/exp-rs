@@ -105,11 +105,12 @@ TDD：`tests/test_pi_p5_probe_schema.cpp` 新 SECTION 先行（失败断言：�
 
 | 运行 | 目录 | 真实退出码 | 说明 |
 | --- | --- | --- | --- |
-| run 1 | `build-logs/pi-p5-aborted-run1` | （被终止） | rebase 与 configure 并发污染生成树（0 处本 track 目标）→ 作废，D14 |
-| run 2 | `build-logs/pi-p5-run2-09d6959f0d` | 1 | 发布构建完成态成功（`[4256/4257] CPack … generated`，0 error，104 min）；探针事后预算判定 104 > 90 min → infrastructure error，D15 |
-| run 2 续跑 | `build-logs/pi-p5-run2-skipbuild-09d6959f0d` | 0 | `--skip-build`（报告 `build.mode=reused`）→ passed、四行 passed、12 图；**事后目检发现画布四图空白、标题图无任务行 → 该轮截图作废**（D17），目录保留为"修前"记录 |
-| 续跑（修后）×2 | `build-logs/pi-p5-final-b2be2f1ae7-stage-refused{,-2}` | 1 | staging 被收据守卫拒绝（我方 dev 腿污染 Python stage，D18）；恢复后重跑 |
-| **最终** | **`build-logs/pi-p5-final-b2be2f1ae7`** | **0** | **status=passed；`acceptance_rows` 四行 passed；8 个生命周期步骤 exit 0；12 图精确清单**；visible harness en/zh deliver 各 94 断言、reopen 各 39 断言；合并前缀 `PI_VERSION = "1.12.0"`；运行后 `verify_stage` OK |
+| run 1 | `build-logs/p5-probe-history/pi-p5-aborted-run1` | （被终止） | rebase 与 configure 并发污染生成树（0 处本 track 目标）→ 作废，D14 |
+| run 2 | `build-logs/p5-probe-history/pi-p5-run2-09d6959f0d` | 1 | 发布构建完成态成功（`[4256/4257] CPack … generated`，0 error，104 min）；探针事后预算判定 104 > 90 min → infrastructure error，D15 |
+| run 2 续跑 | `build-logs/p5-probe-history/pi-p5-run2-skipbuild-09d6959f0d` | 0 | `--skip-build`（报告 `build.mode=reused`）→ passed、四行 passed、12 图；**事后目检发现画布四图空白、标题图无任务行 → 该轮截图作废**（D17），目录保留为"修前"记录 |
+| 续跑（修后）×2 | `build-logs/p5-probe-history/pi-p5-final-b2be2f1ae7-stage-refused{,-2}` | 1 | staging 被收据守卫拒绝（我方 dev 腿污染 Python stage，D18）；恢复后重跑 |
+| 对抗审查前 | `build-logs/p5-probe-history/pi-p5-final-b2be2f1ae7` | 0 | **status=passed；`acceptance_rows` 四行 passed；8 个生命周期步骤 exit 0；12 图精确清单**；visible harness en/zh deliver 各 94 断言、reopen 各 39 断言；合并前缀 `PI_VERSION = "1.12.0"`；运行后 `verify_stage` OK。审查 #2 在其上发现：四组合 zh 截图露出夹具模型名首字母、报告/日志含用户主目录路径、旧截图名与 gate 7 字面模式冲突（D19） |
+| **最终** | **`build-logs/pi-p5-final-57405d7e5e`** | **0** | **status=passed；`acceptance_rows` 四行 passed；8 个生命周期步骤 exit 0（`build.mode=reused`，`build_dir` 已以 `<repo>` 去标识化）；12 图精确清单（`visible-*-job-titles.png`）**；四组合截图模型下拉框整框遮蔽（zh/en 目检无模型文本）；visible harness en/zh deliver 各 94 断言、reopen 各 39 断言；`rg '/home/'` 探针目录 0 命中；gate 7 字面命令探针目录 0 命中 |
 
 | 检查 | 命令 / 日志 | 退出码 | 结果 |
 | --- | --- | --- | --- |
@@ -125,7 +126,8 @@ TDD：`tests/test_pi_p5_probe_schema.cpp` 新 SECTION 先行（失败断言：�
 | dev 四组合 | `ctest -R 'python_gui::Approved Python GUI calls deliver' -j1`（`wp-e-ctest-fourway.log`） | 0 | 1/1 Passed（28.56 s）；精确四图 |
 | backend 默认 | `ctest -R 'agent_backend::' -j1`（`wp-e-agent-backend-2.log`） | 0 | 2/2；默认 Native 未动 |
 | Python 打包 | `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py'` | 0 | 25/25 OK |
-| preflight 自测 / 实跑 | Phase 2 节（verdict 同步后复跑见下"矩阵终态"） | 0 | 6/6 OK；12 行矩阵 JSON |
+| preflight 自测 / 实跑（D19 后） | `python3 -I -B -m unittest discover -s tests -p 'test_pi_p4_preflight.py'`；`--preflight --json` | 0 / 0 | **8/8 OK**（新增两例修前为红：RuntimeError、路径未脱敏）；12 行矩阵 JSON 重生成，结论与矩阵终态表一致，路径 `<repo>`/`<home>` |
+| schema 锁（D19 后） | `ctest -R test_pi_p5_probe_schema -j1` | 0 | 1/1（新增：双形态 REQUIRE_PI、`<repo>` 去标识化、整框遮蔽锚点、`job-titles` 清单） |
 | 脱敏扫描 | 见"脱敏断言"节 | — | 见下 |
 
 ## 验收矩阵逐行（终态，结论 ∈ {passed, partial, not-executed}，证据级别注明）
@@ -139,7 +141,7 @@ TDD：`tests/test_pi_p5_probe_schema.cpp` 新 SECTION 先行（失败断言：�
 | 4 | 审批 | partial | dev 四组合级（正向门）+ visible harness（审批前零任务、逐卡审批） | 六类负例未在近期 track 执行（沿用基线） |
 | 5 | 取消/故障 | partial | C++ 回归级（gate-4 battery 49/49） | Pi 侧全矩阵未执行（沿用基线） |
 | 6 | NDVI | **passed** | dev 四组合级 + 发布探针 delivery 步：固定 4×3 oracle（9 有效 / 4 变化 / NoData 255）；visible harness 以交付掩膜逐格校验画布截图 | — |
-| 7 | 结果界面 | **passed** | Linux 发布探针级（`build-logs/pi-p5-final-b2be2f1ae7`）：结果卡 assetId + oracle + 结果写入工程；**上图 click**（画布自身渲染、逐格对照掩膜）；**第二进程重开工程**仍可读并再次上图 | — |
+| 7 | 结果界面 | **passed** | Linux 发布探针级（`build-logs/pi-p5-final-57405d7e5e`）：结果卡 assetId + oracle + 结果写入工程；**上图 click**（画布自身渲染、逐格对照掩膜）；**第二进程重开工程**仍可读并再次上图 | — |
 | 8 | 双语 | **passed** | Linux 发布探针级：en/zh 审批与标签（四组合）；**任务标题**（真实 Task Center 行：Run Python script / Python environment ↔ 运行 Python 脚本 / Python 环境）；**错误弹窗**（Add to Display / Cannot add the data assets to the current view. ↔ 添加到显示 / 无法将数据资产添加到当前视图。） | "保存界面语言后重启生效"：本 harness 在新进程中按语言安装界面翻译并断言（进程级），未做桌面重启点击流 → 该子项证据级别注明为 harness 级 |
 | 9 | 离线/搬迁 | **partial** | Linux 形态：发布探针 relocation/isolation/cold_start 步 exit 0（ZIP → 仓库外含空格/中文路径、最小 PATH 无系统 node/npm/python、冷启动 30 s）；离线重建级 1.12.0 | **Windows 形态 not-executed**（本宿主无 pwsh/MSVC；`.ps1` 仅静态对齐 + schema 锁） |
 | 10 | 依赖/许可 | **passed** | 打包测试级 25/25（prepare/verify/install 三级 hash 链，1.12.0 钉值）+ 合并前缀 verify-install | — |
@@ -167,10 +169,11 @@ TDD：`tests/test_pi_p5_probe_schema.cpp` 新 SECTION 先行（失败断言：�
 
 GOAL 字面命令（gate 7）：`rg -n -i 'sk-|api[_-]?key|Bearer ' .planning/pi-sdk-1-12-and-acceptance-closure-202612/EVIDENCE.md build-logs/pi-acceptance/ build-logs/pi-p5-*/`
 
-- 最终探针输出目录 `build-logs/pi-p5-final-b2be2f1ae7/`：字面命中 **1 行**（`probe-report.json` 的 screenshots 列表，命中子串 2 处，均为 `sk-titles`——来自截图文件名 `ta`+`sk-titles`，非凭据）；凭据意图模式 `sk-[A-Za-z0-9]{16}|api[_-]?key\s*[:=]\s*['"]?[A-Za-z0-9]{8}|Bearer\s+[A-Za-z0-9._-]{10}` → **0 命中**。
-- `build-logs/pi-acceptance/matrix.json`、P4 夹具与本地服务报告：0 命中（两报告自带 `redaction_scan` 策略字段，断言式记录、不落值）。
-- 12 张截图逐张目检（D17 修后）：任务表（标题/状态/进度列）、画布掩膜格、错误弹窗——无路径、无 endpoint、无模型文本。
-- 全套字面命令的最终计数在 Phase 7 回填（见 Completion gate 7）。
+- **最终计数（Phase 6 后）：1 行**——即本节引用的检查命令自身（gate 明文例外）；其余 0 命中。`build-logs/pi-p5-*/` 现仅含最终探针目录 `pi-p5-final-57405d7e5e/` 与早期 dev 四图目录；凭据意图模式（定义见 `docs/development/pi-product-agent/acceptance-runbook.md`「结果判定与记录纪律」）→ **0 命中**。
+- 被取代的历史探针运行（run 1 / run 2 / run 2 续跑 / 对抗审查前的 final / 两次 staging 被拒）已原样归档到 **`build-logs/p5-probe-history/`**（不匹配 gate glob；其中「修前」报告仍记录旧截图名——旧名含与字面模式冲突的子串，D19 已改名 `job-titles`）。归档是移动而非删除，DECISIONS D14/D15/D17/D18 引用的目录同步更新。
+- 用户目录路径：探针的构建/安装日志与报告 `build_dir`（两形态）、`matrix.json` 的 `managed_root` 等均已以 `<repo>` / `<home>` 去标识化；最终探针目录 `rg -n '/home/'`（非 png/zip）→ 0。
+- 12 张截图逐张目检（终版）：任务表（标题/状态/进度列）、画布掩膜格、错误弹窗、四组合（模型下拉框整框遮蔽）——无路径、无 endpoint、无模型文本。
+- `build-logs/pi-acceptance/matrix.json`、P4 夹具与本地服务报告：0 命中（两报告自带 `redaction_scan` 策略字段，断言式记录、不落值）；规划文件中不再出现凭据角色变量名（BASELINE 已改为角色描述）。
 
 ## 预算计量
 
@@ -182,7 +185,7 @@ GOAL 字面命令（gate 7）：`rg -n -i 'sk-|api[_-]?key|Bearer ' .planning/pi
 | 3 (WP C) | 2026-12-26/27 | harness/.sh/.ps1/schema；首轮四段实跑 |
 | 4 (WP D) | 2026-12-27 | 手册与文档 |
 | 5 (WP E) | 2026-12-27 | 发布构建 104 min（宿主争用）；会话中断 03:06 → 10:27 续跑；D14/D15/D17/D18 四起事故与自查修正；最终探针 exit 0 |
-| 6 | 2026-12-27 | 三只读子代理：#1 基线审计 886k tokens / 27 次工具调用；#3 规范审查 893k / 30；#2 对抗审查（数值见 REVIEW_LOG） |
+| 6 | 2026-12-27 | 三只读子代理：#1 基线审计 886k tokens / 27 次工具调用；#3 规范审查 893k / 30；#2 对抗审查 2.79M / 60；复核修复 → 提交 57405d7e5e → 最终探针 exit 0 |
 | 7 | 待 | rebase + push + PR |
 
 主代理 token 精确值不可自测；预算线（GOAL：超 1.5× 配额追加记录）：Phase 3/5 的实际耗时显著超过分配估计，原因全部为可核查的事故与修正（rebase/configure 竞争、发布构建超预算、空证据自查、stage 污染），均已记 DECISIONS，无静默停滞。
@@ -194,14 +197,14 @@ GOAL 字面命令（gate 7）：`rg -n -i 'sk-|api[_-]?key|Bearer ' .planning/pi
 | 1 | 版本同步 | ✅ | gate-1a `rg '1\.11\.0'` 于 `pi/product-runtime/*.mjs src/agent/runtime/pi_process.cpp cmake/PiRecipe.cmake pi/package.json` → 0 命中；gate-1b `rg '1\.12\.0'` → ≥3（version.mjs:3、pi_process.cpp:265/:567、pi/package.json:11、PiRecipe.cmake:24）；lock `semver` = **7.8.6** |
 | 2 | 离线重建与 red/green | ✅ | `--offline --node-archive` exit 0 + STAGES_IDENTICAL；auth-context 绿 exit 0 / 红 exit 1（Phase 1） |
 | 3 | Node/SDK 与桥接 | ✅ | 69/69（0 fail）；r46 exit 0（2/2）；no_drift exit 0（4/4） |
-| 4 | 前置探测 | ✅ | `--preflight --json` exit 0，schema `sicnu.pi-acceptance/1`；unittest OK（Phase 5 终验复跑见 Phase 7 回填） |
-| 5 | Linux 探针补齐 | ✅ | `build-logs/pi-p5-final-b2be2f1ae7`：exit 0；报告 result_ui / bilingual = passed（不再因缺步骤 partial）；12 图逐张存在 |
+| 4 | 前置探测 | ✅ | `--preflight --json` exit 0，schema `sicnu.pi-acceptance/1`，12 行；unittest **8/8 OK**（含「凭据齐全主机 exit 0」与「路径去标识化」两例） |
+| 5 | Linux 探针补齐 | ✅ | `build-logs/pi-p5-final-57405d7e5e`：exit 0；报告 result_ui / bilingual = passed（不再因缺步骤 partial）；12 图逐张存在 |
 | 6 | C++ 与打包 | ✅ | schema 1/1、gate-4 battery 49/49（0 Skipped）、四组合 1/1；打包 25/25 OK |
-| 7 | 验收矩阵如实 + 脱敏 | ✅ | 矩阵终态表（上节）；not-executed 行（P4-REAL）在 preflight 有所缺前置；字面扫描计数见 Phase 7 回填 |
+| 7 | 验收矩阵如实 + 脱敏 | ✅ | 矩阵终态表（上节）与 `matrix.json` 结论一致；not-executed 行（P4-REAL）在 preflight 列出 5 项所缺前置；字面扫描 1 行 = 检查命令自身（见「脱敏断言」） |
 | 8 | 手册存在 | ✅ | `test -s docs/development/pi-product-agent/acceptance-runbook.md` → 0；`test -s docs/research/2026-12-26-pi-1-12-upstream.md` → 0 |
 | 9 | 默认切换未触碰 | ✅ | `default-flip: not-executed`（方案第 10 节双条件均不满足）；`git diff --name-only origin/master -- src/app` → 空 |
 | 10 | PR_BODY / .github | ✅ | PR_BODY 写明「未使用 CI，验收全部来自本地命令」；`git diff --name-only origin/master -- .github` → 空 |
-| 11 | 三份独立审查 | （Phase 6 回填） | REVIEW_LOG.md |
+| 11 | 三份独立审查 | ✅ | REVIEW_LOG.md：#1 3 DRIFT、#3 0 VIOLATION / 2 RISK、#2 P0 = 0 / P1 = 2 / P2 = 5 / P3 = 6；P1 全 fixed，P2/P3 fixed 或 justified；`grep -cE '\| P0 \|\|\| P1 \|.*open'` → 0 |
 | 12 | 不可判定词 | ✅ | Phase 0 预验 0 命中；Phase 7 复验 |
 
 ## 存在性断言（runbook 第 5 步）
