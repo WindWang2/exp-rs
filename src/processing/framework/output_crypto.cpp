@@ -5,6 +5,7 @@
 // backend seam) — the module composes them Encrypt-then-MAC; it invents no
 // primitive (DECISIONS D-1).
 #include "processing/framework/output_crypto.h"
+#include "platform/jsonio.h"
 
 #include "platform/digest.h"
 #include "platform/portable.h"
@@ -33,6 +34,10 @@
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
+// getentropy(3) is declared in <sys/random.h> on both glibc and macOS —
+// <unistd.h> does not expose it on macOS, where the vault nonce code
+// below failed to compile (Tier 3 macOS leg red on master).
+#include <sys/random.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -633,10 +638,7 @@ std::string serializeHeaderJson( uint16_t version, uint32_t iterations,
 VaultError parseHeaderJson( const std::string &text, VaultHeader *out )
 {
     Json::Value root;
-    Json::CharReaderBuilder builder;
-    std::string errors;
-    std::istringstream stream( text );
-    if ( !Json::parseFromStream( builder, stream, &root, &errors ) || !root.isObject() )
+    if ( !sicnu::jsonio::parseBounded( text, root, nullptr ) || !root.isObject() )
         return VaultError::BadHeader;
 
     const Json::Value schema = root["schema"];

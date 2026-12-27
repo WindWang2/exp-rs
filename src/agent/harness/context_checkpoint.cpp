@@ -457,7 +457,11 @@ Json::Value HarnessSessionStore::stalenessReport( const HarnessSessionState &sta
     const Json::Value &saved = state.factIdentities[ slot ];
     Json::Value entry( Json::objectValue );
     entry["saved"] = saved;
-    if ( !saved.isObject() || saved.get( "path", "" ).asString().empty() )
+    // nested field types are part of the contract: an object-typed path or
+    // string-typed revision would throw inside asString/asInt64 — malformed
+    // identity is stale-by-construction, never an exception
+    if ( !saved.isObject() || !saved.get( "path", "" ).isString()
+         || saved.get( "path", "" ).asString().empty() )
     {
       entry["stale"] = true;
       entry["reason"] = "no_identity";
@@ -465,7 +469,8 @@ Json::Value HarnessSessionStore::stalenessReport( const HarnessSessionState &sta
       continue;
     }
     const QString path = QString::fromStdString( saved.get( "path", "" ).asString() );
-    const long long revision = saved.get( "revision", 0 ).asInt64();
+    const Json::Value revisionValue = saved.get( "revision", 0 );
+    const long long revision = revisionValue.isIntegral() ? revisionValue.asInt64() : 0;
     const Json::Value current = identityForFile( path, revision );
     entry["current"] = current;
     const bool sameSize = saved.get( "size", 0 ).asInt64() == current.get( "size", 0 ).asInt64();

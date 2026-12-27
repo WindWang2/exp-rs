@@ -715,7 +715,6 @@ void QgsLayoutHtmlWidget::mUrlLineEdit_editingFinished()
   // #2827: user edits belong on the layout undo stack — mirror upstream.
   mHtml->beginCommand( tr( "Change HTML Url" ) );
   mHtml->setUrl( QUrl( mUrlLineEdit->text() ) );
-  mHtml->loadHtml();
   mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mFileToolButton_clicked() {}
@@ -734,7 +733,6 @@ void QgsLayoutHtmlWidget::mEvaluateExpressionsCheckbox_toggled( bool checked )
     return;
   mHtml->beginCommand( tr( "Change Evaluate Expressions" ) );
   mHtml->setEvaluateExpressions( checked );
-  mHtml->loadHtml();
   mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mUseSmartBreaksCheckBox_toggled( bool checked )
@@ -743,7 +741,6 @@ void QgsLayoutHtmlWidget::mUseSmartBreaksCheckBox_toggled( bool checked )
     return;
   mHtml->beginCommand( tr( "Change Smart Breaks" ) );
   mHtml->setUseSmartBreaks( checked );
-  mHtml->loadHtml();
   mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mMaxDistanceSpinBox_valueChanged( double val )
@@ -782,6 +779,14 @@ void QgsLayoutHtmlWidget::mRadioManualSource_clicked( bool checked )
   mHtml->setContentMode( QgsLayoutItemHtml::ManualHtml );
   mHtml->loadHtml();
   mHtml->endCommand();
+  // the inactive source's editor must not stay editable — manual mode owns
+  // the HTML editor, URL mode owns the url input
+  if ( mHtmlEditor )
+    mHtmlEditor->setEnabled( true );
+  if ( mUrlLineEdit )
+    mUrlLineEdit->setEnabled( false );
+  if ( mFileToolButton )
+    mFileToolButton->setEnabled( false );
 }
 void QgsLayoutHtmlWidget::mRadioUrlSource_clicked( bool checked )
 {
@@ -791,6 +796,12 @@ void QgsLayoutHtmlWidget::mRadioUrlSource_clicked( bool checked )
   mHtml->setContentMode( QgsLayoutItemHtml::Url );
   mHtml->loadHtml();
   mHtml->endCommand();
+  if ( mHtmlEditor )
+    mHtmlEditor->setEnabled( false );
+  if ( mUrlLineEdit )
+    mUrlLineEdit->setEnabled( true );
+  if ( mFileToolButton )
+    mFileToolButton->setEnabled( true );
 }
 void QgsLayoutHtmlWidget::mInsertExpressionButton_clicked() {}
 void QgsLayoutHtmlWidget::mReloadPushButton_clicked()

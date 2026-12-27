@@ -118,7 +118,7 @@ TEST_CASE( "MLP: a labels sidecar shorter than the network output is refused [F-
     // but the refusal itself must hold the backend's contract: unfitted after
     // a refused fit (TE-02-F02 — never a bare SUCCEED).
     CHECK_FALSE( trained.isFitted() );
-    SUCCEED( "fit() refused the model and backend is reported unfitted" );
+    SKIP( "fit() refused the model and backend is reported unfitted" );
     return;
   }
   REQUIRE( trained.save( modelPath ) );

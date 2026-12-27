@@ -1218,7 +1218,10 @@ void QgsExpressionBuilderWidget::exportUserExpressions_pressed()
     return;
   }
 
-  if ( jsonFile.write( exportJson.toJson() ) < 0 )
+  const QByteArray payload = exportJson.toJson();
+  // a short write is NOT negative: disk-full / quota exhaustion can consume
+  // part of the payload and still report success-length minus the tail
+  if ( jsonFile.write( payload ) != payload.size() )
   {
     QMessageBox::warning( this, tr( "Export user expressions" ), tr( "Error while writing the expressions file." ) );
     return;

@@ -4,6 +4,7 @@
 // that own those seams (main.cpp / main_window.cpp).
 #include <filesystem>
 #include "platform/portable.h"
+#include "platform/jsonio.h"
 #include "safe_mode.h"
 
 #include "autosave_store.h" // writeFileSyncAtomic
@@ -118,11 +119,7 @@ SafeModeRequest SafeMode::readRequestMarker( const std::string &sessionDir )
   buffer << in.rdbuf();
 
   Json::Value root;
-  Json::CharReaderBuilder builder;
-  builder[ "collectComments" ] = false;
-  std::istringstream stream( buffer.str() );
-  std::string errors;
-  if ( !Json::parseFromStream( builder, stream, &root, &errors ) || !root.isObject() )
+  if ( !sicnu::jsonio::parseBounded( buffer.str(), root, nullptr ) || !root.isObject() )
     return request; // corrupted → invalid, never fatal (D-003)
   const Json::Value &schema = root[ "schema" ];
   if ( !schema.isString() || schema.asString() != kSafeModeSchema )

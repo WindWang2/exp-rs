@@ -1,5 +1,6 @@
 // governance_tools.cpp — see governance_tools.h for the contract.
 #include "geospatial/util/atomic_fs.h"
+#include "platform/jsonio.h"
 #include "geospatial/util/url_redaction.h"
 #include "governance_tools.h"
 
@@ -102,10 +103,9 @@ Json::Value jsonFromQt( const QJsonObject &object )
 {
     const QByteArray raw = QJsonDocument( object ).toJson( QJsonDocument::Compact );
     Json::Value parsed;
-    Json::CharReaderBuilder builder;
-    std::string errors;
-    std::istringstream stream( raw.toStdString() );
-    if ( Json::parseFromStream( builder, stream, &parsed, &errors ) )
+    // bounded parse even though the bytes come from Qt's own serializer —
+    // the object graph they encode may originate in a deep hand-edited file
+    if ( sicnu::jsonio::parseBounded( std::string_view( raw.constData(), static_cast<std::size_t>( raw.size() ) ), parsed, nullptr ) )
         return parsed;
     return Json::Value( Json::objectValue );
 }

@@ -334,6 +334,13 @@ void QgsMeshEditForceByLine::interpolateZValue( QgsMeshVertex &point, const QgsP
   }
   double distPoint = point.distance( otherPoint1 );
 
+  if ( totalDistance == 0 )
+  {
+    // coincident endpoints carry no gradient — the interpolation ratio is
+    // undefined; the shared endpoint z is the only honest answer
+    point.setZ( otherPoint1.z() );
+    return;
+  }
   point.setZ( otherPoint1.z() + ( otherPoint2.z() - otherPoint1.z() ) * distPoint / totalDistance );
 }
 

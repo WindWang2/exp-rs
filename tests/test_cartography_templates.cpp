@@ -319,8 +319,7 @@ TEST_CASE( "Catalog index drift: generated index matches the committed file",
     // once for every intentional regeneration — the mode must be a clean
     // no-op write, never a self-inflicted failure.
     writeJson( path, generated );
-    WARN( "SICNU_CARTOGRAPHY_REGENERATE_INDEX set: index.json rewritten, drift comparison skipped" );
-    return;
+    SKIP( "SICNU_CARTOGRAPHY_REGENERATE_INDEX set: index.json rewritten, drift comparison skipped" );
   }
 
   REQUIRE( !committed.isNull() );

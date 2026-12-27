@@ -375,6 +375,12 @@ class SampleFeaturesTool final : public SpatialTool
       {
         for ( const auto &name : input["fields"] )
         {
+          // asString() on object/array elements throws Json::LogicError out
+          // of the MCP boundary as an unclassified error — malformed input
+          // is a typed INVALID_PARAMETER instead
+          if ( !name.isString() )
+            return SpatialToolResult::failure( "fields entries must be strings", "INVALID_PARAMETER",
+                                               "validation" );
           const int idx = defn->GetFieldIndex( name.asString().c_str() );
           if ( idx >= 0 )
             fieldIndices.push_back( idx );

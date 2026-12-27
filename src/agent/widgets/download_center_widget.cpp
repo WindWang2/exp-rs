@@ -231,6 +231,11 @@ void DownloadCenterWidget::loadHistory()
     QFile file( m_storePath );
     if ( !file.open( QIODevice::ReadOnly ) )
         return; // no history yet — a fresh store, not an error
+    // the store path is user-overridable — a corrupted/replaced/redirected
+    // file must not be slurped unbounded into memory
+    constexpr qint64 kMaxHistoryBytes = 16 * 1024 * 1024;
+    if ( file.size() > kMaxHistoryBytes )
+        return;
     const QJsonDocument doc = QJsonDocument::fromJson( file.readAll() );
     file.close();
     const QJsonObject root = doc.object();
