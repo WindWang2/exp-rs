@@ -143,6 +143,11 @@ double queryExportDpi( QgsLayout *layout, QWidget *parent, bool isRaster )
     if ( isRaster )
     {
         double wPx = 0.0, hPx = 0.0;
+        // Compute the real pixel estimate first: the edge limit is only
+        // meaningful against the actual page dimensions, and an extreme
+        // aspect ratio can keep the 4 GiB byte budget under its cap while
+        // one edge alone blows past the QImage dimension guard.
+        const qint64 bytes = estimateImageExportBytes( layout, dpi, &wPx, &hPx );
         if ( !std::isfinite( wPx ) || !std::isfinite( hPx )
              || wPx > kMaxImageEdgePixels || hPx > kMaxImageEdgePixels )
         {
@@ -154,7 +159,6 @@ double queryExportDpi( QgsLayout *layout, QWidget *parent, bool isRaster )
                                       .arg( qRound( kMaxImageEdgePixels ) ) );
             return -1.0;
         }
-        const qint64 bytes = estimateImageExportBytes( layout, dpi );
         if ( bytes > kMaxExportBytes )
         {
             QMessageBox::warning( parent, QObject::tr( "Export Too Large" ),

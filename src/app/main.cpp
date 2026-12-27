@@ -331,6 +331,11 @@ int main(int argc, char *argv[])
             Json::StreamWriterBuilder builder;
             builder["indentation"] = "  ";
             std::cout << Json::writeString(builder, tools) << std::endl;
+            // UI3-02-F11: same standard teardown as the MCP/GUI chains — the
+            // query paths used to delete the QApplication without exitQgis(),
+            // dropping auth/provider/GDAL cleanup into static destruction.
+            QThreadPool::globalInstance()->waitForDone( 5000 );
+            QgsApplication::exitQgis();
             delete app;
             return 0;
         }
@@ -341,6 +346,8 @@ int main(int argc, char *argv[])
                           << t.name << " - " << t.displayName << "\n  "
                           << t.description << std::endl;
             }
+            QThreadPool::globalInstance()->waitForDone( 5000 );
+            QgsApplication::exitQgis();
             delete app;
             return 0;
         }
@@ -978,7 +985,15 @@ int main(int argc, char *argv[])
     // shutdown ordering is unaffected by the coordinator (process-lifetime
     // singleton, checkpoint saves are atomic).
     sicnu::TaskCenter::instance().shutdown();
-    sicnu::jobs::JobEngine::instance().shutdown();
+    // X-UI-07-F03: shutdown() returns the count of workers still stuck past
+    // its join deadline (detached, possibly unwinding). Tearing down
+    // TaskCenter/plugin/Qt state underneath such a thread repeats the
+    // #177 use-after-free shape — fail closed like the study drain above.
+    if ( sicnu::jobs::JobEngine::instance().shutdown() > 0 )
+    {
+        std::fputs( "GUI shutdown refused: JobEngine workers stuck at teardown\n", stderr );
+        std::_Exit( EXIT_FAILURE );
+    }
     // Plugin shutdown BEFORE widget/app destruction (#747, CLI ShutdownGuard
     // parity): drain executor pools first (above), then quiesce + revoke +
     // dlclose every exprs plugin while the full Qt/widget world is alive —
