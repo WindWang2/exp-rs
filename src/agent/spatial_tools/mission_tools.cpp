@@ -17,6 +17,7 @@
 #include "app/workbench/mission_projection.h"
 
 #include <QDateTime>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QStringList>
 

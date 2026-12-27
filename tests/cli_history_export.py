@@ -160,19 +160,20 @@ def main():
     check("prune --apply --dry-run conflict exits 6", code == EXIT_INVALID_INPUT, f"exit={code}")
 
     # ── prune: --apply honours the plan and the pin exemption ───────────
-    conn = sqlite3.connect(db)
-    conn.execute(
-        "UPDATE sicnu_run_record SET pinned_at_ms = 1 WHERE execution_id IN "
-        "(SELECT execution_id FROM sicnu_run_record WHERE pinned_at_ms <= 0 "
-        "ORDER BY finished_at_ms ASC LIMIT 1)")
-    conn.commit()
-    conn.close()
+    # The fixture seeds exactly one old unpinned row (task-old-completed),
+    # one old pinned row and two recent rows. Leave that candidate unpinned
+    # here: pinning it before --apply would make the destructive path a no-op
+    # and turn this end-to-end test vacuous.
     code, env, _, _ = run_fixture(fixture, "prune", db, "--older-than=90", "--apply")
     check("prune apply exits 0", code == EXIT_OK, f"exit={code}")
     deleted = (env or {}).get("data", {}).get("deleted")
-    check("prune apply reports deleted", isinstance(deleted, int), str(env))
+    check("prune apply deletes the old unpinned candidate", isinstance(deleted, int) and deleted >= 1,
+          str(env))
     conn = sqlite3.connect(db)
     remaining_count = conn.execute("SELECT COUNT(*) FROM sicnu_run_record").fetchone()[0]
+    old_candidate_left = conn.execute(
+        "SELECT COUNT(*) FROM sicnu_run_record WHERE execution_id = 'task-old-completed'"
+    ).fetchone()[0]
     old_unpinned_left = conn.execute(
         "SELECT COUNT(*) FROM sicnu_run_record WHERE pinned_at_ms <= 0 "
         "AND finished_at_ms < (strftime('%s','now') * 1000 - 90 * 86400000)"
@@ -181,8 +182,10 @@ def main():
         "SELECT COUNT(*) FROM sicnu_run_record WHERE pinned_at_ms > 0").fetchone()[0]
     conn.close()
     check("prune apply removed exactly the candidates",
-          remaining_count == before - deleted,
+          isinstance(deleted, int) and remaining_count == before - deleted,
           f"remaining={remaining_count} before={before} deleted={deleted}")
+    check("prune apply removed the seeded candidate row", old_candidate_left == 0,
+          str(old_candidate_left))
     check("prune apply leaves no old unpinned row", old_unpinned_left == 0,
           str(old_unpinned_left))
     check("prune apply keeps pinned rows", pinned_left >= 1, str(pinned_left))

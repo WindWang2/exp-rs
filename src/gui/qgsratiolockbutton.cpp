@@ -17,6 +17,7 @@
 
 #include "qgis.h"
 #include "qgsapplication.h"
+#include "qgsguiutils.h"
 #include "qgssvgcache.h"
 
 #include <QApplication>
@@ -34,7 +35,8 @@ using namespace Qt::StringLiterals;
 QgsRatioLockButton::QgsRatioLockButton( QWidget *parent )
   : QToolButton( parent )
 {
-  setMinimumSize( QSize( 24, 24 ) );
+  const int minSize = QgsGuiUtils::scaleIconSize( 24 );
+  setMinimumSize( QSize( minSize, minSize ) );
   setMaximumWidth( fontMetrics().horizontalAdvance( '0' ) * 3 );
   setCheckable( true );
   setAutoRaise( true );

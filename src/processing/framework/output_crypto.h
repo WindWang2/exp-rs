@@ -185,8 +185,9 @@ public:
     /// Whether the backend can run right now (probed once per process).
     virtual bool available() = 0;
     /// Encrypt @p plainPath → @p ctPath under @p encKey with @p nonce as the
-    /// CTR IV. Empty string = success, else a caller-safe message. The key
-    /// MUST NOT reach argv, logs, or disk (implementation contract).
+    /// CTR IV. Paths are UTF-8 byte strings (the repo-wide std::string path
+    /// convention). Empty string = success, else a caller-safe message. The
+    /// key MUST NOT reach argv, logs, or disk (implementation contract).
     virtual std::string encryptFile( const std::string &plainPath, const std::string &ctPath,
                                      const SecureBytes &encKey, const std::array<uint8_t, 16> &nonce ) = 0;
     /// Inverse of encryptFile (CTR: no padding, sizes must match).

@@ -946,7 +946,14 @@ bool QgsRasterProjector::extentSize( const QgsCoordinateTransform &ct, const Qgs
   QgsCoordinateTransform extentTransform = ct;
   extentTransform.setBallparkTransformsAreAppropriate( true );
 
-  destExtent = extentTransform.transformBoundingBox( srcExtent );
+  try
+  {
+    destExtent = extentTransform.transformBoundingBox( srcExtent );
+  }
+  catch ( const QgsCsException & )
+  {
+    return false;
+  }
 
   // We reproject pixel rectangle from 9 points matrix of source extent, of course, it gives
   // bigger xRes,yRes than reprojected edges (envelope)

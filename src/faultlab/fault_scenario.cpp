@@ -7,6 +7,7 @@
 
 #include "fault_fixtures.h"
 #include "fault_registry.h"
+#include "platform/portable.h"
 
 #include <json/json.h>
 
@@ -511,7 +512,7 @@ FaultResult<FaultScenario> loadFaultScenario( const Value &doc )
 
 FaultResult<FaultScenario> loadFaultScenarioFile( const std::string &path )
 {
-    std::ifstream stream( path, std::ios::binary );
+    std::ifstream stream( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
     if ( !stream )
     {
         return makeError<FaultScenario>( "faultlab.scenario_unreadable",

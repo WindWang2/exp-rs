@@ -170,6 +170,27 @@ TEST_CASE( "in-memory backend applies the full filter vocabulary with honest pag
   REQUIRE( temporalResult.records.size() == 1 );
   CHECK( temporalResult.records[0].id == "a" );
 
+  // Range-only records use the same half-open algebra: endpoint touching is
+  // not overlap, while a true mid-window overlap still matches (#2978).
+  AssetRecord rangeOnly = recordWith( "range", "", 1.0, true );
+  rangeOnly.startUtc = "2024-01-10T00:00:00Z";
+  rangeOnly.endUtc = "2024-02-10T00:00:00Z";
+  const CatalogService rangeService = catalogServiceOverRecords( { rangeOnly } );
+  CatalogQuery touchesEnd;
+  touchesEnd.temporalStartUtc = "2024-01-01T00:00:00Z";
+  touchesEnd.temporalEndUtc = "2024-01-10T00:00:00Z";
+  CHECK( rangeService.searchAll( touchesEnd ).records.empty() );
+  CatalogQuery touchesStart;
+  touchesStart.temporalStartUtc = "2024-02-10T00:00:00Z";
+  touchesStart.temporalEndUtc = "2024-03-01T00:00:00Z";
+  CHECK( rangeService.searchAll( touchesStart ).records.empty() );
+  CatalogQuery overlaps;
+  overlaps.temporalStartUtc = "2024-01-01T00:00:00Z";
+  overlaps.temporalEndUtc = "2024-01-11T00:00:00Z";
+  const CatalogService::SearchAllResult overlapResult = rangeService.searchAll( overlaps );
+  REQUIRE( overlapResult.records.size() == 1 );
+  CHECK( overlapResult.records[0].id == "range" );
+
   // Undated records fail temporal filters — never silently included.
   AssetRecord undated = recordWith( "u", "", 1.0, true );
   const CatalogService undatedService = catalogServiceOverRecords( { undated } );

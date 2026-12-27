@@ -163,7 +163,7 @@ void QgsMergeAttributesDialog::setAttributeTableConfig( const QgsAttributeTableC
 void QgsMergeAttributesDialog::createTableWidgetContents( bool skipAll )
 {
   //get information about attributes from vector layer
-  if ( !mVectorLayer )
+  if ( !mVectorLayer || !mVectorLayer->dataProvider() )
   {
     return;
   }
@@ -620,6 +620,9 @@ QVariant QgsMergeAttributesDialog::featureAttribute( QgsFeatureId featureId, int
 
 void QgsMergeAttributesDialog::setAllAttributesFromFeature( QgsFeatureId featureId )
 {
+  if ( !mVectorLayer || !mVectorLayer->dataProvider() )
+    return;
+
   for ( int i = 0; i < mTableWidget->columnCount(); ++i )
   {
     QComboBox *currentComboBox = qobject_cast<QComboBox *>( mTableWidget->cellWidget( 0, i ) );

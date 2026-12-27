@@ -11,6 +11,7 @@
 #include "processing/framework/output_catalog.h"
 #include "processing/framework/output_export.h"
 #include "processing/framework/output_retention.h"
+#include "runtime/observability/fault_registry.h"
 
 #include <QFile>
 #include <QTemporaryDir>
@@ -153,6 +154,68 @@ TEST_CASE( "a mid-batch failure rolls every move back", "[outputs][retention_arc
     sicnu::outputs::ArchiveLedger ledger;
     REQUIRE( sicnu::outputs::loadArchiveLedger( ledgerPathFor( dir ), ledger ) );
     REQUIRE( ledger.entries.empty() );
+}
+
+TEST_CASE( "an archive rollback failure retains the recovery journal",
+           "[outputs][retention_archive][fault]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const std::string coldDir = dir.filePath( "cold" ).toStdString();
+    std::vector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( dir, "task-1", "asset-a", "a.tif", "AAA" ) );
+    records.push_back( makeRecord( dir, "task-2", "asset-b", "b.tif", "BBB" ) );
+    REQUIRE( fs::create_directories( fs::path( coldDir ) ) );
+    REQUIRE( fs::create_directories( fs::path( coldDir ) / "asset-b-b.tif" ) );
+
+    sicnu::outputs::ArchiveResult result;
+    {
+        const sicnu::runtime::observability::fault::ArmedFault fault(
+            { "output_retention.rollbackRename", sicnu::runtime::observability::fault::Mode::NextN, 1, {} } );
+        result = sicnu::outputs::archiveOutputs( records, makeRequest( dir ), ledgerPathFor( dir ) );
+    }
+
+    REQUIRE( !result.ok );
+    CHECK( result.rolledBack == 0 );
+    CHECK( result.error.find( "transaction journal retained for recovery" ) != std::string::npos );
+    CHECK( fs::exists( fs::path( coldDir ) / ".archive-journal.json" ) );
+    // The injected reverse-rename failure leaves the first file on the cold
+    // side; the journal is the only durable evidence needed to reconcile it.
+    CHECK_FALSE( fs::exists( fs::path( records[0].path ) ) );
+    CHECK( fs::exists( fs::path( coldDir ) / "asset-a-a.tif" ) );
+}
+
+TEST_CASE( "a restore rollback failure retains the recovery journal",
+           "[outputs][retention_archive][fault]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    std::vector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( dir, "task-1", "asset-a", "a.tif", "AAA" ) );
+    records.push_back( makeRecord( dir, "task-1", "asset-b", "b.tif", "BBB" ) );
+    const std::string ledgerPath = ledgerPathFor( dir );
+    const sicnu::outputs::ArchiveResult archived =
+        sicnu::outputs::archiveOutputs( records, makeRequest( dir ), ledgerPath );
+    REQUIRE( archived.ok );
+    const std::string coldDir = dir.filePath( "cold" ).toStdString();
+
+    // Remove the second cold payload out-of-band: the restore moves asset-a,
+    // then fails on asset-b and must roll asset-a back. The armed fault makes
+    // that reverse rename fail through the production rollback branch.
+    fs::remove( fs::path( coldDir ) / "asset-b-b.tif" );
+    sicnu::outputs::RestoreResult result;
+    {
+        const sicnu::runtime::observability::fault::ArmedFault fault(
+            { "output_retention.rollbackRename", sicnu::runtime::observability::fault::Mode::NextN, 1, {} } );
+        result = sicnu::outputs::restoreOutputs( { "asset-a", "asset-b" }, ledgerPath,
+                                                 sicnu::outputs::RestoreRequest{} );
+    }
+
+    REQUIRE( !result.ok );
+    CHECK( result.rolledBack == 0 );
+    CHECK( result.error.find( "transaction journal retained for recovery" ) != std::string::npos );
+    CHECK( fs::exists( fs::path( coldDir ) / ".archive-journal.json" ) );
+    CHECK( fs::exists( fs::path( records[0].path ) ) );
 }
 
 TEST_CASE( "lineage-referenced outputs refuse archive unless forced",

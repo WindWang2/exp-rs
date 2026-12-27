@@ -140,7 +140,13 @@ void QgsMapToolFillRing::createFeature( const QgsGeometry &geometry, QgsFeatureI
     const QgsFeature ft1 = QgsVectorLayerUtils::createFeature( vlayer, geometry, f.attributes().toMap(), &context );
 
     // make feature compatible with layer
-    QgsFeature ft { QgsVectorLayerUtils::makeFeatureCompatible( ft1, vlayer ).at( 0 ) };
+    const QgsFeatureList compatible = QgsVectorLayerUtils::makeFeatureCompatible( ft1, vlayer );
+    if ( compatible.isEmpty() )
+    {
+      vlayer->destroyEditCommand();
+      return;
+    }
+    QgsFeature ft { compatible.at( 0 ) };
 
     bool res = false;
 

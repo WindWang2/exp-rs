@@ -8,7 +8,6 @@
 #include "data_manager.h"
 #include "derivation_record.h"
 #include "source_descriptor.h"
-#include "geospatial/util/url_redaction.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -461,15 +460,17 @@ std::optional<GovernedAsset> WorkspaceService::governedRowForSnapshot( const Ass
 {
     GovernedAsset row;
     row.assetId = snapshot.id().toString();
-    // OCR P1 #2849: this row persists into the governance SQLite store (and
-    // is what repro bundles / reports read back), so the locator is persisted
-    // in redacted form — token-only userinfo and presigned signature query
-    // values never reach the database. Redaction is deterministic, so two
-    // signed URLs of the same material still collapse onto one identity; the
-    // in-memory snapshot keeps its openable raw locator. Local paths are
-    // unchanged (redact is identity there).
-    const QString persistedLocator = QString::fromStdString(
-        sicnu::url::redact( snapshot.source().canonicalSource.toStdString() ) );
+    // OCR P1 #2849 / #2970: the row must carry the RAW canonical locator.
+    // Persistence-time secret separation is the store layer's job —
+    // GovernanceStore::upsertAssets sanitizeAssetSecrets files the real
+    // locator in the secure store and persists only the resolvable
+    // sicnu-ref redaction. Pre-applying the display redaction here (a
+    // one-way `***` mask with no sicnu-ref marker) destroyed the round
+    // trip: the masked text was archived as the "real" locator and
+    // credentials were unrecoverable after reopen. Display redaction
+    // (sicnu::url::redact) remains correct for outward artifacts like repro
+    // bundles — never for the persistence input.
+    const QString persistedLocator = snapshot.source().canonicalSource;
     // SourceKey itself is opaque; the identity text pairs provider and
     // canonical locator so the catalog can dedup on the same material.
     row.sourceKey = snapshot.source().providerKey + QLatin1Char( '|' ) + persistedLocator;

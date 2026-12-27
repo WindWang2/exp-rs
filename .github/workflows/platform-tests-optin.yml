@@ -33,7 +33,7 @@ on:
       targets:
         description: 'Test targets to build (the tier=platform membership)'
         required: false
-        default: 'test_platform_portability test_portability_source_contract test_plugin_host_process test_workflow_run_lock_r4 test_agent_ops_ui_smoke'
+        default: 'test_platform_portability test_portability_source_contract test_plugin_host_process test_workflow_run_lock_r4 test_agent_ops_ui_smoke test_cli_batch_manifest'
 
 # #1683: least privilege — nothing here publishes.
 permissions:

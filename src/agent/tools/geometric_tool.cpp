@@ -274,12 +274,12 @@ QJsonObject GeometricTool::auditGcpResiduals(const QJsonArray& gcpArray, double 
         m2 += delta * (r.total - mean);
     }
     const double stdDev = std::sqrt(m2 / (n - 1));
-    const double rmse = std::sqrt(std::accumulate(
+    const double sumSqTotal = std::accumulate(
         residuals.begin(), residuals.end(), 0.0,
-        [](double sum, const Residual& r) { return sum + r.total * r.total; }) / n);
+        [](double sum, const Residual& r) { return sum + r.total * r.total; });
+    const double rmse = std::sqrt(sumSqTotal / n);
 
     QJsonArray anomalies;
-    double sumSqAfterAll = rmse * rmse * n;
     for (const auto& r : residuals) {
         const double threeSigma = mean + 3.0 * stdDev;
         const bool statistical = r.total > threeSigma;
@@ -291,8 +291,9 @@ QJsonObject GeometricTool::auditGcpResiduals(const QJsonArray& gcpArray, double 
         anomaly.insert("residual_total", r.total);
         anomaly.insert("z_score", stdDev > 1e-12 ? (r.total - mean) / stdDev : 0.0);
         anomaly.insert("suggest_disable", true);
-        // Expected global RMSE with this point removed ( unbiased N-1 form).
-        const double sumSqAfter = sumSqAfterAll - r.total * r.total;
+        // Expected global RMSE with this point removed (unbiased N-1 form).
+        // Clamp against tiny negative cancellation when one outlier dominates (#2941).
+        const double sumSqAfter = std::max(0.0, sumSqTotal - r.total * r.total);
         const double rmseAfter = residuals.size() > 1
                                      ? std::sqrt(sumSqAfter / (residuals.size() - 1))
                                      : 0.0;

@@ -341,7 +341,11 @@ void QgsMetadataWidget::crsChanged()
     spatialExtentSelector->setEnabled( true );
     spatialExtentSelector->setOutputCrs( mCrs );
 
-    if ( mCrs == mLayer->crs() && mCrs == mLayer->dataProvider()->crs() )
+    if ( !mLayer->dataProvider() )
+    {
+      lblCurrentCrsStatus->setText( mCrs == mLayer->crs() ? tr( "Same as layer properties." ) : tr( "Does not match layer properties." ) );
+    }
+    else if ( mCrs == mLayer->crs() && mCrs == mLayer->dataProvider()->crs() )
     {
       lblCurrentCrsStatus->setText( tr( "Same as layer properties and provider." ) );
     }
@@ -404,12 +408,16 @@ void QgsMetadataWidget::removeSelectedAddress()
 
 void QgsMetadataWidget::fillCrsFromLayer()
 {
+  if ( !mLayer )
+    return;
   mCrs = mLayer->crs();
   crsChanged();
 }
 
 void QgsMetadataWidget::fillCrsFromProvider()
 {
+  if ( !mLayer || !mLayer->dataProvider() )
+    return;
   mCrs = mLayer->dataProvider()->crs();
   crsChanged();
 }

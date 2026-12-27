@@ -265,7 +265,7 @@ void QgsImageDropTextEdit::dropImage( const QImage &image, const QString &format
 void QgsImageDropTextEdit::dropLink( const QUrl &url )
 {
   QTextCursor cursor = textCursor();
-  cursor.insertHtml( u"<a href=\"%1\">%1</a>"_s.arg( url.toString() ) );
+  cursor.insertHtml( u"<a href=\"%1\">%1</a>"_s.arg( url.toString().toHtmlEscaped() ) );
 }
 
 ///@endcond

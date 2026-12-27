@@ -26,11 +26,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
 
-#include <unistd.h>
+#include "support/sicnu_test_portability.h"
 
 #include "cli/cli_commands.h"
 #include "cli/history_commands.h"
@@ -55,7 +56,7 @@ std::string uniqueDir()
 {
     return ( fs::temp_directory_path()
              / ( "sicnu-run-record-export-test-"
-                 + std::to_string( static_cast<int>( ::getpid() ) ) + "-"
+                 + std::to_string( sicnu_test::pid() ) + "-"
                  + std::to_string( g_dirCounter++ ) ) )
         .string();
 }
@@ -294,6 +295,35 @@ TEST_CASE( "exportRunHistory writes the operator path and rejects bad calls",
     CHECK_FALSE( noPath.ok );
 }
 
+TEST_CASE( "a failed staged export preserves the previous destination bytes",
+           "[run_record_export][atomic]" )
+{
+    if ( ::geteuid() == 0 )
+        return; // directory-write permissions do not constrain root
+    const std::string dir = uniqueDir();
+    const std::string db = seedStore( dir, "proj", {
+        makeRecord( "task-1", "rs:ndvi", "completed", 1000 ),
+    } );
+    RunRecordStore store;
+    REQUIRE( store.openReadOnly( db ) );
+    const std::vector<RunRecord> records = store.list( RunRecordFilter{} );
+    store.close();
+
+    const std::string out = ( fs::path( dir ) / "export.json" ).string();
+    {
+        std::ofstream existing( out, std::ios::binary | std::ios::trunc );
+        existing << "previous-complete-export";
+    }
+    fs::permissions( dir, fs::perms::owner_read | fs::perms::owner_exec,
+                     fs::perm_options::replace );
+    const RunHistoryExportResult result = sicnu::run_history::exportRunHistory(
+        records, "json", out, db );
+    fs::permissions( dir, fs::perms::owner_all, fs::perm_options::replace );
+
+    CHECK_FALSE( result.ok );
+    CHECK( fileText( out ) == "previous-complete-export" );
+}
+
 TEST_CASE( "csv cells neutralize spreadsheet formula prefixes",
            "[run_record_export]" )
 {
@@ -384,6 +414,21 @@ TEST_CASE( "prune plans are read-only, pin-exempt and default to 90 days",
     CHECK( defaulted.candidates.size() == plan.candidates.size() );
 }
 
+TEST_CASE( "prune rejects older-than values outside the bounded retention range",
+           "[run_record_export][overflow]" )
+{
+    const std::string dir = uniqueDir();
+    const std::string db = seedStore( dir, "proj", {
+        makeRecord( "task-old", "rs:ndvi", "completed", daysAgoMs( 100 ) ),
+    } );
+    constexpr long long kOverflowingDays =
+        std::numeric_limits<long long>::max() / ( 24LL * 3600 * 1000 ) + 1;
+    const RunHistoryPrunePlan plan = sicnu::run_history::planRunHistoryPrune(
+        db, kOverflowingDays, sicnu::run_history::runRecordNowMs() );
+    CHECK_FALSE( plan.readable );
+    CHECK( plan.error.find( "too large" ) != std::string::npos );
+}
+
 TEST_CASE( "apply deletes only the candidates; a pin after planning survives",
            "[run_record_export]" )
 {
@@ -432,22 +477,30 @@ TEST_CASE( "a failing prune rolls the whole store back", "[run_record_export]" )
 {
     const std::string dir = uniqueDir();
     const std::string db = seedStore( dir, "proj", {
-        makeRecord( "task-old", "rs:ndvi", "completed", daysAgoMs( 100 ) ),
+        // list() orders newest-first, so task-first is deleted before
+        // task-second although both are prune candidates.
+        makeRecord( "task-first", "rs:ndvi", "completed", daysAgoMs( 99 ) ),
+        makeRecord( "task-second", "rs:pca", "completed", daysAgoMs( 100 ) ),
     } );
     RunHistoryPrunePlan plan =
         sicnu::run_history::planRunHistoryPrune( db, 90, sicnu::run_history::runRecordNowMs() );
     REQUIRE( plan.readable );
-    REQUIRE( plan.candidates.size() == 1 );
+    REQUIRE( plan.candidates.size() == 2 );
 
-    // Sabotage: the table disappears between plan and apply — the DELETE
-    // fails, the transaction rolls back and nothing reports success.
+    // Inject failure only on the second DELETE. Without the transaction this
+    // leaves task-first committed-deleted and the test still cannot pass; with
+    // the documented transaction both rows survive the failed apply.
     {
         sqlite3 *raw = nullptr;
         REQUIRE( sqlite3_open_v2( db.c_str(), &raw, SQLITE_OPEN_READWRITE, nullptr )
                  == SQLITE_OK );
         char *error = nullptr;
-        REQUIRE( sqlite3_exec( raw, "DROP TABLE sicnu_run_record", nullptr, nullptr,
-                               &error )
+        REQUIRE( sqlite3_exec( raw,
+                               "CREATE TRIGGER fail_second_prune_delete BEFORE DELETE"
+                               " ON sicnu_run_record"
+                               " WHEN OLD.execution_id = 'task-second'"
+                               " BEGIN SELECT RAISE(FAIL, 'injected prune failure'); END",
+                               nullptr, nullptr, &error )
                  == SQLITE_OK );
         sqlite3_free( error );
         sqlite3_close( raw );
@@ -457,6 +510,12 @@ TEST_CASE( "a failing prune rolls the whole store back", "[run_record_export]" )
     CHECK_FALSE( result.ok );
     CHECK( result.deleted == 0 );
     CHECK( !result.error.empty() );
+
+    RunRecordStore store;
+    REQUIRE( store.openReadOnly( db ) );
+    CHECK( store.find( "task-first" ).has_value() );
+    CHECK( store.find( "task-second" ).has_value() );
+    store.close();
 }
 
 TEST_CASE( "commandHistoryExport speaks the ADR 0211 contract", "[run_record_export]" )

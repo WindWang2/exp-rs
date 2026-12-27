@@ -144,7 +144,8 @@
       "public_headers": [
         "*.h",
         "framework/rs_operator_context.h",
-        "framework/rs_operator_error.h"
+        "framework/rs_operator_error.h",
+        "framework/rs_param_validation.h"
       ],
       "targets": [
         "sicnu_operators_core"
@@ -432,6 +433,7 @@
         "framework/rs_operation_logger.h",
         "framework/rs_operator.h",
         "framework/rs_operator_registry.h",
+        "framework/rs_progress_callback.h",
         "framework/rs_schema.h",
         "rs/rs_operators_init.h",
         "rs/rs_product_import_plan.h",
@@ -973,7 +975,9 @@
         "src/agent_ops/ops_projection.h",
         "src/agent_ops/ops_types.h",
         "src/agent_ops/repair_approval.h",
+        "src/app/workbench/mission_projection.h",
         "src/app/workbench/mission_run_authority.h",
+        "src/app/workbench/mission_stage.h",
         "tool_catalog/agent_tool.h",
         "tool_catalog/agent_tool_catalog.h",
         "tool_catalog/meta_protocol_tools.h",

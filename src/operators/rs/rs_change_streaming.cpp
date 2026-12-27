@@ -1083,15 +1083,16 @@ Json::Value runChangeStreaming( const GdalDatasetWrapper &beforeDs,
     if ( beforeDs.hasGeoTransform() )
     {
         const auto gt = beforeDs.geoTransform();
-        double pixelArea = std::abs( gt[1] * gt[5] );
-        // Geographic CRS: |gt[1]|·|gt[5]| counts square DEGREES, not m². Convert
+        const double det = std::abs( gt[1] * gt[5] - gt[2] * gt[4] );
+        double pixelArea = det;
+        // Geographic CRS: |det(gt)| counts square DEGREES, not m². Convert
         // with scene-centre arc lengths (Snyder) so changedArea is always m²,
-        // matching the projected-CRS unit (#700).
+        // matching the projected-CRS unit (#700, #2940).
         if ( pixelArea > 0.0 && isGeographicCrs( beforeDs.projection() ) )
         {
             const double phiDeg = MathUtils::sceneCentreLatitudeDeg( gt, height );
             const auto arc = MathUtils::wgs84ArcAtLatitudeDeg( phiDeg );
-            pixelArea = std::abs( gt[1] ) * arc.perDegLon * std::abs( gt[5] ) * arc.perDegLat;
+            pixelArea = det * arc.perDegLon * arc.perDegLat;
         }
         else if ( pixelArea > 0.0 )
         {

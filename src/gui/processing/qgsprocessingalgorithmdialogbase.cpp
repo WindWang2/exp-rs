@@ -22,6 +22,7 @@
 #include "processing/qgsprocessingprovider.h"
 #include "qgsapplication.h"
 #include "qgsgui.h"
+#include "qgsguiutils.h"
 #include "qgshelp.h"
 #include "qgsjsonutils.h"
 #include "qgsmessagebar.h"
@@ -119,7 +120,8 @@ QgsProcessingAlgorithmDialogBase::QgsProcessingAlgorithmDialogBase( QWidget *par
   handleLayout->setContentsMargins( 0, 0, 0, 0 );
   mButtonCollapse = new QToolButton( splitterHandle );
   mButtonCollapse->setAutoRaise( true );
-  mButtonCollapse->setFixedSize( 12, 12 );
+  const int collapseButtonSize = QgsGuiUtils::scaleIconSize( 12 );
+  mButtonCollapse->setFixedSize( collapseButtonSize, collapseButtonSize );
   mButtonCollapse->setCursor( Qt::ArrowCursor );
   handleLayout->addWidget( mButtonCollapse );
   handleLayout->addStretch();

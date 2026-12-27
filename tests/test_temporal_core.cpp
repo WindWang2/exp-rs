@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDate>
 #include <QDir>
+#include <QFile>
 #include <QTemporaryDir>
 
 #include <json/json.h>
@@ -332,6 +333,19 @@ TEST_CASE( "Temporal collection ordering and duplicates", "[temporal][collection
             REQUIRE( reloaded.scenes().at( i ).path == paths.at( i ) );
             REQUIRE( reloaded.scenes().at( i ).time.iso == collection.scenes().at( i ).time.iso );
         }
+    }
+    SECTION( "oversize descriptors are rejected by the bounded file read" )
+    {
+        const QString jsonPath = dir.filePath( QStringLiteral( "oversize-collection.json" ) );
+        QFile sparse( jsonPath );
+        REQUIRE( sparse.open( QIODevice::WriteOnly ) );
+        REQUIRE( sparse.resize( 64 * 1024 * 1024 + 1 ) );
+        sparse.close();
+
+        TemporalCollection reloaded;
+        QString err;
+        CHECK_FALSE( TemporalCollection::load( jsonPath, &reloaded, &err ) );
+        CHECK( err.contains( QStringLiteral( "64 MiB size limit" ) ) );
     }
 }
 

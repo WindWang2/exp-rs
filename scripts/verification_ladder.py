@@ -289,27 +289,123 @@ def _repo_root_from_build_dir(build_dir: Path) -> Path | None:
     return None
 
 
+def _strip_cmake_comments(text: str) -> str:
+    """Blank `#` comments to spaces, preserving length and newlines.
+
+    Generated CTestTestfile.cmake headers carry `#` comment lines with the
+    source/build paths; a `#` outside quoted or [=[bracketed]=] arguments is
+    a CMake comment, not command text. Without stripping, a comment holding
+    an unmatched `add_test(` (e.g. inside a path) is read as an invocation
+    whose open paren swallows the real registrations that follow it."""
+    out = list(text)
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if char == '"':
+            i += 1
+            while i < len(text) and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+            i += 1
+            continue
+        if char == "[":
+            bracket = re.match(r"\[=*\[", text[i:])
+            if bracket:
+                close = "]" + "=" * (bracket.end() - 2) + "]"
+                end = text.find(close, i + bracket.end())
+                i = len(text) if end < 0 else end + len(close)
+                continue
+        if char == "#":
+            end = text.find("\n", i)
+            end = len(text) if end < 0 else end
+            for j in range(i, end):
+                out[j] = " "
+            i = end
+            continue
+        i += 1
+    return "".join(out)
+
+
+def _iter_add_test_invocations(text: str):
+    """Yield the raw argument text of every add_test(...) invocation.
+
+    A plain regex like `add_test\\s*\\((.*?)\\)` truncates at the first `)`
+    even when that paren sits inside a quoted or [=[bracketed]=] argument —
+    e.g. a build path containing `)` — silently dropping the executable
+    entries after it and letting a rebuild stale-resume. Scan with a small
+    quote/bracket-aware lexer instead."""
+    text = _strip_cmake_comments(text)
+    pos = 0
+    while True:
+        match = re.search(r"add_test\s*\(", text[pos:])
+        if not match:
+            return
+        i = pos + match.end()
+        start = i
+        depth = 1
+        while i < len(text) and depth:
+            char = text[i]
+            if char == '"':
+                i += 1
+                while i < len(text) and text[i] != '"':
+                    i += 2 if text[i] == "\\" else 1
+                i += 1
+                continue
+            if char == "[":
+                bracket = re.match(r"\[=*\[", text[i:])
+                if bracket:
+                    close = "]" + "=" * (bracket.end() - 2) + "]"
+                    end = text.find(close, i + bracket.end())
+                    i = len(text) if end < 0 else end + len(close)
+                    continue
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    yield text[start:i]
+            i += 1
+        pos = i
+
+
 def _registered_test_binaries(build_dir: Path) -> list[Path]:
-    """Executables the ctest registration actually runs — the TEST_EXECUTABLE
-    entries of the generated Catch2 discovery include files. #2795: the
-    resume identity previously covered only the registration TEXT, so an
-    edited-and-rebuilt test binary with an unchanged registration reused the
-    stale recorded pass."""
+    """Executables the ctest registration actually runs.
+
+    This covers both the TEST_EXECUTABLE entries of generated Catch2
+    discovery include files (#2795) and executable build-tree argv entries of
+    bare `add_test(...)` registrations (#2957). The latter is where generated
+    `$<TARGET_FILE:...>` CLI/fixture dependencies land; without them a rebuild
+    at unchanged registration text could stale-resume."""
     executables: set[Path] = set()
-    pattern = re.compile(r"TEST_EXECUTABLE\s+\[==\[(.*?)\]==\]")
+    include_pattern = re.compile(r"TEST_EXECUTABLE\s+\[==\[(.*?)\]==\]")
+    quoted_arg_pattern = re.compile(r'"((?:\\.|[^"\\])*)"')
     for base, _dirnames, filenames in os.walk(build_dir):
         for filename in filenames:
-            if not filename.endswith("_include.cmake"):
+            if not filename.endswith("_include.cmake") and filename != "CTestTestfile.cmake":
                 continue
             path = Path(base) / filename
             try:
                 text = path.read_text(errors="replace")
             except OSError:
                 continue
-            for match in pattern.finditer(text):
-                candidate = Path(match.group(1).strip())
-                if candidate.is_file():
-                    executables.add(candidate.resolve())
+            if filename.endswith("_include.cmake"):
+                for match in include_pattern.finditer(text):
+                    candidate = Path(match.group(1).strip())
+                    if candidate.is_file():
+                        executables.add(candidate.resolve())
+                continue
+            for invocation in _iter_add_test_invocations(text):
+                for argument in quoted_arg_pattern.finditer(invocation):
+                    candidate = Path(argument.group(1).replace('\\"', '"'))
+                    if not candidate.is_absolute():
+                        continue
+                    try:
+                        candidate.relative_to(build_dir)
+                    except ValueError:
+                        continue
+                    if candidate.is_file() and (
+                            os.access(candidate, os.X_OK)
+                            or candidate.suffix.lower() == ".exe"):
+                        executables.add(candidate.resolve())
     return sorted(executables)
 
 

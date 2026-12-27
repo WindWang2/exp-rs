@@ -1554,7 +1554,7 @@ bool QgsRasterLayer::defaultContrastEnhancementSettings( QgsContrastEnhancement:
   }
   else if ( dynamic_cast<QgsMultiBandColorRenderer *>( renderer() ) )
   {
-    if ( QgsRasterBlock::typeSize( dataProvider()->sourceDataType( 1 ) ) == 1 )
+    if ( dataProvider() && QgsRasterBlock::typeSize( dataProvider()->sourceDataType( 1 ) ) == 1 )
     {
       key = u"multiBandSingleByte"_s;
       defaultAlg = QgsContrastEnhancement::contrastEnhancementAlgorithmString( MULTIPLE_BAND_SINGLE_BYTE_ENHANCEMENT_ALGORITHM );

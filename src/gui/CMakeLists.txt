@@ -2013,12 +2013,276 @@ if(ENABLE_LTO)
     COMPILE_OPTIONS "-fno-lto")
 endif()
 
-if(NOT LIBRARY_TYPE EQUAL STATIC)
-  win32_version_info("QGIS GUI Library" "qgis_gui" QGIS_GUI_SRCS)
-endif()
-add_library(qgis_gui ${LIBRARY_TYPE}
-  ${QGIS_GUI_SRCS} ${QGIS_GUI_HDRS} ${QGIS_GUI_PRIVATE_HDRS}
+
+# =============================================================================
+# Phase 7 Display & UI Interaction Layer split:
+# Partition finalized QGIS_GUI_SRCS into 8 coherent functional-domain OBJECT
+# sub-targets while keeping qgis_gui 100% backward compatible (0 direct .cpp
+# sources, identical GUI_EXPORT / qgis_gui_EXPORTS, PIC ON, AUTOMOC deduped).
+# =============================================================================
+set(RS_GUI_CANVAS_MAPTOOLS_SRCS "")
+set(RS_GUI_LAYERTREE_BROWSER_SRCS "")
+set(RS_GUI_SYMBOLOGY_STYLING_SRCS "")
+set(RS_GUI_ATTRIBUTETABLE_FORMS_SRCS "")
+set(RS_GUI_LAYOUT_ELEVATION_SRCS "")
+set(RS_GUI_PROCESSING_MODELER_SRCS "")
+set(RS_GUI_RASTER_VECTOR_DIALOGS_SRCS "")
+set(RS_GUI_CORE_WIDGETS_SRCS "")
+
+foreach(_src IN LISTS QGIS_GUI_SRCS)
+  if(_src MATCHES "^(maptools|annotations|inputcontroller|actions|locator|sensor)/")
+    list(APPEND RS_GUI_CANVAS_MAPTOOLS_SRCS "${_src}")
+  elseif(_src MATCHES "^(layertree|providers|auth|stac)/")
+    list(APPEND RS_GUI_LAYERTREE_BROWSER_SRCS "${_src}")
+  elseif(_src MATCHES "^(symbology|labeling|effects|callouts|numericformats|plot)/")
+    list(APPEND RS_GUI_SYMBOLOGY_STYLING_SRCS "${_src}")
+  elseif(_src MATCHES "^(editorwidgets|attributetable|attributeformconfig|tableeditor)/")
+    list(APPEND RS_GUI_ATTRIBUTETABLE_FORMS_SRCS "${_src}")
+  elseif(_src MATCHES "^(layout|elevation|proj)/")
+    list(APPEND RS_GUI_LAYOUT_ELEVATION_SRCS "${_src}")
+  elseif(_src MATCHES "^(processing|history)/")
+    list(APPEND RS_GUI_PROCESSING_MODELER_SRCS "${_src}")
+  elseif(_src MATCHES "^(raster|vector|ogr|mesh|pointcloud|tiledscene|vectortile)/")
+    list(APPEND RS_GUI_RASTER_VECTOR_DIALOGS_SRCS "${_src}")
+  elseif(_src MATCHES "^(devtools|settings)/" OR _src MATCHES "external/qwt" OR _src MATCHES "src/stubs/Qsci" OR _src MATCHES "^antigravity_")
+    list(APPEND RS_GUI_CORE_WIDGETS_SRCS "${_src}")
+  elseif(_src MATCHES "(mapcanvas|maptool|mapmouse|rubberband|vertexmarker|panning|magnifier|scalecombobox|mapoverview|maptip|snapping|advanceddigitizing|geometryrubberband|highlight)")
+    list(APPEND RS_GUI_CANVAS_MAPTOOLS_SRCS "${_src}")
+  elseif(_src MATCHES "(browser|datasource|layertree|maplayer|sublayer|new.*layer|add.*layer|dataitem|provider|sourcewidget|connection)")
+    list(APPEND RS_GUI_LAYERTREE_BROWSER_SRCS "${_src}")
+  elseif(_src MATCHES "(color|symbol|ramp|style|gradient|legend|renderer|opacity|blend|font|format|callout|label|pen|brush|effect)")
+    list(APPEND RS_GUI_SYMBOLOGY_STYLING_SRCS "${_src}")
+  elseif(_src MATCHES "(attribute|feature|field|form|expression|relation|filter|query|sql|search|validator|editor|table)")
+    list(APPEND RS_GUI_ATTRIBUTETABLE_FORMS_SRCS "${_src}")
+  elseif(_src MATCHES "(layout|projection|crs|extent|coord|scale|elevation|temporal|3d|print|page|grid)")
+    list(APPEND RS_GUI_LAYOUT_ELEVATION_SRCS "${_src}")
+  elseif(_src MATCHES "(raster|vector|mesh|pointcloud|gdal|ogr|wms|wfs|wcs|stac|metadata|history|processing)")
+    list(APPEND RS_GUI_RASTER_VECTOR_DIALOGS_SRCS "${_src}")
+  else()
+    list(APPEND RS_GUI_CORE_WIDGETS_SRCS "${_src}")
+  endif()
+endforeach()
+
+set(RS_GUI_SUBTARGETS
+  rs_gui_canvas_maptools
+  rs_gui_layertree_browser
+  rs_gui_symbology_styling
+  rs_gui_attributetable_forms
+  rs_gui_layout_elevation
+  rs_gui_processing_modeler
+  rs_gui_raster_vector_dialogs
+  rs_gui_core_widgets
 )
+
+list(LENGTH QGIS_GUI_SRCS _rs_gui_total_expected)
+set(_rs_gui_total_assigned 0)
+foreach(_bucket_var IN ITEMS
+  RS_GUI_CANVAS_MAPTOOLS_SRCS
+  RS_GUI_LAYERTREE_BROWSER_SRCS
+  RS_GUI_SYMBOLOGY_STYLING_SRCS
+  RS_GUI_ATTRIBUTETABLE_FORMS_SRCS
+  RS_GUI_LAYOUT_ELEVATION_SRCS
+  RS_GUI_PROCESSING_MODELER_SRCS
+  RS_GUI_RASTER_VECTOR_DIALOGS_SRCS
+  RS_GUI_CORE_WIDGETS_SRCS
+)
+  list(LENGTH ${_bucket_var} _bucket_len)
+  if(_bucket_len EQUAL 0)
+    message(FATAL_ERROR "qgis_gui Phase 7 split: ${_bucket_var} is empty")
+  endif()
+  math(EXPR _rs_gui_total_assigned "${_rs_gui_total_assigned} + ${_bucket_len}")
+endforeach()
+if(NOT _rs_gui_total_assigned EQUAL _rs_gui_total_expected)
+  message(FATAL_ERROR
+    "qgis_gui Phase 7 split mismatch: assigned ${_rs_gui_total_assigned} vs expected ${_rs_gui_total_expected}")
+endif()
+
+# Compute orphan headers (QGIS_GUI_HDRS / QGIS_GUI_PRIVATE_HDRS with no matching
+# .cpp in QGIS_GUI_SRCS) so qgis_gui_autogen only mocs header-only Q_OBJECTs
+# while each rs_gui_* sub-target mocs its own .cpp/.h pairs exactly once.
+set(QGIS_GUI_ORPHAN_HDRS "")
+foreach(_hdr IN LISTS QGIS_GUI_HDRS QGIS_GUI_PRIVATE_HDRS)
+  string(REGEX REPLACE "\\.h$" ".cpp" _matching_cpp "${_hdr}")
+  if(NOT _matching_cpp IN_LIST QGIS_GUI_SRCS)
+    list(APPEND QGIS_GUI_ORPHAN_HDRS "${_hdr}")
+  endif()
+endforeach()
+
+if (WIN32)
+  include_directories(${CMAKE_SOURCE_DIR}/src/native/win)
+elseif (APPLE)
+  include_directories(${CMAKE_SOURCE_DIR}/src/native/mac)
+elseif (UNIX)
+  include_directories(${CMAKE_SOURCE_DIR}/src/native/linux)
+endif()
+
+find_package(Qt6 COMPONENTS SvgWidgets REQUIRED)
+if (WITH_QTWEBENGINE)
+  find_package(${QT_VERSION_BASE} COMPONENTS WebEngineWidgets REQUIRED)
+endif()
+
+function(_rs_gui_configure_subtarget target_name)
+  if (USE_PRECOMPILED_HEADERS)
+    target_precompile_headers(${target_name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${CMAKE_SOURCE_DIR}/src/core/qgis.h>)
+  endif()
+
+  set_target_properties(${target_name} PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    AUTOMOC ON
+    AUTOUIC OFF
+    UNITY_BUILD ${ENABLE_UNITY_BUILDS}
+  )
+
+  target_include_directories(${target_name} SYSTEM PUBLIC
+    ${CMAKE_SOURCE_DIR}/src/stubs
+    ${CMAKE_SOURCE_DIR}/external/qwt-6.3.0
+    ${QWT_INCLUDE_DIR}
+    ${QSCINTILLA_INCLUDE_DIR}
+  )
+
+  target_include_directories(${target_name} PUBLIC
+    ${CMAKE_SOURCE_DIR}/src/gui
+    ${CMAKE_SOURCE_DIR}/src/gui/actions
+    ${CMAKE_SOURCE_DIR}/src/gui/annotations
+    ${CMAKE_SOURCE_DIR}/src/gui/attributeformconfig
+    ${CMAKE_SOURCE_DIR}/src/gui/symbology
+    ${CMAKE_SOURCE_DIR}/src/gui/attributetable
+    ${CMAKE_SOURCE_DIR}/src/gui/auth
+    ${CMAKE_SOURCE_DIR}/src/gui/callouts
+    ${CMAKE_SOURCE_DIR}/src/gui/codeeditors
+    ${CMAKE_SOURCE_DIR}/src/gui/devtools
+    ${CMAKE_SOURCE_DIR}/src/gui/devtools/networklogger
+    ${CMAKE_SOURCE_DIR}/src/gui/editorwidgets
+    ${CMAKE_SOURCE_DIR}/src/gui/editorwidgets/core
+    ${CMAKE_SOURCE_DIR}/src/gui/effects
+    ${CMAKE_SOURCE_DIR}/src/gui/elevation
+    ${CMAKE_SOURCE_DIR}/src/gui/history
+    ${CMAKE_SOURCE_DIR}/src/gui/inputcontroller
+    ${CMAKE_SOURCE_DIR}/src/gui/labeling
+    ${CMAKE_SOURCE_DIR}/src/gui/layertree
+    ${CMAKE_SOURCE_DIR}/src/gui/layout
+    ${CMAKE_SOURCE_DIR}/src/gui/locator
+    ${CMAKE_SOURCE_DIR}/src/gui/maptools
+    ${CMAKE_SOURCE_DIR}/src/gui/mesh
+    ${CMAKE_SOURCE_DIR}/src/gui/numericformats
+    ${CMAKE_SOURCE_DIR}/src/gui/ogr
+    ${CMAKE_SOURCE_DIR}/src/gui/plot
+    ${CMAKE_SOURCE_DIR}/src/gui/processing
+    ${CMAKE_SOURCE_DIR}/src/gui/processing/models
+    ${CMAKE_SOURCE_DIR}/src/gui/proj
+    ${CMAKE_SOURCE_DIR}/src/gui/providers
+    ${CMAKE_SOURCE_DIR}/src/gui/providers/gdal
+    ${CMAKE_SOURCE_DIR}/src/gui/providers/mbtilesvectortiles
+    ${CMAKE_SOURCE_DIR}/src/gui/providers/ogr
+    ${CMAKE_SOURCE_DIR}/src/gui/providers/sensorthings
+    ${CMAKE_SOURCE_DIR}/src/gui/providers/vtpkvectortiles
+    ${CMAKE_SOURCE_DIR}/src/gui/pointcloud
+    ${CMAKE_SOURCE_DIR}/src/gui/raster
+    ${CMAKE_SOURCE_DIR}/src/gui/sensor
+    ${CMAKE_SOURCE_DIR}/src/gui/settings
+    ${CMAKE_SOURCE_DIR}/src/gui/stac
+    ${CMAKE_SOURCE_DIR}/src/gui/tableeditor
+    ${CMAKE_SOURCE_DIR}/src/gui/tiledscene
+    ${CMAKE_SOURCE_DIR}/src/gui/vector
+    ${CMAKE_SOURCE_DIR}/src/gui/vectortile
+
+    ${CMAKE_BINARY_DIR}/src/gui
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+
+  if (WITH_EPT)
+    target_include_directories(${target_name} PUBLIC
+      ${CMAKE_SOURCE_DIR}/src/gui/providers/ept
+    )
+  endif()
+
+  if (WITH_COPC)
+    target_include_directories(${target_name} PUBLIC
+      ${CMAKE_SOURCE_DIR}/src/gui/providers/copc
+    )
+  endif()
+
+  add_dependencies(${target_name} ui)
+
+  target_link_libraries(${target_name} PUBLIC
+    qgis_core
+    qgis_native
+    Qt::UiTools
+    Qt::Qml
+    Qt::QuickWidgets
+    Qt::Multimedia
+    Qt::MultimediaWidgets
+    Qt6::SvgWidgets
+  )
+
+  if (WITH_QTWEBENGINE)
+    target_link_libraries(${target_name} PUBLIC Qt::WebEngineWidgets)
+  endif()
+  if (WITH_QTGAMEPAD)
+    target_link_libraries(${target_name} PUBLIC Qt::Gamepad)
+  endif()
+  if (ENABLE_MODELTEST)
+    target_link_libraries(${target_name} PUBLIC Qt::Test)
+  endif()
+
+  target_compile_definitions(${target_name} PRIVATE
+    qgis_gui_EXPORTS
+    "CMAKE_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\""
+    "QT_NO_FOREACH"
+    "QWT_DLL"
+  )
+  if(WIN32)
+    target_compile_definitions(${target_name} PRIVATE "QSCINTILLA_DLL")
+  endif()
+
+  if(CLANG_TIDY_EXE)
+    set_target_properties(${target_name} PROPERTIES CXX_CLANG_TIDY "${DO_CLANG_TIDY}")
+  endif()
+endfunction()
+
+add_library(rs_gui_canvas_maptools OBJECT ${RS_GUI_CANVAS_MAPTOOLS_SRCS})
+_rs_gui_configure_subtarget(rs_gui_canvas_maptools)
+
+add_library(rs_gui_layertree_browser OBJECT ${RS_GUI_LAYERTREE_BROWSER_SRCS})
+_rs_gui_configure_subtarget(rs_gui_layertree_browser)
+
+add_library(rs_gui_symbology_styling OBJECT ${RS_GUI_SYMBOLOGY_STYLING_SRCS})
+_rs_gui_configure_subtarget(rs_gui_symbology_styling)
+
+add_library(rs_gui_attributetable_forms OBJECT ${RS_GUI_ATTRIBUTETABLE_FORMS_SRCS})
+_rs_gui_configure_subtarget(rs_gui_attributetable_forms)
+
+add_library(rs_gui_layout_elevation OBJECT ${RS_GUI_LAYOUT_ELEVATION_SRCS})
+_rs_gui_configure_subtarget(rs_gui_layout_elevation)
+
+add_library(rs_gui_processing_modeler OBJECT ${RS_GUI_PROCESSING_MODELER_SRCS})
+_rs_gui_configure_subtarget(rs_gui_processing_modeler)
+
+add_library(rs_gui_raster_vector_dialogs OBJECT ${RS_GUI_RASTER_VECTOR_DIALOGS_SRCS})
+_rs_gui_configure_subtarget(rs_gui_raster_vector_dialogs)
+
+add_library(rs_gui_core_widgets OBJECT ${RS_GUI_CORE_WIDGETS_SRCS})
+_rs_gui_configure_subtarget(rs_gui_core_widgets)
+
+set(QGIS_GUI_WIN32_RC_SRCS "")
+if(NOT LIBRARY_TYPE EQUAL STATIC)
+  win32_version_info("QGIS GUI Library" "qgis_gui" QGIS_GUI_WIN32_RC_SRCS)
+endif()
+
+# Backward-compatible aggregate qgis_gui library (0 direct .cpp sources).
+add_library(qgis_gui ${LIBRARY_TYPE}
+  $<TARGET_OBJECTS:rs_gui_canvas_maptools>
+  $<TARGET_OBJECTS:rs_gui_layertree_browser>
+  $<TARGET_OBJECTS:rs_gui_symbology_styling>
+  $<TARGET_OBJECTS:rs_gui_attributetable_forms>
+  $<TARGET_OBJECTS:rs_gui_layout_elevation>
+  $<TARGET_OBJECTS:rs_gui_processing_modeler>
+  $<TARGET_OBJECTS:rs_gui_raster_vector_dialogs>
+  $<TARGET_OBJECTS:rs_gui_core_widgets>
+  ${QGIS_GUI_ORPHAN_HDRS}
+  ${QGIS_GUI_WIN32_RC_SRCS}
+)
+
 if(QGISPOSTFIX)
   set_target_properties(qgis_gui PROPERTIES
     RUNTIME_OUTPUT_NAME qgis_gui${QGISPOSTFIX}
@@ -2104,29 +2368,19 @@ if (WITH_COPC)
   )
 endif()
 
-
 GENERATE_EXPORT_HEADER(
-   qgis_gui
-   BASE_NAME GUI
-   EXPORT_FILE_NAME qgis_gui.h
+  qgis_gui
+  BASE_NAME GUI
+  EXPORT_FILE_NAME qgis_gui.h
 )
 
 set(QGIS_GUI_HDRS ${QGIS_GUI_HDRS} ${CMAKE_CURRENT_BINARY_DIR}/qgis_gui.h)
 
-if (WIN32)
-  include_directories(${CMAKE_SOURCE_DIR}/src/native/win)
-elseif (APPLE)
-  include_directories(${CMAKE_SOURCE_DIR}/src/native/mac)
-elseif (UNIX)
-  include_directories(${CMAKE_SOURCE_DIR}/src/native/linux)
-endif()
-
-#generate unversioned libs for android
 if (NOT ANDROID)
   set_target_properties(qgis_gui PROPERTIES
     VERSION ${COMPLETE_VERSION}
     SOVERSION ${COMPLETE_VERSION}
-    )
+  )
 endif()
 
 # make sure that UI files will be processed first
@@ -2142,24 +2396,15 @@ target_link_libraries(qgis_gui
   Qt::QuickWidgets
   Qt::Multimedia
   Qt::MultimediaWidgets
-)
-
-find_package(Qt6 COMPONENTS SvgWidgets REQUIRED)
-target_link_libraries(qgis_gui
   Qt6::SvgWidgets
 )
 
 if (WITH_QTWEBENGINE)
-  find_package(${QT_VERSION_BASE} COMPONENTS WebEngineWidgets REQUIRED)
-  target_link_libraries(qgis_gui
-    Qt::WebEngineWidgets
-  )
+  target_link_libraries(qgis_gui Qt::WebEngineWidgets)
 endif()
 
 if (WITH_QTGAMEPAD)
-    target_link_libraries(qgis_gui
-      Qt::Gamepad
-    )
+  target_link_libraries(qgis_gui Qt::Gamepad)
 endif()
 
 if (FORCE_STATIC_LIBS)
@@ -2187,17 +2432,14 @@ if(ENABLE_MODELTEST)
   target_link_libraries(qgis_gui Qt::Test)
 endif()
 
-# We use private headers from core that need this
+#needed for global header editing
 target_compile_definitions(qgis_gui PRIVATE "CMAKE_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
 target_compile_definitions(qgis_gui PRIVATE "QT_NO_FOREACH")
-
 target_compile_definitions(qgis_gui PRIVATE "QWT_DLL")
-
 if(WIN32)
   target_compile_definitions(qgis_gui PRIVATE "QSCINTILLA_DLL")
 endif()
 
-# clang-tidy
 if(CLANG_TIDY_EXE)
   set_target_properties(
     qgis_gui PROPERTIES
@@ -2214,4 +2456,3 @@ install(TARGETS qgis_gui
   RUNTIME DESTINATION ${QGIS_BIN_DIR}
   LIBRARY DESTINATION ${QGIS_LIB_DIR}
   ARCHIVE DESTINATION ${QGIS_LIB_DIR})
-

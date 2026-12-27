@@ -366,6 +366,46 @@ def parse_cmake_gates(cmake_path: Path) -> set[str]:
     return win_excluded
 
 
+def map_test_targets(cmake: Path, root: Path) -> dict[str, set[str]]:
+    """Map test source files to the CMake targets that compile them.
+
+    The sicnu_add_* helpers implicitly compile `<target>.cpp`; scanning only
+    the macro invocation's explicit source tokens leaves those files without
+    an owner and has historically misclassified unconditional POSIX usage as
+    Windows-gated (#2967). Explicit tokens are still honored for helpers that
+    accept additional sources.
+    """
+    file_to_targets: dict[str, set[str]] = {}
+    if not cmake.is_file():
+        return file_to_targets
+    root_resolved = root.resolve()
+    text = cmake.read_text(errors="replace")
+    call_re = re.compile(
+        r"(sicnu_add_test|sicnu_add_dialog_test|sicnu_add_io_test|"
+        r"sicnu_add_source_contract_test|add_executable)\s*\(\s*([A-Za-z0-9_]+)"
+        r"([^)]*)\)", re.DOTALL)
+    implicit_helpers = {"sicnu_add_test", "sicnu_add_dialog_test",
+                        "sicnu_add_io_test", "sicnu_add_source_contract_test"}
+    for m in call_re.finditer(text):
+        macro, target, rest = m.group(1), m.group(2), m.group(3)
+        tokens = re.findall(r"[\w./\\-]+\.(?:cpp|cc|h|hpp)", rest)
+        if macro in implicit_helpers:
+            tokens.insert(0, f"{target}.cpp")
+        for token in tokens:
+            # tokens appear both cmake-dir-relative (`foo.cpp`) and
+            # repo-root-relative (`${CMAKE_SOURCE_DIR}/tests/foo.cpp`)
+            for base in (cmake.parent, cmake.parent.parent):
+                candidate = (base / token).resolve()
+                if candidate.is_file():
+                    try:
+                        rel = str(candidate.relative_to(root_resolved))
+                    except ValueError:
+                        continue
+                    file_to_targets.setdefault(rel, set()).add(target)
+                    break
+    return file_to_targets
+
+
 def build_includer_graph(root: Path) -> dict[str, set[str]]:
     """Map header path -> set of source files that include it (quoted form),
     so a support header inherits the gating of its consumers."""
@@ -430,38 +470,23 @@ def main() -> int:
     includers = build_includer_graph(root)
     winsock_adapted = winsock_adapted_files(root, includers)
 
-    # target names a file is compiled into (from CMakeLists SOURCES args)
-    file_to_targets: dict[str, set[str]] = {}
-    if cmake.is_file():
-        text = cmake.read_text(errors="replace")
-        call_re = re.compile(
-            r"(?:sicnu_add_test|sicnu_add_dialog_test|sicnu_add_io_test|"
-            r"sicnu_add_source_contract_test|add_executable)\s*\(\s*([A-Za-z0-9_]+)"
-            r"([^)]*)\)", re.DOTALL)
-        for m in call_re.finditer(text):
-            target, rest = m.group(1), m.group(2)
-            for token in re.findall(r"[\w./\\-]+\.(?:cpp|cc|h|hpp)", rest):
-                # tokens appear both cmake-dir-relative (`foo.cpp`) and
-                # repo-root-relative (`${CMAKE_SOURCE_DIR}/tests/foo.cpp`)
-                for base in (cmake.parent, cmake.parent.parent):
-                    candidate = (base / token).resolve()
-                    if candidate.is_file():
-                        try:
-                            rel = str(candidate.relative_to(root_resolved))
-                        except ValueError:
-                            continue
-                        file_to_targets.setdefault(rel, set()).add(target)
-                        break
+    # target names a file is compiled into (from CMakeLists SOURCES args plus
+    # the sicnu_add_* helpers' implicit <target>.cpp source)
+    file_to_targets = map_test_targets(cmake, root)
 
-    def windows_builds(rel: str) -> bool:
-        """True when any target compiling this file (directly, or via an
-        includer for headers) is outside NOT WIN32 regions."""
+    def target_gate_state(rel: str) -> str:
+        """`windows` when any consuming target is outside NOT WIN32 regions,
+        `gated` when every resolved consumer is NOT-WIN32-only, or `unknown`
+        when no consumer target can be resolved. Unknown is deliberately not
+        treated as gated: unresolved ownership must fail closed (#2967)."""
         files = [rel, *includers.get(rel, set())]
+        saw_target = False
         for f in files:
             for target in file_to_targets.get(f, set()):
+                saw_target = True
                 if target not in win_excluded_targets:
-                    return True
-        return False
+                    return "windows"
+        return "gated" if saw_target else "unknown"
 
     counts = {"unconditional_posix": 0, "windows_gated_posix": 0,
               "deferred_owned_posix": 0, "already_guarded": 0, "macro_gated": 0,
@@ -487,12 +512,15 @@ def main() -> int:
         if rel in exclusions:
             counts["deferred_owned_posix"] += 1
             entry["status"] = f"deferred: {exclusions[rel]}"
-        elif not windows_builds(rel):
-            counts["windows_gated_posix"] += 1
-            entry["status"] = "windows-gated target (NOT WIN32)"
         else:
-            counts["unconditional_posix"] += 1
-            entry["status"] = "UNCONDITIONAL"
+            gate_state = target_gate_state(rel)
+            if gate_state == "gated":
+                counts["windows_gated_posix"] += 1
+                entry["status"] = "windows-gated target (NOT WIN32)"
+            else:
+                counts["unconditional_posix"] += 1
+                entry["status"] = ("UNCONDITIONAL" if gate_state == "windows"
+                                   else "UNCONDITIONAL (target unresolved)")
         detail[rel] = entry
 
     print(f"unconditional_posix={counts['unconditional_posix']}")

@@ -16,9 +16,33 @@
 # Beyond jsoncpp this library compiles src/platform/digest.cpp into itself
 # so it does not grow another digest implementation or a downstream library
 # dependency (ADR 0218).
+#
+# Phase 4 modular split: organized into 4 independently compilable OBJECT
+# sub-targets (core / checks / packs / legacy_engine) while keeping
+# sicnu_verification 100% backward compatible.
 
-add_library( sicnu_verification STATIC
-    # --- core semantics: the lattice, the closed code table, canonical bytes
+# Same jsoncpp resolution chain as sicnu_contracts / sicnu_operators: the
+# canonical target when the vendored build provides one, pkg-config next, a
+# CONFIG package last.
+set( _SICNU_VERIFICATION_JSONCPP_INCLUDE_DIRS "" )
+if ( TARGET jsoncpp )
+    set( _SICNU_VERIFICATION_JSONCPP_TARGET jsoncpp )
+else()
+    find_package( PkgConfig QUIET )
+    if ( PkgConfig_FOUND )
+        pkg_check_modules( JSONCPP QUIET jsoncpp )
+    endif()
+    if ( JSONCPP_FOUND )
+        set( _SICNU_VERIFICATION_JSONCPP_INCLUDE_DIRS ${JSONCPP_INCLUDE_DIRS} )
+        set( _SICNU_VERIFICATION_JSONCPP_TARGET ${JSONCPP_LIBRARIES} )
+    else()
+        find_package( jsoncpp CONFIG QUIET )
+        set( _SICNU_VERIFICATION_JSONCPP_TARGET jsoncpp_lib )
+    endif()
+endif()
+
+# 1) Core semantics: lattice, closed code table, canonical JSON, evidence & sha256
+add_library( sicnu_verification_core OBJECT
     status_lattice.cpp
     failure_codes.cpp
     canonical_json.cpp
@@ -27,12 +51,13 @@ add_library( sicnu_verification STATIC
     evidence.cpp
     spec.cpp
     digest.cpp
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
+)
 
-    # --- runners: provider dispatch, budget enforcement, roll-up
+# 2) Runners & 7 scientific check families
+add_library( sicnu_verification_checks OBJECT
     check_runner.cpp
     report.cpp
-
-    # --- check families (one TU per family so a family can be read alone)
     checks_state.cpp
     checks_artifact.cpp
     checks_numeric.cpp
@@ -40,14 +65,18 @@ add_library( sicnu_verification STATIC
     checks_provenance.cpp
     checks_reproducibility.cpp
     checks_cross_output.cpp
+)
 
-    # --- composition and presentation
+# 3) Pack composition, builtin contract-derived packs & teaching/agent renderers
+add_library( sicnu_verification_packs OBJECT
     pack.cpp
     packs_builtin.cpp
     render_teaching.cpp
     render_agent.cpp
+)
 
-    # --- the ADR 0172 experiment verifier (moved from src/verify, ADR 0218)
+# 4) ADR 0172 experiment verifier (moved from src/verify, ADR 0218)
+add_library( sicnu_verification_legacy_engine OBJECT
     verify_status.cpp
     verify_locale.cpp
     verify_error_codes.cpp
@@ -57,9 +86,54 @@ add_library( sicnu_verification STATIC
     verify_levels.cpp
     verify_render.cpp
     projections.cpp
+)
 
-    # --- the repository's single sha256, compiled in (see header comment)
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
+set( _SICNU_VERIFICATION_SUBTARGETS
+    sicnu_verification_core
+    sicnu_verification_checks
+    sicnu_verification_packs
+    sicnu_verification_legacy_engine
+)
+
+foreach( _sub IN LISTS _SICNU_VERIFICATION_SUBTARGETS )
+    target_include_directories( ${_sub} PUBLIC ${CMAKE_SOURCE_DIR}/src )
+    if ( _SICNU_VERIFICATION_JSONCPP_INCLUDE_DIRS )
+        target_include_directories( ${_sub} SYSTEM PUBLIC ${_SICNU_VERIFICATION_JSONCPP_INCLUDE_DIRS} )
+    endif()
+    target_link_libraries( ${_sub} PUBLIC ${_SICNU_VERIFICATION_JSONCPP_TARGET} )
+    set_target_properties( ${_sub} PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        POSITION_INDEPENDENT_CODE ON
+    )
+endforeach()
+
+# packs_builtin.cpp derives packs from the scientific-contract registry, which
+# is the single source of truth for operator domains / scale offsets / NoData
+# and provenance expectations. Only sicnu_verification_packs needs it.
+target_link_libraries( sicnu_verification_packs PRIVATE sicnu_contracts )
+
+# Per-sub-target isolation guards: Qt-free / QGIS-free / GDAL-free / SQLite-free,
+# and non-pack sub-targets must not pull sicnu_contracts.
+foreach( _sub IN LISTS _SICNU_VERIFICATION_SUBTARGETS )
+    get_target_property( _sub_links ${_sub} LINK_LIBRARIES )
+    foreach( _forbidden Qt6::Core Qt6::Widgets qgis_core qgis_gui GDAL::GDAL SQLite::SQLite3 )
+        if ( _forbidden IN_LIST _sub_links )
+            message( FATAL_ERROR "${_sub} must remain Qt/QGIS/GDAL/SQLite-free — found '${_forbidden}'" )
+        endif()
+    endforeach()
+    if ( NOT _sub STREQUAL "sicnu_verification_packs" )
+        if ( sicnu_contracts IN_LIST _sub_links )
+            message( FATAL_ERROR "${_sub} must not link sicnu_contracts (isolated to sicnu_verification_packs)" )
+        endif()
+    endif()
+endforeach()
+
+add_library( sicnu_verification STATIC
+    $<TARGET_OBJECTS:sicnu_verification_core>
+    $<TARGET_OBJECTS:sicnu_verification_checks>
+    $<TARGET_OBJECTS:sicnu_verification_packs>
+    $<TARGET_OBJECTS:sicnu_verification_legacy_engine>
 )
 
 target_include_directories( sicnu_verification PUBLIC ${CMAKE_SOURCE_DIR}/src )
@@ -73,30 +147,11 @@ set_target_properties( sicnu_verification PROPERTIES
     POSITION_INDEPENDENT_CODE ON
 )
 
-# packs_builtin.cpp derives packs from the scientific-contract registry, which
-# is the single source of truth for operator domains / scale offsets / NoData
-# and provenance expectations. Reading the registry is the whole point: a copy
-# of those literals here would drift the moment a contract is corrected.
 target_link_libraries( sicnu_verification PRIVATE sicnu_contracts )
-
-# Same jsoncpp resolution chain as sicnu_contracts / sicnu_operators: the
-# canonical target when the vendored build provides one, pkg-config next, a
-# CONFIG package last.
-if ( TARGET jsoncpp )
-    target_link_libraries( sicnu_verification PUBLIC jsoncpp )
-else()
-    find_package( PkgConfig QUIET )
-    if ( PkgConfig_FOUND )
-        pkg_check_modules( JSONCPP QUIET jsoncpp )
-    endif()
-    if ( JSONCPP_FOUND )
-        target_include_directories( sicnu_verification SYSTEM PUBLIC ${JSONCPP_INCLUDE_DIRS} )
-        target_link_libraries( sicnu_verification PUBLIC ${JSONCPP_LIBRARIES} )
-    else()
-        find_package( jsoncpp CONFIG QUIET )
-        target_link_libraries( sicnu_verification PUBLIC jsoncpp_lib )
-    endif()
+if ( _SICNU_VERIFICATION_JSONCPP_INCLUDE_DIRS )
+    target_include_directories( sicnu_verification SYSTEM PUBLIC ${_SICNU_VERIFICATION_JSONCPP_INCLUDE_DIRS} )
 endif()
+target_link_libraries( sicnu_verification PUBLIC ${_SICNU_VERIFICATION_JSONCPP_TARGET} )
 
 # Layer guard — deliberately LAST in this file so it observes every link
 # declared above. The verifier core stays dependency-light (jsoncpp +

@@ -161,7 +161,9 @@ QFrame *RsClassifyFlowchartWidget::createStepCard( FlowStep step, const QString 
   topRow->setSpacing( 6 );
 
   auto *numBadge = new QLabel( num, card );
-  numBadge->setFixedSize( 20, 20 );
+  const int badgeSide = qMax( numBadge->fontMetrics().height() + 6,
+                              numBadge->fontMetrics().horizontalAdvance( num ) + 10 );
+  numBadge->setMinimumSize( badgeSide, badgeSide );
   numBadge->setAlignment( Qt::AlignCenter );
   numBadge->setProperty( "flowNum", QStringLiteral( "idle" ) );
   topRow->addWidget( numBadge );
@@ -194,7 +196,6 @@ QFrame *RsClassifyFlowchartWidget::createStepCard( FlowStep step, const QString 
   bottomRow->addWidget( metricLbl, 1 );
 
   auto *actBtn = new QPushButton( actionText, card );
-  actBtn->setFixedHeight( 24 );
   actBtn->setStyleSheet(
     QStringLiteral( "QPushButton { "
                     " "

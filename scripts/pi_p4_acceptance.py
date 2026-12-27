@@ -121,6 +121,15 @@ def scrub(text: str) -> str:
     return text
 
 
+def deidentify_paths(text: str, repo_root: Path) -> str:
+    """Replace host paths (the repository root and the home directory) with
+    placeholders so evidence files carry no user-directory paths."""
+    for path, placeholder in ((str(repo_root), "<repo>"), (str(Path.home()), "<home>")):
+        if path:
+            text = text.replace(path, placeholder).replace(json.dumps(path)[1:-1], placeholder)
+    return text
+
+
 def probe_configuration() -> dict:
     """Probe environment-var presence only. Never records or prints values."""
     presence = {name: bool(os.environ.get(_TEST_ENV_NAMES[name])) for name in _CREDENTIAL_ENV_ORDER}
@@ -553,6 +562,264 @@ def run_local_service(args: argparse.Namespace, repo_root: Path, pinned: dict, e
 
 
 
+# ---------------------------------------------------------------------------
+# --preflight: machine-readable acceptance-matrix status (WP B,
+# pi-sdk-1-12-and-acceptance-closure-202612). For every row of the plan §9
+# acceptance matrix (plus the separately tracked real-cloud P4-REAL row) it
+# reports the recorded verdict with its evidence anchor, whether THIS host
+# can execute the row's verification right now, and every missing
+# prerequisite with a concrete remedy command. Verdicts describe recorded
+# evidence and are maintained next to that evidence (EVIDENCE.md matrix);
+# runnability and the missing list are always probed live. A credential
+# variable that is merely set never satisfies a stage-grade prerequisite —
+# presence-only prerequisites say so explicitly.
+# ---------------------------------------------------------------------------
+
+MATRIX_SCHEMA = "sicnu.pi-acceptance/1"
+
+_CREDENTIAL_ROLE_LABELS = {
+    "key": "credential key",
+    "endpoint": "credential endpoint",
+    "model": "credential model",
+}
+_ENV_NAME_REGISTRY = "scripts/pi_p4_acceptance.py::_TEST_ENV_NAMES"
+
+
+def _tool(name: str) -> str | None:
+    return shutil.which(name)
+
+
+def _first_executable(candidates: list) -> Path | None:
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
+            return Path(candidate)
+    return None
+
+
+def _find_staged_python(managed_root: Path) -> Path | None:
+    runtime_root = managed_root / "python-runtime"
+    if not runtime_root.is_dir():
+        return None
+    for candidate in sorted(runtime_root.rglob("python3"))[:5]:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def probe_host(root: Path, managed_root: Path, build_dir: Path) -> dict:
+    """Live, value-free probe of everything the matrix rows can need."""
+    stages = find_managed_stages(managed_root, root)
+    staged_python = _find_staged_python(managed_root)
+    prefix_env = os.environ.get(_TEST_ENV_NAMES["prefix"])
+    python_root_env = os.environ.get(_TEST_ENV_NAMES["python_root"])
+    tests_dir = build_dir / "tests"
+    return {
+        "env": {
+            "gate": bool(os.environ.get(_TEST_ENV_NAMES["gate"])),
+            "language": bool(os.environ.get(_TEST_ENV_NAMES["language"])),
+            "real": bool(os.environ.get(_TEST_ENV_NAMES["real"])),
+            "evidence": bool(os.environ.get(_TEST_ENV_NAMES["evidence"])),
+            "key": bool(os.environ.get(_TEST_ENV_NAMES["key"])),
+            "endpoint": bool(os.environ.get(_TEST_ENV_NAMES["endpoint"])),
+            "model": bool(os.environ.get(_TEST_ENV_NAMES["model"])),
+            "prefix": bool(prefix_env),
+            "python_root": bool(python_root_env),
+        },
+        "prefix_env_valid": bool(prefix_env) and Path(prefix_env).is_dir(),
+        "python_root_env_valid": bool(python_root_env) and Path(python_root_env).is_dir(),
+        "stages": stages,
+        "staged_python": staged_python,
+        "tools": {name: _tool(name) for name in ("cmake", "ninja", "git", "bash", "node", "python3", "pwsh")},
+        "binaries": {
+            "gui_delivery": _first_executable([tests_dir / "test_python_agent_gui_delivery"]),
+            "visible_rows": _first_executable([tests_dir / "test_pi_p5_visible_rows"]),
+            "native_conversation": _first_executable([tests_dir / "test_native_conversation_runtime"]),
+            "surface_mcp_host": _first_executable(
+                [os.environ.get("EXP_RS_MCP_BIN", ""), tests_dir / "surface_mcp_host"]),
+        },
+    }
+
+
+def _stage_remedy() -> str:
+    return "bash scripts/ci/prepare_managed_env.sh (stages python-runtime, pi-sdk, pi-product)"
+
+
+def _build_remedy(target: str) -> str:
+    return f"cmake --preset linux-dev && cmake --build --preset linux-dev --target {target} -j2"
+
+
+def preflight_rows(host: dict) -> list:
+    """Row table: recorded verdict + live prerequisites for this host.
+
+    The recorded verdict/evidence fields are maintained together with the
+    evidence they cite (EVIDENCE.md matrix + the anchored artifacts); every
+    runnability field is computed from the live probe above.
+    """
+    stages = host["stages"]
+    tools = host["tools"]
+    binaries = host["binaries"]
+    stage_ready = bool(stages)
+    missing_prefix = [] if host["prefix_env_valid"] else [
+        {"kind": "env", "name": _TEST_ENV_NAMES["prefix"],
+         "remedy": "export it at the merged PiRuntime+PiProduct install prefix "
+                   "(assemble from stages like pi_p4_acceptance.py --local-service does, then verify with "
+                   "prepare_pi_product.py --verify-install)"}]
+    missing_python_root = [] if host["python_root_env_valid"] else [
+        {"kind": "env", "name": _TEST_ENV_NAMES["python_root"],
+         "remedy": f"export it at the prepared managed-env root, or {_stage_remedy()}"}]
+
+    def credential_missing() -> list:
+        items = []
+        for role in _CREDENTIAL_ENV_ORDER:
+            if not host["env"][role]:
+                items.append({"kind": "env", "name": _CREDENTIAL_ROLE_LABELS[role],
+                              "semantics": "presence-only; the value is read from the environment at run time and never recorded",
+                              "remedy": f"export the '{role}' acceptance variable (exact name: {_ENV_NAME_REGISTRY}['{role}'])"})
+        return items
+
+    real_missing = credential_missing()
+    if not host["prefix_env_valid"]:
+        real_missing.append({"kind": "env", "name": _TEST_ENV_NAMES["prefix"],
+                             "remedy": "export it at the merged install prefix (prepare_pi_product.py --verify-install passes)"})
+    if not host["python_root_env_valid"]:
+        real_missing.append({"kind": "env", "name": _TEST_ENV_NAMES["python_root"],
+                             "remedy": f"export it at the prepared managed-env root, or {_stage_remedy()}"})
+
+    def rows():
+        yield {
+            "row": "sdk_model_compatible", "title": "SDK 与模型兼容", "parent": None,
+            "verdict": "passed", "evidence_level": "本机实跑（local-service 驱动级）",
+            "evidence_anchor": "build-logs/pi-p4-real/report-local-service.json",
+            "missing": ([] if stage_ready else [{"kind": "stage", "name": "pi-sdk + pi-product", "remedy": _stage_remedy()}]),
+        }
+        yield {
+            "row": "p4_real_stepfun", "title": "P4 真实云端采样（StepFun，另列不混算）",
+            "parent": "sdk_model_compatible",
+            "verdict": "not-executed", "evidence_level": "not-executed（无云端凭据）",
+            "evidence_anchor": "EVIDENCE.md §P4-REAL",
+            "missing": real_missing,
+        }
+        yield {
+            "row": "default_enforcement", "title": "默认行为收口", "parent": None,
+            "verdict": "partial", "evidence_level": "Node 套件级（auth-context red/green + diagnostics 空集断言）",
+            "evidence_anchor": "EVIDENCE.md Phase 1/5（auth-context 红绿两侧退出码）",
+            "missing": [] if stages else [{"kind": "stage", "name": "pi-sdk（staged node + node_modules）", "remedy": _stage_remedy()}],
+        }
+        gui_missing = (
+            ([] if binaries["gui_delivery"] is not None else
+             [{"kind": "binary", "name": "test_python_agent_gui_delivery", "remedy": _build_remedy("test_python_agent_gui_delivery")}])
+            + missing_python_root + missing_prefix)
+        for row_id, title, level, anchor in (
+            ("host_authority", "宿主权威", "本机实跑（dev 四组合级）", "build-logs/ctest-gui-fourway.log"),
+            ("approval", "审批", "本机实跑（dev 四组合级，正向门 + visible-rows 审批门）", "build-logs/ctest-gui-fourway.log"),
+        ):
+            yield {"row": row_id, "title": title, "parent": None, "verdict": "partial",
+                   "evidence_level": level, "evidence_anchor": anchor, "missing": list(gui_missing)}
+        yield {"row": "ndvi", "title": "NDVI", "parent": None, "verdict": "passed",
+               "evidence_level": "本机实跑（dev 四组合级 + Linux 发布探针 delivery 步：4x3 oracle 9 有效/4 变化/NoData 255）",
+               "evidence_anchor": "build-logs/pi-p5-final-*/probe-report.json", "missing": list(gui_missing)}
+        yield {
+            "row": "cancel_fault", "title": "取消/故障", "parent": None,
+            "verdict": "partial", "evidence_level": "本机实跑（C++ 回归级）",
+            "evidence_anchor": "build-logs/ctest-gate4-cpp.log",
+            "missing": [] if binaries["native_conversation"] is not None else
+            [{"kind": "binary", "name": "test_native_conversation_runtime", "remedy": _build_remedy("test_native_conversation_runtime")}],
+        }
+        visible_missing = gui_missing + (
+            [] if binaries["visible_rows"] is not None else
+            [{"kind": "binary", "name": "test_pi_p5_visible_rows", "remedy": _build_remedy("test_pi_p5_visible_rows")}])
+        for row_id, title, level in (
+            ("result_ui", "结果界面",
+             "本机实跑（Linux 发布探针级：结果卡点击上图 + 第二进程重开工程再上图，画布截图逐格对照掩膜）"),
+            ("bilingual", "双语",
+             "本机实跑（Linux 发布探针级：真实 Task Center 任务标题 + 错误弹窗，en/zh）"),
+        ):
+            yield {"row": row_id, "title": title, "parent": None, "verdict": "passed",
+                   "evidence_level": level,
+                   "evidence_anchor": "build-logs/pi-p5-final-*/probe-report.json",
+                   "missing": list(visible_missing)}
+        relocation_missing = []
+        for tool_name in ("cmake", "ninja"):
+            if not tools[tool_name]:
+                relocation_missing.append({"kind": "tool", "name": tool_name, "remedy": f"install {tool_name} (release-package preset)"})
+        if host["staged_python"] is None:
+            relocation_missing.append({"kind": "stage", "name": "python-runtime", "remedy": _stage_remedy()})
+        relocation_missing.append({
+            "kind": "tool", "name": "pwsh",
+            "semantics": "Windows 发布探针形态专用；本宿主缺失时该形态 not-executed-on-this-host，Linux 形态不受影响",
+            "remedy": "run the Windows form on a Windows host with pwsh >= 7.4 (dispatch job platform-tests-optin/pi-p5-release-probe)"})
+        yield {
+            "row": "offline_relocation", "title": "离线/搬迁", "parent": None,
+            "verdict": "partial",
+            "evidence_level": "本机实跑（Linux 发布探针 relocation/isolation/cold_start 步 exit 0）；Windows 形态 not-executed",
+            "evidence_anchor": "build-logs/pi-p5-final-*/probe-report.json",
+            "missing": relocation_missing,
+        }
+        yield {
+            "row": "deps_licenses", "title": "依赖/许可", "parent": None,
+            "verdict": "passed", "evidence_level": "打包测试级（prepare/verify/install 三级 hash 链）",
+            "evidence_anchor": "tests/test_pi_*packaging.py 全绿记录（EVIDENCE.md Phase 1/5）",
+            "missing": [] if tools["python3"] else [{"kind": "tool", "name": "python3", "remedy": "install python >= 3.12"}],
+        }
+        regression_missing = list(gui_missing)
+        if not binaries["surface_mcp_host"]:
+            regression_missing.append({"kind": "binary", "name": "surface_mcp_host",
+                                       "remedy": _build_remedy("surface_mcp_host") + "（外部 Pi bridge 子项）"})
+        yield {
+            "row": "regression", "title": "回归", "parent": None,
+            "verdict": "partial", "evidence_level": "本 track 车道级（backend/schema/四组合/Node/C++/打包）",
+            "evidence_anchor": "EVIDENCE.md Phase 5",
+            "missing": regression_missing,
+        }
+
+    return list(rows())
+
+
+def run_preflight(args: argparse.Namespace, repo_root: Path) -> int:
+    global REDACTIONS
+    REDACTIONS = build_redactions()
+    managed_root = args.managed_root or (repo_root / "build-managed")
+    host = probe_host(repo_root, managed_root, args.build_dir)
+    rows = preflight_rows(host)
+    for row in rows:
+        row["host_runnable"] = not row["missing"]
+    for row in rows:
+        # A row this host cannot run must say why. A row recorded as
+        # not-executed on a host that DOES satisfy its prerequisites (all
+        # credential roles present, stages valid) is a legitimate state —
+        # runnable but not executed — and must not fail the preflight.
+        if not row["host_runnable"] and not row["missing"]:
+            raise RuntimeError(f"preflight row {row['row']} is not runnable without a listed prerequisite")
+    if args.json:
+        matrix_path = args.matrix_out or (repo_root / "build-logs" / "pi-acceptance" / "matrix.json")
+        matrix_path.parent.mkdir(parents=True, exist_ok=True)
+        report = {
+            "schema": MATRIX_SCHEMA,
+            "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "host": {
+                "platform": sys.platform,
+                "managed_root": str(managed_root),
+                "stages_ready": host["stages"] is not None,
+                "staged_python": str(host["staged_python"]) if host["staged_python"] else None,
+                "tools": host["tools"],
+                "binaries": {name: str(path) if path else None for name, path in host["binaries"].items()},
+                "env_presence_only": "credential variables report presence booleans; values are never read into this report",
+            },
+            "rows": rows,
+        }
+        payload = deidentify_paths(scrub(json.dumps(report, indent=2, ensure_ascii=False)), repo_root)
+        matrix_path.write_text(payload + "\n", encoding="utf-8")
+        print(f"P4 acceptance preflight: {len(rows)} rows -> {matrix_path}")
+    else:
+        print(f"P4 acceptance preflight: {len(rows)} rows")
+    for row in rows:
+        state = "runnable" if row["host_runnable"] else f"missing {len(row['missing'])}"
+        print(f"  {row['row']:<22} {row['verdict']:<13} {state}")
+        for missing in row["missing"]:
+            print(f"    - [{missing['kind']}] {missing['name']}: {missing['remedy']}")
+    return EXIT_OK  # preflight reports status; a missing prerequisite is not a driver failure
+
+
 def find_test_binary(build_dir: Path, explicit: str | None) -> Path | None:
     if explicit:
         candidate = Path(explicit)
@@ -618,12 +885,26 @@ def read_evidence(evidence_path: Path, expected_mode: str) -> dict | None:
 
 
 def main() -> int:
+    return main_with_argv(sys.argv[1:])
+
+
+def main_with_argv(argv: list) -> int:
     parser = argparse.ArgumentParser(description="P4 acceptance driver (product Pi backend).")
     parser.add_argument("--language", default=None, choices=("en", "zh_CN"))
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--real", action="store_true", help="drive the real model endpoint")
     parser.add_argument("--local-service", action="store_true",
                         help="drive the real product runtime via the loopback acceptance service")
+    parser.add_argument("--preflight", action="store_true",
+                        help="list, per acceptance-matrix row, the missing prerequisites "
+                             "(variable roles / tools / stages / binaries) with concrete remedies; "
+                             "always exits 0 and never runs the acceptance itself")
+    parser.add_argument("--json", action="store_true",
+                        help="with --preflight: also write the matrix JSON (sicnu.pi-acceptance/1) "
+                             "to --matrix-out (default build-logs/pi-acceptance/matrix.json)")
+    parser.add_argument("--matrix-out", type=Path, default=None,
+                        help="matrix JSON path for --preflight --json "
+                             "(default: build-logs/pi-acceptance/matrix.json under the repo root)")
     parser.add_argument("--managed-root", type=Path, default=None,
                         help="prepare_managed_env.sh stage root (default: <repo>/build-managed)")
     parser.add_argument("--samples", type=int, choices=(LOCAL_SAMPLE_COUNT,), default=LOCAL_SAMPLE_COUNT,
@@ -633,7 +914,13 @@ def main() -> int:
     parser.add_argument(
         "--evidence-dir", type=Path, default=None,
         help="artifact directory (default: build-logs/pi-p4-real under --build-dir parent)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+
+    if args.preflight:
+        if args.local_service or args.language is not None or args.real:
+            parser.error("--preflight does not combine with --local-service/--language/--real")
+        repo_root = Path(__file__).resolve().parents[1]
+        return run_preflight(args, repo_root)
 
     if args.local_service:
         if args.language is not None:

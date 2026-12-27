@@ -530,6 +530,8 @@ double HistogramWidget::xToVal( int x, const QRect &chartRect ) const
     const BandData &data = activeBandData();
     double minV = data.minVal;
     double maxV = data.maxVal;
+    if ( chartRect.width() <= 0 )
+        return minV;
     double ratio = static_cast<double>( x - chartRect.left() ) / chartRect.width();
     ratio = std::clamp( ratio, 0.0, 1.0 );
     return minV + ratio * ( maxV - minV );
@@ -543,6 +545,8 @@ double HistogramWidget::displayToY( double displayVal, const QRect &chartRect ) 
 
 double HistogramWidget::yToDisplay( int y, const QRect &chartRect ) const
 {
+    if ( chartRect.height() <= 0 )
+        return 0.0;
     double ratio = static_cast<double>( chartRect.bottom() - y ) / chartRect.height();
     ratio = std::clamp( ratio, 0.0, 1.0 );
     return ratio * 255.0;

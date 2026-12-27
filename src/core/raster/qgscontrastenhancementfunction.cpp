@@ -20,6 +20,9 @@ email                : ersts@amnh.org
 
 #include "qgscontrastenhancement.h"
 
+#include <algorithm>
+#include <cmath>
+
 QgsContrastEnhancementFunction::QgsContrastEnhancementFunction( Qgis::DataType dataType, double minimumValue, double maximumValue )
   : mMaximumValue( maximumValue )
   , mMinimumValue( minimumValue )
@@ -45,13 +48,37 @@ QgsContrastEnhancementFunction *QgsContrastEnhancementFunction::clone() const
 
 int QgsContrastEnhancementFunction::enhance( double value )
 {
+  if ( !std::isfinite( value ) )
+  {
+    return 0;
+  }
+
   if ( mQgsRasterDataType == Qgis::DataType::Byte )
   {
-    return static_cast<int>( value );
+    return static_cast<int>( std::clamp( value, 0.0, 255.0 ) );
   }
   else
   {
-    return static_cast<int>( ( ( ( value - mMinimumValuePossible ) / ( mMaximumValuePossible - mMinimumValuePossible ) ) * 255.0 ) );
+    const double range = mMaximumValuePossible - mMinimumValuePossible;
+    double normalized = 0.0;
+    if ( std::isfinite( range ) && range > 0.0 )
+    {
+      normalized = ( value - mMinimumValuePossible ) / range;
+    }
+    else
+    {
+      const double halfRange = mMaximumValuePossible * 0.5 - mMinimumValuePossible * 0.5;
+      if ( std::isfinite( halfRange ) && halfRange > 0.0 )
+      {
+        normalized = ( value * 0.5 - mMinimumValuePossible * 0.5 ) / halfRange;
+      }
+    }
+
+    if ( !std::isfinite( normalized ) )
+    {
+      return 0;
+    }
+    return static_cast<int>( std::clamp( normalized * 255.0, 0.0, 255.0 ) );
   }
 }
 

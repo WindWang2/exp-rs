@@ -101,7 +101,6 @@ QgsSnappingWidget::QgsSnappingWidget( QgsProject *project, QgsMapCanvas *canvas,
   mLayerTreeView->setEditTriggers( QAbstractItemView::AllEditTriggers );
   mLayerTreeView->setItemDelegate( new QgsSnappingLayerDelegate( mCanvas, this ) );
   mLayerTreeView->setSizePolicy( QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding );
-  mLayerTreeView->setMinimumWidth( 500 );
   mLayerTreeView->resizeColumnToContents( 0 );
   // filter line edit
   QHBoxLayout *filterLayout = new QHBoxLayout();
@@ -112,7 +111,6 @@ QgsSnappingWidget::QgsSnappingWidget( QgsProject *project, QgsMapCanvas *canvas,
   filterLineEdit->setShowSearchIcon( true );
   filterLineEdit->setPlaceholderText( tr( "Filter layers…" ) );
   connect( filterLineEdit, &QgsFilterLineEdit::textChanged, model, &QgsSnappingLayerTreeModel::setFilterText );
-  filterLayout->addStretch();
   filterLayout->addWidget( filterLineEdit );
   advancedLayout->addWidget( mLayerTreeView );
   advancedLayout->addLayout( filterLayout );

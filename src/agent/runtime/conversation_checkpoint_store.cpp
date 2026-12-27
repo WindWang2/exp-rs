@@ -49,8 +49,8 @@ struct State
 // other value is refused as unsupported. Keep these two literals the only
 // version knowledge in this store; the pinned value must move together with
 // src/agent/runtime/pi_process.cpp and the vendor lock.
-constexpr auto kPinnedPiVersion = "1.11.0";
-constexpr auto kLegacyPiVersion = "1.10.0";
+constexpr auto kPinnedPiVersion = "1.12.0";
+constexpr auto kLegacyPiVersion = "1.11.0";
 
 bool parseSemanticVersion( const QString &value, int (&parts)[3] )
 {

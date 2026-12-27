@@ -4,6 +4,7 @@
 #include "agent_ops/session_surface.h"
 
 #include "agent_loop/session_journal.h"
+#include "platform/portable.h"
 
 
 #include <exception>
@@ -99,7 +100,7 @@ Json::Value scanRestartHazards(const std::string &directory, ResumeReconciler &r
             continue;
         const std::string stem = it->path().stem().string();
         auto recon = reconciler.reconcileFile(directory, stem);
-        if (recon.ok && !recon.resumable && recon.duplicateSubmitRisk)
+        if (recon.duplicateSubmitRisk)
         {
             Json::Value entry(Json::objectValue);
             entry["session_id"] = stem;
@@ -283,7 +284,8 @@ Json::Value OpsDriver::applyChecked(const std::string &action, const Json::Value
                 // through the launch's own checkpoint error instead).
                 std::error_code existsEc;
                 const std::filesystem::path journalPath =
-                    std::filesystem::path(journalDirectory) / (namedSession + ".json");
+                    sicnu::portable::pathFromUtf8(journalDirectory) /
+                    sicnu::portable::pathFromUtf8(namedSession + ".json");
                 if (std::filesystem::exists(journalPath, existsEc))
                 {
                     // A journal file that exists but cannot be loaded is never

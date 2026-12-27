@@ -34,6 +34,9 @@ using namespace Qt::StringLiterals;
 
 QgsBox3D QgsCesiumUtils::parseRegion( const json &region )
 {
+  if ( !region.is_array() || region.size() != 6 )
+    return QgsBox3D();
+
   try
   {
     // The latitude and longitude values are given in radians!

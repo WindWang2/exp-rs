@@ -330,16 +330,18 @@ void QgsVirtualPointCloudProvider::parseFile()
     {
       nlohmann::json bboxWgs = f["bbox"];
       QgsRectangle bbox;
-      bbox.setXMinimum( bboxWgs[0].get<double>() );
-      bbox.setYMinimum( bboxWgs[1].get<double>() );
-      if ( bboxWgs.size() == 6 )
+      if ( bboxWgs.is_array() && bboxWgs.size() == 6 )
       {
+        bbox.setXMinimum( bboxWgs[0].get<double>() );
+        bbox.setYMinimum( bboxWgs[1].get<double>() );
         bbox.setXMaximum( bboxWgs[3].get<double>() );
         bbox.setYMaximum( bboxWgs[4].get<double>() );
         zRange = QgsDoubleRange( bboxWgs[2], bboxWgs[5] );
       }
-      else if ( bboxWgs.size() == 4 )
+      else if ( bboxWgs.is_array() && bboxWgs.size() == 4 )
       {
+        bbox.setXMinimum( bboxWgs[0].get<double>() );
+        bbox.setYMinimum( bboxWgs[1].get<double>() );
         bbox.setXMaximum( bboxWgs[2].get<double>() );
         bbox.setYMaximum( bboxWgs[3].get<double>() );
       }

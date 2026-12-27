@@ -16,6 +16,8 @@
  ***************************************************************************/
 #pragma once
 
+#include "agent/spatial_tools/mission_value_types.h"
+
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -40,32 +42,8 @@ namespace sicnu::app
 
 struct SelectionContextSnapshot;
 
-/// Kind of a selectable workbench object. Token strings are the stable wire
-/// form used by the agent context projection (`workbench:context`).
-enum class ObjectKind
-{
-    None,
-    Layer,
-    Asset,
-    Result,
-    Dataset,
-    ExperimentRun,
-    Model,
-    WorkflowRun,
-};
-
 /// Wire token for a kind ("layer", "asset", …); "none" for ObjectKind::None.
 QString objectKindToken( ObjectKind kind );
-
-struct WorkbenchObjectRef
-{
-    ObjectKind kind = ObjectKind::None;
-    QString id;          ///< authoritative id in the owning store (empty = null)
-    QString displayName; ///< best-effort projection (may be empty)
-
-    bool isNull() const { return kind == ObjectKind::None || id.isEmpty(); }
-    bool operator==( const WorkbenchObjectRef & ) const = default;
-};
 
 namespace ContextRules
 {

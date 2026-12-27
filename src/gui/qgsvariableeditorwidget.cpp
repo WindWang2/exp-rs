@@ -20,6 +20,7 @@
 #include "qgsapplication.h"
 #include "qgsexpression.h"
 #include "qgsexpressioncontext.h"
+#include "qgsguiutils.h"
 #include "qgsrendercontext.h"
 #include "qgssettings.h"
 
@@ -265,15 +266,15 @@ QgsVariableEditorTree::QgsVariableEditorTree( QWidget *parent )
   // init icons
   if ( mExpandIcon.isNull() )
   {
-    QPixmap pix( 14, 14 );
-    pix.fill( Qt::transparent );
-    mExpandIcon.addPixmap( QgsApplication::getThemeIcon( u"/mIconExpandSmall.svg"_s ).pixmap( 14, 14 ), QIcon::Normal, QIcon::Off );
-    mExpandIcon.addPixmap( QgsApplication::getThemeIcon( u"/mIconExpandSmall.svg"_s ).pixmap( 14, 14 ), QIcon::Selected, QIcon::Off );
-    mExpandIcon.addPixmap( QgsApplication::getThemeIcon( u"/mIconCollapseSmall.svg"_s ).pixmap( 14, 14 ), QIcon::Normal, QIcon::On );
-    mExpandIcon.addPixmap( QgsApplication::getThemeIcon( u"/mIconCollapseSmall.svg"_s ).pixmap( 14, 14 ), QIcon::Selected, QIcon::On );
+    const int pixSize = QgsGuiUtils::scaleIconSize( 14 );
+    mExpandIcon.addPixmap( QgsApplication::getThemeIcon( u"/mIconExpandSmall.svg"_s ).pixmap( pixSize, pixSize ), QIcon::Normal, QIcon::Off );
+    mExpandIcon.addPixmap( QgsApplication::getThemeIcon( u"/mIconExpandSmall.svg"_s ).pixmap( pixSize, pixSize ), QIcon::Selected, QIcon::Off );
+    mExpandIcon.addPixmap( QgsApplication::getThemeIcon( u"/mIconCollapseSmall.svg"_s ).pixmap( pixSize, pixSize ), QIcon::Normal, QIcon::On );
+    mExpandIcon.addPixmap( QgsApplication::getThemeIcon( u"/mIconCollapseSmall.svg"_s ).pixmap( pixSize, pixSize ), QIcon::Selected, QIcon::On );
   }
 
-  setIconSize( QSize( 18, 18 ) );
+  const int iconSize = QgsGuiUtils::scaleIconSize( 18 );
+  setIconSize( QSize( iconSize, iconSize ) );
   setColumnCount( 2 );
   setHeaderLabels( QStringList() << tr( "Variable" ) << tr( "Value" ) );
   setEditTriggers( QAbstractItemView::AllEditTriggers );

@@ -55,7 +55,6 @@ ProductImportDialog::ProductImportDialog( QWidget *parent )
 {
   setObjectName( QStringLiteral( "productImportDialog" ) );
   setWindowTitle( familyTitle() );
-  setMinimumWidth( 560 );
   resize( 600, 480 );
   setupUi();
   setWhatsThis( SicnuDialogHelp::htmlForTool( helpTool(), windowTitle() ) );

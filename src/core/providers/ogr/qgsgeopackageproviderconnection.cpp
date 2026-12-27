@@ -450,7 +450,7 @@ QList<QgsLayerMetadataProviderResult> QgsGeoPackageProviderConnection::searchLay
             QgsCoordinateTransform ct { ext.extentCrs, QgsCoordinateReferenceSystem::fromEpsgId( 4326 ), searchContext.transformContext };
             try
             {
-              ct.transform( bbox );
+              bbox = ct.transformBoundingBox( bbox );
             }
             catch ( const QgsCsException & )
             {

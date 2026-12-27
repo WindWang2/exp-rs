@@ -175,6 +175,10 @@ vendor/pi/node_modules/
 !.planning/lab-spec-data-driven/
 .planning/lab-spec-data-driven/*
 !.planning/lab-spec-data-driven/*.md
+# Master residual deep-water track (GOAL 02: 8 项残余深水收口 tripwire 停止路径) planning notes (markdown only).
+!.planning/master-residual-deep-water-202612/
+.planning/master-residual-deep-water-202612/*
+!.planning/master-residual-deep-water-202612/*.md
 # RS14 scene-suitability track planning notes (markdown only).
 !.planning/RS14-16-scene-suitability/
 .planning/RS14-16-scene-suitability/*
@@ -1042,3 +1046,8 @@ r6_dev.cmd
 !.planning/foundation-fast-suite-green-202612c/
 .planning/foundation-fast-suite-green-202612c/*
 !.planning/foundation-fast-suite-green-202612c/*.md
+
+# pi-sdk-1-12-and-acceptance-closure-202612 track planning notes (markdown only).
+!.planning/pi-sdk-1-12-and-acceptance-closure-202612/
+.planning/pi-sdk-1-12-and-acceptance-closure-202612/*
+!.planning/pi-sdk-1-12-and-acceptance-closure-202612/*.md

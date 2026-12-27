@@ -130,6 +130,8 @@ QVariant RunHistoryAggregateModel::data( const QModelIndex &index, int role ) co
     }
 }
 
+// Keep tr() fully qualified for the same moc/lupdate runtime-context contract
+// documented in run_history_dialog.cpp.
 QVariant RunHistoryAggregateModel::headerData( int section, Qt::Orientation orientation,
                                                int role ) const
 {
@@ -138,21 +140,21 @@ QVariant RunHistoryAggregateModel::headerData( int section, Qt::Orientation orie
     switch ( section )
     {
         case Algorithm:
-            return tr( "Algorithm" );
+            return sicnu::app::RunHistoryAggregateModel::tr( "Algorithm" );
         case Status:
-            return tr( "Status" );
+            return sicnu::app::RunHistoryAggregateModel::tr( "Status" );
         case Surface:
-            return tr( "Source" );
+            return sicnu::app::RunHistoryAggregateModel::tr( "Source" );
         case Finished:
-            return tr( "Finished" );
+            return sicnu::app::RunHistoryAggregateModel::tr( "Finished" );
         case Duration:
-            return tr( "Duration" );
+            return sicnu::app::RunHistoryAggregateModel::tr( "Duration" );
         case Outputs:
-            return tr( "Outputs" );
+            return sicnu::app::RunHistoryAggregateModel::tr( "Outputs" );
         case Pinned:
-            return tr( "Pinned" );
+            return sicnu::app::RunHistoryAggregateModel::tr( "Pinned" );
         case Project:
-            return tr( "Project" );
+            return sicnu::app::RunHistoryAggregateModel::tr( "Project" );
         default:
             return QVariant();
     }

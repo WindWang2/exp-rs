@@ -1190,9 +1190,10 @@ void QgsGraphicsViewMouseHandles::resizeMouseMove( QPointF currentPosition, bool
       if ( ratio )
       {
         //ratio locked resize
-        if ( ( mBeginHandleWidth - diffX ) / ( mBeginHandleHeight - diffY ) > ratio )
+        const double newHeight = mBeginHandleHeight - diffY;
+        if ( !qgsDoubleNear( newHeight, 0.0 ) && ( mBeginHandleWidth - diffX ) / newHeight > ratio )
         {
-          diffX = mBeginHandleWidth - ( ( mBeginHandleHeight - diffY ) * ratio );
+          diffX = mBeginHandleWidth - ( newHeight * ratio );
         }
         else
         {
@@ -1210,9 +1211,10 @@ void QgsGraphicsViewMouseHandles::resizeMouseMove( QPointF currentPosition, bool
       if ( ratio )
       {
         //ratio locked resize
-        if ( ( mBeginHandleWidth + diffX ) / ( mBeginHandleHeight + diffY ) > ratio )
+        const double newHeight = mBeginHandleHeight + diffY;
+        if ( !qgsDoubleNear( newHeight, 0.0 ) && ( mBeginHandleWidth + diffX ) / newHeight > ratio )
         {
-          diffX = ( ( mBeginHandleHeight + diffY ) * ratio ) - mBeginHandleWidth;
+          diffX = ( newHeight * ratio ) - mBeginHandleWidth;
         }
         else
         {
@@ -1230,9 +1232,10 @@ void QgsGraphicsViewMouseHandles::resizeMouseMove( QPointF currentPosition, bool
       if ( ratio )
       {
         //ratio locked resize
-        if ( ( mBeginHandleWidth + diffX ) / ( mBeginHandleHeight - diffY ) > ratio )
+        const double newHeight = mBeginHandleHeight - diffY;
+        if ( !qgsDoubleNear( newHeight, 0.0 ) && ( mBeginHandleWidth + diffX ) / newHeight > ratio )
         {
-          diffX = ( ( mBeginHandleHeight - diffY ) * ratio ) - mBeginHandleWidth;
+          diffX = ( newHeight * ratio ) - mBeginHandleWidth;
         }
         else
         {
@@ -1249,9 +1252,10 @@ void QgsGraphicsViewMouseHandles::resizeMouseMove( QPointF currentPosition, bool
       if ( ratio )
       {
         //ratio locked resize
-        if ( ( mBeginHandleWidth - diffX ) / ( mBeginHandleHeight + diffY ) > ratio )
+        const double newHeight = mBeginHandleHeight + diffY;
+        if ( !qgsDoubleNear( newHeight, 0.0 ) && ( mBeginHandleWidth - diffX ) / newHeight > ratio )
         {
-          diffX = mBeginHandleWidth - ( ( mBeginHandleHeight + diffY ) * ratio );
+          diffX = mBeginHandleWidth - ( newHeight * ratio );
         }
         else
         {
@@ -1429,6 +1433,9 @@ void QgsGraphicsViewMouseHandles::relativeResizeRect( QRectF &rectToResize, cons
 
 double QgsGraphicsViewMouseHandles::relativePosition( double position, double beforeMin, double beforeMax, double afterMin, double afterMax )
 {
+  if ( qgsDoubleNear( beforeMax, beforeMin ) )
+    return afterMin;
+
   //calculate parameters for linear scale between before and after ranges
   double m = ( afterMax - afterMin ) / ( beforeMax - beforeMin );
   double c = afterMin - ( beforeMin * m );

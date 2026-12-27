@@ -2,6 +2,7 @@
 #include "wkt.h"
 
 #include <QRegularExpression>
+#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
@@ -79,6 +80,91 @@ sicnu::data::Result<QString> firstRingCoordinates( const QString &wkt )
             wktError( QStringLiteral( "WKT ring not readable" ) ) );
     return sicnu::data::Result<QString>::success(
         wkt.mid( innerOpen + 1, innerClose - innerOpen - 1 ) );
+}
+
+/// Parses one exterior-ring coordinate list into the simple audit polygon.
+sicnu::data::Result<SimplePolygon> parseRingCoordinates( const QString &ringText )
+{
+    using Result = sicnu::data::Result<SimplePolygon>;
+    SimplePolygon polygon;
+    const QStringList coordinates = ringText.split( QLatin1Char( ',' ) );
+    for ( const QString &coordinate : coordinates )
+    {
+        const auto point = parseCoordinate( QStringView( coordinate ) );
+        if ( !point )
+            return Result::failure( wktError( QStringLiteral( "malformed polygon vertex" ) ) );
+        polygon.ring.append( *point );
+    }
+    // Close the ring if the source omitted the closing vertex.
+    if ( !polygon.ring.isEmpty() && polygon.ring.first() != polygon.ring.last() )
+        polygon.ring.append( polygon.ring.first() );
+    if ( !polygon.isValid() )
+        return Result::failure( wktError( QStringLiteral( "polygon needs >= 4 vertices" ) ) );
+    return Result::success( polygon );
+}
+
+/// Coordinate text of every member's EXTERIOR ring. Interior holes stay
+/// ignored here because they cannot expand a valid member's bounds.
+sicnu::data::Result<QStringList> exteriorRingCoordinates( const QString &wkt )
+{
+    using Result = sicnu::data::Result<QStringList>;
+    const QString upper = wkt.trimmed().toUpper();
+    const bool multi = upper.startsWith( QLatin1String( "MULTIPOLYGON" ) );
+    if ( !multi && !upper.startsWith( QLatin1String( "POLYGON" ) ) )
+        return Result::failure( wktError( QStringLiteral( "expected (MULTI)POLYGON" ) ) );
+
+    QStringList members;
+    if ( !multi )
+    {
+        members.append( wkt );
+    }
+    else
+    {
+        const int outerOpen = wkt.indexOf( QLatin1Char( '(' ) );
+        if ( outerOpen < 0 )
+            return Result::failure( wktError( QStringLiteral( "no ring in WKT" ) ) );
+        int depth = 0;
+        int memberOpen = -1;
+        bool rootClosed = false;
+        for ( int i = outerOpen; i < wkt.size(); ++i )
+        {
+            const QChar ch = wkt.at( i );
+            if ( ch == QLatin1Char( '(' ) )
+            {
+                ++depth;
+                if ( depth == 2 )
+                    memberOpen = i;
+            }
+            else if ( ch == QLatin1Char( ')' ) )
+            {
+                if ( depth == 2 && memberOpen >= 0 )
+                {
+                    members.append( wkt.mid( memberOpen, i - memberOpen + 1 ) );
+                    memberOpen = -1;
+                }
+                --depth;
+                if ( depth < 0 )
+                    return Result::failure( wktError( QStringLiteral( "WKT ring not readable" ) ) );
+                if ( depth == 0 )
+                {
+                    rootClosed = true;
+                    break;
+                }
+            }
+        }
+        if ( !rootClosed || memberOpen >= 0 || members.isEmpty() )
+            return Result::failure( wktError( QStringLiteral( "WKT ring not readable" ) ) );
+    }
+
+    QStringList rings;
+    for ( const QString &member : members )
+    {
+        const auto ring = firstRingCoordinates( member );
+        if ( !ring )
+            return Result::failure( ring.diagnostics() );
+        rings.append( ring.value() );
+    }
+    return Result::success( rings );
 }
 
 } // namespace
@@ -210,31 +296,31 @@ sicnu::data::Result<SimplePolygon> parseWktPolygon( const QString &wkt, int *rin
     if ( !ringText )
         return Result::failure( ringText.diagnostics() );
 
-    SimplePolygon polygon;
-    const QStringList coordinates = ringText.value().split( QLatin1Char( ',' ) );
-    for ( const QString &coordinate : coordinates )
-    {
-        const auto point = parseCoordinate( QStringView( coordinate ) );
-        if ( !point )
-            return Result::failure( wktError( QStringLiteral( "malformed polygon vertex" ) ) );
-        polygon.ring.append( *point );
-    }
-    // Close the ring if the source omitted the closing vertex.
-    if ( !polygon.ring.isEmpty() && polygon.ring.first() != polygon.ring.last() )
-        polygon.ring.append( polygon.ring.first() );
-    if ( !polygon.isValid() )
-        return Result::failure( wktError( QStringLiteral( "polygon needs >= 4 vertices" ) ) );
-    return Result::success( polygon );
+    return parseRingCoordinates( ringText.value() );
 }
 
 sicnu::data::Result<QVector<double>> parseWktBounds( const QString &wkt )
 {
     using Result = sicnu::data::Result<QVector<double>>;
-    const auto polygon = parseWktPolygon( wkt );
-    if ( !polygon )
-        return Result::failure( polygon.diagnostics() );
-    return Result::success( QVector<double>{ polygon.value().minX(), polygon.value().minY(),
-                                             polygon.value().maxX(), polygon.value().maxY() } );
+    const auto rings = exteriorRingCoordinates( wkt );
+    if ( !rings )
+        return Result::failure( rings.diagnostics() );
+
+    double minX = std::numeric_limits<double>::infinity();
+    double minY = std::numeric_limits<double>::infinity();
+    double maxX = -std::numeric_limits<double>::infinity();
+    double maxY = -std::numeric_limits<double>::infinity();
+    for ( const QString &ringText : rings.value() )
+    {
+        const auto polygon = parseRingCoordinates( ringText );
+        if ( !polygon )
+            return Result::failure( polygon.diagnostics() );
+        minX = qMin( minX, polygon.value().minX() );
+        minY = qMin( minY, polygon.value().minY() );
+        maxX = qMax( maxX, polygon.value().maxX() );
+        maxY = qMax( maxY, polygon.value().maxY() );
+    }
+    return Result::success( QVector<double>{ minX, minY, maxX, maxY } );
 }
 
 } // namespace sicnu::dataset

@@ -248,7 +248,9 @@ PreflightReport PreflightEngine::evaluate( const PreflightRequest &request,
 
     const int maxInputs = applied.maxInputs;
     const int maxFindings = applied.maxFindings;
+    const int maxRules = applied.maxRules;
     int droppedInputs = 0;
+    int droppedRules = 0;
 
     // Resolve authority answers once per request, read-only.
     RuleFacts ruleFacts;
@@ -275,11 +277,18 @@ PreflightReport PreflightEngine::evaluate( const PreflightRequest &request,
     // Evaluate in sorted-id order (rules_ is kept sorted).
     std::vector<std::pair<std::string, int>> idRevisions;
     idRevisions.reserve( rules_.size() );
+    int evaluatedRules = 0;
     for ( const auto &rule : rules_ )
     {
         idRevisions.emplace_back( rule->id(), rule->revision() );
         if ( !requestValid )
             continue;
+        if ( evaluatedRules >= maxRules )
+        {
+            ++droppedRules;
+            continue;
+        }
+        ++evaluatedRules;
 
         PreflightEvaluatedRule trace;
         trace.ruleId = rule->id();
@@ -313,13 +322,20 @@ PreflightReport PreflightEngine::evaluate( const PreflightRequest &request,
         return report;
     }
 
-    // Budget: dropped inputs are loud before evaluation.
+    // Budget: dropped inputs and rules are loud before verdict resolution.
     if ( droppedInputs > 0 )
     {
         Json::Value evidence( Json::objectValue );
         evidence["dropped_inputs"] = droppedInputs;
         evidence["cap"] = maxInputs;
         findings.push_back( budgetMarker( "inputs", std::move( evidence ) ) );
+    }
+    if ( droppedRules > 0 )
+    {
+        Json::Value evidence( Json::objectValue );
+        evidence["dropped_rules"] = droppedRules;
+        evidence["cap"] = maxRules;
+        findings.push_back( budgetMarker( "rules", std::move( evidence ) ) );
     }
 
     // Acknowledgement — the single decision point. Acknowledged is recomputed

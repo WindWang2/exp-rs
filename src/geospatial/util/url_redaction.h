@@ -33,6 +33,15 @@ inline std::string redact( const std::string &value )
   return sicnu::geo::ResourceUri::parse( value ).display();
 }
 
+/// Redacted machine-usable locator form: same credential masking as
+/// redact() but percent-encoding preserved, so the output re-parses to the
+/// same resource. Use for tool/CLI JSON locator fields the consumer may
+/// pass back to the system; redact() remains the human/log form.
+inline std::string redactLocator( const std::string &value )
+{
+  return sicnu::geo::ResourceUri::parse( value ).redactedLocator();
+}
+
 } // namespace sicnu::url
 
 #endif // SICNU_GEOSPATIAL_URL_REDACTION_H

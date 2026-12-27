@@ -6,6 +6,7 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 
 #include <sstream>
@@ -47,10 +48,17 @@ class ScopedWorkspaceService
     ScopedWorkspaceService &operator=( const ScopedWorkspaceService & ) = delete;
 };
 
+struct StandardPathsTestModeGuard
+{
+    StandardPathsTestModeGuard() { QStandardPaths::setTestModeEnabled( true ); }
+    ~StandardPathsTestModeGuard() { QStandardPaths::setTestModeEnabled( false ); }
+};
+
 } // namespace
 
 TEST_CASE( "Governance tools return bounded structured results", "[agent][governance_tools]" )
 {
+    StandardPathsTestModeGuard testMode;
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
 
@@ -58,13 +66,21 @@ TEST_CASE( "Governance tools return bounded structured results", "[agent][govern
     REQUIRE( service.openStore( dir.filePath( QStringLiteral( "gov.db" ) ) ) );
 
     // Seed: 120 assets across sensors (enough to overflow the tool's 100-row
-    // page cap), one result, one run, one lineage chain.
+    // page cap), one result, one run, one lineage chain. g-1 carries a
+    // presigned locator so asset:inspect proves the tool boundary stays redacted.
+    const QString inspectSecret = QStringLiteral( "asset-inspect-canary-signature" );
     QVector<GovernedAsset> assets;
     for ( int i = 0; i < 120; ++i )
     {
         GovernedAsset a;
         a.assetId = QStringLiteral( "g-%1" ).arg( i );
-        a.canonicalSource = QStringLiteral( "/data/%1.tif" ).arg( i );
+        // g-1 also carries an escaped "%23" in the path: the redacted locator
+        // must keep the escape intact — decoding it to '#' would corrupt the
+        // rest of the URL into a fragment for any consumer reusing the locator.
+        a.canonicalSource = i == 1
+                                ? QStringLiteral( "https://203.0.113.10/scene%23part.tif?X-Amz-Signature=%1&X-Amz-Expires=3600" )
+                                      .arg( inspectSecret )
+                                : QStringLiteral( "/data/%1.tif" ).arg( i );
         a.kind = QStringLiteral( "raster" );
         a.state = QStringLiteral( "Ready" );
         a.displayName = QStringLiteral( "scene %1" ).arg( i );
@@ -145,6 +161,14 @@ TEST_CASE( "Governance tools return bounded structured results", "[agent][govern
         REQUIRE( out.success );
         REQUIRE( out.output["assetId"].asString() == "g-1" );
         REQUIRE( out.output["sensor"].asString() == "L8" );
+        const std::string locator = out.output["locator"].asString();
+        REQUIRE( locator.find( inspectSecret.toStdString() ) == std::string::npos );
+        // The escaped "%23" survives redaction byte-for-byte: decoding it to
+        // '#' would turn the remainder of the URL into a fragment.
+        REQUIRE( locator.find( "203.0.113.10/scene%23part.tif" ) != std::string::npos );
+        REQUIRE( locator.find( "scene#part" ) == std::string::npos );
+        // Credential-shaped query values are still masked.
+        REQUIRE( locator.find( "X-Amz-Signature=***" ) != std::string::npos );
     }
 
     SECTION( "result:inspect exposes lifecycle and producer" )

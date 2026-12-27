@@ -272,7 +272,7 @@ LineageGraphWidget::LineageGraphWidget( QWidget *parent )
     : QWidget( parent )
 {
     setObjectName( QStringLiteral( "LineageGraphWidget" ) );
-    setMinimumSize( 480, 240 );
+    setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Expanding );
 }
 
 void LineageGraphWidget::setGraph( const LineageGraphData &data )

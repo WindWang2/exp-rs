@@ -2471,7 +2471,7 @@ QString QgsVectorLayer::encodedSource( const QString &source, const QgsReadWrite
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
 
-  if ( providerType() == "memory"_L1 )
+  if ( providerType() == "memory"_L1 && dataProvider() )
   {
     // Refetch the source from the provider, because adding fields actually changes the source for this provider.
     return dataProvider()->dataSourceUri();
@@ -6595,7 +6595,7 @@ void QgsVectorLayer::onDirtyTransaction( const QString &sql, const QString &name
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
 
-  QgsTransaction *tr = dataProvider()->transaction();
+  QgsTransaction *tr = dataProvider() ? dataProvider()->transaction() : nullptr;
   if ( tr && mEditBuffer )
   {
     if ( QgsVectorLayerEditPassthrough *editPassthrough = qobject_cast<QgsVectorLayerEditPassthrough *>( mEditBuffer ) )
