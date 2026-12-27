@@ -93,6 +93,15 @@ $script:DeliveryHarnessFullName = 'Approved Python GUI calls deliver the raster,
 # O4: fail closed unless exactly this four-way screenshot inventory exists —
 # a delivery that skipped its Pi (or native) combos must not produce evidence.
 $script:RequiredScreenshotNames = @('fourway-en-native.png', 'fourway-en-pi.png', 'fourway-zh_CN-native.png', 'fourway-zh_CN-pi.png')
+# pi-sdk-1-12-and-acceptance-closure-202612: the visible-row close-out
+# (result-card show-on-map click, cross-process exit/reopen, localized error
+# dialog and Python task titles) runs per language with its own exact
+# inventory (shared contract with pi_p5_release_probe.sh).
+$script:VisibleHarnessFilter = 'Visible P5 rows deliver*'
+$script:VisibleHarnessFullName = 'Visible P5 rows deliver, display and reopen through the product Pi backend'
+$script:VisibleLanguages = @('en', 'zh_CN')
+$script:VisibleScreenshotNames = @('visible-en-job-titles.png', 'visible-en-show-on-map.png', 'visible-en-error-dialog.png', 'visible-en-reopened.png',
+                                   'visible-zh_CN-job-titles.png', 'visible-zh_CN-show-on-map.png', 'visible-zh_CN-error-dialog.png', 'visible-zh_CN-reopened.png')
 # O4: Pi combos must run; the harness skips them when this is unset.
 $script:RequirePiVariable = 'SICNU_TEST_REQUIRE_PI'
 
@@ -118,6 +127,28 @@ if ($SelfTest) {
   }
   foreach ($expected in @('fourway-en-native.png', 'fourway-en-pi.png', 'fourway-zh_CN-native.png', 'fourway-zh_CN-pi.png')) {
     if ($script:RequiredScreenshotNames -notcontains $expected) { $failures += "missing inventory name: $expected" }
+  }
+  # pi-sdk-1-12-and-acceptance-closure-202612: visible-row close-out invariants.
+  if ($script:VisibleHarnessFilter -match ',' -or -not $script:VisibleHarnessFilter.EndsWith('*')) {
+    $failures += "visible filter must be a comma-free wildcard prefix, got: $($script:VisibleHarnessFilter)"
+  }
+  if ($script:VisibleScreenshotNames.Count -ne 8) {
+    $failures += "visible screenshot inventory must list exactly eight names, got: $($script:VisibleScreenshotNames.Count)"
+  }
+  foreach ($visibleLang in @('en', 'zh_CN')) {
+    foreach ($shot in @('job-titles', 'show-on-map', 'error-dialog', 'reopened')) {
+      $expected = "visible-$visibleLang-$shot.png"
+      if ($script:VisibleScreenshotNames -notcontains $expected) { $failures += "missing visible inventory name: $expected" }
+    }
+  }
+  $probeTextSelfTest = (Get-Content -LiteralPath $PSCommandPath -Raw)
+  if (-not $probeTextSelfTest.Contains('SICNU_PI_P5_VISIBLE_REQUIRE')) {
+    $failures += 'the visible-row runs must set SICNU_PI_P5_VISIBLE_REQUIRE=1 (missing prerequisites must FAIL, not SKIP)'
+  }
+  foreach ($phase in @('deliver', 'reopen')) {
+    if (-not $probeTextSelfTest.Contains("SICNU_PI_P5_VISIBLE_PHASE'] = '$phase'")) {
+      $failures += "the visible-row close-out must run the $phase phase process"
+    }
   }
   $probeText = (Get-Content -LiteralPath $PSCommandPath -Raw)
   if (-not $probeText.Contains('$driverEnv[''SICNU_TEST_REQUIRE_PI'']')) {
@@ -172,6 +203,7 @@ function New-Report {
       isolation    = $null
       cold_start   = $null
       delivery     = $null
+      visible_rows = $null
       error        = $null
     }
     path_isolated   = $false
@@ -236,10 +268,12 @@ try {
   # ----------------------------------------------------------------- build --
   if (-not $BuildDir) { $BuildDir = Join-Path $repoRoot 'build-release' }
   if (-not $TestBuildDir) { $TestBuildDir = Join-Path $repoRoot 'build-dev' }
+  # The report carries no user-directory paths (same policy as the .sh form).
+  $buildDirReport = $BuildDir -replace [regex]::Escape($repoRoot), '<repo>'
   $cacheFile = Join-Path $BuildDir 'CMakeCache.txt'
   $buildStarted = Get-Date
   if ($SkipBuild -and (Test-Path $cacheFile)) {
-    Set-Step $Report 'build' @{ mode = 'reused'; build_dir = $BuildDir; exit_code = 0 }
+    Set-Step $Report 'build' @{ mode = 'reused'; build_dir = $buildDirReport; exit_code = 0 }
   }
   else {
     Write-Host 'Configuring release-package preset (single full Release build of this track)...'
@@ -252,7 +286,7 @@ try {
     & $cmake --build $BuildDir --target package -j 2 2>&1 | Tee-Object -FilePath (Join-Path $OutDir 'probe-build.log')
     if ($LASTEXITCODE -ne 0) { throw "release-package build failed with $LASTEXITCODE" }
     Assert-Budget $buildStarted 90 'Release build'
-    Set-Step $Report 'build' @{ mode = 'full'; build_dir = $BuildDir; exit_code = 0 }
+    Set-Step $Report 'build' @{ mode = 'full'; build_dir = $buildDirReport; exit_code = 0 }
   }
   if (-not (Test-Path $cacheFile)) { throw "no CMakeCache.txt under $BuildDir; nothing to probe" }
   $cache = Get-Content $cacheFile -Raw
@@ -439,15 +473,92 @@ try {
   }
   $Report.screenshots = @($script:RequiredScreenshotNames | ForEach-Object { (Join-Path $langOut $_) })
 
+  # ------------------------------------------------------------ visible rows --
+  # The four-way harness proves result card + asset + mask oracle and the
+  # applied-language labels. The visible-rows harness adds the "结果界面"
+  # show-on-map click and the cross-process exit/reopen plus the "双语"
+  # localized failure dialog and Python task titles, per language; the reopen
+  # leg is a second process reading the saved project. Same driver env as the
+  # four-way delivery, plus the SICNU_PI_P5_VISIBLE_* phase contract.
+  $visibleStarted = Get-Date
+  $visibleHarnessExe = Join-Path $TestBuildDir 'tests\test_pi_p5_visible_rows.exe'
+  if (-not (Test-Path $visibleHarnessExe)) { throw "visible-row harness binary not found at $visibleHarnessExe (build -TestBuildDir first)" }
+  $visibleProjRoot = Join-Path $relocRoot 'visible project 验收'
+  New-Item -ItemType Directory -Force -Path $visibleProjRoot | Out-Null
+  $visibleProjFile = Join-Path $visibleProjRoot 'visible-delivery.qgs'
+  $visibleOut = Join-Path $OutDir 'delivery-visible'
+  New-Item -ItemType Directory -Force -Path $visibleOut | Out-Null
+  $visibleExit = 0
+  $visibleReason = ''
+  foreach ($visibleLang in $script:VisibleLanguages) {
+    $visibleEvidence = Join-Path $relocRoot "visible-evidence-$visibleLang"
+    foreach ($phase in @('deliver', 'reopen')) {
+      $rawVisible = Join-Path $env:TEMP "pi5-visible-$phase-$visibleLang-raw-$probeTag.log"
+      $visibleEnv = $driverEnv.Clone()
+      $visibleEnv['SICNU_PI_P5_VISIBLE_PHASE'] = $phase
+      $visibleEnv['SICNU_PI_P5_VISIBLE_PROJECT'] = $visibleProjFile
+      $visibleEnv['SICNU_PI_P5_VISIBLE_EVIDENCE'] = $visibleEvidence
+      $visibleEnv['SICNU_PI_P5_VISIBLE_LANG'] = $visibleLang
+      $visibleEnv['SICNU_PI_P5_VISIBLE_REQUIRE'] = '1'
+      $visibleRun = Start-Process -FilePath $visibleHarnessExe `
+        -ArgumentList $script:VisibleHarnessFilter `
+        -Environment $visibleEnv -PassThru -NoNewWindow `
+        -RedirectStandardOutput $rawVisible
+      if (-not $visibleRun.WaitForExit(15 * 60 * 1000)) {
+        $visibleRun.Kill()
+        throw "visible-row $phase ($visibleLang) exceeded its 15 minute budget"
+      }
+      Write-ScrubbedConsole -RawPath $rawVisible -ScrubbedPath (Join-Path $visibleOut "$phase-$visibleLang-scrubbed.log") `
+        -ExtraValues @($visibleEnv['SICNU_PYTHON_EXECUTABLE'])
+      Remove-Item $rawVisible -Force -ErrorAction SilentlyContinue
+      $visibleExit = $visibleRun.ExitCode
+      if ($visibleExit -ne 0) {
+        $visibleReason = "visible-row $phase ($visibleLang) failed with exit $visibleExit"
+        break
+      }
+    }
+    if ($visibleExit -ne 0) { break }
+    New-Item -ItemType Directory -Force -Path $visibleOut | Out-Null
+    Copy-Item (Join-Path $visibleEvidence '*.png') $visibleOut -Force
+  }
+  Assert-Budget $visibleStarted 15 'visible-row delivery'
+  if ($visibleExit -eq 0) {
+    # O4 analogue: fail closed on the exact visible screenshot inventory.
+    $producedVisible = @(Get-ChildItem $visibleOut -Filter '*.png' | ForEach-Object { $_.Name })
+    foreach ($expected in $script:VisibleScreenshotNames) {
+      if ($producedVisible -notcontains $expected) { throw "visible rows did not produce the exact screenshot inventory; missing: $expected" }
+    }
+    if ($producedVisible.Count -ne $script:VisibleScreenshotNames.Count) {
+      throw "visible rows produced unexpected screenshots beyond the inventory: $($producedVisible -join ', ')"
+    }
+    $Report.screenshots = @($Report.screenshots) + @($script:VisibleScreenshotNames | ForEach-Object { (Join-Path $visibleOut $_) })
+  }
+  Set-Step $Report 'visible_rows' @{
+    harness = $script:VisibleHarnessFullName
+    exit_code = $visibleExit
+    languages = @('en', 'zh_CN')
+    evidence_dir = $visibleOut
+  }
+
   # --------------------------------------------------------- acceptance rows --
   $Report.acceptance_rows.sdk_model_compatible =
     $(if ($deliveryOk) { 'passed (packaged Pi runtime + real sicnu.pi/1 protocol + loopback model fixture + usage/metrics; real StepFun tracked separately as P4-REAL)' } else { 'failed' })
   $Report.acceptance_rows.offline_relocation =
     $(if ($Report.path_isolated -and $deliveryOk) { 'passed (relocated ZIP, minimal child PATH with no system node/npm/python, packaged runtimes)' } else { 'failed' })
-  $Report.acceptance_rows.result_ui =
-    $(if ($deliveryOk) { 'partial (result card assetId + GDAL 4x3 mask oracle 9 valid/4 changed/NoData 255; show-on-map click is not covered by this harness)' } else { 'failed' })
-  $Report.acceptance_rows.bilingual =
-    $(if ($deliveryOk) { 'passed (en + zh_CN within the four-way harness, applied-language checks)' } else { 'failed' })
+  if ($deliveryOk -and $visibleExit -eq 0) {
+    $Report.acceptance_rows.result_ui =
+      'passed (four-way: result card assetId + GDAL 4x3 mask oracle 9 valid/4 changed/NoData 255 + result written to the project; visible-rows: show-on-map click loads the main canvas and a second process reads the saved project and re-displays the delivered asset)'
+    $Report.acceptance_rows.bilingual =
+      'passed (four-way: en + zh_CN applied-language checks; visible-rows: localized Python task titles and the localized display-failure dialog in en and zh_CN)'
+  } elseif ($deliveryOk) {
+    $Report.acceptance_rows.result_ui =
+      "failed (four-way delivery passed; visible-rows sub-step failed — show-on-map click / project exit-reopen / task titles not proven: $visibleReason)"
+    $Report.acceptance_rows.bilingual =
+      'failed (four-way labels passed; visible-rows bilingual sub-step failed — error dialog / task titles not proven)'
+  } else {
+    $Report.acceptance_rows.result_ui = 'failed'
+    $Report.acceptance_rows.bilingual = 'failed'
+  }
 
   $failed = $false
   foreach ($row in $Report.acceptance_rows.Values) { if ($row -eq 'failed' -or $row.StartsWith('partial')) { $failed = $true } }

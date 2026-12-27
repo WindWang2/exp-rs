@@ -4,6 +4,23 @@
 
 用户已授权按方案实施。按 P0 → P5 顺序推进，阶段通过后继续，不把仅能回答文本或独立 MCP 产物当作产品闭环完成。
 
+## SDK 1.11.0 → 1.12.0 升级（semver 安全更新）+ 验收矩阵补齐（pi-sdk-1-12-and-acceptance-closure-202612，2026-12-26，基于 `origin/master@8e5b6a368`）
+
+按"专门 PR 升级"条款执行。上游 1.12.0（2026-12-25）CHANGELOG 仅 `### Changed`（2 条）与 `### Fixed`（2 条），无 Breaking Changes、无 New Features/Added（全文见 `docs/research/2026-12-26-pi-1-12-upstream.md`）；升级动机是供应链安全：`semver` 7.8.5 → 7.8.6 修复版本范围解析的中等 ReDoS（GHSA-rfgr-cjwv-66j6）。供应链值：npm `dist.integrity sha512-DI7YaoRn…`、GitHub lightweight tag `v1.12.0 = 145f6b3a1f9239e82e587ad60a17290227ae1b55`（type=commit）、源归档 sha256 `d4da29df…`；Node 维持 24.22.3（engines `>=22.19.0` 不变）；lock 闭包包集零增减，版本变化仅 8 个 pi-* 包（含传递 pi-telemetry）与 semver（lock 122 条）。AuthContext 补丁面：dist `model-runtime.js`/`.d.ts` 与 source `model-runtime.ts` 的 sha256 均与 1.11.0 manifest 记录逐字节相同 → **两个 patch 文件与其全部哈希零改动**，manifest 仅更新 upstream 块；red/green 在 1.12.0 上重做（红 exit 1 / 绿 exit 0）。
+
+行为适配（决策记录见 `.planning/pi-sdk-1-12-and-acceptance-closure-202612/DECISIONS.md`）：
+
+1. **版本同步**：`version.mjs`、`pi_process.cpp` 收据（:265）与握手（:567）、`prepare_pi_runtime.py` 两处锁名、`PiRecipe.cmake` 锁名、桥接 `pi/package.json` devDependency → 1.12.0（lock 同步；桥接测试对端 `pi/test/r46_c_e2e_pi_1_12.test.mjs`，r44 冻结为 1.11.0 记录）。
+2. **checkpoint 准入表移动**（D11，对 GOAL 只读清单的显式例外，自契约注释强制）：store 与 runtime 的 pinned → 1.12.0、legacy → 1.11.0（1.10.0 落 unsupported）；五个 C++ 测试夹具与打包钉值测试同步。
+3. **验收前置探测**（WP B）：`pi_p4_acceptance.py --preflight [--json]` 恒 exit 0，逐行列出矩阵各行（+ P4-REAL 独立行）的记录结论（含证据锚点）、本机可执行性（实时探测）与所缺前置（kind ∈ env/tool/stage/binary + 补齐命令）；`--json` 写 `build-logs/pi-acceptance/matrix.json`（schema `sicnu.pi-acceptance/1`）。凭据变量 presence-only、值与变量名不落盘；"变量已设置但无效"不计为满足。自测 `tests/test_pi_p4_preflight.py` 6/6。
+4. **Linux 探针可见行补齐**（WP C）：新 harness `tests/test_pi_p5_visible_rows.cpp`（deliver/reopen 双相进程；结果卡 `agentShowResult` 点击 → shell 同款 `displayAsset(id,true)` 接线上图；跨进程退出/重开读工程再上图；双语错误弹窗（`Add to Display` / `Cannot add the data assets to the current view.` ↔ `添加到显示` / `无法将数据资产添加到当前视图。`）；Python 环境与脚本两条任务经 Tool Call Dispatcher 进入 Task Center，在**真实 `RsJobPanel`** 上断言行标题（`Run Python script` / `Python environment` ↔ `运行 Python 脚本` / `Python 环境`）并截取任务表；画布离屏 `show()` 后等待自身 `renderComplete` 再抓图，并**逐格对照交付掩膜文件**（空图/陈旧图必然失败）。链接产品同款 `sicnu_geo_rs_shell`。探针 `.sh`/`.ps1` 新增 `visible_rows` 生命周期步 + 12 图强制清单 + 行判定子项驱动——`result_ui` 行不再因"无步骤"而 partial；schema 锁 `test_pi_p5_probe_schema` 扩展（步名、payload 键集、双形态锚点、fail-closed 清单）。重跑手册 `docs/development/pi-product-agent/acceptance-runbook.md`（新）覆盖矩阵全部行。
+
+**Linux 发布探针实跑（2026-12-27，`build-logs/pi-p5-final-57405d7e5e`）：exit 0，status passed**——四行验收全部 passed：`sdk_model_compatible`、`offline_relocation`、`result_ui`（上图 click + 第二进程重开均以画布渲染的掩膜格为证）、`bilingual`（任务标题 + 错误弹窗 en/zh）；12 图精确清单；合并前缀 `PI_VERSION = "1.12.0"`。同一完成态发布构建仅一次（104 min，宿主争用下超出探针 90 min 预算守卫 → 构建成功后以 `--skip-build` 续跑，报告 `build.mode=reused`，DECISIONS D15）。
+
+本地验证（全部数值见 `.planning/pi-sdk-1-12-and-acceptance-closure-202612/EVIDENCE.md`）：Node/SDK 套件 69/69（staged node，wrapper 零改动）；r46 e2e 2/2、no_drift 4/4；Python 打包 25/25；离线重建 exit 0 且两 stage 逐字节一致；`--verify-install` 通过；AuthContext red/green 如上；preflight 实跑 12 行（自测 6/6）；P4 夹具 `pi_version 1.12.0`、本地服务驱动行 coverage 五项 true；C++：schema 1/1、gate-4 battery 49/49（0 Skipped）、dev 四组合 1/1、backend 2/2；visible harness 四段（en/zh × deliver/reopen）deliver 94 断言 / reopen 39 断言。Windows 实跑与真实云端 P4 仍 `not-executed`（无 pwsh、凭据九变量 UNSET），默认后端保持 Native（`default-flip: not-executed`）。
+
+已知后续项（本 track 不修，见 EVIDENCE `OUT_OF_SCOPE`）：`pi/README.md` 仍述 "r44 pins the current 1.11.0 CLI"（Write scope 之外）；`displayAsset(…, zoomToLayer=true)` 在画布 extent 为空时不自行调度渲染（产品主画布不受影响）；共享 Python 运行时收据含解释器生成的 `__pycache__` 字节码，stage 对非 `-B` 的解释器运行脆弱。
+
 ## 2026-12-21 宿主无关化验收（`origin/master@07758c42c`，SDK 1.10.0）
 
 Track `zcode/pi-acceptance-host-agnostic-202612` 在 Linux 宿主把可执行的 P4/P5 验收全部实跑，并交付 Windows 证据通道：

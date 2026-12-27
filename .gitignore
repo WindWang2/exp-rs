@@ -1041,3 +1041,8 @@ r6_dev.cmd
 !.planning/foundation-fast-suite-green-202612c/
 .planning/foundation-fast-suite-green-202612c/*
 !.planning/foundation-fast-suite-green-202612c/*.md
+
+# pi-sdk-1-12-and-acceptance-closure-202612 track planning notes (markdown only).
+!.planning/pi-sdk-1-12-and-acceptance-closure-202612/
+.planning/pi-sdk-1-12-and-acceptance-closure-202612/*
+!.planning/pi-sdk-1-12-and-acceptance-closure-202612/*.md

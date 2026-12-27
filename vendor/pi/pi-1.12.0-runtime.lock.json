@@ -1,0 +1,14 @@
+{
+  "schema": "sicnu.pi-runtime-lock/1",
+  "pi_version": "1.12.0",
+  "source": {
+    "repository": "https://github.com/earendil-works/pi",
+    "commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
+    "archive_url": "https://codeload.github.com/earendil-works/pi/tar.gz/145f6b3a1f9239e82e587ad60a17290227ae1b55",
+    "archive_sha256": "d4da29dfb5fb926af0a639d6786b3749541628d80fc5b4b0ad250c1e22717477"
+  },
+  "package": "@earendil-works/pi-coding-agent",
+  "package_integrity": "sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ==",
+  "node_lock": "vendor/node/runtime.lock.json",
+  "patch_manifest": "vendor/pi/patches/manifest.json"
+}
