@@ -1,4 +1,4 @@
-target_sources(qgis_analysis PRIVATE
+add_library(rs_analysis_classification OBJECT
     rs_class_def.cpp
     rs_roi.cpp
     rs_roi_collection.cpp
@@ -15,9 +15,25 @@ target_sources(qgis_analysis PRIVATE
     rs_uncertainty.cpp
     rs_feature_schema.cpp
 )
-target_include_directories(qgis_analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(rs_analysis_classification PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/src/analysis
+    ${CMAKE_SOURCE_DIR}/src/core
+    ${CMAKE_SOURCE_DIR}/src/core/geometry
+    ${CMAKE_SOURCE_DIR}/src/core/proj
+)
 # math_utils (accuracy assessment stats) is included src-root relative.
-target_include_directories(qgis_analysis PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(rs_analysis_classification PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(rs_analysis_classification PUBLIC
+    qgis_core
+    GDAL::GDAL
+    Qt6::Core
+    Qt6::Gui
+    Sicnu::Geospatial
+    Sicnu::Platform
+)
+target_compile_features(rs_analysis_classification PUBLIC cxx_std_17)
+set_target_properties(rs_analysis_classification PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Phase 10A Task 10.6 — Jeffries-Matusita separability uses OpenCV core
 # (cv::Mat, cv::calcCovarMatrix, cv::determinant). When OpenCV is absent
@@ -27,7 +43,7 @@ target_include_directories(qgis_analysis PRIVATE ${CMAKE_SOURCE_DIR}/src)
 if(SICNU_HAS_OPENCV)
     # Phase 10A Task 10.7 — RsFloodFill is OpenCV-dependent (cv::Mat).
     # Phase 10A Task 10.8 — Classifier backends use cv::ml.
-    target_sources(qgis_analysis PRIVATE
+    target_sources(rs_analysis_classification PRIVATE
         rs_jm_separability.cpp
         rs_flood_fill.cpp
         rs_classifier_backend.cpp
@@ -64,7 +80,7 @@ if(SICNU_HAS_OPENCV)
         # k-fold CV (group / block / buffered folds) with leakage audit.
         rs_spatial_cross_validation.cpp
     )
-    target_link_libraries(qgis_analysis PUBLIC ${OpenCV_LIBS})
-    target_include_directories(qgis_analysis PUBLIC ${OpenCV_INCLUDE_DIRS})
-    target_compile_definitions(qgis_analysis PUBLIC SICNU_HAS_OPENCV=1)
+    target_link_libraries(rs_analysis_classification PUBLIC ${OpenCV_LIBS})
+    target_include_directories(rs_analysis_classification PUBLIC ${OpenCV_INCLUDE_DIRS})
+    target_compile_definitions(rs_analysis_classification PUBLIC SICNU_HAS_OPENCV=1)
 endif()
