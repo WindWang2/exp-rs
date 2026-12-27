@@ -14,9 +14,17 @@
 #include <fstream>
 #include <random>
 #include <string>
-#include <sys/resource.h>
-#include <unistd.h>
 #include <vector>
+
+#include "support/sicnu_test_portability.h"
+
+#ifdef __linux__
+#include <sys/resource.h>
+#endif
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+#endif
 
 namespace fs = std::filesystem;
 using namespace sicnu::outputs;
@@ -45,7 +53,7 @@ struct TempTree
 
     explicit TempTree( const std::string &tag )
         : root( fs::temp_directory_path() /
-                ( "sicnu-vault-test-" + tag + "-" + std::to_string( ::getpid() ) + "-" +
+                ( "sicnu-vault-test-" + tag + "-" + std::to_string( sicnu_test::pid() ) + "-" +
                   std::to_string( s_seq++ ) ) )
     {
         fs::create_directories( root );
@@ -71,11 +79,24 @@ struct TempTree
         return std::string( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
     }
 
+    /// Peak RSS in KiB (Linux getrusage, Windows GetProcessMemoryInfo; 0 =
+    /// unsupported platform — the memory-ceiling assertion then degrades to
+    /// a structural check, same contract as test_io_fabric_scale).
     static long peakRssKb()
     {
+#ifdef __linux__
         rusage usage{};
         getrusage( RUSAGE_SELF, &usage );
         return usage.ru_maxrss;
+#elif defined( _WIN32 )
+        PROCESS_MEMORY_COUNTERS counters;
+        counters.cb = sizeof( counters );
+        if ( !GetProcessMemoryInfo( GetCurrentProcess(), &counters, sizeof( counters ) ) )
+            return 0;
+        return static_cast<long>( counters.PeakWorkingSetSize / 1024 );
+#else
+        return 0;
+#endif
     }
 
 private:

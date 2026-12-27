@@ -12,8 +12,9 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <unistd.h>
 #include <vector>
+
+#include "support/sicnu_test_portability.h"
 
 namespace fs = std::filesystem;
 using namespace sicnu::outputs;
@@ -28,7 +29,7 @@ struct TempTree
 
     explicit TempTree( const std::string &tag )
         : root( fs::temp_directory_path() /
-                ( "sicnu-archive-test-" + tag + "-" + std::to_string( ::getpid() ) + "-" +
+                ( "sicnu-archive-test-" + tag + "-" + std::to_string( sicnu_test::pid() ) + "-" +
                   std::to_string( s_seq++ ) ) )
     {
         fs::create_directories( root );
