@@ -4,7 +4,7 @@
 #include "platform/jsonio.h"
 #include "rs_job_panel.h"
 
-#include "app/design_tokens.h"
+#include "design_tokens.h"
 #include "widgets/control_chrome.h"
 #include "widgets/rs_result_summary.h"
 

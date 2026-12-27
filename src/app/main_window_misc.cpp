@@ -1,6 +1,6 @@
 // main_window_misc.cpp — Settings, help, processing UI, and panel layout
 #include "main_window.h"
-#include "app/design_tokens.h"
+#include "design_tokens.h"
 #include "session/session_paths.h"
 
 #include "app_paths.h"

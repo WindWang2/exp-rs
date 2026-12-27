@@ -3,7 +3,7 @@
 // from CrashRecord / AutosaveStore; all mutations go back through them.
 #include "recovery_dialog.h"
 
-#include "app/design_tokens.h"
+#include "design_tokens.h"
 #include "dialogs/dialog_utils.h"
 #include "notification_store.h"
 

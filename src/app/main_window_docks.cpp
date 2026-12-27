@@ -2,7 +2,7 @@
 // Extracted from main_window.cpp for maintainability
 #include "main_window.h"
 
-#include "app/design_tokens.h"
+#include "design_tokens.h"
 #include "active_view_host.h"
 #include "log_panel.h"
 #include "panels/data_manager_panel.h"

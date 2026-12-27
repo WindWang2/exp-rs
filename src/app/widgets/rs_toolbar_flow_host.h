@@ -4,7 +4,7 @@
 #include <QList>
 #include <QWidget>
 
-#include "app/design_tokens.h"
+#include "design_tokens.h"
 
 class QToolBar;
 class QLabel;

@@ -39,7 +39,7 @@
 #include "support/bounded_wait.h"
 
 #include "main_window.h"
-#include "app/design_tokens.h"
+#include "design_tokens.h"
 #include "dialogs/sicnu_algorithm_dialog.h"
 #include "project_context.h"
 #include "shell/secondary_map_view_session.h"

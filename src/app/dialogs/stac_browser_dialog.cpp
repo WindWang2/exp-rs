@@ -12,7 +12,7 @@
 #include "geospatial/cog/cog_remote.h"
 #include "geospatial/remote/process_network_policy.h"
 #include "geospatial/remote/safe_remote_open.h"
-#include "app/design_tokens.h"
+#include "design_tokens.h"
 
 #include <QPushButton>
 #include <QVBoxLayout>

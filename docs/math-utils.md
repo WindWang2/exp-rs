@@ -5,7 +5,7 @@ Shared math utilities for processing algorithms. All functions handle NaN and no
 ## Namespace
 
 ```cpp
-#include "processing/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 using namespace MathUtils;
 ```
 

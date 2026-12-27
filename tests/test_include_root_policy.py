@@ -20,6 +20,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts" / "dev"))
@@ -299,6 +300,69 @@ class ClaimedHeadersWithoutOwner(_ScanCase):
         res = ci.scan(self.tree(self.FILES), registry, self.FILE_MOD)
         self.assertEqual(res["claimed_target_includes"], 0)
         self.assertNotIn(("analysis", "operators"), res["pair_counts"])
+
+
+class ObjectSubTargetComposition(unittest.TestCase):
+    """A registered aggregate owns the sources of the OBJECT sub-targets it
+    composes (`$<TARGET_OBJECTS:…>`, inline or through a set/list(APPEND)
+    variable): since the domain splits an aggregate lists no .cpp itself, and
+    ownership by source list would otherwise be lost for the whole library."""
+
+    SCRIPT = (
+        "set(_LIBS $<TARGET_OBJECTS:m_core>)\n"
+        "list(APPEND _LIBS $<TARGET_OBJECTS:m_extra>)\n"
+        "add_library(m_core OBJECT ../shared/a.cpp)\n"
+        "add_library(m_extra OBJECT b.cpp)\n"
+        "add_library(m_aggregate STATIC ${_LIBS} logo.qrc)\n"
+    )
+
+    def tree(self, modules: list[dict]) -> tuple[Path, SimpleNamespace]:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "src" / "m").mkdir(parents=True)
+        (root / "src" / "shared").mkdir()
+        script = root / "src" / "m" / "CMakeLists.txt"
+        script.write_text(self.SCRIPT, encoding="utf-8")
+        for name, source in (("m_core", "src/shared/a.cpp"), ("m_extra", "src/m/b.cpp"),
+                             ("m_aggregate", None)):
+            if name == "m_aggregate":
+                (root / "src" / "m" / "logo.qrc").write_text("", encoding="utf-8")
+            else:
+                (root / source).write_text("", encoding="utf-8")
+                (root / source.replace(".cpp", ".h")).write_text("", encoding="utf-8")
+        wiring = SimpleNamespace(targets={
+            "m_core": {"script": script, "sources": ["src/shared/a.cpp"]},
+            "m_extra": {"script": script, "sources": ["src/m/b.cpp"]},
+            "m_aggregate": {"script": script, "sources": ["src/m/logo.qrc"]},
+        })
+        registry = {"modules": modules}
+        return root, SimpleNamespace(wiring=wiring, registry=registry)
+
+    def test_composition_is_read_from_the_command_text(self):
+        root, env = self.tree([{"name": "m", "directory": "src/m", "targets": ["m_aggregate"]}])
+        self.assertEqual(ci.composed_objects(env.wiring, "m_aggregate"), {"m_core", "m_extra"})
+        self.assertEqual(ci.composed_objects(env.wiring, "m_core"), set())
+
+    def test_aggregate_owns_the_composed_sources(self):
+        root, env = self.tree([{"name": "m", "directory": "src/m", "targets": ["m_aggregate"]}])
+        file_mod, unmapped = ci.build_file_module_map(root, env.registry, env.wiring)
+        self.assertEqual(file_mod.get("src/shared/a.cpp"), "m")
+        self.assertEqual(file_mod.get("src/shared/a.h"), "m")  # paired with a.cpp
+        self.assertEqual(file_mod.get("src/m/b.h"), "m")
+        self.assertEqual(unmapped, 0)
+
+    def test_a_file_two_modules_compose_stays_unmapped(self):
+        root, env = self.tree([
+            {"name": "m", "directory": "src/m", "targets": ["m_aggregate"]},
+            {"name": "n", "directory": "src/n", "targets": ["m_core"]},
+        ])
+        file_mod, unmapped = ci.build_file_module_map(root, env.registry, env.wiring)
+        # compiled by both m and n: not guessed, not paired
+        self.assertNotIn("src/shared/a.cpp", file_mod)
+        self.assertNotIn("src/shared/a.h", file_mod)
+        self.assertEqual(unmapped, 2)
+        self.assertEqual(file_mod.get("src/m/b.cpp"), "m")
 
 
 class AngleIncludes(_ScanCase):

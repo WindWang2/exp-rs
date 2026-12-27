@@ -12,7 +12,7 @@
 #include "app/dialogs/runtime_observability_dialog.h"
 
 #include "app/notification_store.h"  // GOAL 02 WP A
-#include "app/design_tokens.h"
+#include "design_tokens.h"
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/nvml_inventory.h"
 #include "runtime/observability/execution_telemetry.h"

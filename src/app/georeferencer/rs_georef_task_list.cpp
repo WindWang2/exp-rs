@@ -1,6 +1,6 @@
 #include "rs_georef_task_list.h"
 
-#include "app/design_tokens.h"
+#include "design_tokens.h"
 
 #include <QAbstractItemView>
 #include <QColor>

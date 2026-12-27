@@ -325,7 +325,9 @@
         "observability/observability_export.h",
         "observability/trace.h",
         "worker/worker_lease.h",
-        "worker/worker_protocol.h"
+        "worker/worker_protocol.h",
+        "components/builtin_domain_components.h",
+        "components/component_manager.h"
       ],
       "targets": [
         "sicnu_runtime"
@@ -634,7 +636,8 @@
       "public_headers": [
         "*.h",
         "display/qgis_display_manager.h",
-        "workbench/project_session_boundary.h"
+        "workbench/project_session_boundary.h",
+        "python/sicnu_app_interface.h"
       ],
       "targets": [
         "sicnu_qgis_display",
@@ -886,7 +889,8 @@
         "tool_catalog/surface_registry.h",
         "tool_catalog/tool_provider.h",
         "tool_catalog/workspace_containment.h",
-        "tools/agent_session_adapter.h"
+        "tools/agent_session_adapter.h",
+        "spatial_tools/mission_value_types.h"
       ],
       "targets": [
         "sicnu_agent",
@@ -1015,7 +1019,9 @@
         "framework/plugin_model_runtime_bridge.h",
         "framework/plugin_runtime_host.h",
         "framework/plugin_ui_host.h",
-        "framework/plugin_ui_schema_host.h"
+        "framework/plugin_ui_schema_host.h",
+        "assembly/domain_feature_flags.h",
+        "assembly/workbench_component_host.h"
       ],
       "targets": [
         "sicnu_plugins_framework",
@@ -1040,7 +1046,8 @@
         "session/crash_record.h",
         "session/recent_projects.h",
         "session/safe_mode.h",
-        "shell/rs_session_map_workspace.h"
+        "shell/rs_session_map_workspace.h",
+        "dialogs/dialog_help_catalog.h"
       ],
       "targets": [
         "sicnu_session_core",

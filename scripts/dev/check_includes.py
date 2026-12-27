@@ -32,10 +32,11 @@ File ownership
 --------------
 A file belongs to the module whose target compiles it. For headers the owner
 is derived from facts only, in this order (see build_file_module_map):
-source-list membership, stem pairing (`foo.h` follows `foo.cpp`), exact-
-directory consensus, then an unambiguous declared directory. Nothing is
-guessed: headers in a directory that several modules compile into and no
-single module declares stay unmapped.
+source-list membership (including the OBJECT sub-targets a registered target
+composes through `$<TARGET_OBJECTS:…>`), stem pairing (`foo.h` follows
+`foo.cpp`), exact-directory consensus, then an unambiguous declared
+directory. Nothing is guessed: headers in a directory that several modules
+compile into and no single module declares stay unmapped.
 
 An unmapped header is still judged, so that "no owner" never means "free to
 include":
@@ -104,6 +105,9 @@ HEADER_EXTS = (".h", ".hpp", ".hh")
 PRIVATE_BY_NAME = re.compile(r"(^|/)(internal|detail|private)/|_impl\.h$|_internal\.h$|_p\.h$")
 
 _GLOB_CACHE: dict[str, re.Pattern] = {}
+# `$<TARGET_OBJECTS:name>` — how an aggregate library composes an OBJECT sub-target.
+OBJECT_REF = re.compile(r"^\$<TARGET_OBJECTS:([A-Za-z0-9_.:-]+)>$")
+VAR_REF = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")
 
 
 def glob_regex(pattern: str) -> re.Pattern:
@@ -203,12 +207,57 @@ def header_is_public(header_rel: str, owner: dict | None, modules: list[dict]) -
     return bool(surface_claimants(header_rel, candidates))
 
 
+def composed_objects(wiring: nt.Wiring, target: str) -> set[str]:
+    """The OBJECT sub-targets `target` composes through `$<TARGET_OBJECTS:name>`
+    in its defining command. The wiring keeps expanded sources only, so the
+    composition is read from the command text of the target's script; a
+    `${VAR}` standing for the list is expanded from `set`/`list(APPEND)` in
+    the same script (conditions are not evaluated — a sub-target that an
+    `if()` did not define is simply absent from the wiring)."""
+    entry = wiring.targets.get(target) or {}
+    script = entry.get("script")
+    if script is None:
+        return set()
+    text = nt.strip_comments(Path(script).read_text(encoding="utf-8", errors="replace"))
+    lists: dict[str, list[str]] = {}
+    commands = nt.scan_commands(text)
+    for name, args in commands:
+        toks = args.split()
+        if name == "set" and len(toks) >= 2:
+            lists[toks[0]] = toks[1:]
+        elif name == "list" and len(toks) >= 3 and toks[0] == "APPEND":
+            lists.setdefault(toks[1], []).extend(toks[2:])
+
+    def expand(tokens: list[str], seen: set[str]) -> list[str]:
+        out: list[str] = []
+        for tok in tokens:
+            m = VAR_REF.match(tok)
+            if m and m.group(1) in lists and m.group(1) not in seen:
+                out.extend(expand(lists[m.group(1)], seen | {m.group(1)}))
+            else:
+                out.append(tok)
+        return out
+
+    names: set[str] = set()
+    for _, args in commands:
+        toks = args.split()
+        if not toks or toks[0] != target:
+            continue
+        for tok in expand(toks[1:], set()):
+            m = OBJECT_REF.match(tok)
+            if m:
+                names.add(m.group(1))
+    return names
+
+
 def build_file_module_map(repo: Path, registry: dict, wiring: nt.Wiring) -> tuple[dict, int]:
     """file (repo-relative posix) -> module name, from facts only. A file
     belongs to the module whose target compiles it; headers follow their
     implementation or their compiled siblings. Priority order:
 
-      1. exact membership in a registered target's source list;
+      1. exact membership in a registered target's source list, including the
+         sources of the OBJECT sub-targets it composes ($<TARGET_OBJECTS:…>);
+         a file two modules both compile stays unmapped;
       2. stem pairing — `foo.h` belongs to the (single) module whose target
          compiles `foo.cpp` in the same directory;
       3. exact-directory consensus — every source compiled directly in that
@@ -224,24 +273,36 @@ def build_file_module_map(repo: Path, registry: dict, wiring: nt.Wiring) -> tupl
     for m in registry.get("modules", []):
         dir_mods.setdefault((m.get("directory") or "").rstrip("/"), set()).add(m["name"])
 
-    file_mod: dict[str, str] = {}
-    dir_compilers: dict[str, dict[str, int]] = {}             # directory -> module -> #sources
-    stem_owners: dict[tuple[str, str], dict[str, int]] = {}   # (directory, stem) -> module -> #TUs
-    for tgt, entry in wiring.targets.items():
+    def sources_of(tgt: str, seen: set[str] | None = None) -> list[str]:
+        seen = set() if seen is None else seen
+        if tgt in seen or tgt not in wiring.targets:
+            return []
+        seen.add(tgt)
+        rels = [str(src[0] if isinstance(src, (tuple, list)) else src)
+                for src in wiring.targets[tgt].get("sources", [])]
+        for sub in composed_objects(wiring, tgt):
+            rels.extend(sources_of(sub, seen))
+        return rels
+
+    compiled_by: dict[str, set[str]] = {}
+    for tgt in wiring.targets:
         m = owner.get(tgt)
         if not m:
             continue
-        for src in entry.get("sources", []):
-            rel = str(src[0] if isinstance(src, (tuple, list)) else src)
+        for rel in sources_of(tgt):
             if rel.startswith("$") or not rel.startswith("src/"):
                 continue  # unexpanded generator expression or a path outside src/
-            file_mod.setdefault(rel, m)
-            directory, _, base = rel.rpartition("/")
-            stem = base.split(".", 1)[0]
-            dir_compilers.setdefault(directory, {}).setdefault(m, 0)
-            dir_compilers[directory][m] += 1
-            stem_owners.setdefault((directory, stem), {}).setdefault(m, 0)
-            stem_owners[(directory, stem)][m] += 1
+            compiled_by.setdefault(rel, set()).add(m)
+    file_mod: dict[str, str] = {rel: next(iter(ms)) for rel, ms in compiled_by.items() if len(ms) == 1}
+    dir_compilers: dict[str, dict[str, int]] = {}             # directory -> module -> #sources
+    stem_owners: dict[tuple[str, str], dict[str, int]] = {}   # (directory, stem) -> module -> #TUs
+    for rel, m in file_mod.items():
+        directory, _, base = rel.rpartition("/")
+        stem = base.split(".", 1)[0]
+        dir_compilers.setdefault(directory, {}).setdefault(m, 0)
+        dir_compilers[directory][m] += 1
+        stem_owners.setdefault((directory, stem), {}).setdefault(m, 0)
+        stem_owners[(directory, stem)][m] += 1
 
     def single(counter: dict[str, int] | None) -> str | None:
         if counter and len(counter) == 1:

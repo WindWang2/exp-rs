@@ -2,7 +2,7 @@
 // shortcut_editor_dialog.h).
 #include "shortcut_editor_dialog.h"
 
-#include "app/design_tokens.h"
+#include "design_tokens.h"
 #include "dialogs/dialog_utils.h"
 #include "main_window.h"
 
