@@ -44,6 +44,7 @@
 | R4 | `test_fixture_app_shell`（22 独占源 + 23 moc 输入；dialog-7 保持归属 test_fixture_dialog——D-022 成员互斥） | 112 个消费者（121 候选 − 暂缓 stress − 7 幻影 − 2 基线坏构建豁免） | hits 139→111；769→447 | 后相修复链（每步实测）：configure moc 路径冲突（D-022 去重）→ qt6_wrap_cpp 目标顺序 → 老式 moc include 解析（D-023）→ 双夹具依赖序（D-019 扩充）→ **112 目标中 110 构建成功** | 前态（=master 配方）：**51/112 构建失败**（基线坏构建，master 既有 AUTOMOC/链接缺陷）、2 基线红运行（surface_snapshot_gen rc=2、batch_processing_dialog rc=42）、59 rc=0 | **108/112 rc=0**（含 50 个前态构建失败目标被夹具库修复转绿）；4 个非零中 2×基线红运行（前后同码）、2×基线坏构建（前后同为失败，错误细节见下）；有效对比的 60 目标用例集差集 0 | （本节下方） |
 | R5 | `test_fixture_workflow_narrow`（14 源 + moc pipeline_run_coordinator）+ `test_fixture_workflow_canvas`（5 源 + 4 moc） | 21 个 workflow 族消费者（/tmp/tbd-r5-consumers.txt） | hits 111→94；447→372 | 前建 exit 0；后建 exit 0（/tmp/tbd-r5-summary.txt） | 21 目标：20 rc=0 + `test_canonical_digest_parity` rc=127（基线红：master 配方下该二进制本就链接失败） | 21 目标：20 rc=0 + 同一目标 rc=127（前后同码）；用例集差集 0 | ✓ |
 | R6 | `test_fixture_experiment_studio`（3 源 + 2 moc；链接面 +qgis_core/+qgis_gui/+sicnu_experiment_studio_live）+ `test_fixture_display_stretch`（5 源）；python_host 夹具撤回（D-024） | 8 个消费者（experiment_studio 5：dock / r28_t04_teardown / r29_t04 ×2 / r30_t07；display 3：display_stretch / histogram_stretch_widget / r26_workbench_roi_histogram） | hits 94→87；372→267 | 前建（R5 态）exit 0；后建迭代 3 次（qgsdockwidget.h → +qgis_gui；`live::*` 未定义 → +sicnu_experiment_studio_live；CMake generate 重复 moc 尾巴 → 清理）→ **exit 0，0 FAILED**（/tmp/tbd-build-r6e.log），`ninja -n` 无待办 | 8/8 rc=0（/tmp/tbd-run-*-r6before.txt） | 8/8 rc=0，用例集差集 0；experiment_studio 4 目标二进制 mtime 10:31、display 4 目标 04:26（输入未变、ninja 判定最新） | ✓ |
+| R7 | `test_fixture_gdal_dataset_wrapper`（1 源；复刻 w4-44 的 `-ffunction-sections -fdata-sections` 编译面）+ `test_fixture_fault_registry`（1 源）+ `test_fixture_atomic_fs`（1 源）+ `test_fixture_algorithm_descriptor`（1 源）+ `test_fixture_app_pipeline`（6 源 + 4 moc）；d17 变量清单 `${D17_ENGINE_SOURCES}`/`${D17_CANVAS_SOURCES}`/`${SICNU_FAULT_REGISTRY_SOURCE}` 删除（成员已在 workflow_narrow / app_pipeline / fault_registry）；三目标 app_shell 覆盖恢复（D-027） | 30 个目标（/tmp/tbd-r7-consumers.txt）：gdal 12（含 w4_44 helper 体、m2 stress）、fault_registry 8、atomic_fs 4、algorithm_descriptor 2、d17 9（8 个去变量 + dag_analysis 补链）、app_pipeline 3；另 stress / batch_a / temporal_pages 恢复 app_shell 链接 | hits 87→75；267→211（真实非暂缓 66 / 172） | 前建（HEAD）exit 1：**test_m2_dialog_stress 链接失败**（R4 回归，D-027）其余 27 目标成功；后建迭代 2 次（w4_44 `shouldFail` 未定义 → 夹具 TU 复刻 section-GC 编译面）→ **exit 0，0 FAILED**（/tmp/tbd-build-r7-after2.log） | 27 目标：25 rc=0 + test_edit_roi_semantics rc=42（基线红）+ stress rc=127（HEAD 链接失败）；batch_a / temporal_pages HEAD 链接失败（/tmp/tbd-audit-6.log） | 30/30 构建成功：27 目标 rc 前后逐一相同、用例集差集 0；batch_a / temporal_pages 转绿 rc=0；stress rc=42 = **master 配方实测基线红**（stash → origin/master 配方构建 → rc=42，5 用例 4 过 1 败 `minimumWidth() >= 500`；R7 态同码、用例集一致，/tmp/tbd-stress-master-summary.txt） | ✓ |
 
 ### R4 基线坏构建清单（51 个，master 既有、前后同为失败或不适用；夹具库修复 49 个）
 
@@ -85,6 +86,16 @@ transformer v1 归因错串 → git revert 重做；configure 级 moc 路径冲�
 - 撤回脚本一次误删：`rfind('\n\n')` 起点落在 workflow_canvas 块的 `target_include_directories`，连带删除其尾部 → 从 HEAD 同段恢复；随后 CMake generate 报 `moc_pipeline_canvas_widget.cpp_parameters` 多命令生成 → 审计发现 display_stretch 块后残留一段重复的 workflow_canvas moc 尾巴 → 删除后 generate 通过。重复审计：`add_library(test_fixture_*)` 11 个、`qt6_wrap_cpp(TEST_FIXTURE_*)` 7 个，均无重复。
 - 排版：变换器在消费者块内留下 128 个仅含空白的行 → 全部删除；对**仅新增行**恢复语句分隔空行（夹具块内 `)` 后、插入链接块前后），master 既有排版零触碰。
 - 暂缓目标复核（`/tmp/tbd-deferred-audit.py`）：BASELINE §2 名单中 master 上存在的 21 个目标（含 batch_a / batch_b）调用块 + 后续链接语句与 master 归一化逐字一致。
+
+### R7 证据明细
+
+- 前态（HEAD = R6）构建 30 目标：`BEFORE_BUILD=1`，仅 `test_m2_dialog_stress` 链接失败（`AsyncRunnerBase::qt_metacast/qt_metacall/staticMetaObject` 未定义）。扩展审计（/tmp/tbd-audit-6.log）发现 `test_m2_batch_a_dialogs`（`BandRoleCombo::*` / `HistogramWidget::*`）与 `test_r22_workbench_temporal_pages`（`vtable for TemporalAnalysisDialog`）同为链接失败 → D-027。
+- 注释感知审计（`/tmp/tbd-cmake-scan.py`）：master 解析器 vs HEAD 解析器，"丢了直接源的目标必须链接含该源的夹具" → 真实未覆盖 = 上述 3 个（其余 5 个为 foreach/EXTRA_LIBS 形态误报，均已构建通过）；6 个现暂缓目标的调用块与 master 逐字一致。
+- 后态迭代 ①：`test_processing_swarm_w4_44` 链接失败 `sicnu::runtime::observability::fault::shouldFail` 未定义——w4-44 lane 按设计以 `-ffunction-sections + --gc-sections` 丢弃未引用兄弟函数（helper 注释原文），HEAD 上 `closeWithError`（含 SICNU_FAULT_POINT）被 GC；夹具 TU 整段 .text 保留它。nm 证实 HEAD 对象 155 个 .text 节 vs 夹具 107。修复：夹具 TU 复刻 `-ffunction-sections -fdata-sections`（`if(UNIX AND NOT APPLE)`），其余 11 个 gdal 消费者经 sicnu_runtime.so 解析该符号、语义不变。
+- 后态 ②：`AFTER_BUILD=0`、0 FAILED；30 目标 `--list-tests` 用例集与运行 rc 逐一比对（/tmp/tbd-r7-after-summary2.txt）。
+- stress 基线实证：`git stash` R7 改动 → `git checkout origin/master -- tests/CMakeLists.txt` → 构建 stress（exit 0）→ 运行 rc=42 → 恢复 → 重建 R7 态（exit 0）→ rc=42，用例集差集空。
+- 债务脚本（R7 后）：`75 unique hits / 211 target compilations`（含幻影；真实非暂缓 66 / 172）。
+- `rs_pipeline_runner.cpp` 不收敛（D-026）。
 
 ## 挂起噪声说明
 

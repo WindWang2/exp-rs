@@ -90,3 +90,9 @@ Phase 0 盘点：前 20 项债务源全部无桩（直译：`tests/support/**` �
 ## D-025 · 暂缓集合按 Phase 0 以来的实测清单收缩（R6 末复核）
 `gh pr view 2882 --json files`（R6 末，零 CI 读取）显示其测试 `.cpp` 已缩为 5 个：test_analysis_swarm_w1_07 / test_cartography_templates / test_classifier_mlp / test_gdal_errors / test_runtime_pool_recovery_r5；其余 18 个已随批次合入 master，不再属开放 PR。暂缓集 = 这 5 个 + #2917 的 test_descriptor_outputs。BASELINE §2 的 24 个名单保留为历史记录；R7 起按新口径执行，`test_m2_dialog_stress` / `test_m2_batch_a_dialogs` / `test_m2_batch_b_dialogs` 与 io_* 族进入可收敛范围。
 
+## D-026 · `src/cli/rs_pipeline_runner.cpp` 不收敛（R7 实测）
+其两个真实消费者（test_pipeline_runner / test_workflow_resume_provenance）在 ci-full lane 上都以私有宏 `SICNU_EMBED_PYTHON=1` 直接编译该 TU（tests/CMakeLists.txt 的 `if(SICNU_EMBED_PYTHON)` 块内 `target_compile_definitions(<t> PRIVATE SICNU_EMBED_PYTHON=1)`，宏作用于目标全部 TU）。共享夹具副本无该宏 → 在嵌入 lane 上行为分叉（D-014 第 2 条同类，且 linux-dev 不可验证）。处置：保留直接编译形态，列入 PR_BODY needs-source-seam 表。python 嵌入簇 5 源同理（D-024）。
+
+## D-027 · R4 回归（三目标丢源无夹具链接）的发现与修复（R7）
+R4 变换器从 `test_m2_dialog_stress` / `test_m2_batch_a_dialogs` / `test_r22_workbench_temporal_pages` 的源列表删除了 app_shell 成员源，但这三个目标没有（stress：R6 以 D-012 为由摘除了）对应的 `test_fixture_app_shell` 链接 → HEAD 上三者链接失败（`AsyncRunnerBase::qt_metacast` / `BandRoleCombo::*` / `vtable for TemporalAnalysisDialog` 未定义），由 R7 前态构建用编译器证实。此前两轮静态审计误报 OK 的根因：朴素的括号配平扫描不跳过 `#` 注释，遇注释中的 `)` 提前截断，使 master/HEAD 的截断块恰好相等。修复：注释感知的块扫描（`/tmp/tbd-cmake-scan.py`：跳过 `#` 注释与引号串；函数体以 `endfunction()` 为界）重做两项审计——"丢了源的目标必须链接含该源的夹具"、"暂缓目标块逐字等于 master"；三目标以 R4 的双夹具形态（app_shell → dialog）恢复覆盖并入 R7。教训写入 docs：**每轮前态构建必须包含本轮文本触碰过的全部目标，不以"暂缓"豁免构建**。
+
