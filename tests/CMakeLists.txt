@@ -20947,6 +20947,20 @@ add_test(NAME test_release_packaging
 set_tests_properties(test_release_packaging PROPERTIES
   TIMEOUT 60 RUN_SERIAL TRUE LABELS FAST)
 
+# local-gate-green-202612 WP A: exit-code semantics self-test for
+# scripts/local-gate.sh (pass / failure / tool-missing not-executed /
+# empty selection, plus the lifecycle skip-vs-fail accounting). Sandbox
+# copies + --skip isolation; the only real-repo invocations are ctest -N
+# registry queries and an lupdate-less checker call — nothing builds.
+if(UNIX)
+  add_test(NAME test_local_gate_semantics
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/test_local_gate_semantics.sh")
+  set_tests_properties(test_local_gate_semantics PROPERTIES
+    TIMEOUT 600
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    LABELS FAST)
+endif()
+
 # --- R22-04 (r22-agent, #1704): GDAL driver-prefix connection strings vs the
 # workspace sandbox. Light binary: the containment policy is header-only, so
 # Catch2 + Qt Core suffice (no qgis/GDAL chain) — mirrors the CLI pipeline
