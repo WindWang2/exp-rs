@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Regression tests for CI/gate script trustworthiness (#2955-#2957/#2967/#2975)."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / "scripts" / "dev"))
+
+import verification_ladder  # noqa: E402
+
+
+class FastSuiteNumbering(unittest.TestCase):
+    def test_tail_test_after_label_hole_is_executed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build"
+            logs = Path(tmp) / "logs"
+            build.mkdir()
+            python = Path(sys.executable).as_posix()
+            lines = []
+            for name, label in (("one", "FAST"), ("two", "FAST"),
+                                ("slow", "SLOW"), ("tail", "FAST")):
+                lines.append(f'add_test([=[{name}]=] "{python}" "-c" "pass")')
+                lines.append(f'set_tests_properties([=[{name}]=] PROPERTIES LABELS "{label}")')
+            (build / "CTestTestfile.cmake").write_text("\n".join(lines) + "\n",
+                                                       encoding="utf-8")
+            env = dict(os.environ)
+            # ctest's own Python pins target the build runtime, while the
+            # ctest executable on this host can be a Python wrapper needing
+            # its own environment (the same hazard test_buildci_ocr_p1_2795
+            # strips around verification_ladder).
+            env.pop("PYTHONHOME", None)
+            env.pop("PYTHONPATH", None)
+            # Some development shells put a Python-wrapper ctest first on
+            # PATH. Nested inside this test's pinned Python environment that
+            # wrapper cannot import its own cmake module, so prefer the next
+            # ctest implementation when the first one is such a wrapper.
+            ctest_exe = shutil.which("ctest", path=env.get("PATH", ""))
+            if ctest_exe:
+                try:
+                    prefix = open(ctest_exe, "rb").read(200)
+                except OSError:
+                    prefix = b""
+                if prefix.startswith(b"#!") and b"python" in prefix.lower():
+                    filtered_path = os.pathsep.join(
+                        p for p in env.get("PATH", "").split(os.pathsep)
+                        if p and Path(p) != Path(ctest_exe).parent)
+                    if shutil.which("ctest", path=filtered_path):
+                        env["PATH"] = filtered_path
+            proc = subprocess.run(
+                [sys.executable, str(REPO / "scripts/dev/run_fast_suite.py"),
+                 "--build-dir", str(build), "--chunk-size", "2",
+                 "--max-chunk-minutes", "1", "--log-root", str(logs)],
+                env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            summary = json.loads((logs / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["test_count"], 3)
+            self.assertEqual(summary["passed"], 3)
+            self.assertTrue(summary["ctest_index_coverage"])
+            tail_meta = json.loads((logs / "chunk-01.meta.json").read_text(encoding="utf-8"))
+            self.assertEqual(tail_meta["numbers"], [4])
+            self.assertEqual(tail_meta["passed"], 1)
+
+
+class VerificationLadderIdentity(unittest.TestCase):
+    def test_bare_add_test_executable_dependency_is_registered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build"
+            source = Path(tmp) / "source"
+            (build).mkdir()
+            (source / "tests").mkdir(parents=True)
+            (source / "tests" / "runner.py").write_text("# fixture\n", encoding="utf-8")
+            exe = build / "cli_fixture"
+            data = build / "fixture.db"
+            exe.write_bytes(b"fake executable")
+            exe.chmod(0o755)
+            data.write_bytes(b"not executable")
+            (build / "CTestTestfile.cmake").write_text(
+                f"# Source directory: {source}\n"
+                f'add_test([=[cli]=] "{sys.executable}" "runner.py" "{exe}" "{data}")\n',
+                encoding="utf-8")
+            self.assertEqual(verification_ladder._registered_test_binaries(build),
+                             [exe.resolve()])
+            before = verification_ladder.ctest_registration_identity(build, "sha")
+            stat = exe.stat()
+            os.utime(exe, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
+            after = verification_ladder.ctest_registration_identity(build, "sha")
+            self.assertNotEqual(before, after)
+
+
+class PosixScannerOwnership(unittest.TestCase):
+    def test_implicit_helper_source_is_not_misclassified_as_windows_gated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "tests"
+            root.mkdir()
+            (root / "test_posix_implicit.cpp").write_text(
+                "#include <unistd.h>\nint main() { return getpid() == 0; }\n",
+                encoding="utf-8")
+            cmake = root / "CMakeLists.txt"
+            cmake.write_text("sicnu_add_dialog_test(test_posix_implicit)\n",
+                             encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(REPO / "scripts/dev/scan_posix_in_tests.py"),
+                 "--root", str(root), "--cmake", str(cmake)],
+                capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertIn("UNCONDITIONAL\ttest_posix_implicit.cpp", proc.stdout)
+            self.assertNotIn("windows-gated target (NOT WIN32)\ttest_posix_implicit.cpp",
+                             proc.stdout)
+
+
+class LocalGateAssertions(unittest.TestCase):
+    def test_model_lifecycle_without_locked_node_modules_is_not_executed(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / "pi/test").mkdir(parents=True)
+            (root / "pi/product-runtime/test").mkdir(parents=True)
+            (root / "bin").mkdir()
+            shutil.copy2(REPO / "scripts/local-gate.sh", root / "scripts/local-gate.sh")
+            (root / "pi/test/basic.test.mjs").write_text("// fixture\n", encoding="utf-8")
+            (root / "pi/product-runtime/test/model-runtime-lifecycle.test.mjs").write_text(
+                "// fixture\n", encoding="utf-8")
+            fake_node = root / "bin/node"
+            fake_node.write_text("#!/bin/sh\necho 'ℹ tests 1'\nexit 0\n",
+                                 encoding="utf-8")
+            fake_node.chmod(0o755)
+            env = dict(os.environ)
+            env["PATH"] = str(root / "bin") + os.pathsep + env.get("PATH", "")
+            env.pop("SICNU_TEST_PI_NODE_MODULES", None)
+            proc = subprocess.run(
+                ["bash", "scripts/local-gate.sh", "--fast",
+                 "--skip", "configure,build,ctest,translations,words,github"],
+                cwd=root, env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn("model-runtime-lifecycle: not-executed", proc.stdout)
+
+    def test_github_zero_diff_fails_closed_without_origin_master(self):
+        if not shutil.which("git") or not shutil.which("bash"):
+            self.skipTest("git/bash unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / ".github").mkdir()
+            shutil.copy2(REPO / "scripts/local-gate.sh", root / "scripts/local-gate.sh")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "gate@example.invalid"],
+                           cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Gate Test"],
+                           cwd=root, check=True)
+            (root / "README").write_text("fixture\n", encoding="utf-8")
+            subprocess.run(["git", "add", "README"], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=root, check=True)
+            proc = subprocess.run(
+                ["bash", "scripts/local-gate.sh", "--fast",
+                 "--skip", "configure,build,ctest,node,translations,words"],
+                cwd=root, capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertIn("origin/master is unavailable", proc.stdout)
+            self.assertIn("github", proc.stdout)
+
+
+class PlatformTierAudit(unittest.TestCase):
+    def test_platform_tier_membership_sources_are_consistent(self):
+        proc = subprocess.run(
+            [sys.executable, str(REPO / "scripts/ci/audit_labels.py"), "--strict",
+             "--root", str(REPO)],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

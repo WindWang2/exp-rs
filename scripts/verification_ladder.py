@@ -290,26 +290,45 @@ def _repo_root_from_build_dir(build_dir: Path) -> Path | None:
 
 
 def _registered_test_binaries(build_dir: Path) -> list[Path]:
-    """Executables the ctest registration actually runs — the TEST_EXECUTABLE
-    entries of the generated Catch2 discovery include files. #2795: the
-    resume identity previously covered only the registration TEXT, so an
-    edited-and-rebuilt test binary with an unchanged registration reused the
-    stale recorded pass."""
+    """Executables the ctest registration actually runs.
+
+    This covers both the TEST_EXECUTABLE entries of generated Catch2
+    discovery include files (#2795) and executable build-tree argv entries of
+    bare `add_test(...)` registrations (#2957). The latter is where generated
+    `$<TARGET_FILE:...>` CLI/fixture dependencies land; without them a rebuild
+    at unchanged registration text could stale-resume."""
     executables: set[Path] = set()
-    pattern = re.compile(r"TEST_EXECUTABLE\s+\[==\[(.*?)\]==\]")
+    include_pattern = re.compile(r"TEST_EXECUTABLE\s+\[==\[(.*?)\]==\]")
+    add_test_pattern = re.compile(r"add_test\s*\((.*?)\)", re.DOTALL)
+    quoted_arg_pattern = re.compile(r'"((?:\\.|[^"\\])*)"')
     for base, _dirnames, filenames in os.walk(build_dir):
         for filename in filenames:
-            if not filename.endswith("_include.cmake"):
+            if not filename.endswith("_include.cmake") and filename != "CTestTestfile.cmake":
                 continue
             path = Path(base) / filename
             try:
                 text = path.read_text(errors="replace")
             except OSError:
                 continue
-            for match in pattern.finditer(text):
-                candidate = Path(match.group(1).strip())
-                if candidate.is_file():
-                    executables.add(candidate.resolve())
+            if filename.endswith("_include.cmake"):
+                for match in include_pattern.finditer(text):
+                    candidate = Path(match.group(1).strip())
+                    if candidate.is_file():
+                        executables.add(candidate.resolve())
+                continue
+            for invocation in add_test_pattern.finditer(text):
+                for argument in quoted_arg_pattern.finditer(invocation.group(1)):
+                    candidate = Path(argument.group(1).replace('\\"', '"'))
+                    if not candidate.is_absolute():
+                        continue
+                    try:
+                        candidate.relative_to(build_dir)
+                    except ValueError:
+                        continue
+                    if candidate.is_file() and (
+                            os.access(candidate, os.X_OK)
+                            or candidate.suffix.lower() == ".exe"):
+                        executables.add(candidate.resolve())
     return sorted(executables)
 
 

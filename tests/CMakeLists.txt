@@ -24782,6 +24782,17 @@ add_test(
 )
 set_tests_properties(include_root_policy PROPERTIES TIMEOUT 300 LABELS SLOW)
 sicnu_set_test_env(include_root_policy)
+
+# CI/gate runner trustworthiness regressions (#2955/#2956/#2957/#2967/#2975):
+# fast-suite ctest index coverage, bare-add_test resume identity, POSIX scanner
+# ownership, platform-tier target parity, and local-gate fail-closed behavior.
+add_test(
+  NAME ci_gate_scripts
+  COMMAND ${_sicnu_py_module_registry} ${CMAKE_SOURCE_DIR}/tests/test_ci_gate_scripts.py
+)
+set_tests_properties(ci_gate_scripts PROPERTIES TIMEOUT 120 LABELS FAST)
+sicnu_set_test_env(ci_gate_scripts)
+
 # GOAL 01 WP B (wiring follow-up): `history export|prune` routed through the
 # REAL sicnu_geo_rs_cli dispatch; the store is seeded through the real store
 # API via cli_history_export_fixture. POSIX-only (popen), like the r4 family.
