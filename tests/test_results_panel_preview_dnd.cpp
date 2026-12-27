@@ -333,3 +333,20 @@ TEST_CASE( "an in-flight export can be cancelled cooperatively",
             sawCancelled = true;
     REQUIRE( sawCancelled );
 }
+
+TEST_CASE( "preview image label imposes no hard pixel minimum (#2945)",
+           "[agent][results_panel_preview_dnd][regression]" )
+{
+    // #2945: setMinimumSize(160,120) wedged the outputs-dock splitter pane
+    // open in narrow docks / small screens; the label now takes whatever the
+    // layout gives (QSizePolicy::Ignored) and the centered pixmap clips.
+    ensureApp();
+    sicnu::agent::ResultsPanelWidget panel;
+    sicnu::agent::OutputPreviewWidget *preview = panel.previewWidgetForTest();
+    REQUIRE( preview != nullptr );
+    auto *imageLabel = preview->findChild<QLabel *>( QStringLiteral( "outputsPreviewImage" ) );
+    REQUIRE( imageLabel != nullptr );
+    CHECK( imageLabel->minimumSize() == QSize( 0, 0 ) );
+    CHECK( imageLabel->sizePolicy().horizontalPolicy() == QSizePolicy::Ignored );
+    CHECK( imageLabel->sizePolicy().verticalPolicy() == QSizePolicy::Ignored );
+}
