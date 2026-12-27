@@ -18,6 +18,11 @@
 #include "app/workbench/mission_stage.h"
 #include "app/workbench/mission_timeline_model.h"
 
+// objectKindToken's declaration (its real definition lives in
+// object_identity.cpp; the out-of-tree harness swaps in stubs, but this
+// in-tree test needs the prototype to compile).
+#include "app/workbench/object_identity.h"
+
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>

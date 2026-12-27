@@ -9295,6 +9295,13 @@ target_link_libraries(test_obia_integration PRIVATE
 
 target_link_libraries(test_obia_main_window PRIVATE
   test_fixture_app_shell
+  # qgis_app_classify (transitive via qgis_app_obia; a1029d69d9) references
+  # sicnu::app::GuiJobHandle / RsScanPool, whose TUs (shell/gui_job_adapter.cpp,
+  # widgets/rs_scan_pool.cpp) live in test_fixture_dialog. Static archives
+  # resolve left-to-right and nothing before the classify archive references
+  # those symbols, so the classify archive must precede the fixture — link it
+  # directly here to pin that order.
+  qgis_app_classify
   test_fixture_dialog
 )
   add_executable(test_obia_segmentation test_obia_segmentation.cpp)

@@ -63,7 +63,20 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 
 ### 复现记录（Phase 0 步 6/7）
 
-（构建完成后逐项粘入：5 个基线红目标、`test_buildci_swarm_w6b_01`、mission 用例、`test_build_wiring_drift`、`test_build_debt.py`）
+前提：9 个基线二进制在 linux-dev 全部构建成功（`ls tests/test_*` 实测）。ctest 均为 `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R '^<target>$' -j1 --output-on-failure`（cwd = worktree 根；注意 `ctest --preset` 不能在 `.build/linux-dev` 内运行——CMakePresets.json 不在该目录，首轮误跑已记入过程）。
+
+| 目标 | 复现结果 | 归因 | 处置 | 复验 |
+| --- | --- | --- | --- | --- |
+| test_m2_dialog_stress | **exit 0**（绿） | GOAL 所述 `minimumWidth>=500` 基线红在当前基线态不再出现（上游已修复或环境差异；GOAL 允许 closed-as-passing） | closed-as-passing | 同命令 exit 0 |
+| test_batch_processing_dialog | **exit 0**（绿） | 同上（2 处 [layout] 失败未再现） | closed-as-passing | 同命令 exit 0 |
+| test_edit_roi_semantics | **exit 8**：`:209 CHECK( result.validPixelCount == 12 )` → `30 == 12`；`:213 CHECK( result.bands[0].max == 20.0*8+9 )` → `255.0 == 169.0`（60/62 断言、4/5 用例过） | **夹具违反 GeoTIFF 格式约束**：GDAL 实证 `The TIFFTAG_GDAL_NODATA only supports one value per dataset … This value of 1255 will be used for all bands on re-opening`——夹具给 band1 写 255、band2 写 1255 两个哨兵，重开后 band1 nodata 元数据 = 1255 → band1 的 255 哨兵不再被标记（max=255、42 全有效），band2 正常（30 有效）→ 交集 30。产品 `bandStatsPreview`（src/app/editing/rs_roi_semantics.cpp）忠实按 GDAL 报告判定，**产品无缺陷** | 夹具修复：两波段共享哨兵 255、掩膜区不相交（`tests/test_edit_roi_semantics.cpp` makeRoiRaster + 注释）；**全部 oracle 断言原样保留**（12/104/169/1044/1169），不减弱 | **exit 0**，`100% tests passed` |
+| test_mission_runtime_parity | 首次运行：编译面修复后 **exit 0**（needle 更新为含 `,asset` 的 12 族清单，见 D-007） | pi/** 源钉住清单随 GOAL-05 新增 asset 族 | test 侧 needle 更新（D-007） | exit 0 |
+| test_obia_main_window | 基线：**链接失败**。#3003 的 libqgis_gui 多重定义解锁后暴露第二层：`undefined reference to sicnu::app::GuiJobHandle::* / RsScanPool::*`（来自 `libqgis_app_classify.a` qgsclassificationmainwindow.cpp.o；用法由上游 `a1029d69d9` 引入） | 静态归档左到右解析：`test_fixture_dialog`（内含 gui_job_adapter.cpp + rs_scan_pool.cpp 两个定义 TU）在链接线上排在 `libqgis_app_classify.a` **之前**，扫描夹具时尚无 pending 未定义 → 成员不被拉入 | tests/CMakeLists.txt：`qgis_app_classify` 提为 test_obia_main_window 直接依赖、置于 test_fixture_dialog 之前（附注释） | 重建 OBIA_EXIT=0（0 条 undefined reference），ctest **exit 0** |
+
+- 结论：5/5 基线红目标全部绿（2 个 closed-as-passing + 3 个修复后绿）；产品源零改动（edit_roi 归因产品正确、obia 为测试链接序）。
+- 运行时探针证据：GDAL C 探针 `/tmp/rsz-roi-probe/probe.c`（复刻夹具调用序列）打印 GDAL 官方警告 + reopen 后 `band 1 nodata=1255.000 ok=1`（应 255）。
+
+**过程注记（假绿纠正）**：首轮 `-R '^test_<target>$'` 对 m2/batch/mission/obia 是**空匹配**（这些目标按纯 TEST_CASE 名注册、无目标名前缀，`No tests were found` 时 ctest 仍 exit 0）——首轮日志 `grep 'No tests were found'` 计 1 即识别；仅 edit_roi 首轮真实运行。纠正后以上表注册名形态重跑，全部带实测用例数与 `N% tests passed` 行（复验日志 `/tmp/rsz-ct2-*.log`，非空匹配实测 0 vacuous）。
 
 ## R6 — lab14 preflight 裁决 + 编译器再生成（提前执行，不依赖 A 组构建）
 
@@ -130,7 +143,26 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 - rule 10/11/12 的 3 个真实漂移修复（range_cache jsoncpp 链接、rs_operators provider 链接、swarm includes）。
 - A 组 5 目标复现（构建已在后台恢复，等 libqgis_gui 修复后重链）。
 
+## R7 — 两条 P2（execution_id.h 与 test_gdal_errors.cpp）
+
+### item-12：`src/processing/framework/execution_id.h`（GOAL 写 `src/execution/`，实际路径见 §6.c）
+
+- 头文件核查：`#include <QString>`（line 4）——`QString` 深度使用于接口（`fromWire(const QString&)`、`toWire() -> QString`、QChar/QLatin1String）。GOAL 给定的两条修复路径均不适用：**"移除对 <QString> 的依赖"= 接口变更**（wire 格式语义 + `src/processing/**` 接口属 01 区），**"自带包含路径"= 头文件不可行**（包含路径无法驻留头文件）。
+- P2 的实际危害（消费者缺 Qt 包含面）核查为**已被结构性解决**：
+  1. `src/processing/CMakeLists.txt:332` `target_link_libraries(sicnu_processing PUBLIC Qt6::Core …)`——经生产库的规范消费路径自动携带 Qt6::Core 包含面；
+  2. `test_execution_id`（sicnu_add_test → 链 Qt6::Core）；
+  3. `test_fixture_outputs_framework`（tests/CMakeLists.txt:2313-2322 显式链 Qt6::Core，附注释明言正是为了 `execution_id.h`——#2996 自己的接缝方案已落地）。
+- 处置：**closed-as-passing**（两次核查通过：消费者编译面核查 + 头接口依赖核查；无残留可修项）。依据同记 DECISIONS。
+
+### item-13：`tests/test_gdal_errors.cpp`
+
+- master 现状：路径全部来自 `QTemporaryDir`（line 35/62 两处 static）——`QDir::current()` 已不存在（#2996 之后被上游修复）。
+- 本 track 收尾：删除残留的未使用 `#include <QDir>`（line 8，rule 12 类表不含 QDir、无门禁影响）。
+- 验证：`ctest -R '^test_gdal_errors' -j1` 两次（见 R7 运行记录，待构建完成）。
+
 ## OUT_OF_SCOPE
+
+
 
 （暂无——#3003 所述的 master 红与 #2994/#3000 门禁漂移按 D-006 处理，见 R5 节）
 
