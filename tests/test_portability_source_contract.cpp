@@ -323,6 +323,37 @@ TEST_CASE( "output vault paths cross the UTF-8 filesystem boundary",
   REQUIRE( source.find( "fs::path( entry.name )" ) == std::string::npos );
 }
 
+TEST_CASE( "archive manifest verification crosses the UTF-8 filesystem boundary",
+           "[portability][contract][static][fs]" )
+{
+  if ( !sourcesAvailable() )
+    return;
+  const std::string archive =
+    repoSource( SICNU_TEST_CMAKE_SOURCE_DIR, "src/processing/framework/export_archive.cpp" );
+  const std::string output =
+    repoSource( SICNU_TEST_CMAKE_SOURCE_DIR, "src/processing/framework/output_export.cpp" );
+  REQUIRE_FALSE( archive.empty() );
+  REQUIRE_FALSE( output.empty() );
+
+  // verifyExportedTree receives UTF-8 std::string paths. On Windows a narrow
+  // fs::path/string round trip decodes through the ANSI code page, so POSIX
+  // lanes cannot observe a regression here; pin the conversion boundary.
+  REQUIRE( archive.find( "sicnu::portable::pathFromUtf8( destDir )" ) != std::string::npos );
+  REQUIRE( archive.find( "sicnu::portable::pathToUtf8( manifest )" ) != std::string::npos );
+  REQUIRE( archive.find( "fs::path( destDir )" ) == std::string::npos );
+  REQUIRE( archive.find( "manifest.string()" ) == std::string::npos );
+
+  REQUIRE( output.find( "std::ifstream in( sicnu::portable::pathFromUtf8( manifestPath )" ) !=
+           std::string::npos );
+  REQUIRE( output.find( "root / sicnu::portable::pathFromUtf8( entry.file )" ) !=
+           std::string::npos );
+  REQUIRE( output.find( "root / sicnu::portable::pathFromUtf8( part.file )" ) !=
+           std::string::npos );
+  REQUIRE( output.find( "std::ifstream in( manifestPath" ) == std::string::npos );
+  REQUIRE( output.find( "root / entry.file" ) == std::string::npos );
+  REQUIRE( output.find( "root / part.file" ) == std::string::npos );
+}
+
 TEST_CASE( "portable.h: the staging/durability helpers ride the wide, exclusive API",
            "[portability][contract][static][fs]" )
 {
