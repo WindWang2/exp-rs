@@ -418,7 +418,7 @@ TEST_CASE( "huge trace logs are tail-read within a bounded window",
     const std::string tailMarker = "tail-marker-ui3-01-f10 agent.run.metrics";
     std::string content = headMarker + "\n";
     const std::string filler( 4096, 'x' );
-    while ( content.size() < 17LL * 1024 * 1024 )
+    while ( static_cast<long long>( content.size() ) < 17LL * 1024 * 1024 )
     {
         content += filler;
         content += '\n';
