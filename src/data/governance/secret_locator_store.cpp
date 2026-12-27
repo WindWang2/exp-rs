@@ -3,6 +3,7 @@
 #include "core/sicnu_url_redaction.h"
 
 #include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -126,7 +127,22 @@ QString resolveLocator( const QString &locator )
         return locator;
     const QJsonObject entries = readStore( secureStorePath() );
     const QString real = entries.value( key ).toString();
-    return real.isEmpty() ? locator : real;
+    if ( real.isEmpty() )
+    {
+        // #2977: the read side must not fail open silently. The locator
+        // still carries its sicnu-ref marker with every credential value
+        // stripped — returning it as-is degrades the asset to an
+        // unopenable URL with no trace. This happens when the secure store
+        // was lost/corrupted or the project was copied across machines.
+        // Surface the degradation loudly so users can distinguish a dead
+        // remote resource from lost local credentials.
+        qWarning() << "secretlocator: secure-store entry missing for sicnu-ref key" << key
+                   << "— credential-bearing locator cannot be resolved;"
+                   << "the asset will load with credentials stripped."
+                   << "Re-import the source or restore" << secureStorePath();
+        return locator;
+    }
+    return real;
 }
 
 

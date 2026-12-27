@@ -8,7 +8,6 @@ qt_add_library(sicnu_python_isolated STATIC
     python_worker_process.cpp
     python_worker_process_pool.cpp
     shared_memory_segment.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/active_view_host.cpp
 )
 
 target_include_directories(sicnu_python_isolated PUBLIC
@@ -26,6 +25,7 @@ target_link_libraries(sicnu_python_isolated PUBLIC
     Qt6::Network
     sicnu_processing
     Sicnu::data
+    Sicnu::qgis_display
     qgis_core
     qgis_gui
     # #2838: the worker spawn consumes the shared environment baseline

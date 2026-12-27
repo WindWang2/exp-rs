@@ -1,34 +1,38 @@
 # src/agent/CMakeLists.txt
-add_library(sicnu_agent SHARED
+#
+# Phase 2 headless/UI split (ADR D2):
+#   * sicnu_agent_core (OBJECT, headless — ZERO Qt6::Widgets / qgis_gui / src/app)
+#   * sicnu_agent_ui   (OBJECT, Qt GUI / qgis_gui / src/app host-coupled seams)
+#   * sicnu_agent      (SHARED, composed from both OBJECT libraries for 100%
+#                       backward compatibility with existing consumers)
+
+# Bind runtime verification to the reviewed vendor recipe independently of the
+# receipt shipped beside Node. This calculation reads only the small locks.
+if(NOT Python_EXECUTABLE)
+  find_package(Python REQUIRED COMPONENTS Interpreter)
+endif()
+# Pi vendor recipe binding: the digest + freshness list live in the Pi
+# authority module (cmake/PiRecipe.cmake) — the vendor lock paths belong in
+# one place (upstream renamed the pi lock to its versioned filename).
+include("${CMAKE_SOURCE_DIR}/cmake/PiRecipe.cmake")
+sicnu_pi_recipe_digest(_pi_recipe_digest)
+set(SICNU_PI_RECIPE_DIGEST "${_pi_recipe_digest}" PARENT_SCOPE)
+
+add_library(sicnu_agent_core OBJECT
   output_verifier.cpp
   output_verifier.h
-  # teaching-lab-platform-11: sicnu.lab-pack/1 data pack contract
   lab_data_pack.cpp
   lab_data_pack.h
-  # teaching-lab-platform-11: grader 2.0 assertion kernels
   lab_grader_kernels.cpp
   lab_grader_kernels.h
-  # D15 classification-change-studio: agent diagnosis seam
   tools/classification_tool.cpp
-  # R3 agent-ops live driver: production agent_loop seam adapter (verifier
-  # over harness::verifyArtifact; planner/executor seams stay caller-injected).
   tools/agent_session_adapter.cpp
   tools/agent_session_adapter.h
   tools/classification_tool.h
   data_platform_tools.cpp
   data_platform_tools.h
-  workspace_snapshot.cpp
-  workspace_snapshot.h
-  workspace_state.cpp
-  workspace_state.h
-  view_control_service.cpp
-  view_control_service.h
-  raster_display_service.cpp
-  raster_display_service.h
   interaction_tool_registry.cpp
   interaction_tool_registry.h
-  agent_copilot_dock_widget.cpp
-  agent_copilot_dock_widget.h
   runtime/pi_process.cpp
   runtime/pi_process.h
   runtime/agent_conversation_runtime.h
@@ -46,8 +50,6 @@ add_library(sicnu_agent SHARED
   runtime/conversation_checkpoint_store.h
   llm_config_manager.cpp
   llm_config_manager.h
-  llm_settings_dialog.cpp
-  llm_settings_dialog.h
   llm_streaming_client.cpp
   llm_streaming_client.h
   contracts/spatial_contracts.cpp
@@ -76,8 +78,6 @@ add_library(sicnu_agent SHARED
   harness/tool_shortlist.h
   harness/capability_knowledge.cpp
   harness/capability_knowledge.h
-  # R3 repair-planner integration: live CapabilityKnowledge -> repair
-  # provider adapter (read-only; the planner keeps no operator table).
   harness/repair_capability_source.cpp
   harness/repair_capability_source.h
   harness/curriculum_catalog.cpp
@@ -128,10 +128,8 @@ add_library(sicnu_agent SHARED
   harness/lab_copilot.h
   harness/lab_tools.cpp
   harness/lab_tools.h
-  # RS14-12: teaching autonomy ladder — read-only status projection tool.
   harness/autonomy_tools.cpp
   harness/autonomy_tools.h
-  # teaching-lab-platform-11: adversarial prompt-injection / leak corpus
   harness/lab_injection_corpus.cpp
   harness/lab_injection_corpus.h
   harness/agent_plan.cpp
@@ -159,8 +157,6 @@ add_library(sicnu_agent SHARED
   tool_catalog/data_tool_provider.h
   tool_catalog/agent_tool_catalog.cpp
   tool_catalog/agent_tool_catalog.h
-  # Surface-11: one union projection consumed by MCP tools/list, the CLI
-  # `tools` command, and get_tool_schema fallback (discovery parity seam).
   tool_catalog/meta_protocol_tools.cpp
   tool_catalog/meta_protocol_tools.h
   tool_catalog/surface_registry.cpp
@@ -169,53 +165,19 @@ add_library(sicnu_agent SHARED
   tool_catalog/surface_progress.h
   tool_catalog/surface_redaction.cpp
   tool_catalog/surface_redaction.h
-  # Outputs management track (GOAL 05 / WP-B): MCP resources/* support for
-  # generated outputs (exp-rs://outputs URIs, bounded blob reads).
   mcp_resources.cpp
   mcp_resources.h
-  # Outputs management track (GOAL 05 / WP-C): Dock outputs panel.
-  widgets/output_preview_widget.cpp
-  widgets/output_preview_widget.h
-  widgets/results_panel_model.cpp
-  widgets/results_panel_model.h
-  widgets/results_panel_widget.cpp
-  widgets/results_panel_widget.h
-  # Run history center track (GOAL 04 / WP-D): copilot session workbench.
-  widgets/conversation_list_widget.cpp
-  widgets/conversation_list_widget.h
-  # Outputs management phase-3 (GOAL 05 三期 / WP-D): persistent export
-  # history (DownloadCenterTab).
-  widgets/download_center_widget.cpp
-  widgets/download_center_widget.h
-  widgets/lineage_graph_widget.cpp
-  widgets/lineage_graph_widget.h
   spatial_tools/governance_tools.cpp
   spatial_tools/governance_tools.h
-  spatial_tools/spatial_tool.cpp
   spatial_tools/spatial_tool_registry.cpp
-  # RS14-15 Explainable Workflow: the explain:step agent surface (composes
-  # explanations through Sicnu::explain_adapters; no registry symbols here).
   spatial_tools/explain_step_tool.cpp
-  # Mission Runtime 13.0 — the real mission:* tool objects plus the Qt-Core
-  # mission value model they project. The QGIS-dependent persistence chain
-  # (mission_context*, mission_runtime_store) stays in the app layer behind
-  # the MissionAuthority interface, so only these QGIS-free value-model
-  # sources are compiled here; the executable links them through this library.
-  spatial_tools/mission_tools.cpp
   ../app/workbench/mission_stage.cpp
   ../app/workbench/mission_projection.cpp
   ../app/workbench/mission_run_authority.cpp
   tools/geometric_tool.cpp
-  spatial_tools/spatial_tool.h
   spatial_tools/explain_step_tool.h
-  spatial_tools/mission_tools.h
   spatial_tools/raster_inspect_tool.cpp
   spatial_tools/raster_inspect_tool.h
-  # GOAL 02 WP-C: read-only notification center history surface. The store
-  # rides in through sicnu_qgis_display -> Sicnu::notification_core.
-  spatial_tools/notifications_tool.cpp
-  spatial_tools/notifications_tool.h
-  # D13 · Radiometric Spectral Workbench: agent spectral tools
   spatial_tools/spectral_spatial_tools.cpp
   spatial_tools/spectral_spatial_tools.h
   spatial_tools/geometric_spatial_tool.cpp
@@ -223,28 +185,22 @@ add_library(sicnu_agent SHARED
   spatial_tools/vector_inspect_tool.cpp
   spatial_tools/vector_inspect_tool.h
   spatial_tools/model_catalog_tool.cpp
-    spatial_tools/temporal_collection_tools.cpp
-    spatial_tools/temporal_workspace_tools.cpp
+  spatial_tools/temporal_collection_tools.cpp
+  spatial_tools/temporal_workspace_tools.cpp
   spatial_tools/model_catalog_tool.h
   spatial_tools/spatial_tool_provider.cpp
   spatial_tools/spatial_tool_provider.h
-  spatial_tools/workspace_tools.cpp
-  spatial_tools/workspace_tools.h
   spatial_tools/sample_tools.cpp
   spatial_tools/sample_tools.h
   spatial_tools/result_assessment_tool.cpp
   spatial_tools/result_assessment_tool.h
-  spatial_tools/capability_tools.cpp
-    spatial_tools/io_tools.cpp
-    spatial_tools/terrain_spatial_tools.cpp
-    spatial_tools/terrain_spatial_tools.h
-  spatial_tools/capability_tools.h
+  spatial_tools/io_tools.cpp
+  spatial_tools/terrain_spatial_tools.cpp
+  spatial_tools/terrain_spatial_tools.h
   spatial_tools/workflow_preflight_tool.cpp
   spatial_tools/workflow_preflight_tool.h
   cartography/cartography_tools.cpp
   cartography/cartography_tools.h
-  cartography/cartography_operators.cpp
-  cartography/cartography_operators.h
   cartography/chart_registry.cpp
   cartography/chart_registry.h
   cartography/composition.cpp
@@ -289,18 +245,170 @@ add_library(sicnu_agent SHARED
   layout_tools/layout_tool_provider.h
 )
 
-# Bind runtime verification to the reviewed vendor recipe independently of the
-# receipt shipped beside Node. This calculation reads only the small locks.
-if(NOT Python_EXECUTABLE)
-  find_package(Python REQUIRED COMPONENTS Interpreter)
-endif()
-# Pi vendor recipe binding: the digest + freshness list live in the Pi
-# authority module (cmake/PiRecipe.cmake) — the vendor lock paths belong in
-# one place (upstream renamed the pi lock to its versioned filename).
-include("${CMAKE_SOURCE_DIR}/cmake/PiRecipe.cmake")
-sicnu_pi_recipe_digest(_pi_recipe_digest)
+target_compile_definitions(sicnu_agent_core PRIVATE
+  SICNU_PI_RECIPE_DIGEST="${_pi_recipe_digest}"
+  SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+
+target_include_directories(sicnu_agent_core
+  PUBLIC
+    ${CMAKE_SOURCE_DIR}/src
+    ${JSONCPP_INCLUDE_DIRS}
+)
+
+# Headless compile-time usage requirements ONLY — no Qt6::Widgets, no qgis_gui,
+# no sicnu_qgis_display, and no src/app include path.
+target_link_libraries(sicnu_agent_core
+  PUBLIC
+    Qt6::Core
+    Sicnu::Platform
+    Qt6::Network
+    Qt6::Xml
+    qgis_core
+    sicnu_data
+    sicnu_processing
+    sicnu_task_center
+    sicnu_operators
+    Sicnu::dataset
+    Sicnu::experiment
+    Sicnu::suitability
+    Sicnu::ScienceContext
+    Sicnu::experiment_bridge
+    sicnu_workflow
+    Sicnu::help
+    Sicnu::help_adapters
+    sicnu_verify_adapters_gdal
+    Sicnu::autonomy
+    Sicnu::PlannerLive
+    sicnu_agent_loop
+    Sicnu::explain_adapters
+    sicnu_preflight_state_adapter
+    sicnu_repair_planner
+    sicnu_lab_pack
+    sicnu_agent_ops
+    ${JSONCPP_LIBRARIES}
+  PRIVATE
+    Qt6::Concurrent
+    sicnu_sdk
+    sicnu_runtime
+)
+
+set_target_properties(sicnu_agent_core PROPERTIES
+  AUTOMOC ON
+  POSITION_INDEPENDENT_CODE ON
+)
+
+# Configure-time headless boundary guard for sicnu_agent_core.
+get_target_property(SICNU_AGENT_CORE_DIRECT_LINKS sicnu_agent_core LINK_LIBRARIES)
+foreach(SICNU_AGENT_CORE_FORBIDDEN_LINK Qt6::Widgets qgis_gui sicnu_qgis_display)
+  if(SICNU_AGENT_CORE_FORBIDDEN_LINK IN_LIST SICNU_AGENT_CORE_DIRECT_LINKS)
+    message(FATAL_ERROR
+      "sicnu_agent_core must stay headless and must not depend on forbidden target ${SICNU_AGENT_CORE_FORBIDDEN_LINK}"
+    )
+  endif()
+endforeach()
+
+add_library(sicnu_agent_ui OBJECT
+  workspace_snapshot.cpp
+  workspace_snapshot.h
+  workspace_state.cpp
+  workspace_state.h
+  view_control_service.cpp
+  view_control_service.h
+  raster_display_service.cpp
+  raster_display_service.h
+  agent_copilot_dock_widget.cpp
+  agent_copilot_dock_widget.h
+  llm_settings_dialog.cpp
+  llm_settings_dialog.h
+  widgets/output_preview_widget.cpp
+  widgets/output_preview_widget.h
+  widgets/results_panel_model.cpp
+  widgets/results_panel_model.h
+  widgets/results_panel_widget.cpp
+  widgets/results_panel_widget.h
+  widgets/conversation_list_widget.cpp
+  widgets/conversation_list_widget.h
+  widgets/download_center_widget.cpp
+  widgets/download_center_widget.h
+  widgets/lineage_graph_widget.cpp
+  widgets/lineage_graph_widget.h
+  spatial_tools/spatial_tool.cpp
+  spatial_tools/mission_tools.cpp
+  spatial_tools/spatial_tool.h
+  spatial_tools/mission_tools.h
+  spatial_tools/notifications_tool.cpp
+  spatial_tools/notifications_tool.h
+  spatial_tools/workspace_tools.cpp
+  spatial_tools/workspace_tools.h
+  spatial_tools/capability_tools.cpp
+  spatial_tools/capability_tools.h
+  cartography/cartography_operators.cpp
+  cartography/cartography_operators.h
+)
+
+target_compile_definitions(sicnu_agent_ui PRIVATE
+  SICNU_PI_RECIPE_DIGEST="${_pi_recipe_digest}"
+  SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+
+target_include_directories(sicnu_agent_ui
+  PUBLIC
+    ${CMAKE_SOURCE_DIR}/src
+    ${JSONCPP_INCLUDE_DIRS}
+  PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+)
+
+target_link_libraries(sicnu_agent_ui
+  PUBLIC
+    Qt6::Core
+    Sicnu::Platform
+    Qt6::Network
+    Qt6::Widgets
+    Qt6::Xml
+    qgis_core
+    qgis_gui
+    sicnu_data
+    sicnu_qgis_display
+    sicnu_processing
+    sicnu_task_center
+    sicnu_operators
+    Sicnu::dataset
+    Sicnu::experiment
+    Sicnu::suitability
+    Sicnu::ScienceContext
+    Sicnu::experiment_bridge
+    sicnu_workflow
+    Sicnu::help
+    Sicnu::help_adapters
+    sicnu_verify_adapters_gdal
+    Sicnu::autonomy
+    Sicnu::PlannerLive
+    sicnu_agent_loop
+    Sicnu::explain_adapters
+    sicnu_preflight_state_adapter
+    sicnu_repair_planner
+    sicnu_lab_pack
+    sicnu_agent_ops
+    ${JSONCPP_LIBRARIES}
+  PRIVATE
+    Qt6::Concurrent
+    sicnu_sdk
+    sicnu_runtime
+)
+
+set_target_properties(sicnu_agent_ui PROPERTIES
+  AUTOMOC ON
+  POSITION_INDEPENDENT_CODE ON
+)
+
+add_library(sicnu_agent SHARED
+  $<TARGET_OBJECTS:sicnu_agent_core>
+  $<TARGET_OBJECTS:sicnu_agent_ui>
+)
+
 target_compile_definitions(sicnu_agent PRIVATE SICNU_PI_RECIPE_DIGEST="${_pi_recipe_digest}")
-set(SICNU_PI_RECIPE_DIGEST "${_pi_recipe_digest}" PARENT_SCOPE)
 target_link_libraries(sicnu_agent PRIVATE Qt6::Concurrent sicnu_sdk sicnu_runtime)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # PlannerLive also supplies these static leaves to consumers. Keep the

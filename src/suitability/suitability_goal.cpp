@@ -123,7 +123,8 @@ sicnu::data::Result<qint64> boundedIntegral( const QJsonObject &json, const QStr
             invalidGoal( QStringLiteral( "field '%1' must be a number" ).arg( key ) ) );
     const double raw = value.toDouble();
     if ( !std::isfinite( raw ) || raw < -kMaxExactIntegralDouble
-         || raw > kMaxExactIntegralDouble )
+         || raw > kMaxExactIntegralDouble
+         || std::floor( raw ) != raw )
     {
         return sicnu::data::Result<qint64>::failure( invalidGoal(
             QStringLiteral( "%1 is not a representable integer" ).arg( key ) ) );

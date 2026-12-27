@@ -208,7 +208,7 @@ QVariantMap QgsEsriI3STiledSceneIndex::parseMaterialDefinition( const json &mate
   if ( materialDefinitionJson.contains( "pbrMetallicRoughness" ) )
   {
     const json pbrJson = materialDefinitionJson["pbrMetallicRoughness"];
-    if ( pbrJson.contains( "baseColorFactor" ) )
+    if ( pbrJson.contains( "baseColorFactor" ) && pbrJson["baseColorFactor"].is_array() && pbrJson["baseColorFactor"].size() >= 4 )
     {
       const json pbrBaseColorFactorJson = pbrJson["baseColorFactor"];
       materialDef[u"pbrBaseColorFactor"_s]
@@ -224,7 +224,7 @@ QVariantMap QgsEsriI3STiledSceneIndex::parseMaterialDefinition( const json &mate
       // hardcoded name "0" by the spec, and we use texture set definitions
       // only to figure out whether it is png or jpg
       const int textureSetDefinitionId = pbrJson["baseColorTexture"]["textureSetDefinitionId"].get<int>();
-      if ( textureSetDefinitionId < mTextureSetFormats.count() )
+      if ( textureSetDefinitionId >= 0 && textureSetDefinitionId < mTextureSetFormats.count() )
       {
         materialDef[u"pbrBaseColorTextureName"_s] = u"0"_s;
         materialDef[u"pbrBaseColorTextureFormat"_s] = mTextureSetFormats[textureSetDefinitionId];
@@ -572,18 +572,28 @@ void QgsEsriI3STiledSceneIndex::parseNodePage( const QByteArray &nodePageContent
     if ( mGlobalMode )
     {
       QgsCoordinateTransform ct( QgsCoordinateReferenceSystem( u"EPSG:4979"_s ), QgsCoordinateReferenceSystem( u"EPSG:4978"_s ), mTransformContext );
-      QgsVector3D obbCenterEcef = ct.transform( obb.center() );
-      obb = QgsOrientedBox3D( { obbCenterEcef.x(), obbCenterEcef.y(), obbCenterEcef.z() }, obb.halfAxesList() );
+      try
+      {
+        const QgsVector3D obbCenterEcef = ct.transform( obb.center() );
+        obb = QgsOrientedBox3D( { obbCenterEcef.x(), obbCenterEcef.y(), obbCenterEcef.z() }, obb.halfAxesList() );
+      }
+      catch ( const QgsCsException &e )
+      {
+        QgsDebugError( u"Could not transform I3S node OBB center: %1"_s.arg( e.what() ) );
+        continue;
+      }
     }
 
     double threshold = -1;
     if ( nodeJson.contains( "lodThreshold" ) )
     {
-      double maxScreenThresholdSquared = nodeJson["lodThreshold"].get<double>();
-
-      // This conversion from "maxScreenThresholdSQ" to geometry error is copied from CesiumJS
-      // implementation of I3S (the only difference is Cesium uses longest OBB axis length
-      threshold = obb.longestSide() / sqrt( maxScreenThresholdSquared / ( M_PI / 4 ) ) * 16;
+      const double maxScreenThresholdSquared = nodeJson["lodThreshold"].get<double>();
+      if ( maxScreenThresholdSquared > 0 )
+      {
+        // This conversion from "maxScreenThresholdSQ" to geometry error is copied from CesiumJS
+        // implementation of I3S (the only difference is Cesium uses longest OBB axis length
+        threshold = obb.longestSide() / sqrt( maxScreenThresholdSquared / ( M_PI / 4 ) ) * 16;
+      }
     }
     QVector<long long> childNodeIds;
     if ( nodeJson.contains( "children" ) )

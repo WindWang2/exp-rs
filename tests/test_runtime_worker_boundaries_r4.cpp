@@ -33,6 +33,14 @@ WorkerLeaseConfig makeConfig( std::chrono::milliseconds ttl, int poisonThreshold
     cfg.maxTakeoverRetries = maxTakeover;
     return cfg;
 }
+
+std::string frameWithDeepPayload( int depth )
+{
+    std::string nested = "1";
+    for ( int i = 0; i < depth; ++i )
+        nested = "[" + nested + "]";
+    return std::string( R"({"v":1,"op":"probe","payload":)" ) + nested + "}";
+}
 } // namespace
 
 TEST_CASE( "Lease TTL boundary is strict: silence == TTL stays Healthy, +1ms expires",
@@ -190,17 +198,12 @@ TEST_CASE( "A second onJobStart re-arms the silence window",
 TEST_CASE( "parseFrame refuses deeply nested frames instead of overflowing the stack",
            "[runtime][worker][protocol][r4]" )
 {
-    // Hostile peer: small line, deep recursion. The protocol gate must answer
-    // a typed false — the reader thread must survive.
-    std::string deep;
-    const int kDepth = 4'096;
-    for ( int i = 0; i < kDepth; ++i )
-        deep.push_back( '[' );
-    for ( int i = 0; i < kDepth; ++i )
-        deep.push_back( ']' );
-
+    // Hostile peer: small line, deep recursion inside an otherwise valid v1
+    // frame. The protocol gate must answer a typed false — the reader thread
+    // must survive. Keeping the payload inside the object prevents the
+    // non-object shape guard from masquerading as depth protection.
     Json::Value frame;
-    REQUIRE_FALSE( parseFrame( deep, frame ) );
+    REQUIRE_FALSE( parseFrame( frameWithDeepPayload( 500 ), frame ) );
 }
 
 TEST_CASE( "parseFrame refuses non-object roots and malformed version tags, admits unknown ops",

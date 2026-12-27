@@ -31,6 +31,10 @@
 
 void QgsLeastSquares::linear( const QVector<QgsPointXY> &sourceCoordinates, const QVector<QgsPointXY> &destinationCoordinates, QgsPointXY &origin, double &pixelXSize, double &pixelYSize )
 {
+  if ( sourceCoordinates.size() != destinationCoordinates.size() )
+  {
+    throw std::domain_error( QObject::tr( "Source and destination coordinate lists must have the same size." ).toLocal8Bit().constData() );
+  }
   const int n = destinationCoordinates.size();
   if ( n < 2 )
   {
@@ -104,6 +108,10 @@ void QgsLeastSquares::linear( const QVector<QgsPointXY> &sourceCoordinates, cons
 
 void QgsLeastSquares::helmert( const QVector<QgsPointXY> &sourceCoordinates, const QVector<QgsPointXY> &destinationCoordinates, QgsPointXY &origin, double &pixelSize, double &rotation )
 {
+  if ( sourceCoordinates.size() != destinationCoordinates.size() )
+  {
+    throw std::domain_error( QObject::tr( "Source and destination coordinate lists must have the same size." ).toLocal8Bit().constData() );
+  }
   const int n = destinationCoordinates.size();
   if ( n < 2 )
   {
@@ -289,7 +297,10 @@ void QgsLeastSquares::projective( const QVector<QgsPointXY> &sourceCoordinates, 
   ( void ) H;
   throw QgsNotSupportedException( QObject::tr( "Calculating a projective transformation requires a QGIS build based GSL" ) );
 #else
-  Q_ASSERT( sourceCoordinates.size() == destinationCoordinates.size() );
+  if ( sourceCoordinates.size() != destinationCoordinates.size() )
+  {
+    throw std::domain_error( QObject::tr( "Source and destination coordinate lists must have the same size." ).toLocal8Bit().constData() );
+  }
 
   if ( destinationCoordinates.size() < 4 )
   {

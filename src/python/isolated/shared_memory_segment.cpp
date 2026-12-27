@@ -50,6 +50,7 @@ size_t SharedMemorySegment::dtypeSize( DType dtype )
 
 bool SharedMemorySegment::create( int width, int height, int bands, DType dtype )
 {
+  detach();
   if ( width <= 0 || height <= 0 || bands <= 0 )
     return false;
 
@@ -161,6 +162,7 @@ bool SharedMemorySegment::create( int width, int height, int bands, DType dtype 
 
 bool SharedMemorySegment::attach( const QString &key )
 {
+  detach();
   if ( key.isEmpty() )
     return false;
 

@@ -658,6 +658,12 @@ void TemplateRegistry::ensureLoadedLocked() const
   for ( const auto &key : loaded.getMemberNames() )
   {
     const QString qkey = QString::fromStdString( key );
+    const Json::Value &descriptor = loaded[key];
+    if ( descriptor.isMember( "title" ) && !descriptor["title"].isString() )
+    {
+      mLoadProblems << QStringLiteral( "%1: title must be a string" ).arg( qkey );
+      continue;
+    }
     QString problem;
     const Json::Value resolved = resolveTemplateChain( loaded, qkey, &problem );
     if ( resolved.isNull() || !problem.isEmpty() )
@@ -924,6 +930,12 @@ Json::Value resolveTemplateChain( const Json::Value &raw, const QString &id, QSt
   {
     if ( problem )
       *problem = QStringLiteral( "template '%1' is not an object" ).arg( id );
+    return Json::Value();
+  }
+  if ( self.isMember( "title" ) && !self["title"].isString() )
+  {
+    if ( problem )
+      *problem = QStringLiteral( "template '%1' title must be a string" ).arg( id );
     return Json::Value();
   }
   std::string parentProblem;

@@ -15,6 +15,7 @@
  ***************************************************************************/
 
 #include "qgscodeeditor.h"
+#include "qgsguiutils.h"
 
 #include "qgsapplication.h"
 #include "qgsapplicationthemeregistry.h"

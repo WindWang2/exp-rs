@@ -81,6 +81,8 @@ PlanningContext projectPlanningContext( const ScientificContextBundle &bundle )
     // direct or prep. Blocking requires every candidate to be unusable.
     bool anyImpossible = false;
     std::string impossibleReason;
+    bool anyUnknown = false;
+    std::string unknownReason;
     bool anyFeasible = false;
     for ( const auto &c : bundle.capabilities )
     {
@@ -89,6 +91,15 @@ PlanningContext projectPlanningContext( const ScientificContextBundle &bundle )
             anyImpossible = true;
             if ( impossibleReason.empty() )
                 impossibleReason = "capability_impossible:" + c.capabilityId;
+        }
+        else if ( c.status == "unknown" )
+        {
+            // neither feasibility nor impossibility evidence: it must not
+            // fall through silently, or an all-unknown bundle plans as if
+            // the goal were feasible (fail-open)
+            anyUnknown = true;
+            if ( unknownReason.empty() )
+                unknownReason = "capability_unknown:" + c.capabilityId;
         }
         else if ( c.status == "unavailable" )
         {
@@ -103,11 +114,11 @@ PlanningContext projectPlanningContext( const ScientificContextBundle &bundle )
         if ( c.status == "direct" || c.status == "prep" )
             anyFeasible = true;
     }
-    if ( anyImpossible && !anyFeasible )
+    if ( !anyFeasible && ( anyImpossible || anyUnknown ) )
     {
         blocked = true;
         if ( reason.empty() )
-            reason = impossibleReason;
+            reason = anyImpossible ? impossibleReason : unknownReason;
     }
     if ( bundle.constraints.offline )
         ctx.limitations.append( "offline_mode" );

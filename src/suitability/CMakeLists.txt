@@ -6,30 +6,19 @@
 # scale queries go through the injected SuitabilityDataProvider. It reuses
 # Sicnu::data's Result/Diagnostic vocabulary and Sicnu::dataset's
 # BenchmarkTaskFamily; it never re-derives either.
+#
+# Phase 3 split into 3 independently compilable OBJECT sub-targets:
+#   * sicnu_suitability_core     (10 TUs: DTOs, goals, profiles, assessor, report)
+#   * sicnu_suitability_criteria ( 7 TUs: grid/labels/model/spatial/spectral/temporal/uncertainty)
+#   * sicnu_suitability_adapters ( 3 TUs: store provider, teaching & agent adapters)
 
-qt_add_library(sicnu_suitability STATIC
-  criteria_grid.cpp
-  criteria_grid.h
-  criteria_labels.cpp
-  criteria_labels.h
-  criteria_model.cpp
-  criteria_model.h
-  criteria_spatial.cpp
-  criteria_spatial.h
-  criteria_spectral.cpp
-  criteria_spectral.h
-  criteria_temporal.cpp
-  criteria_temporal.h
-  criteria_uncertainty.cpp
-  criteria_uncertainty.h
+set(SICNU_SUITABILITY_CORE_SOURCES
   dataset_facts.cpp
   dataset_facts.h
   scene_candidate.cpp
   scene_candidate.h
   seasonality.cpp
   seasonality.h
-  store_data_provider.cpp
-  store_data_provider.h
   suitability_assessor.cpp
   suitability_assessor.h
   suitability_goal.cpp
@@ -44,10 +33,60 @@ qt_add_library(sicnu_suitability STATIC
   suitability_types.h
   suitability_report.cpp
   suitability_report.h
+)
+
+set(SICNU_SUITABILITY_CRITERIA_SOURCES
+  criteria_grid.cpp
+  criteria_grid.h
+  criteria_labels.cpp
+  criteria_labels.h
+  criteria_model.cpp
+  criteria_model.h
+  criteria_spatial.cpp
+  criteria_spatial.h
+  criteria_spectral.cpp
+  criteria_spectral.h
+  criteria_temporal.cpp
+  criteria_temporal.h
+  criteria_uncertainty.cpp
+  criteria_uncertainty.h
+)
+
+set(SICNU_SUITABILITY_ADAPTER_SOURCES
+  store_data_provider.cpp
+  store_data_provider.h
   suitability_teaching.cpp
   suitability_teaching.h
   suitability_agent_adapter.cpp
   suitability_agent_adapter.h
+)
+
+foreach(_sub_tgt sicnu_suitability_core sicnu_suitability_criteria sicnu_suitability_adapters)
+  if(_sub_tgt STREQUAL "sicnu_suitability_core")
+    add_library(${_sub_tgt} OBJECT ${SICNU_SUITABILITY_CORE_SOURCES})
+  elseif(_sub_tgt STREQUAL "sicnu_suitability_criteria")
+    add_library(${_sub_tgt} OBJECT ${SICNU_SUITABILITY_CRITERIA_SOURCES})
+  else()
+    add_library(${_sub_tgt} OBJECT ${SICNU_SUITABILITY_ADAPTER_SOURCES})
+  endif()
+  target_include_directories(${_sub_tgt} PUBLIC ${CMAKE_SOURCE_DIR}/src)
+  target_link_libraries(${_sub_tgt}
+    PUBLIC
+      Qt6::Core
+      Sicnu::data
+      Sicnu::dataset
+  )
+  set_target_properties(${_sub_tgt} PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    POSITION_INDEPENDENT_CODE ON
+  )
+endforeach()
+
+qt_add_library(sicnu_suitability STATIC
+  $<TARGET_OBJECTS:sicnu_suitability_core>
+  $<TARGET_OBJECTS:sicnu_suitability_criteria>
+  $<TARGET_OBJECTS:sicnu_suitability_adapters>
 )
 
 add_library(Sicnu::suitability ALIAS sicnu_suitability)
@@ -65,13 +104,15 @@ target_link_libraries(sicnu_suitability
 )
 
 # Same science-core layer guard as sicnu_dataset: no GUI, no network.
-foreach(SICNU_SUITABILITY_FORBIDDEN_LINK Qt6::Widgets qgis_gui Qt6::Network)
-  get_target_property(SICNU_SUITABILITY_DIRECT_LINKS sicnu_suitability LINK_LIBRARIES)
-  if(SICNU_SUITABILITY_FORBIDDEN_LINK IN_LIST SICNU_SUITABILITY_DIRECT_LINKS)
-    message(FATAL_ERROR
-      "sicnu_suitability must not depend on forbidden target ${SICNU_SUITABILITY_FORBIDDEN_LINK}"
-    )
-  endif()
+foreach(_tgt sicnu_suitability_core sicnu_suitability_criteria sicnu_suitability_adapters sicnu_suitability)
+  foreach(SICNU_SUITABILITY_FORBIDDEN_LINK Qt6::Widgets qgis_gui Qt6::Network)
+    get_target_property(SICNU_SUITABILITY_DIRECT_LINKS ${_tgt} LINK_LIBRARIES)
+    if(SICNU_SUITABILITY_FORBIDDEN_LINK IN_LIST SICNU_SUITABILITY_DIRECT_LINKS)
+      message(FATAL_ERROR
+        "${_tgt} must not depend on forbidden target ${SICNU_SUITABILITY_FORBIDDEN_LINK}"
+      )
+    endif()
+  endforeach()
 endforeach()
 
 set_target_properties(sicnu_suitability PROPERTIES

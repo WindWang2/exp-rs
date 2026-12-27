@@ -14,6 +14,7 @@
 #include "app_paths.h"
 #include "qgis_app_facade.h"
 #include "widgets/rs_empty_state_widget.h"
+#include "qgsguiutils.h"
 #include "workbench/workbench_state.h"
 #include <QStackedWidget>
 
@@ -813,7 +814,8 @@ void QgisDesktopWindow::setupMapCanvas()
         tr("High-performance rendering, band math, orthorectification and intelligent interpretation for multi-source satellite imagery (optical / hyperspectral / SAR / DEM).\nClick the button below to import data, or press Ctrl+O to open an existing project."),
         tr("Import Remote-Sensing Data..."),
         m_canvasStack);
-    m_canvasEmptyState->setIconSize(QSize(64, 64));
+    const int emptyIconPx = QgsGuiUtils::scaleIconSize(64);
+    m_canvasEmptyState->setIconSize(QSize(emptyIconPx, emptyIconPx));
     connect(m_canvasEmptyState, &sicnu::RsEmptyStateWidget::actionClicked, this, [this]() {
         importLayer();
     });

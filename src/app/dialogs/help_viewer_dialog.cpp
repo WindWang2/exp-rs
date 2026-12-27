@@ -33,7 +33,6 @@ HelpViewerDialog::HelpViewerDialog( QWidget *parent )
   setWindowTitle( tr( "RS Studio User Manual and Help" ) );
   SicnuUi::polishDialog( this, 720 );
   resize( 1060, 720 );
-  setMinimumSize( 680, 460 );
 
   setupUi();
   loadGuide();

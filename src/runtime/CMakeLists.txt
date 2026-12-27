@@ -27,6 +27,11 @@ add_library(sicnu_runtime SHARED
     observability/observability_export.cpp
     observability/observability_export.h
     worker/worker_lease.cpp
+    components/functional_domain.cpp
+    components/service_registry.cpp
+    components/component_manager.cpp
+    components/domain_profiles.cpp
+    components/builtin_domain_components.cpp
 )
 target_include_directories(sicnu_runtime PUBLIC ${CMAKE_SOURCE_DIR}/src)
 set_target_properties(sicnu_runtime PROPERTIES

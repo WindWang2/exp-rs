@@ -3,6 +3,7 @@
 #include "preview/asset_preview_service.h"
 #include "app/design_tokens.h"
 #include "application_language.h"
+#include "qgsguiutils.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -515,7 +516,8 @@ DataManagerPanel::DataManagerPanel( sicnu::data::DataManager *dataManager,
   m_tree->setRootIsDecorated( true );
   m_tree->setSelectionMode( QAbstractItemView::ExtendedSelection );
   m_tree->setContextMenuPolicy( Qt::CustomContextMenu );
-  m_tree->setIconSize( QSize( 18, 18 ) );
+  const int iconPx = QgsGuiUtils::scaleIconSize( 18 );
+  m_tree->setIconSize( QSize( iconPx, iconPx ) );
   m_tree->setUniformRowHeights( true );
   m_tree->setItemDelegateForColumn( 0, new NameWithStatusBarDelegate( m_tree ) );
   m_tree->header()->setStretchLastSection( false );

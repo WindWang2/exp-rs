@@ -1,35 +1,15 @@
 # SICNU GEO RS — Headless CLI pipeline executor
 # Requires sicnu_operators (and thus jsoncpp) to already be configured.
+#
+# Phase 7 split: partitions the 14 direct CLI executable TUs into 3 coherent
+# OBJECT sub-targets (sicnu_cli_core, sicnu_cli_commands, sicnu_cli_io) while
+# keeping sicnu_geo_rs_cli and its 5 existing static helper libs 100% backward
+# compatible.
 
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND AND NOT TARGET jsoncpp)
   pkg_check_modules(JSONCPP QUIET jsoncpp)
 endif()
-
-add_executable(sicnu_geo_rs_cli
-    main_cli.cpp
-    cli_commands.cpp
-    cli_env_doctor.cpp
-    data_doctor_commands.cpp
-    data_doctor_commands.h
-    cli_tool_commands.cpp
-    cli_tool_commands.h
-    cli_passport_commands.cpp
-    cli_passport_commands.h
-    cli_dataset_commands.cpp
-    cli_lab_commands.cpp
-    cli_project_ops.cpp
-    outputs_commands.cpp
-    outputs_commands.h
-    outputs_crypto_commands.cpp
-    outputs_crypto_commands.h
-    history_commands.cpp
-    history_commands.h
-    rs_pipeline_runner.cpp
-    help_cli_projections.cpp
-    # Unified Help 6.0: embedded knowledge content (RCC init in the exe).
-    ${CMAKE_SOURCE_DIR}/data/help/help_content.qrc
-)
 
 # D7 batch grading engine: a small static lib so test_lab_batch can drive the
 # runner without linking the whole CLI executable.
@@ -147,6 +127,112 @@ if(TARGET jsoncpp)
 elseif(JSONCPP_LIBRARIES)
     target_link_libraries(sicnu_lab_self_check PUBLIC ${JSONCPP_LIBRARIES})
 endif()
+
+function(_sicnu_cli_configure_subtarget target_name)
+    set_target_properties(${target_name} PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        QT_QML_MODULE_NO_IMPORT_SCAN TRUE
+    )
+    target_include_directories(${target_name} PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(${target_name} PRIVATE
+        Sicnu::ScientificStateGdal
+        Sicnu::help
+        Sicnu::help_adapters
+        Sicnu::dataset
+        Sicnu::experiment
+        Sicnu::Geospatial
+        Qt6::Core
+        Sicnu::data
+        Sicnu::agent_ops
+        sicnu_cli_agent_ops
+        sicnu_lab_batch
+        sicnu_cli_batch
+        sicnu_lab_report
+        sicnu_lab_self_check
+        Sicnu::experiment_bridge
+        SQLite::SQLite3
+        sicnu_plugins_framework
+        sicnu_sdk
+        sicnu_python_isolated
+        Sicnu::qgis_display
+        sicnu_operators
+        sicnu_processing
+        sicnu_task_center
+        sicnu_jobs
+        sicnu_workflow
+        sicnu_workflow_runtime
+        GDAL::GDAL
+    )
+    if(SICNU_EMBED_PYTHON)
+        target_include_directories(${target_name} PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/core
+            ${CMAKE_SOURCE_DIR}/src/app
+        )
+        target_link_libraries(${target_name} PRIVATE
+            Qt6::Gui
+            Qt6::Widgets
+            qgis_gui
+        )
+        target_compile_definitions(${target_name} PRIVATE SICNU_EMBED_PYTHON=1)
+    endif()
+    if(TARGET jsoncpp)
+        target_link_libraries(${target_name} PRIVATE jsoncpp)
+    elseif(JSONCPP_LIBRARIES)
+        target_include_directories(${target_name} PRIVATE ${JSONCPP_INCLUDE_DIRS})
+        target_link_libraries(${target_name} PRIVATE ${JSONCPP_LIBRARIES})
+        if(JSONCPP_CFLAGS_OTHER)
+            target_compile_options(${target_name} PRIVATE ${JSONCPP_CFLAGS_OTHER})
+        endif()
+    else()
+        target_link_libraries(${target_name} PRIVATE jsoncpp)
+    endif()
+endfunction()
+
+# Sub-target 1: CLI entry point, dispatch, env-doctor & help projections (4 TU)
+add_library(sicnu_cli_core OBJECT
+    main_cli.cpp
+    cli_commands.cpp
+    cli_env_doctor.cpp
+    help_cli_projections.cpp
+)
+_sicnu_cli_configure_subtarget(sicnu_cli_core)
+
+# Sub-target 2: Domain subcommands (data-doctor, tool, passport, dataset, lab, project) (6 TU)
+add_library(sicnu_cli_commands OBJECT
+    data_doctor_commands.cpp
+    data_doctor_commands.h
+    cli_tool_commands.cpp
+    cli_tool_commands.h
+    cli_passport_commands.cpp
+    cli_passport_commands.h
+    cli_dataset_commands.cpp
+    cli_lab_commands.cpp
+    cli_project_ops.cpp
+)
+_sicnu_cli_configure_subtarget(sicnu_cli_commands)
+
+# Sub-target 3: Outputs, crypto, history & pipeline runner I/O (4 TU)
+add_library(sicnu_cli_io OBJECT
+    outputs_commands.cpp
+    outputs_commands.h
+    outputs_crypto_commands.cpp
+    outputs_crypto_commands.h
+    history_commands.cpp
+    history_commands.h
+    rs_pipeline_runner.cpp
+)
+_sicnu_cli_configure_subtarget(sicnu_cli_io)
+
+add_executable(sicnu_geo_rs_cli
+    $<TARGET_OBJECTS:sicnu_cli_core>
+    $<TARGET_OBJECTS:sicnu_cli_commands>
+    $<TARGET_OBJECTS:sicnu_cli_io>
+    # Unified Help 6.0: embedded knowledge content (RCC init in the exe).
+    ${CMAKE_SOURCE_DIR}/data/help/help_content.qrc
+)
 
 # Headless CLI embeds no QML; skip Qt's configure-time qmlimportscanner pass
 # (unreliable on Windows hosts — see the tail of tests/CMakeLists.txt).

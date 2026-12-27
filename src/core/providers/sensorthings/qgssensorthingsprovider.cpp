@@ -308,7 +308,10 @@ QString QgsSensorThingsProvider::providerKey()
 
 void QgsSensorThingsProvider::handlePostCloneOperations( QgsVectorDataProvider *source )
 {
-  mSharedData = qobject_cast<QgsSensorThingsProvider *>( source )->mSharedData;
+  if ( QgsSensorThingsProvider *sensorThingsSource = qobject_cast<QgsSensorThingsProvider *>( source ) )
+  {
+    mSharedData = sensorThingsSource->mSharedData;
+  }
 }
 
 QString QgsSensorThingsProvider::description() const

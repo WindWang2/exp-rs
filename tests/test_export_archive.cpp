@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include "platform/portable.h"
 #include "processing/framework/export_archive.h"
 #include "processing/framework/output_crypto.h"
 
@@ -12,8 +13,9 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <unistd.h>
 #include <vector>
+
+#include "support/sicnu_test_portability.h"
 
 namespace fs = std::filesystem;
 using namespace sicnu::outputs;
@@ -28,7 +30,7 @@ struct TempTree
 
     explicit TempTree( const std::string &tag )
         : root( fs::temp_directory_path() /
-                ( "sicnu-archive-test-" + tag + "-" + std::to_string( ::getpid() ) + "-" +
+                ( "sicnu-archive-test-" + tag + "-" + std::to_string( sicnu_test::pid() ) + "-" +
                   std::to_string( s_seq++ ) ) )
     {
         fs::create_directories( root );
@@ -68,8 +70,9 @@ void writeManifest( const fs::path &dir, const std::vector<std::string> &files )
     {
         if ( i > 0 )
             entries += ",";
+        const fs::path filePath = dir / sicnu::portable::pathFromUtf8( files[i] );
         uint8_t digest[32];
-        REQUIRE( sha256FileBytes( ( dir / files[i] ).string(), digest ) );
+        REQUIRE( sha256FileBytes( sicnu::portable::pathToUtf8( filePath ), digest ) );
         static const char *digits = "0123456789abcdef";
         std::string hex;
         for ( size_t b = 0; b < 32; ++b )
@@ -81,7 +84,7 @@ void writeManifest( const fs::path &dir, const std::vector<std::string> &files )
         entries += "\"executionId\":\"task-1\",";
         entries += "\"file\":\"" + files[i] + "\",";
         entries += "\"sourcePath\":\"/data/" + files[i] + "\",";
-        entries += "\"bytes\":" + std::to_string( fs::file_size( dir / files[i] ) ) + ",";
+        entries += "\"bytes\":" + std::to_string( fs::file_size( filePath ) ) + ",";
         entries += "\"sha256\":\"" + hex + "\",";
         entries += "\"status\":\"ok\"}";
     }
@@ -122,6 +125,45 @@ TEST_CASE( "pack → unpack reconnects the manifest chain (verdict ok)",
              TempTree::readFile( srcDir / "result.tif" ) );
     REQUIRE( TempTree::readFile( fs::path( destDir ) / "extra.csv" ) ==
              TempTree::readFile( srcDir / "extra.csv" ) );
+}
+
+TEST_CASE( "unicode file and destination names keep manifest verification intact",
+           "[export_archive][unicode]" )
+{
+    // Hex escapes keep the test independent of the compiler's source/execution
+    // charset: the public std::string path contract is UTF-8 bytes.
+    const std::string unicodeFile = "r\xC3\xA9sult-\xE6\x96\x87\xE4\xBB\xB6.tif";
+    const std::string unicodeDestLeaf = "restored-\xE6\x96\x87\xE4\xBB\xB6";
+
+    TempTree tree( "unicode" );
+    const fs::path srcDir = tree.root / "export";
+    const fs::path unicodeFilePath = sicnu::portable::pathFromUtf8( unicodeFile );
+    TempTree::writeFile( srcDir / unicodeFilePath, "unicode-payload" );
+    writeManifest( srcDir, { unicodeFile } );
+
+    const std::string vaultPath = sicnu::portable::pathToUtf8( tree.root / "export.vault" );
+    REQUIRE( ExportArchive::packDirectory( sicnu::portable::pathToUtf8( srcDir ), vaultPath, "pw" ).ok );
+
+    // ASCII destination + non-ASCII manifest entry: verification must resolve
+    // the entry as UTF-8, not through the Windows ANSI code page.
+    const std::string asciiDestDir = sicnu::portable::pathToUtf8( tree.root / "restored" );
+    ExportArchiveResult asciiUnpacked = ExportArchive::unpackDirectory( vaultPath, asciiDestDir, "pw" );
+    INFO( "ascii unpack verdict: " << asciiUnpacked.manifestVerdict );
+    REQUIRE( asciiUnpacked.ok );
+    REQUIRE( asciiUnpacked.manifestChecked );
+    REQUIRE( asciiUnpacked.manifestVerdict == "ok" );
+
+    // Non-ASCII destination: the manifest probe itself must use the same UTF-8
+    // path boundary as unpackVault's destination creation.
+    const fs::path unicodeDest =
+        tree.root / sicnu::portable::pathFromUtf8( unicodeDestLeaf );
+    const std::string unicodeDestDir = sicnu::portable::pathToUtf8( unicodeDest );
+    ExportArchiveResult unicodeUnpacked = ExportArchive::unpackDirectory( vaultPath, unicodeDestDir, "pw" );
+    INFO( "unicode unpack verdict: " << unicodeUnpacked.manifestVerdict );
+    REQUIRE( unicodeUnpacked.ok );
+    REQUIRE( unicodeUnpacked.manifestChecked );
+    REQUIRE( unicodeUnpacked.manifestVerdict == "ok" );
+    REQUIRE( TempTree::readFile( unicodeDest / unicodeFilePath ) == "unicode-payload" );
 }
 
 TEST_CASE( "unpack reports a failing manifest chain without failing the vault",

@@ -62,6 +62,8 @@ void QgsLayoutMultiFrameUndoCommand::saveState( QDomDocument &stateDoc ) const
   if ( !item )
     return;
 
+  if ( !item )
+    return; // release builds: no state is better than a null dereference
   item->writeXml( documentElement, stateDoc, QgsReadWriteContext(), true );
   stateDoc.appendChild( documentElement );
 }

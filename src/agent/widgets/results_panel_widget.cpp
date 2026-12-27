@@ -146,7 +146,8 @@ ResultsPanelWidget::ResultsPanelWidget( QWidget *parent )
     // Export progress: one row per artifact, live-status label, cancel.
     m_progressList = new QListWidget( this );
     m_progressList->setObjectName( QStringLiteral( "outputsExportProgress" ) );
-    m_progressList->setMaximumHeight( 110 );
+    m_progressList->setMaximumHeight(
+        m_progressList->fontMetrics().lineSpacing() * 6 + m_progressList->frameWidth() * 2 + 8 );
     m_progressList->setVisible( false );
     layout->addWidget( m_progressList );
     auto *exportStatusRow = new QHBoxLayout();

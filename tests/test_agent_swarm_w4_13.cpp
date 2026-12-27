@@ -148,7 +148,7 @@ TEST_CASE( "harness preflight: identity failure checks stay a string array [F-S-
   CHECK( report.checks[0].asString().find( "DATASET_NOT_FOUND" ) != std::string::npos );
 }
 
-TEST_CASE( "decision record: empty selected object is rejected [F-S-agent-loop-01-04]",
+TEST_CASE( "decision record: empty selected object remains journal-compatible [F-S-agent-loop-01-04]",
            "[agent][swarm_w4_13][decision_record]" )
 {
   Json::Value doc( Json::objectValue );
@@ -166,10 +166,11 @@ TEST_CASE( "decision record: empty selected object is rejected [F-S-agent-loop-0
   std::string error;
   REQUIRE( sicnu::agent_loop::DecisionRecord::fromJson( doc, &error ).has_value() );
 
-  // 2fcb6c2ab1 (newer than the test's 5cf0127d3f) intentionally accepts
-  // legacy empty selected objects for journal backward compatibility, while
-  // missing or non-object selected remains fail-closed.
-  // (needs-contract-review: test previously rejected {} too.)
+  // Contract decision: legacy empty selected objects remain parseable for
+  // journal backward compatibility, while missing or non-object selected
+  // stays fail-closed. The resume reconciler owns the ambiguity when such a
+  // legacy execute record also carries inputs.run_id (covered in
+  // test_agent_ops_core.cpp).
   doc["selected"] = Json::Value( Json::objectValue );
   CHECK( sicnu::agent_loop::DecisionRecord::fromJson( doc, &error ).has_value() );
   doc["selected"] = Json::Value( 42 );

@@ -166,6 +166,8 @@ template<class T> class QObjectUniquePtr
      */
     void reset( T *p = nullptr )
     {
+      if ( p == mPtr.data() )
+        return; // self-assignment: deleting first would write back a dangling pointer
       delete mPtr.data();
       mPtr = p;
     }

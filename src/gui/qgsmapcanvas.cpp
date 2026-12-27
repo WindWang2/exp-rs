@@ -1717,12 +1717,20 @@ void QgsMapCanvas::setExtent( const QgsRectangle &r, bool magnified )
     if ( mScaleLocked && magnified )
     {
       ScaleRestorer restorer( this );
-      const double ratio { mapSettings().extent().width() / mapSettings().extent().height() };
-      const double factor { r.width() / r.height() > ratio ? mapSettings().extent().width() / r.width() : mapSettings().extent().height() / r.height() };
-      const double scaleFactor { std::clamp( mSettings.magnificationFactor() * factor, QgsGuiUtils::CANVAS_MAGNIFICATION_MIN, QgsGuiUtils::CANVAS_MAGNIFICATION_MAX ) };
+      const QgsRectangle currentExtent { mapSettings().extent() };
       const QgsPointXY newCenter { r.center() };
-      mSettings.setMagnificationFactor( scaleFactor, &newCenter );
-      emit magnificationChanged( scaleFactor );
+      if ( currentExtent.height() > 0 && r.width() > 0 && r.height() > 0 )
+      {
+        const double ratio { currentExtent.width() / currentExtent.height() };
+        const double factor { r.width() / r.height() > ratio ? currentExtent.width() / r.width() : currentExtent.height() / r.height() };
+        const double scaleFactor { std::clamp( mSettings.magnificationFactor() * factor, QgsGuiUtils::CANVAS_MAGNIFICATION_MIN, QgsGuiUtils::CANVAS_MAGNIFICATION_MAX ) };
+        mSettings.setMagnificationFactor( scaleFactor, &newCenter );
+        emit magnificationChanged( scaleFactor );
+      }
+      else
+      {
+        mSettings.setMagnificationFactor( mSettings.magnificationFactor(), &newCenter );
+      }
     }
     else
     {

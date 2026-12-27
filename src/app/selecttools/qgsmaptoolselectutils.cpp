@@ -549,7 +549,8 @@ void QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::startFeatureSearch()
   mJobData->context = QgsRenderContext::fromMapSettings( mCanvas->mapSettings() );
   mJobData->filterString = canvasFilter;
   mJobData->ct = QgsCoordinateTransform( mCanvas->mapSettings().destinationCrs(), mVectorLayer->crs(), mJobData->context.transformContext() );
-  mJobData->featureRenderer.reset( mVectorLayer->renderer()->clone() );
+  if ( mVectorLayer->renderer() )
+    mJobData->featureRenderer.reset( mVectorLayer->renderer()->clone() );
 
   mJobData->context.setExpressionContext( mCanvas->createExpressionContext() );
   mJobData->context.expressionContext() << QgsExpressionContextUtils::layerScope( mVectorLayer );
@@ -577,9 +578,13 @@ QgsFeatureIds QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::search( std::s
   {
     // a zero width buffer is safer than calling make valid here!
     selectGeomTrans = selectGeomTrans.buffer( 0, 1 );
+    if ( selectGeomTrans.isEmpty() )
+      return newSelectedFeatures;
   }
 
   std::unique_ptr<QgsGeometryEngine> selectionGeometryEngine( QgsGeometry::createGeometryEngine( selectGeomTrans.constGet() ) );
+  if ( !selectionGeometryEngine )
+    return newSelectedFeatures;
   selectionGeometryEngine->setLogErrors( false );
   selectionGeometryEngine->prepareGeometry();
 

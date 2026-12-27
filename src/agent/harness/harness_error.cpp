@@ -310,6 +310,7 @@ int cliExitCodeForSessionRefusal( const std::string &code )
        code == "RESUME_PAST_PLAN_SEAM" || code == "SESSION_RESUMABLE_USE_RESUME" ||
        code == "SESSION_GOAL_MISMATCH" || code == "CORRUPTED_OR_MISSING_JOURNAL" ||
        code == "INDETERMINATE_STATE" || code == "EMPTY_SESSION" ||
+       code == "CORRUPTED_OR_AMBIGUOUS_JOURNAL" ||
        code == "RESUME_REJECTED" )
     return exprs::exitCodeValue( exprs::ExitCode::ValidationFailure );
   return exprs::exitCodeValue( exprs::ExitCode::GenericError );

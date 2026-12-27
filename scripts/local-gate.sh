@@ -328,13 +328,21 @@ fi
 if skipped github; then
   skip_step github
 else
-  DIFF=$( git diff --name-only origin/master -- .github 2>/dev/null )
-  if [ -z "$DIFF" ] && [ "$( git status --porcelain -- .github 2>/dev/null )" = "" ]; then
+  if ! git rev-parse --verify --quiet origin/master^{commit} >/dev/null; then
+    fail github
+    note "origin/master is unavailable; zero-diff assertion cannot be evaluated (fail-closed, #2975)"
+  elif ! DIFF=$( git diff --name-only origin/master -- .github 2>/dev/null ); then
+    fail github
+    note "git diff against origin/master failed; zero-diff assertion cannot be evaluated"
+  elif ! WORKTREE_DIFF=$( git status --porcelain -- .github 2>/dev/null ); then
+    fail github
+    note "git status for .github failed; zero-diff assertion cannot be evaluated"
+  elif [ -z "$DIFF" ] && [ -z "$WORKTREE_DIFF" ]; then
     pass github
   else
     fail github
     printf '%s\n' "$DIFF" | head -10 | sed 's/^/[gate]     /'
-    git status --porcelain -- .github | head -10 | sed 's/^/[gate]     /'
+    printf '%s\n' "$WORKTREE_DIFF" | head -10 | sed 's/^/[gate]     /'
   fi
 fi
 

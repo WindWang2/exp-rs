@@ -107,9 +107,10 @@ bool programInSearchPath( const std::string &program, const std::string &searchP
                           char separator,
                           const std::function<bool( const std::string & )> &isExecutable );
 
-/// The documented child-environment baseline as NAME=VALUE entries:
+/// The documented child-environment baseline as NAME=VALUE UTF-8 entries:
 /// PATH/HOME/TMPDIR/LANG on POSIX, PATH/USERPROFILE/TEMP/LANG/SystemRoot
-/// on Windows. Every spawn path that executes arbitrary or semi-trusted
+/// on Windows (read through the wide Win32 API and converted to UTF-8).
+/// Every spawn path that executes arbitrary or semi-trusted
 /// code (plugin workers, user-defined CLI tools, model workers) must
 /// start from this baseline rather than full inheritance — environment
 /// blocks commonly carry credentials (#2838). Full inheritance stays an

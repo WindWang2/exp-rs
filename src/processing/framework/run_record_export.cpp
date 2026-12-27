@@ -2,11 +2,13 @@
 #include "processing/framework/run_record_export.h"
 
 #include "processing/framework/run_record_store.h"
+#include "platform/durable_sidecar.h"
 
 #include <sqlite3.h>
 
 #include <algorithm>
 #include <fstream>
+#include <limits>
 
 namespace sicnu::run_history
 {
@@ -285,17 +287,16 @@ RunHistoryExportResult exportRunHistory( const std::vector<RunRecord> &records,
         bytes = Json::writeString( Json::StreamWriterBuilder(), document );
     }
 
-    std::ofstream out( outPath, std::ios::binary | std::ios::trunc );
-    if ( !out )
+    sicnu::platform::sidecar::WriteRequest write;
+    write.targetPath = outPath;
+    write.bytes = bytes;
+    write.lastGoodSuffix.clear();
+    write.maxBytes = std::numeric_limits<std::size_t>::max();
+    write.verifyReadBack = false;
+    const sicnu::platform::sidecar::WriteResult written = sicnu::platform::sidecar::write( write );
+    if ( !written )
     {
-        result.error = "cannot open export destination: " + outPath;
-        return result;
-    }
-    out.write( bytes.data(), static_cast<std::streamsize>( bytes.size() ) );
-    out.close();
-    if ( !out )
-    {
-        result.error = "cannot write export destination: " + outPath;
+        result.error = "cannot write export destination: " + outPath + ": " + written.error;
         return result;
     }
     result.ok = true;
@@ -313,7 +314,14 @@ RunHistoryPrunePlan planRunHistoryPrune( const std::string &dbPath,
     plan.olderThanDays = olderThanDays > 0 ? olderThanDays
                                            : RunHistoryPrunePlan::kDefaultOlderThanDays;
     plan.generatedAtMs = nowMs;
-    plan.cutoffMs = nowMs - plan.olderThanDays * 24LL * 3600 * 1000;
+    constexpr long long kMillisPerDay = 24LL * 3600 * 1000;
+    constexpr long long kMaxOlderThanDays = 365000; // 1000 years, far beyond audit retention use
+    if ( plan.olderThanDays > kMaxOlderThanDays )
+    {
+        plan.error = "older-than-days is too large: " + std::to_string( olderThanDays );
+        return plan;
+    }
+    plan.cutoffMs = nowMs - plan.olderThanDays * kMillisPerDay;
 
     RunRecordStore store;
     std::string error;

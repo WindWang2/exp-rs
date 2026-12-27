@@ -408,6 +408,8 @@ bool QgsMapRendererTask::run()
           }
         }
 
+        if ( outputSuffix.isEmpty() )
+          skipWorldFile = true; // no extension to derive the first+last+'w' world-file name from
         if ( !skipWorldFile )
         {
           const QString worldFileSuffix = outputSuffix.isEmpty()

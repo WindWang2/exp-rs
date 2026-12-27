@@ -1041,6 +1041,7 @@ void QgisDesktopWindow::setupStatusBar()
     m_statusOpacitySlider->setFixedWidth( 88 );
     m_statusOpacitySlider->setFixedHeight( 16 );
     m_statusOpacitySlider->setToolTip( tr( "Current layer opacity" ) );
+    m_statusOpacitySlider->setEnabled( m_mapCanvas && m_mapCanvas->currentLayer() != nullptr );
     bar->addPermanentWidget( m_statusOpacitySlider );
     m_statusOpacityValue = new QLabel( QStringLiteral( "100%" ), bar );
     m_statusOpacityValue->setObjectName( QStringLiteral( "rsStatusMetaLabel" ) );
@@ -1050,17 +1051,13 @@ void QgisDesktopWindow::setupStatusBar()
         if ( m_statusOpacityValue )
             m_statusOpacityValue->setText( QStringLiteral( "%1%" ).arg( v ) );
         QgsMapLayer *layer = m_mapCanvas ? m_mapCanvas->currentLayer() : nullptr;
-        if ( !layer && m_mapCanvas )
+        if ( !layer )
         {
-            const auto layers = m_mapCanvas->layers();
-            if ( !layers.isEmpty() )
-                layer = layers.first();
+            m_statusOpacitySlider->setEnabled( false );
+            return;
         }
-        if ( layer )
-        {
-            layer->setOpacity( v / 100.0 );
-            layer->triggerRepaint();
-        }
+        layer->setOpacity( v / 100.0 );
+        layer->triggerRepaint();
     } );
 
     m_renderTimeLabel = new QLabel( QString(), bar );

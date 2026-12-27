@@ -37,13 +37,12 @@ QgsSettingsTreeWidget::QgsSettingsTreeWidget( QWidget *parent )
   QVBoxLayout *mainLayout = new QVBoxLayout( this );
   mainLayout->setContentsMargins( 0, 0, 0, 0 );
 
-  mTreeModel = new QgsSettingsTreeProxyModel( QgsSettingsTree::treeRoot() );
+  mTreeModel = new QgsSettingsTreeProxyModel( QgsSettingsTree::treeRoot(), this );
 
   mTreeView = new QTreeView( this );
   mTreeView->setModel( mTreeModel );
-  mTreeView->setItemDelegate( new QgsSettingsTreeItemDelegate( qobject_cast<QgsSettingsTreeModel *>( mTreeModel->sourceModel() ), parent ) );
+  mTreeView->setItemDelegate( new QgsSettingsTreeItemDelegate( qobject_cast<QgsSettingsTreeModel *>( mTreeModel->sourceModel() ), this ) );
   mTreeView->setSizePolicy( QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding );
-  mTreeView->setMinimumWidth( 400 );
   mTreeView->resizeColumnToContents( 0 );
 
   mainLayout->addWidget( mTreeView );

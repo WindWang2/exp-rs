@@ -1645,14 +1645,27 @@ bool runCitedByBenchmarkLocked( sqlite3 *db, const QString &runId )
 {
     if ( runId.isEmpty() )
         return false;
-    // Match the exact JSON string value produced by BenchmarkResult::toJson.
+    // Prefilter with case-sensitive, wildcard-free instr() on the JSON-encoded
+    // string literal, then verify the parsed experiment_run_id field (#2942).
+    const QByteArray encodedArray =
+        QJsonDocument( QJsonArray{ runId } ).toJson( QJsonDocument::Compact );
+    const QString quotedRunId =
+        QString::fromUtf8( encodedArray.mid( 1, encodedArray.size() - 2 ) );
     Stmt stmt( db, QStringLiteral(
-        "SELECT 1 FROM benchmark_results WHERE json LIKE ? LIMIT 1" ) );
+        "SELECT json FROM benchmark_results WHERE instr(json, ?) > 0" ) );
     if ( !stmt )
         return true;
-    const QString needle = QLatin1String( "%\"experiment_run_id\":\"" ) + runId + QLatin1String( "\"%" );
-    stmt.bind( 1, needle );
-    return stmt.stepRow();
+    stmt.bind( 1, quotedRunId );
+    while ( stmt.stepRow() )
+    {
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson( stmt.text( 0 ).toUtf8(), &err );
+        if ( err.error != QJsonParseError::NoError || !doc.isObject() )
+            return true; // Fail-conservative on unreadable benchmark JSON.
+        if ( doc.object().value( QStringLiteral( "experiment_run_id" ) ).toString() == runId )
+            return true;
+    }
+    return false;
 }
 
 /// Whether the CURRENT store state makes @p runId removable under @p policy.

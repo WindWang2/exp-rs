@@ -159,7 +159,9 @@ QFrame *RsGeorefFlowchartWidget::createStepCard( FlowStep step, const QString &n
   topRow->setSpacing( 6 );
 
   auto *numBadge = new QLabel( num, card );
-  numBadge->setFixedSize( 20, 20 );
+  const int badgeSide = qMax( numBadge->fontMetrics().height() + 6,
+                              numBadge->fontMetrics().horizontalAdvance( num ) + 10 );
+  numBadge->setMinimumSize( badgeSide, badgeSide );
   numBadge->setAlignment( Qt::AlignCenter );
   numBadge->setProperty( "flowNum", QStringLiteral( "idle" ) );
   topRow->addWidget( numBadge );
@@ -179,7 +181,7 @@ QFrame *RsGeorefFlowchartWidget::createStepCard( FlowStep step, const QString &n
   // Description
   auto *descLbl = new QLabel( desc, card );
   descLbl->setWordWrap( true );
-  descLbl->setStyleSheet( QStringLiteral( "color: palette(placeholder-text); font-size: 11px;" ) );
+  descLbl->setStyleSheet( QStringLiteral( "color: palette(placeholder-text);" ) );
   cardLay->addWidget( descLbl );
 
   // Bottom line: Dynamic metric tag + Action button
@@ -188,14 +190,12 @@ QFrame *RsGeorefFlowchartWidget::createStepCard( FlowStep step, const QString &n
 
   auto *metricLbl = new QLabel( card );
   metricLbl->setProperty( "rsTone", QStringLiteral( "info" ) );
-  metricLbl->setStyleSheet( QStringLiteral( "font-weight: 500; font-size: 11px;" ) );
+  metricLbl->setStyleSheet( QStringLiteral( "font-weight: 500;" ) );
   bottomRow->addWidget( metricLbl, 1 );
 
   auto *actBtn = new QPushButton( actionText, card );
-  actBtn->setFixedHeight( 24 );
   actBtn->setStyleSheet(
     QStringLiteral( "QPushButton { "
-                    "  font-size: 11px; "
                     "  padding: 2px 8px; "
                     "  border-radius: 4px; "
                     "  border: 1px solid palette(mid); "

@@ -82,7 +82,7 @@ WorkerHealth WorkerLeaseTracker::onJobOutcome( const std::string &workerId, bool
         ++m_stats.quarantines;
         return WorkerHealth::Quarantined;
     }
-    return WorkerHealth::Healthy;
+    return state.quarantined ? WorkerHealth::Quarantined : WorkerHealth::Healthy;
 }
 
 WorkerHealth WorkerLeaseTracker::verdict( const std::string &workerId ) const

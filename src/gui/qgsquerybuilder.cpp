@@ -266,7 +266,7 @@ void QgsQueryBuilder::test()
       QMessageBox::information( this, tr( "Query Result" ), tr( "The where clause returned %n row(s).", "returned test rows", featureCount ) );
     }
   }
-  else if ( mLayer->dataProvider()->hasErrors() )
+  else if ( mLayer->dataProvider() && mLayer->dataProvider()->hasErrors() )
   {
     QMessageBox::
       warning( this, tr( "Query Result" ), tr( "An error occurred when executing the query." ) + tr( "\nThe data provider said:\n%1" ).arg( mLayer->dataProvider()->errors().join( QLatin1Char( '\n' ) ) ) );
@@ -285,7 +285,7 @@ void QgsQueryBuilder::accept()
     if ( !mLayer->setSubsetString( mTxtSql->text() ) )
     {
       //error in query - show the problem
-      if ( mLayer->dataProvider()->hasErrors() )
+      if ( mLayer->dataProvider() && mLayer->dataProvider()->hasErrors() )
       {
         QMessageBox::
           warning( this, tr( "Query Result" ), tr( "An error occurred when executing the query." ) + tr( "\nThe data provider said:\n%1" ).arg( mLayer->dataProvider()->errors().join( QLatin1Char( '\n' ) ) ) );

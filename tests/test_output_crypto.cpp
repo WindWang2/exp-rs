@@ -13,10 +13,19 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <optional>
 #include <string>
-#include <sys/resource.h>
-#include <unistd.h>
 #include <vector>
+
+#include "support/sicnu_test_portability.h"
+
+#ifdef __linux__
+#include <sys/resource.h>
+#endif
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+#endif
 
 namespace fs = std::filesystem;
 using namespace sicnu::outputs;
@@ -45,7 +54,7 @@ struct TempTree
 
     explicit TempTree( const std::string &tag )
         : root( fs::temp_directory_path() /
-                ( "sicnu-vault-test-" + tag + "-" + std::to_string( ::getpid() ) + "-" +
+                ( "sicnu-vault-test-" + tag + "-" + std::to_string( sicnu_test::pid() ) + "-" +
                   std::to_string( s_seq++ ) ) )
     {
         fs::create_directories( root );
@@ -71,11 +80,24 @@ struct TempTree
         return std::string( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
     }
 
+    /// Peak RSS in KiB (Linux getrusage, Windows GetProcessMemoryInfo; 0 =
+    /// unsupported platform — the memory-ceiling assertion then degrades to
+    /// a structural check, same contract as test_io_fabric_scale).
     static long peakRssKb()
     {
+#ifdef __linux__
         rusage usage{};
         getrusage( RUSAGE_SELF, &usage );
         return usage.ru_maxrss;
+#elif defined( _WIN32 )
+        PROCESS_MEMORY_COUNTERS counters;
+        counters.cb = sizeof( counters );
+        if ( !GetProcessMemoryInfo( GetCurrentProcess(), &counters, sizeof( counters ) ) )
+            return 0;
+        return static_cast<long>( counters.PeakWorkingSetSize / 1024 );
+#else
+        return 0;
+#endif
     }
 
 private:
@@ -139,6 +161,27 @@ uint32_t headerLenFromContainer( const std::string &bytes )
            ( static_cast<uint32_t>( static_cast<uint8_t>( bytes[base + 2] ) ) << 16 ) |
            ( static_cast<uint32_t>( static_cast<uint8_t>( bytes[base + 3] ) ) << 24 );
 }
+
+/// Restore one process environment variable even when a Catch assertion
+/// leaves the test case early.
+struct EnvVarRestore
+{
+    explicit EnvVarRestore( std::string variable )
+        : name( std::move( variable ) )
+    {
+        if ( const char *current = std::getenv( name.c_str() ) )
+            previous = current;
+    }
+    ~EnvVarRestore()
+    {
+        if ( previous )
+            ::setenv( name.c_str(), previous->c_str(), 1 );
+        else
+            ::unsetenv( name.c_str() );
+    }
+    std::string name;
+    std::optional<std::string> previous;
+};
 
 } // namespace
 
@@ -299,10 +342,14 @@ TEST_CASE( "SecureBytes wipes and refuses copies", "[output_crypto][secure]" )
     SecureBytes secret( 32 );
     std::fill( secret.data(), secret.data() + secret.size(), uint8_t{0xAA} );
     REQUIRE( secret.size() == 32 );
+    // vector::clear() (inside wipe) keeps the allocated capacity. Capture the
+    // storage address before wiping so the zeroization half of wipe is really
+    // asserted; iterating secret after clear() would be a vacuous empty loop.
+    uint8_t *storage = secret.data();
     secret.wipe();
     REQUIRE( secret.empty() );
-    for ( size_t i = 0; i < secret.size(); ++i )
-        REQUIRE( secret.data()[i] == 0 );
+    for ( size_t i = 0; i < 32; ++i )
+        REQUIRE( storage[i] == 0 );
 
     // move transfers ownership; the donor is left empty
     secret.resize( 32 );
@@ -597,6 +644,57 @@ TEST_CASE( "backend seam: unavailable backend is typed BackendUnavailable; name 
         OutputCrypto::unpackVault( vaultPath, ( tree.root / "out" ).string(), "pw", options );
     REQUIRE_FALSE( mismatched.ok );
     REQUIRE( mismatched.error == VaultError::BadHeader );
+}
+
+TEST_CASE( "openssl backend never exposes the vault key in the parent environment",
+           "[output_crypto][backend][secret-inheritance]" )
+{
+    TempTree tree( "keyenv" );
+    const fs::path binDir = tree.root / "bin";
+    fs::create_directories( binDir );
+    const fs::path fakeOpenssl = binDir / "openssl";
+    const fs::path probeOut = tree.root / "parent-env.txt";
+    TempTree::writeFile( fakeOpenssl, R"SH(#!/bin/sh
+if [ -r /proc/$PPID/environ ]; then
+    if tr '\0' '\n' < /proc/$PPID/environ | grep -q '^SICNU_EXPORT_VAULT_KEK='; then
+        echo parent-exposed > "$SICNU_OPENSSL_PROBE_OUT"
+    else
+        echo parent-clean > "$SICNU_OPENSSL_PROBE_OUT"
+    fi
+fi
+out=
+in=
+prev=
+for arg in "$@"; do
+    if [ "$prev" = "-out" ]; then
+        out="$arg"
+    fi
+    if [ "$prev" = "-in" ]; then
+        in="$arg"
+    fi
+    prev="$arg"
+done
+if [ -n "$out" ] && [ -n "$in" ]; then
+    cp "$in" "$out"
+elif [ -n "$out" ]; then
+    : > "$out"
+fi
+exit 0
+)SH" );
+    fs::permissions( fakeOpenssl, fs::perms::owner_all, fs::perm_options::replace );
+
+    EnvVarRestore restorePath( "PATH" );
+    EnvVarRestore restoreProbe( "SICNU_OPENSSL_PROBE_OUT" );
+    const std::string originalPath = std::getenv( "PATH" ) ? std::getenv( "PATH" ) : "";
+    REQUIRE( ::setenv( "PATH", ( binDir.string() + ":" + originalPath ).c_str(), 1 ) == 0 );
+    REQUIRE( ::setenv( "SICNU_OPENSSL_PROBE_OUT", probeOut.c_str(), 1 ) == 0 );
+
+    const std::string srcDir = ( tree.root / "export" ).string();
+    TempTree::writeFile( fs::path( srcDir ) / "a.txt", "content" );
+    REQUIRE( OutputCrypto::packVault( srcDir, ( tree.root / "export.vault" ).string(), "pw" ).ok );
+
+    REQUIRE( fs::exists( probeOut ) );
+    CHECK( TempTree::readFile( probeOut ).find( "parent-clean" ) == 0 );
 }
 
 TEST_CASE( "default backend is available on this host (system openssl probe)",

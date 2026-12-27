@@ -22,6 +22,11 @@ std::string deepNestedArray( int depth )
   return text;
 }
 
+std::string frameWithDeepPayload( int depth )
+{
+  return std::string( R"({"v":1,"op":"probe","payload":)" ) + deepNestedArray( depth ) + "}";
+}
+
 } // namespace
 
 TEST_CASE( "parseFrame round-trips a made run-request frame through the bounded reader",
@@ -39,8 +44,15 @@ TEST_CASE( "parseFrame round-trips a made run-request frame through the bounded 
 TEST_CASE( "parseFrame refuses a depth-bombed peer frame as a protocol violation",
            "[runtime][jsonio_sites][worker_protocol]" )
 {
+  // The frame itself is schema-valid; only payload is deep. The reader pin is
+  // 128 and jsoncpp refuses at the limit: root object + 126 array levels is
+  // the deepest accepted shape, one more array level fails.
   Json::Value parsed;
-  REQUIRE_FALSE( sicnu::runtime::worker::parseFrame( deepNestedArray( 500 ), parsed ) );
+  REQUIRE( sicnu::runtime::worker::parseFrame( frameWithDeepPayload( 126 ), parsed ) );
+  CHECK( parsed["op"].asString() == "probe" );
+
+  parsed = Json::Value();
+  REQUIRE_FALSE( sicnu::runtime::worker::parseFrame( frameWithDeepPayload( 127 ), parsed ) );
   // The refusal is a clean false — no exception escapes the protocol gate.
   // (The out value may hold partial content; callers must not read it on false
   // — the protocol gate owns that discipline.)

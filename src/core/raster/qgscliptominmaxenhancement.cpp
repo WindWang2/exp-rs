@@ -20,25 +20,20 @@ email                : ersts@amnh.org
 
 #include "qgscontrastenhancement.h"
 
+#include <cmath>
+
 QgsClipToMinMaxEnhancement::QgsClipToMinMaxEnhancement( Qgis::DataType qgsRasterDataType, double minimumValue, double maximumValue )
   : QgsContrastEnhancementFunction( qgsRasterDataType, minimumValue, maximumValue )
 {}
 
 int QgsClipToMinMaxEnhancement::enhance( double value )
 {
-  if ( value < mMinimumValue || value > mMaximumValue )
+  if ( std::isnan( value ) || value < mMinimumValue || value > mMaximumValue )
   {
     return -1;
   }
 
-  if ( mQgsRasterDataType == Qgis::DataType::Byte )
-  {
-    return static_cast<int>( value );
-  }
-  else
-  {
-    return static_cast<int>( ( ( ( value - mMinimumValuePossible ) / ( mMaximumValuePossible - mMinimumValuePossible ) ) * 255.0 ) );
-  }
+  return QgsContrastEnhancementFunction::enhance( value );
 }
 
 bool QgsClipToMinMaxEnhancement::isValueInDisplayableRange( double value )

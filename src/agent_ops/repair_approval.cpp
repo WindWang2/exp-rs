@@ -14,6 +14,13 @@
 #include <string>
 #include <vector>
 
+#if !defined( _WIN32 )
+#include <sys/random.h>
+#else
+#define _CRT_RAND_S
+#include <cstdlib> // rand_s
+#endif
+
 namespace sicnu::agent_ops {
 namespace {
 
@@ -130,12 +137,27 @@ bool isHex(const std::string &text, std::size_t expectChars)
 
 std::string randomHex(std::size_t bytes)
 {
-    static std::random_device source; // Linux: getrandom(2)/dev/urandom
+    // OS entropy, not std::random_device: on MinGW/libstdc++ random_device
+    // is a deterministic PRNG, and approval secrets would repeat across
+    // process restarts (same-shaped instance ids restart at 1 too)
+    std::vector<unsigned char> raw(bytes);
+#if !defined( _WIN32 )
+    if ( ::getentropy( raw.data(), raw.size() ) != 0 )
+        return {};
+#else
+    for ( std::size_t i = 0; i < bytes; i += sizeof( unsigned int ) )
+    {
+        unsigned int value = 0;
+        if ( rand_s( &value ) != 0 )
+            return {};
+        const std::size_t chunk = std::min( sizeof( value ), bytes - i );
+        memcpy( raw.data() + i, &value, chunk );
+    }
+#endif
     std::string hex;
     hex.reserve(bytes * 2);
-    for (std::size_t i = 0; i < bytes; ++i)
+    for (const unsigned char b : raw)
     {
-        const unsigned char b = static_cast<unsigned char>(source());
         char buf[3];
         std::snprintf(buf, sizeof(buf), "%02x", b);
         hex.append(buf, 2);

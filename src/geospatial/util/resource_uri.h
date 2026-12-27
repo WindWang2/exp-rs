@@ -85,6 +85,12 @@ struct ResourceUri
     /// Human/log form: decoded percent-escapes where valid UTF-8 results,
     /// userinfo masked, credential-shaped query values masked.
     std::string display() const;
+    /// Machine-usable redacted form: same credential masking as display()
+    /// but percent-encoding preserved, so the result re-parses to the same
+    /// resource (an escaped "%23" stays escaped instead of collapsing into
+    /// a '#' fragment start). Use for tool/CLI JSON fields the consumer may
+    /// pass back as a locator; display() remains the human/log form.
+    std::string redactedLocator() const;
 
     /// For VsiRemote: the underlying remote URL (URL after the prefix).
     /// For RemoteHttp: the /vsicurl/ spelling. Otherwise empty.

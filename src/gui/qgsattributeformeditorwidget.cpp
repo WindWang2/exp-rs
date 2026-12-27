@@ -22,6 +22,7 @@
 #include "qgseditorwidgetregistry.h"
 #include "qgseditorwidgetwrapper.h"
 #include "qgsgui.h"
+#include "qgsguiutils.h"
 #include "qgsmultiedittoolbutton.h"
 #include "qgssearchwidgetwrapper.h"
 #include "qgsvectorlayerutils.h"
@@ -59,7 +60,7 @@ QgsAttributeFormEditorWidget::QgsAttributeFormEditorWidget( QgsEditorWidgetWrapp
   mConstraintResultLabel->setObjectName( u"ConstraintStatus"_s );
   mConstraintResultLabel->setSizePolicy( QSizePolicy::Fixed, mConstraintResultLabel->sizePolicy().verticalPolicy() );
   mConstraintResultLabel->setAlignment( Qt::AlignCenter );
-  mConstraintResultLabel->setFixedWidth( 24 );
+  mConstraintResultLabel->setFixedWidth( QgsGuiUtils::scaleIconSize( 24 ) );
 
   mAggregateButton = new QgsAggregateToolButton();
   mAggregateButton->setType( mEditorWidget->field().type() );

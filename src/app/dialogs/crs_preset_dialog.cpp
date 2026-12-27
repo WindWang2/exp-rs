@@ -23,7 +23,6 @@ CrsPresetDialog::CrsPresetDialog( QWidget *parent )
     setWindowTitle( tr( "Select CRS Preset" ) );
     
     SicnuDialogHelp::applyDialogChrome( this, QStringLiteral( "crs_preset" ) );
-    resize( 650, 480 );
     setupUi();
     populateTree();
 }

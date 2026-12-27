@@ -201,14 +201,6 @@ void writeDetectionVector( const std::vector<DetectionBox> &boxes,
 
   for ( const DetectionBox &box : boxes )
   {
-    // Raster pixel corners → map coordinates (GDAL geotransform, corner origin).
-    const double gx1 = geoTransform[0] + box.x * geoTransform[1] + box.y * geoTransform[2];
-    const double gy1 = geoTransform[3] + box.x * geoTransform[4] + box.y * geoTransform[5];
-    const double gx2 = geoTransform[0] + ( box.x + box.w ) * geoTransform[1]
-                       + ( box.y + box.h ) * geoTransform[2];
-    const double gy2 = geoTransform[3] + ( box.x + box.w ) * geoTransform[4]
-                       + ( box.y + box.h ) * geoTransform[5];
-
     // Public shared API: a negative classId must not index before the vector
     // (std::min clamps only the upper side; (size_t)-1 is a huge OOB read).
     // Detections outlive their producer — clamp both sides like the comment
@@ -225,12 +217,19 @@ void writeDetectionVector( const std::vector<DetectionBox> &boxes,
     OGR_F_SetFieldInteger( feature, OGR_F_GetFieldIndex( feature, "tile_y" ),
                            static_cast<int>( box.y ) );
 
+    // Raster pixel corners → map coordinates (GDAL geotransform, corner origin).
+    // Transform all 4 corners individually so rotated/sheared GeoTransforms
+    // produce the true oriented box instead of a distorted axis-aligned bbox (#2940).
     static const int ringCount = 5;
-    double xs[5] = { gx1, gx2, gx2, gx1, gx1 };
-    double ys[5] = { gy1, gy1, gy2, gy2, gy1 };
+    const double px[5] = { box.x, box.x + box.w, box.x + box.w, box.x, box.x };
+    const double py[5] = { box.y, box.y, box.y + box.h, box.y + box.h, box.y };
     OGRGeometryH ring = OGR_G_CreateGeometry( wkbLinearRing );
     for ( int i = 0; i < ringCount; ++i )
-      OGR_G_AddPoint_2D( ring, xs[i], ys[i] );
+    {
+      const double gx = geoTransform[0] + px[i] * geoTransform[1] + py[i] * geoTransform[2];
+      const double gy = geoTransform[3] + px[i] * geoTransform[4] + py[i] * geoTransform[5];
+      OGR_G_AddPoint_2D( ring, gx, gy );
+    }
     OGRGeometryH polygon = OGR_G_CreateGeometry( wkbPolygon );
     OGR_G_AddGeometryDirectly( polygon, ring );
     OGR_F_SetGeometryDirectly( feature, polygon );

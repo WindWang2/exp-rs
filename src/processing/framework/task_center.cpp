@@ -1,4 +1,5 @@
 #include "geospatial/util/atomic_fs.h"
+#include "platform/jsonio.h"
 #include "task_center.h"
 
 #include <QCoreApplication>
@@ -4887,11 +4888,8 @@ long TaskCenter::submitPipeline( const sicnu::workflow::WorkflowDefinition &def,
 
 long TaskCenter::submitPipelineJson( const std::string &jsonPipeline, bool autoLoad )
 {
-    Json::CharReaderBuilder builder;
     Json::Value root;
-    std::string errs;
-    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    if ( !reader->parse( jsonPipeline.c_str(), jsonPipeline.c_str() + jsonPipeline.length(), &root, &errs ) )
+    if ( !sicnu::jsonio::parseBounded( jsonPipeline, root, nullptr, 128, 16 * 1024 * 1024 ) )
         return -1;
 
     sicnu::workflow::WorkflowDefinition def;

@@ -10,6 +10,7 @@
 #include <QFile>
 
 #include <utility>
+#include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QString>
@@ -78,13 +79,28 @@ inline bool writeModelAndPair( const QString &modelPath, const QJsonDocument &do
     }
   }
   {
+    // #2976: the stamp carries the SHA-256 of the model bytes being
+    // published. The publish order is side→stamp→model, so a crash before
+    // the model rename leaves the OLD model beside the NEW labels+stamp;
+    // the model file itself used to pass the load gate and the mismatched
+    // labels loaded silently. Binding the stamp to the model bytes lets
+    // loadArray() detect that generation mismatch and fail closed.
+    QFile modelFile( QString::fromStdString( stagedModel ) );
+    if ( !modelFile.open( QIODevice::ReadOnly ) )
+    {
+      discardStaged();
+      return false;
+    }
+    const QByteArray modelHash =
+      QCryptographicHash::hash( modelFile.readAll(), QCryptographicHash::Sha256 ).toHex();
+    modelFile.close();
     QFile st( QString::fromStdString( stagedStamp ) );
     if ( !st.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
     {
       discardStaged();
       return false;
     }
-    if ( st.write( "1", 1 ) != 1 || !st.flush() )
+    if ( st.write( modelHash ) != modelHash.size() || !st.flush() )
     {
       st.close();
       discardStaged();
@@ -122,6 +138,13 @@ enum class LoadStatus
 inline LoadStatus loadArray( const QString &modelPath, QJsonArray &outArray )
 {
   outArray = QJsonArray();
+  // An uncommitted publish journal means the {labels, stamp, model} group may
+  // be a mix of generations (for example new labels beside the old stamp and
+  // old model). The byte-level stamp check cannot detect that window because
+  // the old stamp still matches the old model, so refuse the group until the
+  // writer-side journal recovery restores one complete generation.
+  if ( sicnu::geo::atomic_fs::interruptedPublishPending( modelPath.toStdString() ) )
+    return LoadStatus::Failed;
   const QString side = sidecarPath( modelPath );
   const QString stamp = requiredStampPath( modelPath );
   const bool stamped = QFile::exists( stamp );
@@ -133,6 +156,31 @@ inline LoadStatus loadArray( const QString &modelPath, QJsonArray &outArray )
   const QJsonDocument doc = QJsonDocument::fromJson( f.readAll() );
   if ( !doc.isArray() || doc.array().isEmpty() )
     return stamped ? LoadStatus::Failed : LoadStatus::LegacyMissing;
+  // #2976: new-generation stamps carry the SHA-256 of the model bytes they
+  // published with. A crash inside the publish window can leave the OLD
+  // model beside NEW labels+stamp; the model file itself still passes the
+  // cv load gate, so without this check the mismatched labels load
+  // silently. Legacy stamps ("1", pre-#2976) carry no hash and skip the
+  // verification — their generation is unknowable by construction.
+  if ( stamped )
+  {
+    QFile st( stamp );
+    if ( st.open( QIODevice::ReadOnly ) )
+    {
+      const QByteArray stampBytes = st.readAll().trimmed();
+      st.close();
+      if ( stampBytes != QByteArrayLiteral( "1" ) && !stampBytes.isEmpty() )
+      {
+        QFile modelFile( modelPath );
+        if ( !modelFile.open( QIODevice::ReadOnly ) )
+          return LoadStatus::Failed;
+        const QByteArray modelHash =
+          QCryptographicHash::hash( modelFile.readAll(), QCryptographicHash::Sha256 ).toHex();
+        if ( modelHash != stampBytes )
+          return LoadStatus::Failed; // generation mismatch: stale model, new labels
+      }
+    }
+  }
   outArray = doc.array();
   return LoadStatus::Ok;
 }

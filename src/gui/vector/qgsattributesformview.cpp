@@ -469,7 +469,6 @@ void QgsAttributesFormLayoutView::onItemDoubleClicked( const QModelIndex &index 
       layout->addWidget( qmlCodeBox );
       layout->addWidget( qmlCode );
       QScrollArea *qmlPreviewBox = new QgsScrollArea();
-      qmlPreviewBox->setMinimumWidth( 200 );
       qmlPreviewBox->setWidget( qmlWrapper->widget() );
       //emit to load preview for the first time
       emit qmlCode->editingTimeout();
@@ -684,7 +683,6 @@ void QgsAttributesFormLayoutView::onItemDoubleClicked( const QModelIndex &index 
       layout->addWidget( text );
       QScrollArea *textPreviewBox = new QgsScrollArea();
       textPreviewBox->setWidgetResizable( true );
-      textPreviewBox->setMinimumWidth( 200 );
       textPreviewBox->setWidget( textWrapper->widget() );
       //emit to load preview for the first time
       emit text->textChanged();

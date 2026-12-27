@@ -6,6 +6,7 @@
 #include "platform/jsonio.h"
 #include "platform/portable.h"
 #include "processing/framework/output_export.h"
+#include "runtime/observability/fault_point.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -714,20 +715,25 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
     std::string previousManifestBytes;
     auto rollback = [&]( const std::string &stage, const std::string &detail )
     {
+        bool rollbackFailed = false;
         std::error_code ec;
         for ( const auto &[from, to] : moved )
         {
-            fs::rename( portable::pathFromUtf8( to ), portable::pathFromUtf8( from ), ec );
-            if ( ec )
-                result.error += "; rollback failed for " + to + ": " + ec.message();
+            const bool injectedFailure = SICNU_FAULT_POINT( "output_retention.rollbackRename" );
+            if ( !injectedFailure )
+                fs::rename( portable::pathFromUtf8( to ), portable::pathFromUtf8( from ), ec );
+            if ( injectedFailure || ec )
+            {
+                rollbackFailed = true;
+                result.error += "; rollback failed for " + to + ": " +
+                                ( injectedFailure ? std::string( "injected fault" ) : ec.message() );
+            }
             else
+            {
                 result.rolledBack++;
+            }
         }
         removeCreatedDirsBestEffort( createdDirs, coldRoot );
-        {
-            std::error_code journalEc;
-            fs::remove( portable::pathFromUtf8( archiveJournalPath( coldRoot ) ), journalEc );
-        }
         if ( !result.manifestPath.empty() )
         {
             if ( !previousManifestBytes.empty() )
@@ -750,12 +756,28 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
                 }
                 catch ( const std::exception & )
                 {
+                    rollbackFailed = true;
+                    result.error += "; rollback failed to restore the cold manifest " + result.manifestPath;
                 }
             }
             else
             {
                 fs::remove( portable::pathFromUtf8( result.manifestPath ), ec );
+                if ( ec )
+                {
+                    rollbackFailed = true;
+                    result.error += "; rollback failed to remove the new cold manifest " + result.manifestPath + ": " + ec.message();
+                }
             }
+        }
+        if ( rollbackFailed )
+        {
+            result.error += "; transaction journal retained for recovery: " + archiveJournalPath( coldRoot );
+        }
+        else
+        {
+            std::error_code journalEc;
+            fs::remove( portable::pathFromUtf8( archiveJournalPath( coldRoot ) ), journalEc );
         }
         result.errorCode = stage;
         result.error += detail.empty() ? std::string() : ("; " + detail);
@@ -977,6 +999,7 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
     bool previousManifestExisted = false;
     auto rollback = [&]( const std::string &stage, const std::string &detail )
     {
+        bool rollbackFailed = false;
         if ( manifestRewritten && previousManifestExisted )
         {
             const std::string manifestToRestore = portable::pathToUtf8(
@@ -997,6 +1020,7 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
             }
             catch ( const std::exception & )
             {
+                rollbackFailed = true;
                 result.error += "; rollback failed to restore the cold manifest " + manifestToRestore;
             }
         }
@@ -1006,16 +1030,34 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
             // restore wrote so the rolled-back cold dir is as it was.
             std::error_code removeEc;
             fs::remove( portable::pathFromUtf8( coldRoot ) / "manifest.json", removeEc );
+            if ( removeEc )
+            {
+                rollbackFailed = true;
+                result.error += "; rollback failed to remove the new cold manifest: " + removeEc.message();
+            }
         }
         std::error_code ec;
         for ( const auto &[from, to] : moved )
         {
-            fs::rename( portable::pathFromUtf8( to ), portable::pathFromUtf8( from ), ec );
-            if ( ec )
-                result.error += "; rollback failed for " + to + ": " + ec.message();
+            const bool injectedFailure = SICNU_FAULT_POINT( "output_retention.rollbackRename" );
+            if ( !injectedFailure )
+                fs::rename( portable::pathFromUtf8( to ), portable::pathFromUtf8( from ), ec );
+            if ( injectedFailure || ec )
+            {
+                rollbackFailed = true;
+                result.error += "; rollback failed for " + to + ": " +
+                                ( injectedFailure ? std::string( "injected fault" ) : ec.message() );
+            }
             else
+            {
                 result.rolledBack++;
+            }
         }
+        if ( rollbackFailed )
+        {
+            result.error += "; transaction journal retained for recovery: " + archiveJournalPath( coldRoot );
+        }
+        else
         {
             std::error_code journalEc;
             fs::remove( portable::pathFromUtf8( archiveJournalPath( coldRoot ) ), journalEc );

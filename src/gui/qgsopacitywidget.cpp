@@ -45,7 +45,6 @@ QgsOpacityWidget::QgsOpacityWidget( QWidget *parent )
   mSpinBox->setMaximum( 100.0 );
   mSpinBox->setValue( 100.0 );
   mSpinBox->setClearValue( 100.0 );
-  mSpinBox->setMinimumSize( QSize( 100, 0 ) );
   mSpinBox->setDecimals( 1 );
   mSpinBox->setSuffix( tr( " %" ) );
   layout->addWidget( mSpinBox, 0 );
