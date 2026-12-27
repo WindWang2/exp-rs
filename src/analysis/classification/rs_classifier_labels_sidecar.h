@@ -138,6 +138,13 @@ enum class LoadStatus
 inline LoadStatus loadArray( const QString &modelPath, QJsonArray &outArray )
 {
   outArray = QJsonArray();
+  // An uncommitted publish journal means the {labels, stamp, model} group may
+  // be a mix of generations (for example new labels beside the old stamp and
+  // old model). The byte-level stamp check cannot detect that window because
+  // the old stamp still matches the old model, so refuse the group until the
+  // writer-side journal recovery restores one complete generation.
+  if ( sicnu::geo::atomic_fs::interruptedPublishPending( modelPath.toStdString() ) )
+    return LoadStatus::Failed;
   const QString side = sidecarPath( modelPath );
   const QString stamp = requiredStampPath( modelPath );
   const bool stamped = QFile::exists( stamp );

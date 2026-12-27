@@ -361,6 +361,12 @@ TEST_CASE( "labels sidecar: a stale model beside new labels fails closed (#2976)
   } ) );
   QJsonArray out;
   REQUIRE( loadArray( modelPath, out ) == LoadStatus::Ok );
+  QByteArray genAStamp;
+  {
+    QFile stampFile( modelPath + QStringLiteral( ".labels.required" ) );
+    REQUIRE( stampFile.open( QIODevice::ReadOnly ) );
+    genAStamp = stampFile.readAll();
+  }
 
   // Simulate the crash window: generation B's labels+stamp published, but
   // the model rename never happened — the model file still holds gen-a
@@ -386,6 +392,17 @@ TEST_CASE( "labels sidecar: a stale model beside new labels fails closed (#2976)
   // labels loaded silently against the stale model.
   out = QJsonArray();
   CHECK( loadArray( modelPath, out ) == LoadStatus::Failed );
+
+  // The earlier crash window is subtler: the labels rename has landed but
+  // the stamp rename has not, so the old stamp still matches the old model
+  // while the labels are already gen-b. The uncommitted publish journal is
+  // the only generation evidence in that window and must fail the load.
+  REQUIRE( writeBytes( modelPath + QStringLiteral( ".labels.required" ), genAStamp ) );
+  REQUIRE( writeBytes( modelPath + QStringLiteral( ".publish-journal" ),
+                       QByteArrayLiteral( "{\"version\":1}" ) ) );
+  out = QJsonArray();
+  CHECK( loadArray( modelPath, out ) == LoadStatus::Failed );
+  REQUIRE( QFile::remove( modelPath + QStringLiteral( ".publish-journal" ) ) );
 
   // Control: a consistent pair still loads.
   REQUIRE( writeModelAndPair( modelPath, doc, [&]( const QString &staged ) {
