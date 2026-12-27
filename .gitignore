@@ -1060,3 +1060,9 @@ r6_dev.cmd
 !.planning/pi-sdk-1-12-and-acceptance-closure-202612/
 .planning/pi-sdk-1-12-and-acceptance-closure-202612/*
 !.planning/pi-sdk-1-12-and-acceptance-closure-202612/*.md
+
+# swarm P2/P3 burn ledger (zcode/swarm-p2p3-burn-202612), markdown + slices only.
+!.planning/swarm-p2p3-burn-202612/
+.planning/swarm-p2p3-burn-202612/*
+!.planning/swarm-p2p3-burn-202612/*.md
+!.planning/swarm-p2p3-burn-202612/*.tsv
