@@ -225,6 +225,13 @@ steps ride the `hint` of any pack/unpack failure caused by
 environment variable values or user paths. Budget ≤ 2 s (one `openssl
 version` query).
 
+Note on `outputs verify` (the same `verifyExportedTree` chain the Download
+Center's restore-point view reuses): manifest-declared names are bare
+filenames (path traversal refused); a declared name that is a symbolic link
+verifies by hashing the link's TARGET bytes — the verdict is pass/fail only
+and no digest is disclosed, but users should know verification follows the
+link rather than refusing it.
+
 ## Tests
 
 `ctest -R cli_outputs` (subprocess e2e over the real `sicnu_geo_rs_cli`

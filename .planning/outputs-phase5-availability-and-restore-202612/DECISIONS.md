@@ -15,6 +15,7 @@ autonomy=full：全部决策在此记录，不向用户提问。每条含"选项
 - 选项：(a) 复用普通导出记录 + 新增状态值；(b) 独立 `kind: restore-point` 记录流，与普通记录并存；(c) 每次导出一行、原地更新状态。
 - 取舍：**(b)**，按 GOAL autonomy default 1 字面（"追加 `kind: restore-point`…缺省视为普通导出记录"）。`manifestPath` 字段已存在于 schema（三期就有），无需新增——中断/取消记录的 manifestPath 指向 staging 内或已发布位置的 manifest.json。状态词汇扩展：`running | ok | partial | failed | cancelled`（旧值 ok/partial 不动，加载端对新值透明）。**started 与 ending 各写一条**（gate 3 要求三种结局各一条记录；started 记录承担"进程中断后留下悬挂 running 行"的信号职责 = 恢复点视图的中断候选来源）。同一导出在 store 中产生两行（started+ending）属有意冗余，视图端按 destinationDir+时间就近配对展示，滚动 ≤500 上限自然收敛。
 - 依据：GOAL default 1；gate 3；BASELINE §2（schema 现状）。
+- **（Phase 6 措辞修订，审查 3-6）**"视图端就近配对展示"改为如实描述：恢复点视图 = 扁平 kind 过滤列表（新到旧，running 行即中断信号，无配对折叠）。
 
 ## D-4 `results_panel_widget` 唯一改动点的落点："导出并加密"入口 = 导出启动接缝
 
@@ -47,7 +48,10 @@ dock（agent_copilot_dock_widget）不可写 ⇒ 不能新增 dock 级信号连�
 
 1. `tests/test_data_doctor_dialog.cpp` — gate 5 明文要求"Data Doctor 的离屏用例断言摘要含…一行"；该文件不在 write scope 清单，但没有它 gate 5 无载体（前 track D-13 同款裁决）。仅追加用例，不改既有用例。
 2. `.gitignore` — runbook 第 2 步明文授权的三行白名单（同时是 #3009/#3002 的交叠文件，D-2）。
-3. `resources/translations/sicnu_zh_CN.ts` — write scope 明文在清单（`resources/translations/*.ts`），非例外，列出仅为提醒：只追加新字符串条目。
+3. `tests/test_output_export_convert.cpp` — gate 3 明文要求"`ctest -R 'test_output_export|test_download_center'` 中新增用例断言三种结局"；(Phase 6, 审查 3-2 补记) D-16 使 GUI 载体不可链接后，该文件是 gate 3 在 test_output_export 家族内的 Qt-free 载体。仅追加用例，不改既有用例。
+4. `tests/test_output_retention.cpp` — WP-D 交付项（temp 统计 / delta / sidecar）需要单元载体；write scope 的测试清单只列了两个新文件，未覆盖本 track 对 output_retention 的 API 追加。(Phase 6, 审查 3-2 补记) 仅追加用例。
+5. `resources/translations/sicnu_zh_CN.ts` — write scope 明文在清单（`resources/translations/*.ts`），非例外，列出仅为提醒：只追加新字符串条目。
+6. `.planning/`、`REVIEW_LOG` 引用的注释文本——测试文件头部注明受裁依据的注释行属于用例追加的一部分，不构成对既有行的修改。
 
 ## D-9 Data Doctor 可回收统计的实现位置与预算
 
@@ -69,7 +73,8 @@ dock（agent_copilot_dock_widget）不可写 ⇒ 不能新增 dock 级信号连�
 - 候选枚举：每条恢复点记录的 destinationDir 的父目录下、名字以 `.exp-rs-export-` 开头的一层目录（staging 前缀 = 本产品标记，output_export.cpp:1185/1218）。扫描深度 1、上限 200 目录、总预算 ≤30 s（default 4）。
 - 可删除：目录名带 `.exp-rs-export-` 前缀（staging 标记）**且**（无 manifest.json ⇒ crash 残留，或 manifest.json 解析为 `sicnu.output-manifest/1` 且目录内全部普通文件都在清单内）。
 - 拒绝并提示"该目录不是由导出创建"：名字无前缀且（无 manifest 或 manifest 非本产品 schema）；或带前缀但目录内存在清单之外的文件（可能被用户塞入内容的 staging）。
-- 删除走 `std::filesystem::remove_all`（POSIX/Windows 语义均为 unlink，不跟随目录 symlink）；删除前逐项复核前缀。清理是显式用户动作（按钮），绝不自动运行。
+- 删除走 `QDir::removeRecursively`（Qt 语义：unlink 不跟随目录 symlink；审查 2-9 实证）。清理是显式用户动作（按钮），绝不自动运行。
+- **（Phase 6 修订，审查 2-4）**新增 **mtime 新鲜窗口 10 分钟**：窗口内修改过的候选视为可能属于进行中的导出，跳过并如实提示（staging manifest 在导出最后才写入，活动导出与 crash 残留仅凭内容不可分；完全协调需 dock 暴露运行门禁——dock 不可写，列入后续项）。同批修订（审查 2-1/2-2）：staging 枚举与 manifest 守卫扫描补 `QDir::Hidden`（点开头目录在 Unix 上是隐藏项；隐藏外来文件此前会绕过守卫却被整树删除）；审查 2-5：manifest 读取加普通文件/非 symlink/16 MiB 前置判定。原文的"200 目录上限/30 s 预算"以硬编码上限（200 候选）+ 显式窗口实现；删除原语由 remove_all 改记为 removeRecursively。
 - 依据：GOAL default 2；BASELINE §2（staging 前缀即标记）；Mission（仅限本产品创建的目录）。
 
 ## D-12 校验既有导出复用 `verifyExportedTree`
@@ -79,7 +84,8 @@ dock（agent_copilot_dock_widget）不可写 ⇒ 不能新增 dock 级信号连�
 
 ## D-13 保留策略"自上次评估以来新增"统计的落盘
 
-sidecar `sicnu.retention-eval-state/1`：`{schema, lastEvaluatedAtMs}`，路径 = 治理 store 邻接（同 archive ledger 的 `archiveLedgerPathsForStore` 惯例）。`evaluateRetention` 本身保持纯函数——新增统计由独立入口 `evaluateRetentionDelta(records, state, nowMs)`（temp 且 completedAtMs > lastEvaluatedAtMs 的 count/bytes）与 `load/saveRetentionEvalState` 提供，评估面调用后自行保存新时间戳。无 state 文件 = 首评，since=0（全量 temp 计入"新增"，如实）。CLI `outputs purge --temp --dry-run` 的 JSON 追加 `delta` 块（结构化输出，write scope 内）。
+sidecar `sicnu.retention-eval-state/1`：`{schema, lastEvaluatedAtMs}`，路径 = 治理 store 邻接（同 archive ledger 的 `archiveLedgerPathsForStore` 惯例）。`evaluateRetention` 本身保持纯函数——新增统计由独立入口 `evaluateRetentionDelta(records, state, nowMs)`（temp 且 completedAtMs > lastEvaluatedAtMs 的 count/bytes）与 `load/saveRetentionEvalState` 提供，评估面调用后自行保存新时间戳。无 state 文件 = 首评，since=0（全量 temp 计入"新增"，如实）。
+**（Phase 6 修订，审查 3-4）**原记录的"CLI `outputs purge --temp --dry-run` 的 JSON 追加 `delta` 块"**裁掉**：`src/cli/outputs_commands.cpp` 不在本 track write scope（该裁落点当初记录有误）。delta 的实际消费面 = Data Doctor 评估状态链（`data_doctor_dialog.cpp` 计算 delta 并落 sidecar）；CLI 侧结构化 delta 输出列入 PR 后续项。
 依据：write scope（"评估结果的结构化输出与'自上次评估以来新增的 temp 产物'统计"）；BASELINE §3。
 
 ## D-14 恢复点视图形态：切换按钮而非 QTabWidget
@@ -87,6 +93,10 @@ sidecar `sicnu.retention-eval-state/1`：`{schema, lastEvaluatedAtMs}`，路径 
 下载中心现有布局 = 摘要 + 表 + 动作行（单页）。选项：(a) QTabWidget 两页；(b) 顶部小切换（QToolButton/checkable 双态）切换表模型。
 取舍：**(b)** —— 改动面最小、保持 dock 高度约束；视图标签含"恢复点 / Restore points"（default 3 字面）。动作行按视图态显隐（恢复点态：校验/重新导出/清理；历史态：既有三动作）。
 依据：default 3；BASELINE §2（现有布局）。
+
+## D-15 编号占位（Phase 6 补记，审查 3-12）
+
+D-15 编号在 Phase 0–5 的裁决序列中被跳过（D-14 之后直接落 D-16，master 红缺陷裁决）。为保持各文件引用稳定（测试注释 / EVIDENCE / PR_BODY 均引 D-16），不回填重编号；本条为占位说明。
 
 ## D-16 master 红缺陷（qgis_gui moc 多重定义）阻塞 GUI 测试目标——不改只读区，分批验证 + rebase 择机恢复
 

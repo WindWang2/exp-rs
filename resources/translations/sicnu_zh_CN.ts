@@ -1892,6 +1892,14 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <source>No interrupted export directory found.</source>
         <translation>未发现中断的导出目录。</translation>
     </message>
+    <message>
+        <source>Manifest is missing, not a regular file, or beyond the 16 MiB bound — refusing to verify.</source>
+        <translation>manifest 缺失、不是普通文件或超过 16 MiB 上限——拒绝校验。</translation>
+    </message>
+    <message>
+        <source>the old directory could not be fully removed</source>
+        <translation>旧目录未能完全删除</translation>
+    </message>
 </context>
 <context>
     <name>EffectPropertiesWidget</name>
@@ -25386,6 +25394,54 @@ Remove anyway?</source>
     <message>
         <source>Source and destination coordinate lists must have the same size.</source>
         <translation>源坐标列表和目标坐标列表的数量必须相同。</translation>
+    </message>
+    <message>
+        <source>destination is not a directory</source>
+        <translation>目标不是目录</translation>
+    </message>
+    <message>
+        <source>destination is a symbolic link</source>
+        <translation>目标是符号链接</translation>
+    </message>
+    <message>
+        <source>no readable sicnu.output-manifest/1 manifest.json</source>
+        <translation>没有可读的 sicnu.output-manifest/1 manifest.json</translation>
+    </message>
+    <message>
+        <source>manifest records a different destination</source>
+        <translation>manifest 记录了不同的目标</translation>
+    </message>
+    <message>
+        <source>symbolic link inside the export: %1</source>
+        <translation>导出内含符号链接：%1</translation>
+    </message>
+    <message>
+        <source>file outside the manifest: %1</source>
+        <translation>manifest 之外的文件：%1</translation>
+    </message>
+    <message>
+        <source>Destination parent is not a directory — nothing was cleaned.</source>
+        <translation>目标父目录不是目录——未做任何清理。</translation>
+    </message>
+    <message>
+        <source>%1 holds files outside its export manifest (%2) — it was left untouched.</source>
+        <translation>%1 含有导出清单之外的文件（%2）——保持原样未动。</translation>
+    </message>
+    <message>
+        <source>Failed to remove %1</source>
+        <translation>删除 %1 失败</translation>
+    </message>
+    <message>
+        <source>No interrupted export directory qualified for cleanup.</source>
+        <translation>没有符合清理条件的中断导出目录。</translation>
+    </message>
+    <message>
+        <source>This directory was not created by an export — nothing was cleaned.</source>
+        <translation>该目录不是由导出创建——未做任何清理。</translation>
+    </message>
+    <message>
+        <source>%1 was modified within the last 10 minutes — it may belong to a running export and was left untouched.</source>
+        <translation>%1 在最近 10 分钟内有过改动——它可能属于正在进行的导出，保持原样未动。</translation>
     </message>
 </context>
 <context>
@@ -106328,53 +106384,6 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
     <message>
         <source>&lt;p&gt;Current value: %1&lt;/p&gt;</source>
         <translation>&lt;p&gt;当前值：%1&lt;/p&gt;</translation>
-    </message>
-</context>
-    <context>
-        <name>QObject</name>
-    <message>
-        <source>destination is not a directory</source>
-        <translation>目标不是目录</translation>
-    </message>
-    <message>
-        <source>destination is a symbolic link</source>
-        <translation>目标是符号链接</translation>
-    </message>
-    <message>
-        <source>no readable sicnu.output-manifest/1 manifest.json</source>
-        <translation>没有可读的 sicnu.output-manifest/1 manifest.json</translation>
-    </message>
-    <message>
-        <source>manifest records a different destination</source>
-        <translation>manifest 记录了不同的目标</translation>
-    </message>
-    <message>
-        <source>symbolic link inside the export: %1</source>
-        <translation>导出内含符号链接：%1</translation>
-    </message>
-    <message>
-        <source>file outside the manifest: %1</source>
-        <translation>manifest 之外的文件：%1</translation>
-    </message>
-    <message>
-        <source>Destination parent is not a directory — nothing was cleaned.</source>
-        <translation>目标父目录不是目录——未做任何清理。</translation>
-    </message>
-    <message>
-        <source>%1 holds files outside its export manifest (%2) — it was left untouched.</source>
-        <translation>%1 含有导出清单之外的文件（%2）——保持原样未动。</translation>
-    </message>
-    <message>
-        <source>Failed to remove %1</source>
-        <translation>删除 %1 失败</translation>
-    </message>
-    <message>
-        <source>No interrupted export directory qualified for cleanup.</source>
-        <translation>没有符合清理条件的中断导出目录。</translation>
-    </message>
-    <message>
-        <source>This directory was not created by an export — nothing was cleaned.</source>
-        <translation>该目录不是由导出创建——未做任何清理。</translation>
     </message>
 </context>
 </TS>

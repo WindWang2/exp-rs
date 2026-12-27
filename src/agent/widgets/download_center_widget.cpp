@@ -160,11 +160,19 @@ bool manifestDeclares( const QJsonObject &manifest, const QString &fileName )
     return false;
 }
 
-/// Parses @p dir/manifest.json as sicnu.output-manifest/1; nullopt object
-/// (isNull) when absent/foreign. Returns the parsed document.
+/// Parses @p dir/manifest.json as sicnu.output-manifest/1; an empty object
+/// when absent/foreign/malformed. Guarded like the store loader: regular
+/// non-symlink file only, bounded size (a giant or special-file manifest
+/// must not hang or OOM a GUI-thread button handler).
 QJsonObject parseExportManifest( const QString &dir )
 {
-    QFile file( dir + QStringLiteral( "/manifest.json" ) );
+    const QFileInfo info( dir + QStringLiteral( "/manifest.json" ) );
+    if ( !info.exists() || info.isSymLink() || !info.isFile() )
+        return QJsonObject();
+    constexpr qint64 kMaxManifestBytes = 16 * 1024 * 1024;
+    if ( info.size() > kMaxManifestBytes || info.size() < 0 )
+        return QJsonObject();
+    QFile file( info.absoluteFilePath() );
     if ( !file.open( QIODevice::ReadOnly ) )
         return QJsonObject();
     const QJsonObject root = QJsonDocument::fromJson( file.readAll() ).object();
@@ -252,6 +260,12 @@ void DownloadCenterWidget::recordExport( const QString &destinationDir, const QS
                                          int fileCount, qint64 totalBytes, bool partial,
                                          const QStringList &assetIds )
 {
+    // Reload before prepend: the export worker persists restore-point rows
+    // through the instance-free recorder while this in-memory list may still
+    // predate them — saving the stale list whole would ERASE those rows
+    // (adversarial review 2-3). Same read-modify-write discipline as the
+    // static recorder.
+    m_history = loadHistoryFrom( m_storePath );
     DownloadHistoryEntry entry;
     entry.finishedAtMs = QDateTime::currentMSecsSinceEpoch();
     entry.destinationDir = destinationDir;
@@ -272,6 +286,9 @@ void DownloadCenterWidget::recordRestorePoint( const QString &status, const QStr
                                                qint64 totalBytes, const QString &error,
                                                const QStringList &assetIds )
 {
+    // Same discipline as recordExport: never save a stale list over rows
+    // another writer just persisted.
+    m_history = loadHistoryFrom( m_storePath );
     DownloadHistoryEntry entry;
     entry.finishedAtMs = QDateTime::currentMSecsSinceEpoch();
     entry.kind = QString::fromLatin1( kRestorePointKind );
@@ -373,6 +390,18 @@ bool DownloadCenterWidget::verifyExportForRow( int row )
         m_actionLabel->setText( m_actionStatus );
         return false;
     }
+    // Widget-side bound before the core verifier (which slurps the whole
+    // document, unbounded, on this GUI thread): regular non-symlink file,
+    // ≤ 16 MiB — the same bound the store loader applies.
+    const QFileInfo manifestInfo( entry->manifestPath );
+    constexpr qint64 kMaxManifestBytes = 16 * 1024 * 1024;
+    if ( !manifestInfo.isFile() || manifestInfo.isSymLink() ||
+         manifestInfo.size() > kMaxManifestBytes )
+    {
+        m_actionStatus = tr( "Manifest is missing, not a regular file, or beyond the 16 MiB bound — refusing to verify." );
+        m_actionLabel->setText( m_actionStatus );
+        return false;
+    }
     // The existing export verification chain (output_export): size + sha256
     // per ok entry, bare-filename manifest guard, split volumes included.
     const std::string verdict =
@@ -426,8 +455,11 @@ bool DownloadCenterWidget::exportDirectoryIsFullyOurs( const QString &dir, QStri
         return false;
     }
     // Every regular file under the dir must be manifest-declared; symlinks
-    // count as foreign without being followed.
-    QDirIterator it( dir, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot,
+    // count as foreign without being followed. QDir::Hidden is load-bearing:
+    // without it dot-files (.DS_Store, editor lock files, user notes) would
+    // bypass the guard here yet still be deleted by removeRecursively —
+    // exactly the files the guard exists to protect.
+    QDirIterator it( dir, QDir::Files | QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot,
                      QDirIterator::Subdirectories );
     while ( it.hasNext() )
     {
@@ -476,10 +508,23 @@ bool DownloadCenterWidget::reexportForRow( int row )
         if ( exportDirectoryIsFullyOurs( entry->destinationDir, &reason ) )
         {
             // 100% our export (manifest + every file declared): replace in
-            // place so the re-export lands on the SAME path.
-            QDir( entry->destinationDir ).removeRecursively();
-            m_actionStatus = tr( "Re-exporting to the same destination: %1" )
-                                 .arg( entry->destinationDir );
+            // place so the re-export lands on the SAME path. Word the
+            // message from the ACTUAL removal result — a partially-failed
+            // removal leaves the dir in place and the dock would then
+            // derive a sibling instead (review 2-12: never name the wrong
+            // target).
+            const bool removed = QDir( entry->destinationDir ).removeRecursively();
+            if ( removed )
+            {
+                m_actionStatus = tr( "Re-exporting to the same destination: %1" )
+                                     .arg( entry->destinationDir );
+            }
+            else
+            {
+                m_actionStatus =
+                    tr( "Destination was not overwritten (%1); exporting to a new timestamped sibling instead." )
+                        .arg( tr( "the old directory could not be fully removed" ) );
+            }
         }
         else
         {
@@ -511,17 +556,36 @@ int DownloadCenterWidget::cleanupStagingDirs( const QString &rootDir, QStringLis
         return 0;
     }
     bool sawCandidate = false;
+    // Staging dirs are dot-prefixed → QDir::Hidden is REQUIRED for the
+    // listing to see them on Unix (adversarial review 2-1). A candidate
+    // modified within the freshness window is treated as an export that may
+    // still be RUNNING (the staging manifest only appears at the very end,
+    // so an active export is indistinguishable from crash residue): skip it
+    // rather than pull the rug out from under a live export (review 2-4).
+    constexpr int kMaxCandidates = 200;
+    constexpr qint64 kActiveWindowMs = 10 * 60 * 1000;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     const QDir root( rootDir );
     const QFileInfoList candidates =
         root.entryInfoList( QStringList() << QStringLiteral( "%1*" ).arg( QLatin1String( kStagingPrefix ) ),
-                            QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name );
+                            QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name );
+    int scanned = 0;
     for ( const QFileInfo &candidate : candidates )
     {
+        if ( ++scanned > kMaxCandidates )
+            break;
         if ( candidate.isSymLink() || !candidate.isDir() )
             continue;
         if ( !candidate.fileName().startsWith( QLatin1String( kStagingPrefix ) ) )
             continue; // paranoia: the wildcard already guarantees this
         sawCandidate = true;
+        if ( nowMs - candidate.lastModified().toMSecsSinceEpoch() < kActiveWindowMs )
+        {
+            if ( refusal )
+                *refusal = QObject::tr( "%1 was modified within the last 10 minutes — it may belong to a running export and was left untouched." )
+                               .arg( candidate.absoluteFilePath() );
+            continue;
+        }
         // A staging dir WITH a manifest is only deletable when every file in
         // it is manifest-declared; one WITHOUT a manifest is crash residue —
         // the product's staging marker (this prefix exists nowhere else in

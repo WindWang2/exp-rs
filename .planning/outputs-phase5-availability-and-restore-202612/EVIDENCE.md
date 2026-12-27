@@ -55,7 +55,11 @@
 
 ## Phase 5（收口验证）
 
-（待填）
+- 存在性断言（goal-template 两条命令，2026-12-28 预跑）→ 两条均无 MISSING 输出（exit 0），收尾后复跑确认。
+- gate 7 零 diff 断言：`git diff --name-only origin/master -- .github` → 空；`git diff --name-only origin/master -- vendor pi cmake` → 空；附 read-only sanity（src/gui src/core cmake src/platform/digest.* src/processing/CMakeLists.txt src/app/CMakeLists.txt）→ 全空。
+- gate 9：`grep -E "尽量|适当|必要时|合理|充分|酌情" .planning/.../GOAL.md | grep -vc "grep -E"` → **0**（Phase 0 预检，收尾复跑）。
+- `bash scripts/local-gate.sh --fast`：**blocked-by-master-defect**（默认构建目标含 sicnu_geo_rs_cli 与 test_run_history_dialog，均传递依赖 libqgis_gui.so；D-16 已证该缺陷在纯 master 上存在）。收尾 rebase 后重试；若 master 仍红，如实记录 gate 退出码与失败目标清单。
+- 补充回归：`ctest -R test_output_archived_read -j1` → **100% passed，8/8**（0.85 s）。
 
 ## Phase 6（交叉复核）
 
@@ -69,6 +73,8 @@
 
 - 进程内加密后端的引入（OpenSSL::Crypto / vcpkg openssl / libsodium）——#2873 D-1 人工决策项；本 track 仅备齐事实表（docs/security/export-encryption.md）。
 - MCP HTTP 的多会话与鉴权（mcp_http_bridge / mcp_server 只读）。
+- **`verifyExportedTree` 对 symlink 声明文件按目标字节哈希**（审查 2-11，先于本 track 存在的 core 行为；输出诚实无泄漏）：修复属 `output_export` core（本 track write scope 仅限恢复点钩子）→ 记 02 层债务；本 track 已在 docs/cli/outputs.md 补披露句。
+- **master 红缺陷 qgis_gui moc 多重定义**（D-16）与 `sicnu_agent`→qgis_gui 传递链——修复在 #3003（开放 PR，持有 src/gui/CMakeLists.txt）；本 track 让位。
 - `scripts/local-gate.sh` 的 `words` 步骤仍指向前一 track 的 planning 目录（:310，`outputs-phase4-publish-convert-202612` 前身）——对本 track 打印 not-executed；gate 9 的 GOAL.md grep 由本 track 自行执行补位。属上轨遗留，不动 scripts（不在 write scope）。
 - （后续发现在此追加）
 

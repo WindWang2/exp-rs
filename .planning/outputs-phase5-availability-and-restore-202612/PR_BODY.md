@@ -29,6 +29,7 @@
 | `tests/test_output_crypto_backend_probe.cpp`（新） | 探测：可用路径 / 空-目录假 PATH 不可用路径 / 不读缓存 |
 | `tests/test_download_center_restore.cpp`（新） | 三种结局恢复点记录 + 校验/重导出/清理视图契约（gate 3/4） |
 | `tests/cli_outputs_crypto.py`（扩展） | `--check-backend` 11 项契约 check |
+| `tests/test_output_export_convert.cpp`（受裁追加） | gate 3 的 Qt-free 载体：恢复点钩子三种结局用例（DECISIONS D-8/D-16） |
 | `tests/test_output_retention.cpp`、`tests/test_data_doctor_dialog.cpp`（受裁追加） | WP-D 统计/delta/sidecar 用例；Doctor 摘要 hint 用例（DECISIONS D-8） |
 | `tests/CMakeLists.txt` | 仅追加两个注册块（test_output_crypto_backend_probe / test_download_center_restore） |
 | `resources/translations/sicnu_zh_CN.ts` | 新字符串 zh_CN 条目（DownloadCenterWidget 17 / DataDoctorDialog 5 / QObject 11） |
@@ -40,13 +41,15 @@
 
 ## 决策记录
 
-全部决策（`build-dev`→`linux-dev` 修正、开放 PR 交叠、恢复点 schema、导出并加密入口落点、重导出/清理的安全判定序列、D-8 受裁例外清单等）见
-`.planning/outputs-phase5-availability-and-restore-202612/DECISIONS.md`（D-1…D-14）。
+全部决策（`build-dev`→`linux-dev` 修正、开放 PR 交叠、恢复点 schema、导出并加密入口落点、重导出/清理的安全判定序列、D-16 master 红缺陷处置、D-8 受裁例外清单等）见
+`.planning/outputs-phase5-availability-and-restore-202612/DECISIONS.md`（D-1…D-14、D-15 占位、D-16）。
 
 ## 后续项（不在本 PR）
 
 - **进程内审计密码库引入**（OpenSSL::Crypto / vcpkg openssl / libsodium）——#2873 D-1 人工决策项；本 PR 已把决策所需事实表备齐于 `docs/security/export-encryption.md`「后端可用性与决策所需事实」，决策本身留给维护者。
 - **MCP HTTP 的多会话与鉴权**——`src/agent/mcp_http_bridge.{h,cpp}` / `mcp_server.cpp` 本 track 只读，未触碰。
+- `outputs purge --temp` CLI JSON 的 delta 块（DECISIONS D-13 Phase 6 修订：`outputs_commands.cpp` 不在本 track write scope；delta 现经 Data Doctor 评估状态链消费）。
+- `--check-backend` 的"裸文档替代 envelope"偏差在 `docs/headless/README.md`（只读）中的对齐说明（ADR 0211 契约文档下次可写时补记一行；本 track 已在 docs/cli/outputs.md 与 DECISIONS D-6 文档化）。
 
 ## P0 (out of scope)
 

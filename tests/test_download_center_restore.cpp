@@ -153,6 +153,18 @@ void writeManifest( const QString &dir, const QStringList &files )
                QJsonDocument( root ).toJson( QJsonDocument::Compact ) );
 }
 
+/// Ages a directory's mtime beyond the cleanup freshness window (a
+/// just-created staging dir reads as a possibly-RUNNING export and must be
+/// skipped — adversarial review 2-4; the Qt-free harness has no running
+/// export, so tests age their residue explicitly).
+void ageDir( const QString &path )
+{
+    std::error_code ec;
+    fs::last_write_time( path.toStdString(),
+                         fs::file_time_type::clock::now() - std::chrono::hours( 24 ), ec );
+    REQUIRE_FALSE( ec );
+}
+
 } // namespace
 
 TEST_CASE( "restore-point hook fires for completed, failed and cancelled exports",
@@ -420,6 +432,8 @@ TEST_CASE( "cleanup removes only product-marked staging directories",
         const QString staging2 = parent + QStringLiteral( "/.exp-rs-export-second" );
         REQUIRE( QDir().mkpath( staging2 ) );
         writeFile( staging2 + QStringLiteral( "/part000.bin" ), QByteArray( 16, 'x' ) );
+        ageDir( staging );
+        ageDir( staging2 );
         REQUIRE( QDir().mkpath( parent + QStringLiteral( "/delivered-nosuch" ) ) );
         widget.recordRestorePoint( QStringLiteral( "cancelled" ), parent + QStringLiteral( "/delivered-nosuch" ),
                                    staging + QStringLiteral( "/manifest.json" ), 1, 64, QString(),
@@ -453,6 +467,7 @@ TEST_CASE( "cleanup removes only product-marked staging directories",
         writeFile( staging + QStringLiteral( "/a.tif" ), QByteArray( 64, 'Z' ) );
         writeManifest( staging, QStringList{ QStringLiteral( "a.tif" ) } );
         writeFile( staging + QStringLiteral( "/user-file.txt" ), "mine" );
+        ageDir( staging );
         QStringList removed;
         QString refusal;
         REQUIRE( DownloadCenterWidget::cleanupStagingDirs( parent, &removed, &refusal ) == 0 );
@@ -460,14 +475,81 @@ TEST_CASE( "cleanup removes only product-marked staging directories",
         REQUIRE( refusal.contains( QStringLiteral( "left untouched" ), Qt::CaseInsensitive ) );
     }
 
+    SECTION( "a fresh (possibly running) staging dir is left untouched" )
+    {
+        const QString staging = parent + QStringLiteral( "/.exp-rs-export-just-started" );
+        REQUIRE( QDir().mkpath( staging ) );
+        writeFile( staging + QStringLiteral( "/part000.bin" ), QByteArray( 16, 'x' ) );
+        // NOT aged: mtime within the freshness window = possibly a running export.
+        QStringList removed;
+        QString refusal;
+        REQUIRE( DownloadCenterWidget::cleanupStagingDirs( parent, &removed, &refusal ) == 0 );
+        REQUIRE( QFileInfo::exists( staging ) );
+        REQUIRE( refusal.contains( QStringLiteral( "10 minutes" ) ) );
+    }
+
+    SECTION( "a hidden foreign file defeats the manifest guard (review 2-2)" )
+    {
+        const QString ours = parent + QStringLiteral( "/.exp-rs-export-hiding" );
+        REQUIRE( QDir().mkpath( ours ) );
+        writeFile( ours + QStringLiteral( "/a.tif" ), QByteArray( 64, 'Z' ) );
+        writeManifest( ours, QStringList{ QStringLiteral( "a.tif" ) } );
+        writeFile( ours + QStringLiteral( "/.user-notes" ), "mine" );
+        QString reason;
+        REQUIRE_FALSE( DownloadCenterWidget::exportDirectoryIsFullyOurs( ours, &reason ) );
+        REQUIRE( reason.contains( QStringLiteral( "outside the manifest" ) ) );
+        QStringList removed;
+        REQUIRE( DownloadCenterWidget::cleanupStagingDirs( parent, &removed, nullptr ) == 0 );
+        REQUIRE( QFile::exists( ours + QStringLiteral( "/.user-notes" ) ) );
+    }
+
     SECTION( "crash residue (staging marker, no manifest) is removed" )
     {
         const QString staging = parent + QStringLiteral( "/.exp-rs-export-crashed" );
         REQUIRE( QDir().mkpath( staging ) );
         writeFile( staging + QStringLiteral( "/part000.bin" ), QByteArray( 16, 'x' ) );
+        ageDir( staging );
         QStringList removed;
         const int count = DownloadCenterWidget::cleanupStagingDirs( parent, &removed, nullptr );
         REQUIRE( count == 1 );
         REQUIRE_FALSE( QFileInfo::exists( staging ) );
     }
 }
+
+TEST_CASE( "worker-persisted restore-point rows survive a subsequent recordExport (review 2-3)",
+           "[download_center_restore][recorder]" )
+{
+    ensureApp();
+    HistoryStoreScope store;
+
+    DownloadCenterWidget widget;
+    widget.recordExport( QStringLiteral( "/tmp/old-export" ), QStringLiteral( "/tmp/old-export/manifest.json" ),
+                         1, 10, false, QStringList{ QStringLiteral( "asset-old" ) } );
+    // The export worker (static path) appends its two rows AFTER the plain
+    // row was recorded — the in-memory list is now stale by two rows.
+    REQUIRE( DownloadCenterWidget::appendRestorePointRecord(
+        QStringLiteral( "running" ), QStringLiteral( "/tmp/new-export" ), QString(), 0, 0,
+        QString(), QStringList{ QStringLiteral( "asset-new" ) } ) );
+    REQUIRE( DownloadCenterWidget::appendRestorePointRecord(
+        QStringLiteral( "ok" ), QStringLiteral( "/tmp/new-export" ),
+        QStringLiteral( "/tmp/new-export/manifest.json" ), 1, 10, QString(),
+        QStringList{ QStringLiteral( "asset-new" ) } ) );
+    // The finished-export callback must NOT save the stale list over them.
+    widget.recordExport( QStringLiteral( "/tmp/new-export" ), QStringLiteral( "/tmp/new-export/manifest.json" ),
+                         1, 10, false, QStringList{ QStringLiteral( "asset-new" ) } );
+    widget.reloadForTest();
+
+    const QVector<sicnu::agent::DownloadHistoryEntry> history = widget.historyForTest();
+    REQUIRE( history.size() == 4 );
+    int restorePoints = 0;
+    int plain = 0;
+    for ( const auto &entry : history )
+        ( entry.kind == QLatin1String( "restore-point" ) ? restorePoints : plain )++;
+    REQUIRE( restorePoints == 2 );
+    REQUIRE( plain == 2 );
+    // Store round trip keeps every row's kind.
+    const QStringList kinds = storeKinds( store.storePath() );
+    REQUIRE( kinds.size() == 4 );
+    REQUIRE( kinds.count( QLatin1String( "restore-point" ) ) == 2 );
+}
+
