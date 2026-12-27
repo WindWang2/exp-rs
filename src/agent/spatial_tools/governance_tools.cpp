@@ -1,5 +1,6 @@
 // governance_tools.cpp — see governance_tools.h for the contract.
 #include "geospatial/util/atomic_fs.h"
+#include "geospatial/util/url_redaction.h"
 #include "governance_tools.h"
 
 #include "mcp_resources.h"
@@ -428,7 +429,14 @@ class AssetInspectTool final : public SpatialTool
         Json::Value out( Json::objectValue );
         out["assetId"] = assetId.toStdString();
         out["displayName"] = row->displayName.toStdString();
-        out["locator"] = row->canonicalSource.toStdString();
+        // The store resolves sicnu-ref rows back to credential-bearing
+        // locators in memory so the application can open the asset. Tool JSON
+        // leaves the process (and may be copied into agent transcripts), so
+        // the outward form stays credential-redacted — but as a locator,
+        // not the human display form: agents pass this field back to other
+        // tools, so percent-encoding must survive (display() would decode
+        // "%23" into a literal '#' and corrupt the path into a fragment).
+        out["locator"] = sicnu::url::redactLocator( row->canonicalSource.toStdString() );
         out["kind"] = row->kind.toStdString();
         out["state"] = row->state.toStdString();
         out["persistence"] = row->persistence.toStdString();
