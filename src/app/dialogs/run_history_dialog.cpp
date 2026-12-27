@@ -321,13 +321,37 @@ void RunHistoryDialog::refreshSingle()
     if ( m_storePathProvider )
         path = m_storePathProvider();
     RunRecordStore &store = RunRecordStore::instance();
-    if ( !path.empty() && path != m_openStorePath.toStdString() )
+    if ( path.empty() && !m_openStorePath.isEmpty() )
     {
-        m_openStorePath = QString::fromStdString( path );
+        // Workspace closed (review R2-15 idiom in the notification center):
+        // degrade to session-local instead of presenting the previous
+        // workspace's rows as current history (UI3-01-F04).
+        store.close();
+        m_openStorePath.clear();
+        m_attemptedStorePath.clear();
+    }
+    else if ( !path.empty() && path != m_attemptedStorePath.toStdString() )
+    {
+        m_attemptedStorePath = QString::fromStdString( path );
+        const QString previousOpenPath = m_openStorePath;
         std::string error;
-        if ( !store.open( path, &error ) )
+        if ( store.open( path, &error ) )
+        {
+            m_openStorePath = QString::fromStdString( path );
+        }
+        else
+        {
+            // open() swaps the connection only on success, so the rows still
+            // come from previousOpenPath (or from memory when nothing was
+            // open). Keep the label/export source honest about that file;
+            // the latch above prevents a retry storm on every poll tick.
+            if ( store.memoryOnly() )
+                m_openStorePath.clear();
+            else
+                m_openStorePath = previousOpenPath;
             emit actionFeedback( sicnu::app::RunHistoryDialog::tr( "Run history stays session-local: %1" )
                                      .arg( QString::fromStdString( error ) ) );
+        }
     }
 
     // Polling refresh and combo/search filtering share one filter path — a

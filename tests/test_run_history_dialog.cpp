@@ -216,6 +216,58 @@ TEST_CASE( "Polling refresh keeps the active filter", "[run_history][dialog][ref
     REQUIRE( model->index( 0, 0 ).data().toString() == QStringLiteral( "rs:ndvi" ) );
 }
 
+// UI3-01-F04: a failed workspace switch must keep showing the previous
+// workspace's rows under their true source (never relabel them with the
+// failed path), and a closed workspace must degrade to session-local
+// instead of presenting stale rows as current history.
+TEST_CASE( "Workspace switch failure and close degrade honestly",
+           "[run_history][dialog][lifecycle]" )
+{
+    ensureApplication();
+    InstanceGuard guard;
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    const long long now = sicnu::run_history::runRecordNowMs();
+    auto &store = sicnu::run_history::RunRecordStore::instance();
+    REQUIRE( store.open( dir.filePath( QStringLiteral( "gov.db" ) ).toStdString() ) );
+    REQUIRE( store.append( makeRecord( "task-30", "rs:ndvi", "completed", now - 1000,
+                                       sicnu::run_history::RunSurface::Gui ) ) > 0 );
+
+    sicnu::app::RunHistoryDialog dialog;
+    QString feedback;
+    QObject::connect( &dialog, &sicnu::app::RunHistoryDialog::actionFeedback,
+                      [&]( const QString &message ) { feedback = message; } );
+    const QString goodDb = dir.filePath( QStringLiteral( "gov.db" ) );
+    dialog.setStorePathProvider(
+        [&goodDb] { return goodDb.toStdString(); } );
+    dialog.refreshForTests();
+
+    auto *table = dialog.findChild<QTableView *>( QLatin1String( "runHistoryTableView" ) );
+    REQUIRE( table );
+    const QAbstractItemModel *model = table->model();
+    REQUIRE( model->rowCount() == 1 );
+    REQUIRE( feedback.isEmpty() );
+    REQUIRE_FALSE( store.memoryOnly() );
+
+    // Switch to a workspace whose governance DB cannot be opened (parent
+    // directory missing): the rows stay on screen, the failure is reported,
+    // and the store keeps the previous workspace's connection.
+    const QString brokenDb =
+        dir.filePath( QStringLiteral( "missing-dir/gov2.db" ) );
+    dialog.setStorePathProvider(
+        [&brokenDb] { return brokenDb.toStdString(); } );
+    REQUIRE( model->rowCount() == 1 );
+    REQUIRE( !feedback.isEmpty() );
+    REQUIRE_FALSE( store.memoryOnly() );
+
+    // Workspace closed: the provider returns empty → session-local, showing
+    // only records recorded session-locally (none here → empty table).
+    dialog.setStorePathProvider( [] { return std::string(); } );
+    REQUIRE( store.memoryOnly() );
+    REQUIRE( model->rowCount() == 0 );
+}
+
 TEST_CASE( "Run History details pane, pin and output link act on the store",
            "[run_history][dialog][details]" )
 {
