@@ -60,7 +60,11 @@
 - gate 9（最终复跑）→ **0**。gate 8 计数（最终）→ **0**（REVIEW_LOG 两表 P0/P1 无 open 行）。
 - 最终新鲜 ctest（修复提交 3cd71d0665 之后）：`test_output_crypto_backend_probe` → **3/3**；`test_output_export` → **18/18**；`test_output_retention` → **31/31**（全部 100% passed）。`test_output_archived_read` → 8/8。
 - GUI 侧 TUs 编译验证（ninja 图被 D-16 缺陷截断，改用提取的原始编译命令直接编译）：`download_center_widget.cpp.o` / `results_panel_widget.cpp.o` / `data_doctor_dialog.cpp.o` / `test_download_center_restore.cpp.o` / `test_data_doctor_dialog.cpp.o` → **全部 exit 0, 0 errors**（期间抓到并修复一处真实缺陷：data_doctor_dialog 缺 workspace_service.h 完整定义）。MOC 重生成随 master 修复后的真实构建自动进行。
-- `bash scripts/local-gate.sh --fast`（逐字运行）：见下方 Phase 7 小节的最终记录（预期在构建步失败于 D-16 缺陷——失败目标为默认目标集内的 sicnu_geo_rs_cli / test_run_history_dialog 传递依赖，与本 track 变更无关，A/B 实证见 master 红缺陷记录）。
+- `bash scripts/local-gate.sh --fast`（逐字运行）→ **exit 1**；summary：configure PASS / build FAIL / ctest FAIL（构建失败故跳过）/ node PASS（153 tests: 133 pass, 0 fail, 20 skipped）/ translations FAIL / words PASS / github PASS。三项失败逐一定性：
+  - build FAIL = **D-16 两项先行缺陷**（`plugin_host_process_runtime.cpp.o`: "invalid application of sizeof to incomplete type sicnu::operators::RSOperator" + `libqgis_gui.so.1.0.0` moc 多重定义）——均为 #3003 标题所指缺陷，其持有文件（src/gui、src/plugins/host）在本 track 只读/让位；失败目标为 gate 默认目标集（sicnu_geo_rs_cli、test_run_history_dialog 等）的传递依赖，与本 track 变更无交集。
+  - translations FAIL 的 4 条（QgsAbstractContentCache ×2、QgsProjectStoredObjectManagerModel ×2 缺失于 .ts）来自 **src/core / src/gui 的 QGIS 字符串**——`git diff origin/master..HEAD -- src/core src/gui` 为空，即再生输入与我方提交逐位一致 ⇒ 该 4 条失败在纯 master 上等同存在（本轮的 stash 式 A/B 操作失误作废——详见下方事故记录——但源零 diff + 脚本确定性构成等效证明）。已按 writable 修复：.ts 补录 4 条 zh_CN 条目，`check_translation_freshness.py` 复跑 → PASS（见下）。
+  - 另 20 条 stale WARN（含既有 DataDoctorDialog/QObject 旧字符串）为 WARN 级，非失败项。
+- **事故记录（如实）**：translations 的 stash 式 A/B 执行时工作树已全量提交（本应为空操作），`git stash pop` 因此弹出了**他人 2026-12-07 的旧 stash**（w1-34）并产生两处冲突（task_center.cpp、tests/CMakeLists.txt——均非本 track 文件）。恢复：`git checkout HEAD -- <两路径>`，工作树回到 758a453514 干净态；旧 stash 未消耗（stash list 18 条不变）；本 track 无任何本地改动丢失（当时已全部提交）。教训：A/B 前必须验证 stash push 确实产生了新条目；树干净时改用 `git worktree` 只读检查。
 
 ## Phase 6（交叉复核 · 2026-12-28）
 
