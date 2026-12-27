@@ -34,7 +34,7 @@
 #include <qgsrasterlayer.h>
 #include <qgsrectangle.h>
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <array>
 #include <vector>

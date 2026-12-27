@@ -9,7 +9,7 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/endmember_analysis.h"
+#include "operators/algorithms/endmember_analysis.h"
 
 using namespace EndmemberAnalysis;
 using Catch::Approx;

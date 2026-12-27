@@ -3,7 +3,7 @@
  ***************************************************************************/
 #include "ribbon_controller.h"
 
-#include "design_tokens.h"
+#include "app/design_tokens.h"
 #include "main_window.h"
 #include "workflow/pipeline_editor_dock.h"
 #include "workbench/command_registry.h"

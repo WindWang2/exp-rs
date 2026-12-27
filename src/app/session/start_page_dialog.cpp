@@ -5,7 +5,7 @@
 
 #include "session/session_paths.h"
 
-#include "design_tokens.h"
+#include "app/design_tokens.h"
 #include "dialogs/dialog_utils.h"
 
 #include <QFileInfo>

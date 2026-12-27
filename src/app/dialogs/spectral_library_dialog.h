@@ -4,7 +4,7 @@
 #include <QDialog>
 #include <QVector>
 
-#include "processing/algorithms/spectral_library.h"
+#include "operators/algorithms/spectral_library.h"
 
 class QLineEdit;
 class QPushButton;

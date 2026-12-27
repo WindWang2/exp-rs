@@ -1,7 +1,7 @@
 // src/processing/algorithms/band_math_simd.cpp — SIMD AST Band-Math Engine
-#include "band_math_simd.h"
-#include "band_math_ast.h"
-#include "processing/algorithms/nodata_utils.h"
+#include "operators/algorithms/band_math_simd.h"
+#include "operators/algorithms/band_math_ast.h"
+#include "operators/algorithms/nodata_utils.h"
 #include "core/sicnu_logging.h"
 
 #include <algorithm>

@@ -4,7 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "data/artifact_store.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "data/providers/remote_source_cache.h"
 #include "support/mini_cog_server.h"
 #include "support/offline_probe.h"

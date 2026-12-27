@@ -2,8 +2,8 @@
 
 #include "spectral_library_scale.h"
 
-#include "processing/algorithms/spectral_classification.h"
-#include "processing/algorithms/spectral_resampling.h"
+#include "operators/algorithms/spectral_classification.h"
+#include "operators/algorithms/spectral_resampling.h"
 
 #include <algorithm>
 #include <cmath>

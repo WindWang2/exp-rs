@@ -1,7 +1,7 @@
 // src/processing/gdal/gdal_window_read.cpp
-#include "gdal_window_read.h"
+#include "data/raster/gdal_window_read.h"
 
-#include "gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 

@@ -1,13 +1,13 @@
 // terrain_landform.cpp — see terrain_landform.h for contracts.
 
-#include "terrain_landform.h"
-#include "nodata_utils.h"
+#include "operators/algorithms/terrain_landform.h"
+#include "operators/algorithms/nodata_utils.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
 
-#include "terrain_analysis.h"
+#include "operators/algorithms/terrain_analysis.h"
 
 #include <algorithm>
 #include <cmath>

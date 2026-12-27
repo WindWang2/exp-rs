@@ -8,7 +8,7 @@
 // typed refusals: unknown ids name the registered fallbacks, missing
 // auxiliary inputs are enumerated, single/multi-band mismatches refuse.
 
-#include "processing/algorithms/atmospheric_correction.h"
+#include "operators/algorithms/atmospheric_correction.h"
 #include "processing/algorithms/atmospheric_provider.h"
 
 #include <catch2/catch_approx.hpp>

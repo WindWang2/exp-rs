@@ -11,12 +11,12 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/algorithms/sar/sar_temporal.h"
-#include "processing/algorithms/sar/sar_temporal_events.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/sar/sar_temporal.h"
+#include "operators/algorithms/sar/sar_temporal_events.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <QString>
 #include <QStringList>

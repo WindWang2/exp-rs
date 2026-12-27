@@ -19,8 +19,8 @@
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/gdal/gdal_operator_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/algorithms/change_detection.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "operators/algorithms/change_detection.h"
 #include "analysis/classification/rs_post_process.h"
 
 #include <json/json.h>

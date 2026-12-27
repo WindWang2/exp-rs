@@ -1,7 +1,7 @@
 // terrain_solar.cpp — see terrain_solar.h for contracts.
 
-#include "terrain_solar.h"
-#include "nodata_utils.h"
+#include "operators/algorithms/terrain_solar.h"
+#include "operators/algorithms/nodata_utils.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846

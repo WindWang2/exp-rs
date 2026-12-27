@@ -1,8 +1,8 @@
 // src/processing/algorithms/sar/sar_metadata.cpp
-#include "sar_metadata.h"
+#include "operators/algorithms/sar/sar_metadata.h"
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <gdal.h>
 

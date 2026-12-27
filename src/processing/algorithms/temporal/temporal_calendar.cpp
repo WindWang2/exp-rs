@@ -1,7 +1,7 @@
 // src/processing/algorithms/temporal/temporal_calendar.cpp
-#include "temporal_calendar.h"
+#include "operators/algorithms/temporal/temporal_calendar.h"
 
-#include "temporal_fit.h"
+#include "operators/algorithms/temporal/temporal_fit.h"
 
 #include <QDate>
 

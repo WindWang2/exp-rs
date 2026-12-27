@@ -8,13 +8,13 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/sar/sar_baseline.h"
-#include "processing/algorithms/sar/sar_complex.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/algorithms/sar/sar_orbit.h"
-#include "processing/algorithms/sar/sar_topographic_phase.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "operators/algorithms/sar/sar_baseline.h"
+#include "operators/algorithms/sar/sar_complex.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/sar/sar_orbit.h"
+#include "operators/algorithms/sar/sar_topographic_phase.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <QCoreApplication>
 #include <QString>

@@ -7,9 +7,9 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/framework/runtime_paths.h"
-#include "processing/algorithms/spectral_classification.h"
-#include "processing/algorithms/spectral_library.h"
+#include "operators/framework/runtime_paths.h"
+#include "operators/algorithms/spectral_classification.h"
+#include "operators/algorithms/spectral_library.h"
 
 #include <QSet>
 #include <QString>

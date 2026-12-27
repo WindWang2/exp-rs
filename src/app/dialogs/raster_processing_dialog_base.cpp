@@ -6,7 +6,7 @@
 #include "shell/processing_job_adapter.h"
 
 #include "jobs/job_types.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 

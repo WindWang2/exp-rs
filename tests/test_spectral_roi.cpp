@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "processing/algorithms/spectral_roi.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using Catch::Approx;
 

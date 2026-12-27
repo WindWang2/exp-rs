@@ -97,7 +97,7 @@ TEST_CASE( "Declared numeric scales are finite-validated (#873)",
            "[drift][contracts][scale]" )
 {
     const std::string contracts =
-        readSource( "src/processing/contracts/scientific_contracts.cpp" );
+        readSource( "src/data/scientific_contracts.cpp" );
     // The acceptance predicate must mention finiteness; the behavior test
     // (test_scientific_defects_9) pins +Inf/NaN refusals.
     const size_t fnPos = contracts.find( "domainFromDeclaredScale" );

@@ -4,9 +4,9 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/framework/resource_estimation.h"
+#include "operators/framework/resource_estimation.h"
 #include "data/raster_grid_compat.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include "geospatial/util/atomic_fs.h"
 

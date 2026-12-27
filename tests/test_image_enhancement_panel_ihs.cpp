@@ -1,8 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/image_enhancement.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/image_enhancement.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QTemporaryDir>
 #include <QString>

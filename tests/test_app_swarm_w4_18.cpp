@@ -6,7 +6,7 @@
 #include "editing/rs_edit_index.h"
 #include "editing/rs_roi_semantics.h"
 #include "analysis/classification/rs_pixel_rasterizer.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QApplication>
 #include <QTemporaryDir>

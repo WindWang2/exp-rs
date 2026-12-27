@@ -23,7 +23,7 @@
 #include <gdal.h>
 #include <cpl_string.h>
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "widgets/rs_scan_pool.h"
 
 namespace

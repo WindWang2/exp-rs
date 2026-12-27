@@ -4,7 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "processing/features/feature_cube.h"
+#include "operators/features/feature_cube.h"
 
 #include <QDir>
 #include <QFile>

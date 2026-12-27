@@ -11,7 +11,7 @@
 //     G = I₂, Uᵀd = (1,2), z = (1,2)
 //     w = (1,2,3) − (1,0,0) − (0,2,0) = (0,0,3)
 
-#include "processing/algorithms/spectral_osp.h"
+#include "operators/algorithms/spectral_osp.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

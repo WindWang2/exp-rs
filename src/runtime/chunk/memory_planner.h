@@ -11,7 +11,7 @@
 // All arithmetic is overflow-safe: an overflowing estimate saturates
 // ((UINT64_MAX) rather than wrapping to a small bogus number, which always
 // refuses instead of silently over-admitting. Local helpers mirror
-// src/processing/framework/resource_estimation.h (that header lives in the
+// src/operators/framework/resource_estimation.h (that header lives in the
 // processing layer; the runtime layer must not include upward).
 #pragma once
 

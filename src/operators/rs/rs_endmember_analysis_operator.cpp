@@ -7,10 +7,10 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/endmember_analysis.h"
-#include "processing/algorithms/spectral_library.h"
-#include "processing/algorithms/spectral_table.h"
-#include "processing/framework/runtime_paths.h"
+#include "operators/algorithms/endmember_analysis.h"
+#include "operators/algorithms/spectral_library.h"
+#include "operators/algorithms/spectral_table.h"
+#include "operators/framework/runtime_paths.h"
 
 #include <QDateTime>
 #include <QString>

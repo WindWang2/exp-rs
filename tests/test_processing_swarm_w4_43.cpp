@@ -77,7 +77,7 @@ TEST_CASE( "W4-43 SAR calibration writes the selected band and avoids misleading
 
 TEST_CASE( "W4-43 SAR complex tile access is bounds asserted", "[processing][w4-43]" )
 {
-  requireContains( "src/processing/algorithms/sar/sar_complex.h", "Q_ASSERT( i >= 0" );
+  requireContains( "src/operators/algorithms/sar/sar_complex.h", "Q_ASSERT( i >= 0" );
 }
 
 TEST_CASE( "W4-43 geocoding RTC factor uses the acute incidence domain", "[processing][w4-43]" )
@@ -121,7 +121,7 @@ TEST_CASE( "W4-43 acquisition time parser rejects signed numeric fields", "[proc
 TEST_CASE( "W4-43 topographic phase owns one wrapping implementation and no dead stats struct", "[processing][w4-43]" )
 {
   requireOmits( "src/processing/algorithms/sar/sar_topographic_phase.cpp", "wrapToPi" );
-  requireOmits( "src/processing/algorithms/sar/sar_topographic_phase.h", "TopoPhaseRemovalStats" );
+  requireOmits( "src/operators/algorithms/sar/sar_topographic_phase.h", "TopoPhaseRemovalStats" );
 }
 
 TEST_CASE( "W4-43 unwrap provider validates output size before allocation", "[processing][w4-43]" )
@@ -132,7 +132,7 @@ TEST_CASE( "W4-43 unwrap provider validates output size before allocation", "[pr
 
 TEST_CASE( "W4-43 Landsat role fallback documentation matches implementation", "[processing][w4-43]" )
 {
-  requireContains( "src/processing/algorithms/satellite_products.h", "legacy TM/ETM layout" );
+  requireContains( "src/operators/algorithms/satellite_products.h", "legacy TM/ETM layout" );
 }
 
 TEST_CASE( "W4-43 STARFM spatial decay is an effective exponent and speculative classes field is gone", "[processing][w4-43]" )
@@ -146,7 +146,7 @@ TEST_CASE( "W4-43 spectral anomaly covariance finalization validates matrix shap
 {
   requireContains( "src/processing/algorithms/spectral_anomaly.cpp", "stats->covariance.size()" );
   requireContains( "src/processing/algorithms/spectral_anomaly.cpp", "stats->mean.size() != static_cast<size_t>( bands )" );
-  requireOmits( "src/processing/algorithms/spectral_anomaly.h", "invertMatrix( const std::vector<double> &m" );
+  requireOmits( "src/operators/algorithms/spectral_anomaly.h", "invertMatrix( const std::vector<double> &m" );
 }
 
 TEST_CASE( "W4-43 detection scratch honors reserve-capacity callers", "[processing][w4-43]" )

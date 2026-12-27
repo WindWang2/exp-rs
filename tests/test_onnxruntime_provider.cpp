@@ -28,7 +28,7 @@
 
 #include <onnxruntime_cxx_api.h>
 #include "operators/runtime/tile_inference_engine.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "synthetic_raster_builder.h"
 #include "support/onnx_fixture_builder.h"
 

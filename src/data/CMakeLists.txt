@@ -37,6 +37,7 @@ function(_sicnu_configure_data_obj_target tgt)
 endfunction()
 
 add_library(sicnu_data_core OBJECT
+  scientific_contracts.cpp
   artifact_object_pool.cpp
   artifact_object_pool.h
   artifact_store.cpp

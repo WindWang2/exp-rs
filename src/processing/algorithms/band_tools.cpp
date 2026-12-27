@@ -1,12 +1,12 @@
 // band_tools.cpp — File-level orchestration for the small band tools.
-#include "band_tools.h"
+#include "operators/algorithms/band_tools.h"
 #include "processing/gdal/staged_raster_output.h"
 
-#include "processing/algorithms/image_enhancement.h"
-#include "processing/algorithms/satellite_products.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "operators/algorithms/image_enhancement.h"
+#include "operators/algorithms/satellite_products.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <gdal.h>
 

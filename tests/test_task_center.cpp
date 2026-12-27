@@ -1,6 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "processing/framework/task_center.h"
 #include "processing/framework/resource_monitor.h"
 #include "processing/framework/algorithm_engine.h"

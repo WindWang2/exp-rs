@@ -1,6 +1,6 @@
 // spectral_detection.cpp — see spectral_detection.h for contracts.
 
-#include "spectral_detection.h"
+#include "operators/algorithms/spectral_detection.h"
 
 #include <algorithm>
 #include <cmath>

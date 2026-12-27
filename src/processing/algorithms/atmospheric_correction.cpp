@@ -1,8 +1,8 @@
 // src/processing/algorithms/atmospheric_correction.cpp — DOS atmospheric correction
-#include "atmospheric_correction.h"
-#include "math_utils.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/atmospheric_correction.h"
+#include "operators/algorithms/math_utils.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "processing/gdal/staged_raster_output.h"
 #include "core/sicnu_logging.h"
 

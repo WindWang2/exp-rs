@@ -6,13 +6,13 @@
 // instead of a whole-raster summed-area table, which removes the 20 B/px
 // IntegralImage cost (2.7 GiB at 12000²) and the 2×B full-raster frames from
 // the dialog paths.
-#include "image_enhancement_streaming.h"
+#include "operators/algorithms/image_enhancement_streaming.h"
 
-#include "image_enhancement.h"
-#include "processing/algorithms/nodata_utils.h"
-#include "math_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "operators/algorithms/image_enhancement.h"
+#include "operators/algorithms/nodata_utils.h"
+#include "operators/algorithms/math_utils.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <algorithm>
 #include <stdexcept>

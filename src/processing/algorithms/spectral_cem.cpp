@@ -1,9 +1,9 @@
 // spectral_cem.cpp — see spectral_cem.h for contracts.
 
-#include "spectral_cem.h"
+#include "operators/algorithms/spectral_cem.h"
 
-#include "processing/algorithms/nodata_utils.h"
-#include "processing/algorithms/primitives/dense_linalg.h"
+#include "operators/algorithms/nodata_utils.h"
+#include "operators/algorithms/primitives/dense_linalg.h"
 
 #include <algorithm>
 #include <cmath>

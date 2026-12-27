@@ -1,7 +1,7 @@
 // sar_temporal.cpp — see sar_temporal.h
-#include "sar_temporal.h"
+#include "operators/algorithms/sar/sar_temporal.h"
 
-#include "sar_metadata.h"
+#include "operators/algorithms/sar/sar_metadata.h"
 
 #include <algorithm>
 #include <cmath>

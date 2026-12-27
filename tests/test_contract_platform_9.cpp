@@ -175,7 +175,7 @@ TEST_CASE( "Contract snapshot is fresh (byte-compare against live graph)",
         // regenerate and review the diff consciously (R6).
         FAIL( "contract snapshot stale — regenerate with: "
               "cmake --build build --target contract_inventory && "
-              "./build/src/contracts/contract_inventory --source-root " +
+              "./build/src/cli/contract_inventory --source-root " +
               std::string( kSourceDir ) + " --out " + snapshotPath );
     }
     CHECK( committed == fresh );

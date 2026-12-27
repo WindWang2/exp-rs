@@ -4,7 +4,7 @@
 
 #include "agent/agent_copilot_dock_widget.h"
 #include "app/workflow/pipeline_canvas_widget.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "workflow/workflow_definition.h"
 
 #include <QApplication>

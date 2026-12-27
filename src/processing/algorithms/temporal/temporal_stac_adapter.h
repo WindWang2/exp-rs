@@ -16,7 +16,7 @@
 // which also covers offline (saved) search results.
 #pragma once
 
-#include "temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
 
 #include <json/json.h>
 

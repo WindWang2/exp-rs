@@ -2,7 +2,7 @@
 // radiometric_transition.h for the DAG, predicates and provenance contract.
 #include "radiometric_transition.h"
 
-#include "satellite_products.h"
+#include "operators/algorithms/satellite_products.h"
 
 #include <cmath>
 #include <map>

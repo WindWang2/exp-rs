@@ -7,7 +7,7 @@ Branch: `feat/temporal-rs-analysis` (based on `origin/master` @ `85b27f6f0c`).
 
 | Capability | Existing facility | Disposition |
 |---|---|---|
-| Windowed GDAL IO | `GdalDatasetWrapper` (`src/processing/gdal/gdal_dataset_wrapper.h`): `readBandWindow`, `readWindowBip`, `writeBandWindow`, `create`, NoData/metadata queries | REUSE |
+| Windowed GDAL IO | `GdalDatasetWrapper` (`src/data/raster/gdal_dataset_wrapper.h`): `readBandWindow`, `readWindowBip`, `writeBandWindow`, `create`, NoData/metadata queries | REUSE |
 | Tile streaming pattern | `rs_mosaic_operator.cpp` / `rs_change_streaming.cpp`: per-tile loop, per-execution dataset-handle reuse, `OutputFileCleaner` RAII, `context.throwIfCancelled()` per tile | REUSE pattern |
 | Grid compatibility | `sicnu::data::compareGrids` + `processing::gridFromDataset` (`src/data/raster_grid_compat.h`, `gdal_grid_compat.h`) — CRS / pixel size / sub-pixel origin / extent verdicts | REUSE |
 | Radiometric state | `SatelliteProducts::readRadiometricState` (`SICNU_RADIOMETRIC_STATE` metadata; radiance / toa_reflectance / surface_reflectance / brightness_temperature / digital_number) | REUSE |

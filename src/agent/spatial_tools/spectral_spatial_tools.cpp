@@ -8,8 +8,8 @@
 
 #include <gdal_priv.h>
 
-#include "processing/algorithms/spectral_library.h"
-#include "processing/framework/runtime_paths.h"
+#include "operators/algorithms/spectral_library.h"
+#include "operators/framework/runtime_paths.h"
 
 #include <algorithm>
 #include <cmath>

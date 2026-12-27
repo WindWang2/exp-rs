@@ -13,7 +13,7 @@
 #include "data/data_asset.h"
 #include "data/derivation_record.h"
 #include "data/processing_asset_resolver.h"
-#include "processing/framework/output_committer.h"
+#include "data/output_commit_seam.h"
 
 #include "rs_operator.h"
 #include "rs_operator_context.h"
@@ -74,7 +74,7 @@ sicnu::CommitResult runSpectralIndexFromAsset( const AssetRef &input,
                                                const SpectralIndexParams &params,
                                                const StableOutputSpec &output,
                                                const ProcessingAssetResolver &resolver,
-                                               sicnu::OutputCommitter &committer )
+                                               sicnu::OutputCommitSeam &committer )
 {
   // Resolve the AssetRef first. This validates existence, resolvable state,
   // the expected revision, and acquires a LeaseKind::Task lease held for the

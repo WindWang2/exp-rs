@@ -23,7 +23,7 @@
 
 #include "app/widgets/band_composite_palette.h"
 #include "app/widgets/spectral_profile_widget.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <array>
 #include <cmath>

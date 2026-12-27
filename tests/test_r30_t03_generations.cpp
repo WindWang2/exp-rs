@@ -38,7 +38,7 @@
 #include "data/data_manager.h"
 #include "data/raster_grid_compat.h"
 #include "data/virtual_raster_recipe.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "runtime/observability/fault_registry.h"
 
 #include <QApplication>

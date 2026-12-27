@@ -20,7 +20,7 @@
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/rs/rs_operators_init.h"
 #ifdef _WIN32
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #endif
 #include "runtime/worker/worker_protocol.h"
 

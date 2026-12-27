@@ -2,9 +2,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/band_math.h"
-#include "processing/algorithms/spectral_indices.h"
-#include "processing/algorithms/change_detection.h"
+#include "operators/algorithms/band_math.h"
+#include "operators/algorithms/spectral_indices.h"
+#include "operators/algorithms/change_detection.h"
 #include "processing/algorithms/mosaic.h"
 
 #include <vector>

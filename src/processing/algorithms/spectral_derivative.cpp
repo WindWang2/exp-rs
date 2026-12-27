@@ -1,6 +1,6 @@
 // spectral_derivative.cpp — see spectral_derivative.h for contracts.
 
-#include "spectral_derivative.h"
+#include "operators/algorithms/spectral_derivative.h"
 
 #include <cmath>
 #include <limits>

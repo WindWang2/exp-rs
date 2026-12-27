@@ -6,7 +6,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "geospatial/crs/crs_policy.h"
 #include "geospatial/vector/vector_reader.h"
-#include "processing/gdal/gdal_dataset_wrapper.h" // ensureGdalInit
+#include "data/raster/gdal_dataset_wrapper.h" // ensureGdalInit
 
 #include <gdal_alg.h>
 #include <ogr_geometry.h>

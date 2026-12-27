@@ -46,7 +46,7 @@
 #include "data/virtual_raster_recipe.h"
 #include "jobs/job_types.h"
 #include "processing/framework/task_center.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <qgsapplication.h>
 #include <qgsproject.h>

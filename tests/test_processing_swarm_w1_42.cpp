@@ -12,7 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "processing/providers/otb_tools/algorithms/otb_haralick_texture.h"
-#include "processing/algorithms/primitives/morphology.h"
+#include "operators/algorithms/primitives/morphology.h"
 
 #include <QString>
 #include <QStringList>

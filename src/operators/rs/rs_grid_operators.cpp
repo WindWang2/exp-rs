@@ -9,7 +9,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "geospatial/convert/raster_convert.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "data/raster_grid_compat.h"
 
 #include <QString>

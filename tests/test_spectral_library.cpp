@@ -8,7 +8,7 @@
 #include <QString>
 #include <QTemporaryDir>
 
-#include "processing/algorithms/spectral_library.h"
+#include "operators/algorithms/spectral_library.h"
 
 using SpectralLibrary::Entry;
 using SpectralLibrary::Library;

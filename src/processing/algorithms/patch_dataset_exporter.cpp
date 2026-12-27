@@ -1,8 +1,8 @@
 // patch_dataset_exporter.cpp — GeoTIFF+Mask & MS-COCO exporter for PatchGenerator.
 #include "patch_dataset_exporter.h"
 
-#include "nodata_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/nodata_utils.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal_priv.h>
 

@@ -2,7 +2,7 @@
 // and Weiss classes, and geomorphon patterns against closed-form/structural
 // truths on synthetic surfaces.
 
-#include "processing/algorithms/terrain_landform.h"
+#include "operators/algorithms/terrain_landform.h"
 #include "synthetic_terrain_dem.h"
 
 #include <catch2/catch_approx.hpp>

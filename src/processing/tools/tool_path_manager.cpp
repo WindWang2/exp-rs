@@ -1,5 +1,5 @@
 // src/processing/tools/tool_path_manager.cpp
-#include "tool_path_manager.h"
+#include "operators/framework/tool_path_manager.h"
 
 #include <QCoreApplication>
 #include <QDir>

@@ -1,5 +1,5 @@
 // src/processing/algorithms/qa_mask.cpp — QA mask kernels
-#include "qa_mask.h"
+#include "operators/algorithms/qa_mask.h"
 
 namespace QaMask
 {

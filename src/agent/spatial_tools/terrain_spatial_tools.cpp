@@ -3,8 +3,8 @@
 // delegate to the terrain kernels — no second implementation.
 #include "terrain_spatial_tools.h"
 
-#include "processing/algorithms/terrain_viewshed.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/terrain_viewshed.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QString>
 

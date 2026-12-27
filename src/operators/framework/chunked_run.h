@@ -48,7 +48,7 @@ class Value;
 
 namespace sicnu
 {
-class OutputCommitter;
+class OutputCommitSeam;
 }
 
 namespace sicnu::operators
@@ -58,10 +58,10 @@ namespace sicnu::operators
 /// returns exactly spec.bufferElementCount() floats (halo included).
 using ChunkTileKernel = std::function<std::vector<float>( const sicnu::runtime::chunk::TileSpec & )>;
 
-/// Transactional output publication specification bridging ChunkedRun to OutputCommitter.
+/// Transactional output publication specification bridging ChunkedRun to the output-commit seam (sicnu::OutputCommitter implements it).
 struct ChunkedOutputCommitSpec
 {
-    sicnu::OutputCommitter *committer = nullptr;
+    sicnu::OutputCommitSeam *committer = nullptr;
     QString tempPath;
     QString stablePath;
     sicnu::data::AssetKind kind = sicnu::data::AssetKind::Raster;
@@ -108,7 +108,7 @@ struct ChunkedRunOptions
     /// claim verifiable.
     std::function<bool( std::string &reason )> verifyPublishedOutput;
 
-    /// Optional OutputCommitter bridge for transactional atomic publish-then-swap
+    /// Optional output-commit seam bridge (sicnu::OutputCommitter) for transactional atomic publish-then-swap
     /// and DataManager asset registration.
     std::optional<ChunkedOutputCommitSpec> commitSpec;
 

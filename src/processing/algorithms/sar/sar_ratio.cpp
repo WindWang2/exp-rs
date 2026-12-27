@@ -1,13 +1,13 @@
 // src/processing/algorithms/sar/sar_ratio.cpp
-#include "sar_ratio.h"
+#include "operators/algorithms/sar/sar_ratio.h"
 
 #include "data/raster_grid_compat.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_grid_compat.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
-#include "processing/gdal/gdal_window_read.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_grid_compat.h"
+#include "data/raster/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_window_read.h"
 
 #include <cmath>
 #include <limits>

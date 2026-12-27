@@ -12,7 +12,7 @@
 #include <gdal.h>
 
 #include "app/widgets/band_role_combo.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 namespace
 {

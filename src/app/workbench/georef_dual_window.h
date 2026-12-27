@@ -15,7 +15,7 @@
 #include <QTimer>
 
 #include "processing/algorithms/gcp_manager.h"
-#include "processing/algorithms/geometric_transform.h"
+#include "operators/algorithms/geometric_transform.h"
 
 #include <memory>
 

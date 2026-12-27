@@ -19,7 +19,7 @@
 #include "data/data_manager.h"
 #include "display/qgis_display_manager.h"
 #include "processing/framework/tool_call_dispatcher.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 
 #include <gdal.h>
 #include <gdal_priv.h>

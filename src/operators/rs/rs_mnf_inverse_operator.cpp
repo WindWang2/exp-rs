@@ -9,9 +9,9 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/mnf_transform.h"
-#include "processing/algorithms/spectral_table.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/mnf_transform.h"
+#include "operators/algorithms/spectral_table.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 

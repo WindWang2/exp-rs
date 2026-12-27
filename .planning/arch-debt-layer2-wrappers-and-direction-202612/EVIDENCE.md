@@ -51,14 +51,103 @@ Files touched (17): src/faultlab/{faultlab.h, util/canonical_json.cpp}, src/grad
 | result_lattice ≥ baseline | `git grep -l -F result_lattice -- src \| wc -l` | 0 | 7 files ≥ baseline 6 (gate 2 third clause) |
 | gate-2 tree check | `git ls-tree -r --name-only HEAD -- src/verify` → 0 entries | — | confirmed at commit time |
 
-## Phase 3 — WP C (filled when done)
+## Phase 3 — WP C (2026-12-27)
+
+| Claim | Command | Exit | Result |
+| --- | --- | --- | --- |
+| C1 gdal/raster family | `git mv` ×7 → `src/data/raster/` + resolver-based include rewrite | — | 359 files rewritten; consumers all declare `data` (measured) |
+| family bulk move | 110 headers (`processing/algorithms/**`, `features/`, `framework/{resource_estimation,runtime_paths}.h`, `tools/tool_path_manager.h`) → `src/operators/algorithms/**` / `src/operators/framework/` | — | 457 files rewritten; family dirs are no-source → headers unmapped → D-020 claimed-surface rule governs; operators claims added (`algorithms/*.h` + 4 family globs + `features/*.h` + 3 framework singles) |
+| mis-move correction | bulk script's else-branch doubled `framework/` for 7 headers; 4 reverted to processing (atomic_algorithm_registry, json_params_converter, output_committer, scientific_contracts), 3 re-placed; 167+1 include texts fixed (quoted+angled) | — | `git grep 'framework/framework\|framework/contracts\|framework/tools'` → 0 |
+| vestigial includes deleted | rs_spectral_index_operator.cpp (json_params_converter + scientific_contracts), rs_temporal_index_operator.cpp (scientific_contracts) | — | zero symbol usage measured before deletion |
+| C2b output-commit seam | new `src/data/output_commit_seam.h`; `OutputCommitter : QObject, OutputCommitSeam` (+override); operators sites switch to `OutputCommitSeam&` | — | chunked_run.h member + asset_index_pipeline signature changed; injection sites unchanged (derived→base implicit) |
+| atomic provider seam | new `src/operators/framework/rs_atomic_provider.h`; registry implements `sicnu::operators::setAtomicAlgorithmProvider` (wraps in RsOperatorAdapter, same timing/locks); `rs_operators_init.cpp` names no processing type | — | `git grep setRsOperatorProvider` → 0 |
+| operators→processing includes | `git grep -E '#include .processing/' -- src/operators` | 1 (no match) | **zero**; `modules.py includes --json` operators→processing pairs `[]` |
+| privacy gate | `check_includes.py --json` | — | `cross_module_private_includes=0` (after claim migration; intermediate 93→9→0 measured) |
+| direction gate | `check_includes.py --json --direction --deferred cmake/include-deferred.json` | 0 | upward 0 / bidirectional 0 / waived 2 (D-013) |
+| D-011 fixes | design_tokens→display (27 rewrites + claim + test path + `docs/ui-architecture.md`); radiometric_state→data/raster (14 consumers); contract_inventory→cli (target+3 docs+script+test path; new edge `cli→contracts`); stac ledger seam (`archive_ledger.h` in geospatial) + local streamed digest on `std::ifstream`+`pathFromUtf8`; sdk fwd-declares RSOperator (rs_operator/logger source move REVERTED — logger is Qt-bound, see D-011 amendment); complete-type includes added at 3 plugin-host TUs + 20 test TUs | — | direction pairs eliminated except the 2 waived |
+| direction unittest | `python3 -I -B tests/test_operators_processing_direction.py -v` and `python3 -B -m unittest tests/test_operators_processing_direction.py -v` | 0 / 0 | OK (2 tests); the GOAL's literal `-m unittest`+`-I` form is structurally impossible on Python ≥3.11 (-I implies -P: cwd absent from sys.path for ANY tests/ file) — recorded as host deviation, both equivalent forms green; ctest lane `operators_processing_direction` registered (direct script run under -I) |
+| registry | claims: processing −110 moved +7 staying restored; operators +13; operators_core unchanged-final; data `raster/*.h`; display `display/design_tokens.h`; geospatial `stac/publish/archive_ledger.h`; edges: `cli→contracts` only | — | `modules.py check` OK (51/6/81/223) |
+| configure | `cmake --preset linux-dev` (×4 across the phase) | 0 final | first run caught root `add_subdirectory(src/verify)`; later runs validated link edges after source moves |
+| full build — convergence | `cmake --build --preset linux-dev`, 20 passes (logs `/tmp/l2-full-build{,2..20}.log`) | first green at pass 20 | each pass stopped at the first real defect; every failure is listed in "WP C build convergence" below with its fix — none waived |
+| full build — WP C final state | `cmake --build --preset linux-dev` after the path-reference fixes (54 self-path comments, 19 test pins) | **0** | `[1967/1967]`, 0 FAILED; every test executable linked (no `_NOT_BUILT` left to build) |
+| resource log | 60 s load sampler → `/tmp/l2-rss5.log` | — | 1-min load peak 6.42 on 16 cores (-j1 trigger is > 24) → `-j2` throughout |
+| gates at WP C state | `check_includes.py --json --deferred cmake/include-deferred.json --direction`; `modules.py check`; `modules.py includes --json` | 0 / 0 / 0 | privacy 0 · direction ok (2 waived, D-013) · registry OK 51/6/81/223 · operators→processing pairs `[]` |
+| existence assertions (dry run) | goal-template "存在性断言" two commands | — | both outputs empty (pass); `git diff --name-only origin/master -- .github` → 0 lines |
+
+### WP C test evidence (single sequential ctest process throughout)
+
+| Suite | Command | Result | Attributable to this track |
+| --- | --- | --- | --- |
+| FAST label | `QT_QPA_PLATFORM=offscreen ctest -L FAST -j1 --output-on-failure` (13160 tests) | 13156 passed, 4 failed | **1** — fixed, see below |
+| after the fix | same binary rerun of the 4 affected/gate tests | 4/4 passed | — |
+| SLOW label | `ctest -L SLOW -j1 --output-on-failure` (115 tests) | 106 passed, 9 failed | **0** |
+| whole tree | `ctest -N` | 13306 tests, `_NOT_BUILT` placeholders **0** | — |
+| gates via ctest | `ctest -R 'harness-pinned Python\|operators_processing_direction\|^include_root_policy$\|^module_registry$'` | 4/4 passed (incl. `module_registry` and `include_root_policy` with the deferred file wired in) | — |
+
+**FAST failure that was mine (fixed):** `tests use the harness-pinned Python interpreter` (`test_buildci_swarm_w2b_32.cpp:78-79`) — my first registration of the direction lane called `find_package(Python3 …)` and `${Python3_EXECUTABLE}` in `tests/CMakeLists.txt`, which that test forbids. The lane moved next to `include_root_policy` and uses the harness-pinned `${_sicnu_py_module_registry}` + `sicnu_set_test_env`. Rerun green.
+
+**Baseline-red (test source AND every file the test reads are byte-identical to `origin/master`; the pinned fact already fails there):**
+
+| Test | Evidence of attribution |
+| --- | --- |
+| FAST `the mission family is wired into every surface` | pins a string in `pi/exp-rs-spatial.ts` (read-only for this track, untouched); `git show origin/master:pi/exp-rs-spatial.ts \| grep -c` → 0 |
+| FAST `test_mixed_swarm_w4_34::expression line edits validate for real…` | pins `"parserError() const { return true; }"` in `src/gui/antigravity_codeeditor_stubs.cpp`; replaced upstream by `632f50d087` (#2908); 0 occurrences on `origin/master` |
+| FAST `test_buildci_swarm_w6b_01::… scientific-recipe preflight operators match executable stages` | reads `data/agent/scientific_recipes/lab.lab14_cartographic_mapping.json` (0 diff); on `origin/master` required = 3 operators, executable = 1 (last changed upstream by `650f20ecbf`) |
+
+**SLOW failures, each reproduced on a master-equivalent build** (`exp-rs-foundation-fast-suite-green-202612c`, HEAD `03d14188ea` — an ancestor of `origin/master`, 0 dirty files; its existing test binaries run directly, nothing built or written there) or matched to an upstream record:
+
+| Test | Attribution |
+| --- | --- |
+| `ebench dag multi-step cache hit` | upstream D-060 (`foundation-fast-suite-green-202612c/DECISIONS.md:68`): oracle/cache-materialization mismatch on master. This branch's diff to `src/processing/framework/task_center.cpp` is 2 include lines; the `cache="hit"`-only write is intact; no execution-cache/fingerprint source changed |
+| `test_dataset_quality_scale` "100k metadata catalog…" | baseline run fails at the same `:340 REQUIRE( report.has_value() )`, 710/711 |
+| `test_agent_catalog_locale` "Fresh English and Chinese desktop hosts…" | baseline run fails the same child-exit REQUIRE |
+| `test_challenger_m1_2_harness` | baseline run fails Suite 8 at the same `:683` assertion |
+| `test_edit_roi_semantics` | baseline run fails `:209`/`:213` with the same values (30 vs 12, 255 vs 169) |
+| `test_r16_E_help_parsing_robustness` "huge fields and huge field names…" | upstream record `foundation-derived-data-resync-202612/PR_BODY.md:73` (host Qt 6.12.1 JSON key-length limit on synthetic input); this branch has 0 changes under `src/help`, `src/platform`, and the test source |
+| `python_bindings_smoke` | host: `ModuleNotFoundError: No module named 'numpy'` |
+| `launcher_parity_conformance` | host: `AssertionError: SRE module mismatch` (interpreter/stdlib mismatch) |
+| `test_r16_E_i18n_translation_freshness` | the translations debt the GOAL's Tests row pre-authorizes recording; every listed message belongs to upstream features |
+
+**Operational incident (mine):** see "Operational note" above — two concurrent ctest processes corrupted PRE_TEST discovery caches; cleaned and rerun sequentially.
+
+### WP C build convergence (every non-green pass and its fix)
+
+| Pass | First failing TU | Cause | Fix |
+| --- | --- | --- | --- |
+| 1 | `stac_item_writer.cpp` | `ArchiveLedgerEntry`/`findArchiveEntry`/`ColdCopyStatus` were real uses, not vestigial includes | ledger contract carved into `geospatial/stac/publish/archive_ledger.h` (D-011.2) |
+| 2 | `rs_operation_logger.cpp` | `<QFile>` — cannot live in the Qt-free `operators_core` leaf | source move reverted; `plugin_interface.h` forward-declares `RSOperator` (D-011.4) |
+| 3 | `stac_item_writer.cpp` | local digest helper used VSI without the GDAL VSI header | rewritten on `std::ifstream` + `portable::pathFromUtf8` |
+| 4 | `plugin_host_process_runtime.cpp` | `unique_ptr<RSOperator>` needs the complete type | host TUs include `operators/framework/rs_operator.h` |
+| 5 | `glcm_texture.cpp` | same-directory `"nodata_utils.h"` no longer resolves | resolver sweep for unresolvable same-dir / include-root-relative forms (177 lines) |
+| 6–7 | — | sweep wrote a leading `/` into 177 paths (my `[3:]` slice bug) | stripped; residual scan 0 |
+| 8 | `cli_tool_discovery.cpp` | `"framework/runtime_paths.h"` resolved via `src/processing` include dir | generalized sweep (rule: basename of a moved header that resolves nowhere) |
+| 9 | `spectral_tcimf.cpp` | `RM` porcelain state not parsed by the sweep | parser fixed (all `R*` states) |
+| 10–11 | `atomic_algorithm_registry.cpp` | my text replacement swallowed three closing `}`; two namespace-internal names unqualified | braces restored; `sicnu::processing::` qualification added |
+| 12 | `asset_index_pipeline.{h,cpp}` | seam type spelled `sicnu::data::OutputCommitSeam`, declared in `sicnu` | call sites use `sicnu::OutputCommitSeam` |
+| 13 | `rs_spectral_index_operator.cpp` | `sicnu::processing::contracts::*` and `jsonValueFromQJson` are real uses | `scientific_contracts.{h,cpp}` → `src/data` (Qt-typed; contracts module is Qt-free), namespace `sicnu::contracts`; `json_params_converter.h` → `operators/framework/` (D-014) |
+| 14–15 | AUTOMOGEN / 2 processing TUs | moved header still in `src/processing/CMakeLists.txt`; bare `"json_params_converter.h"` | listing removed; includes rewritten |
+| 16–17 | `rs_spectral_index_operator.cpp` | the include I had deleted as "vestigial" was load-bearing | restored |
+| 18 | `test_toolbar_flow_host` | include dir lacked `src/` after `design_tokens.h` moved | target include dir widened |
+| 19 | `test_plugin_host_process.cpp` + 19 test TUs | complete `RSOperator` type needed | explicit includes (D-014) |
+| 20 | — | — | **green** (3473/3473) |
+
+Lesson recorded: two headers were classified "vestigial" from too narrow a usage grep (`jsonParams|convertParams|ScientificContract`) while the real spellings were `jsonValueFromQJson` and `processing::contracts::`. From pass 13 on, "unused" was only concluded from a failed build or a symbol-exact grep.
 
 ## Phase 4 — WP D (filled when done)
 
 ## Phase 5 — certification (filled when done)
+
+## Operational note — never run two ctest invocations concurrently in this repo
+
+`sicnu_discover_tests` registers Catch2 discovery with `DISCOVERY_MODE PRE_TEST` (`tests/CMakeLists.txt:189`), so test discovery runs **inside ctest** and writes `<test>-<hash>_tests.cmake` into the build tree. During Phase 3 I launched a `ctest -N` counting loop and `ctest -L FAST` at the same time; both regenerated the stale caches of the ~700 test executables relinked by the last build, raced on the same files, and left `test_e2e_open_issues-b12d07c_tests.cmake` truncated at 39132 bytes (`ctest` exit 8, "unterminated bracket"). ctest reuses a cache newer than its binary, so the corruption persisted until the 715 caches written in the overlap window were deleted. Every later ctest run in this track was a single sequential process. My error, not a product defect; the hazard (no locking around PRE_TEST discovery output) is pre-existing and listed under OUT_OF_SCOPE.
 
 ## OUT_OF_SCOPE (findings recorded, not pursued)
 
 - §6 leftovers carried from #2879 unchanged: qgis_core/qgis_gui monoliths, 58 forward references, tests compiling production sources, processing's 146-header public surface narrowing (recorded if it shrinks incidentally in WP C), planner/preflight/repair_planner digest wrappers (D-002), Qt as a second SHA-256 provider (layer1 D-023).
 - `repair_planner → platform` undeclared dep (1 directive) — baseline red owned by #2879's wrapper pattern; out of write scope (D-002).
 - `processing` framework files including `operators/runtime/nvml_inventory.h` (1 site) — pre-existing cross-module include not part of the operators→processing gate measure; left untouched.
+- `sicnu_discover_tests` PRE_TEST discovery writes shared `_tests.cmake` files without a lock: two concurrent ctest processes (any two agents sharing one build tree) corrupt each other. Fixing it (a per-process output name or a lock) belongs to the test-infrastructure owner.
+- `sicnu::data::internal` remains the namespace of the public probe seam after WP D moves the header out of `internal/`: the namespace is shared with `source_provider.h` / `catalog_record_store.h`, which genuinely stay internal, so a probe-only rename would split one namespace across two meanings.
+- The three depends_on-closure pairs in `modules.py includes` (faultlab/grader/repair_planner → platform; header-only digest include, `digest.cpp` compiled in, no link edge) persist from baseline. WP A moved grader's include from its wrapper header into two TUs, so its directive count reads 1 → 2; the pair itself is unchanged. Declaring `platform` in those modules' `depends_on` is outside this track's registry write scope ("file moves and target adjustments only").
+- A FAST-labelled test runs `data/spectral/tools/generate_library.py` through the interpreter without `-B`, so the suite leaves `data/spectral/tools/__pycache__/` in the source tree (untracked, not ignored). Removed before committing; not this track's file.
+- `tests/test_faultlab_params_r8` registers no case names under ctest discovery (the binary lists 5 cases); it can only be run directly. Pre-existing.

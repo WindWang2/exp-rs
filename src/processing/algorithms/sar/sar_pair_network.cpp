@@ -1,5 +1,5 @@
 // sar_pair_network.cpp — see sar_pair_network.h
-#include "sar_pair_network.h"
+#include "operators/algorithms/sar/sar_pair_network.h"
 
 #include <algorithm>
 #include <cmath>

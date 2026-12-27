@@ -10,7 +10,7 @@
 #include "workflow/workflow_definition.h"
 #include "workflow/placeholder_grammar.h"
 #include "jobs/job_types.h"
-#include "gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QMetaObject>
 #include <QString>

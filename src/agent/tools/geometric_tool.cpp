@@ -2,10 +2,10 @@
 #include "agent/tools/geometric_tool.h"
 
 #include "processing/algorithms/feature_matcher.h"
-#include "processing/algorithms/registration/multimodal_matcher.h"
+#include "operators/algorithms/registration/multimodal_matcher.h"
 #include "processing/algorithms/registration/model_selector.h"
-#include "processing/algorithms/registration/registration_quality.h"
-#include "processing/algorithms/registration/stack_registrator.h"
+#include "operators/algorithms/registration/registration_quality.h"
+#include "operators/algorithms/registration/stack_registrator.h"
 
 #include <gdal_priv.h>
 

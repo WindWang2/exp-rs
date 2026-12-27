@@ -16,10 +16,10 @@
 #include <limits>
 #include <vector>
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "processing/algorithms/temporal/spatiotemporal_collection.h"
 #include "processing/algorithms/temporal/spatiotemporal_contracts.h"
-#include "processing/algorithms/temporal/temporal_preflight.h"
+#include "operators/algorithms/temporal/temporal_preflight.h"
 #include "processing/algorithms/temporal/temporal_stac_adapter.h"
 
 using Catch::Approx;

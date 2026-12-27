@@ -24,10 +24,10 @@
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/rs/rs_operators_init.h"
 #include "operators/rs/rs_temporal_collection_input.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 #include "processing/framework/atomic_algorithm_registry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using namespace sicnu::agent::spatial_tools;
 

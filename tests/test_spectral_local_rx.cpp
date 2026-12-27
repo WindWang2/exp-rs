@@ -10,7 +10,7 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/spectral_local_rx.h"
+#include "operators/algorithms/spectral_local_rx.h"
 
 using namespace SpectralLocalRx;
 using Catch::Approx;

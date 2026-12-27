@@ -8,7 +8,7 @@
 #include "workbench/plugin_command_defs.h"
 #include <QPointer>
 #include "project_context.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 #include "map_tools/map_tool_manager.h"
 #include "map_tools/rs_roi_spectrum_tool.h"
 #include "app_paths.h"

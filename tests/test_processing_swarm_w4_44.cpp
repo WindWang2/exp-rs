@@ -17,10 +17,10 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/spectral_spatial_fusion.h"
-#include "processing/algorithms/terrain_analysis.h"
+#include "operators/algorithms/spectral_spatial_fusion.h"
+#include "operators/algorithms/terrain_analysis.h"
 #include "processing/algorithms/temporal/spatiotemporal_contracts.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
 #include "processing/algorithms/temporal_smoothing.h"
 #include "processing/algorithms/temporal/temporal_stac_adapter.h"
 #include "processing/algorithms/trend_analysis.h"
@@ -175,7 +175,7 @@ TEST_CASE( "W4-44 multidirectional hillshade validity is independent of nodata v
 
 TEST_CASE( "W4-44 spectral production hardening anchors", "[w4-44][processing][source-contract]" )
 {
-  requireSourceContract( "src/processing/algorithms/spectral_sparse_unmixing.h",
+  requireSourceContract( "src/operators/algorithms/spectral_sparse_unmixing.h",
     { "operator infinity-norm upper bound on lambda_max(G)" } );
   requireSourceContract( "src/processing/algorithms/spectral_table.cpp",
     { "createdAtMs: must be a finite non-negative integer milliseconds value",
@@ -184,19 +184,19 @@ TEST_CASE( "W4-44 spectral production hardening anchors", "[w4-44][processing][s
     { "target spectrum is the zero spectrum", "targetNorm2" } );
   requireSourceContract( "src/processing/algorithms/spectral_unmixing.cpp",
     { "blockingMember", "no numerical progress — fail closed" } );
-  requireSourceContract( "src/processing/algorithms/spectral_wavelength.h",
+  requireSourceContract( "src/operators/algorithms/spectral_wavelength.h",
     { "optional per-band FWHM (value, units) pairs" } );
 }
 
 TEST_CASE( "W4-44 SAR headers state the implemented contracts", "[w4-44][processing][source-contract]" )
 {
-  requireSourceContract( "src/processing/algorithms/sar/sar_insar.h",
+  requireSourceContract( "src/operators/algorithms/sar/sar_insar.h",
     { "Returns the filtered phase", "best-quality already-visited neighbor" } );
-  requireSourceContract( "src/processing/algorithms/sar/sar_coregistration.h",
+  requireSourceContract( "src/operators/algorithms/sar/sar_coregistration.h",
     { "zero-initialized", "peakRatio = 0.0" } );
-  requireSourceContract( "src/processing/algorithms/sar/sar_geocoding.h",
+  requireSourceContract( "src/operators/algorithms/sar/sar_geocoding.h",
     { "no zero-Doppler", "state interpolation fails", "line-of-sight vector degenerates" } );
-  requireSourceContract( "src/processing/algorithms/sar/sar_network_inversion.h",
+  requireSourceContract( "src/operators/algorithms/sar/sar_network_inversion.h",
     { "reference anchor (t0, 0)", "master = the later epoch" } );
 }
 
@@ -207,7 +207,7 @@ TEST_CASE( "W4-44 temporal production hardening anchors", "[w4-44][processing][s
   requireSourceContract( "src/processing/algorithms/temporal/temporal_collection.cpp",
     { "strictIntIfFits", "scene-specific declarations win over global defaults",
       "'duplicate_policy' must be keep_all or reject", "jsonWriteStatus" } );
-  requireSourceContract( "src/processing/algorithms/temporal/temporal_fit.h",
+  requireSourceContract( "src/operators/algorithms/temporal/temporal_fit.h",
     { "Tolerance-grade (documented 1e-4)" } );
   requireSourceContract( "src/processing/algorithms/temporal/temporal_preflight.cpp",
     { "datasetMetadataItem( ds, SatelliteProducts::kRadiometricStateKey )",

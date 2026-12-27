@@ -29,7 +29,7 @@
 #include "operators/framework/rs_schema.h"
 
 #include "geospatial/util/atomic_fs.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "platform/portable.h"
 
 #include <QFile>

@@ -21,14 +21,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
-#include "processing/algorithms/radiometric_calibration.h"
-#include "processing/algorithms/registration/registration_quality.h"
-#include "processing/algorithms/sar/sar_baseline.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/algorithms/sar/sar_unwrap_provider.h"
-#include "processing/algorithms/satellite_products.h"
+#include "operators/algorithms/radiometric_calibration.h"
+#include "operators/algorithms/registration/registration_quality.h"
+#include "operators/algorithms/sar/sar_baseline.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/sar/sar_unwrap_provider.h"
+#include "operators/algorithms/satellite_products.h"
 #include "processing/algorithms/spectral_roi.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 #include <gdal_priv.h>

@@ -1,5 +1,5 @@
 // src/processing/algorithms/mnf_transform.cpp — complete MNF chain
-#include "mnf_transform.h"
+#include "operators/algorithms/mnf_transform.h"
 
 #include <QCryptographicHash>
 #include <QJsonArray>

@@ -7,12 +7,12 @@
 #include "operators/framework/rs_schema.h"
 #include "operators/rs/rs_temporal_collection_input.h"
 #include "operators/rs/rs_temporal_output.h"
-#include "processing/algorithms/temporal/temporal_change.h"
-#include "processing/algorithms/temporal/temporal_selection.h"
-#include "processing/algorithms/temporal/temporal_stream.h"
-#include "processing/algorithms/temporal/temporal_uncertainty.h"
-#include "processing/framework/resource_estimation.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/temporal/temporal_change.h"
+#include "operators/algorithms/temporal/temporal_selection.h"
+#include "operators/algorithms/temporal/temporal_stream.h"
+#include "operators/algorithms/temporal/temporal_uncertainty.h"
+#include "operators/framework/resource_estimation.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QDateTime>
 

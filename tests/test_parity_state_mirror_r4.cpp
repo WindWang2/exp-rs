@@ -37,7 +37,7 @@
 #include "app/widgets/spectral_workbench_panel.h"
 #include "widgets/timeline_scrubber_widget.h"
 #include "widgets/comparison_widget.h"
-#include "processing/algorithms/spectral_table.h"
+#include "operators/algorithms/spectral_table.h"
 
 #include <QApplication>
 #include <QDir>

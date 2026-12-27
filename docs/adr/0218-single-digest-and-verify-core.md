@@ -61,3 +61,11 @@ PR #2876 landed the 51-module registry, validated link edges at configure time a
 - `python3 scripts/dev/check_includes.py --json` → exit 0, `cross_module_private_includes=0`, `unmapped_target_includes=0`.
 - `python3 scripts/dev/modules.py check` → exit 0 (51 modules, 223 cross-module link edges).
 - `git grep -l -E '(class|struct|namespace) [A-Za-z_]*(Sha256|SHA256)' -- src` → `src/platform/digest.h` only.
+
+## 后续：中间层移除（arch-debt-layer2，2026-12-27）
+
+The compatibility intermediate layers this ADR left in place are gone:
+
+- The three digest wrappers kept by D1 (`faultlab/util/sha256.h`, `grader/grader_sha256.h`, `lab/sha256.h`) are deleted; their 17 callers name `sicnu::digest` directly. The planner/preflight/repair_planner wrappers remain (still-used function surfaces, out of that track's write scope).
+- The D2 forwarding layer is deleted: `src/verify/` (eleven one-line headers and the `sicnu_verifier` INTERFACE alias) no longer exists. `sicnu_verification` is the only verification target; `sicnu_verify_adapters`, the test lanes, and the registry point at it directly. `tests/test_verify_forwarding_removed.cpp` pins the old paths shut.
+- D3's direction follow-up: `check_includes.py` now also judges include direction from the registry's `layers` (upward = violation; same-layer bidirectional pair = violation), with site waivers shared with the privacy gate (`cmake/include-deferred.json` carries the two documented exceptions). The `operators → processing` include direction is eliminated: the algorithm-contract declarations moved to `src/operators/algorithms/**` and `src/data/raster/**`, the output-commit seam (`src/data/output_commit_seam.h`) and the atomic-algorithm provider seam (`src/operators/framework/rs_atomic_provider.h`) were extracted, and the implementations stay in processing behind the unchanged link edges. `contract_inventory` moved to the cli module, `design_tokens.h` to the display module, `radiometric_state.h` to `src/data/raster/`, and the STAC publish path reads the archive-ledger contract from `src/geospatial/stac/publish/archive_ledger.h`. Path mentions in historical records (CHANGELOG, earlier ADRs, `docs/superpowers/`) are left as written; `git log --follow` resolves them.

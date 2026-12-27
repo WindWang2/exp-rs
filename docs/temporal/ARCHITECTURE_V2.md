@@ -40,7 +40,7 @@ then depend on the temporal core, reversing the host–client direction
 
 ### 1.2 Scene references: per-scene `(assetId, revision)` **also** written into the descriptor
 
-`src/processing/algorithms/temporal/temporal_collection.h`: `TemporalSceneRef`
+`src/operators/algorithms/temporal/temporal_collection.h`: `TemporalSceneRef`
 already carries `assetId`/`assetRevision` as `QString`s alongside `path`. The
 workspace seam (`temporal_workspace.h:bindCollectionAssets`) resolves every
 `path` against the `DataManager` and stamps the live asset identity onto the

@@ -14,7 +14,7 @@
 
 #include <json/json.h>
 
-#include "processing/algorithms/satellite_products.h"
+#include "operators/algorithms/satellite_products.h"
 
 #include <gdal_priv.h>
 #include <ogr_api.h>
@@ -25,9 +25,9 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/gdal/gdal_operator_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/algorithms/math_utils.h"
-#include "processing/algorithms/spectral_indices.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "operators/algorithms/math_utils.h"
+#include "operators/algorithms/spectral_indices.h"
 #include "raster_bit_compare.h"
 
 #include <limits>
@@ -3427,7 +3427,7 @@ TEST_CASE("RS continuum removal preserves absent NoData without fabricating defa
 // the full-frame TerrainAnalysis kernel, including at tile boundaries and
 // raster edges, with the (== + isnan) NoData echo semantics preserved.
 // ---------------------------------------------------------------------------
-#include "processing/algorithms/terrain_analysis.h"
+#include "operators/algorithms/terrain_analysis.h"
 
 #include <limits>
 
@@ -3973,8 +3973,8 @@ TEST_CASE("rs:sar_speckle respects distinct per-band NoData sentinels in multi-b
 // Each case first failed on master (RED) and pins the fixed behavior.
 // ===========================================================================
 
-#include "processing/algorithms/band_math.h"
-#include "processing/algorithms/band_tools.h"
+#include "operators/algorithms/band_math.h"
+#include "operators/algorithms/band_tools.h"
 #include "operators/rs/rs_partial_output_guard.h"
 
 TEST_CASE("Spectral index refuses degenerate positional duplicate bands (NBR on 4-band stack)", "[operators][rs][spectral][hardening16]") {

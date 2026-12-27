@@ -388,7 +388,7 @@ TEST_CASE( "W4-78 processing header hygiene contracts", "[processing][w4-78]" )
 
   // R1-processing-P3-127: includes cluster at the top of the header instead
   // of appearing in the middle of the declarations.
-  const QString datasetWrapper = readRepoText( QStringLiteral( "src/processing/gdal/gdal_dataset_wrapper.h" ) );
+  const QString datasetWrapper = readRepoText( QStringLiteral( "src/data/raster/gdal_dataset_wrapper.h" ) );
   REQUIRE_FALSE( datasetWrapper.isEmpty() );
   const qsizetype optionalInclude = datasetWrapper.indexOf( QStringLiteral( "#include <optional>" ) );
   REQUIRE( optionalInclude >= 0 );
@@ -399,7 +399,7 @@ TEST_CASE( "W4-78 processing header hygiene contracts", "[processing][w4-78]" )
 
   // R1-processing-P3-128: the multi-band tile() accessor carries the same
   // bounds assert as the single-band stream.
-  const QString multiband = readRepoText( QStringLiteral( "src/processing/gdal/gdal_multiband_block_stream.h" ) );
+  const QString multiband = readRepoText( QStringLiteral( "src/data/raster/gdal_multiband_block_stream.h" ) );
   REQUIRE_FALSE( multiband.isEmpty() );
   CHECK( multiband.contains( QStringLiteral( "assert( i >= 0 && i < static_cast<int>( m_tiles.size() ) );" ) ) );
 }

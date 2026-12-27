@@ -1,8 +1,8 @@
 // test_scientific_contracts.cpp — Foundation 6.0 Milestone B: the canonical
 // scientific contract layer (numeric-domain decisions resolved once per
 // raster, never per tile).
-#include "processing/contracts/scientific_contracts.h"
-#include "processing/algorithms/spectral_indices.h"
+#include "data/scientific_contracts.h"
+#include "operators/algorithms/spectral_indices.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -10,7 +10,7 @@
 #include <cmath>
 #include <QJsonObject>
 
-using namespace sicnu::processing::contracts;
+using namespace sicnu::contracts;
 
 TEST_CASE( "A declared numeric scale resolves the domain outright",
            "[processing][contracts]" )

@@ -1,5 +1,5 @@
 // src/processing/algorithms/temporal/temporal_uncertainty.cpp
-#include "temporal_uncertainty.h"
+#include "operators/algorithms/temporal/temporal_uncertainty.h"
 
 #include "temporal_linalg_detail.h"
 #include "temporal_design_detail.h"

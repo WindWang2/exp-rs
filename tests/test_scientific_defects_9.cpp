@@ -8,9 +8,9 @@
 // UBSAN_853_EVIDENCE.txt in the planning corpus) and assert the fixed
 // sentinel-classification contract.
 
-#include "processing/algorithms/terrain_flow.h"
-#include "processing/algorithms/sar/sar_terrain.h"
-#include "processing/contracts/scientific_contracts.h"
+#include "operators/algorithms/terrain_flow.h"
+#include "operators/algorithms/sar/sar_terrain.h"
+#include "data/scientific_contracts.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -28,11 +28,11 @@
 #include "synthetic_raster_builder.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using namespace TerrainFlow;
-using sicnu::processing::contracts::NumericScaleRegime;
-using sicnu::processing::contracts::domainFromDeclaredScale;
+using sicnu::contracts::NumericScaleRegime;
+using sicnu::contracts::domainFromDeclaredScale;
 
 namespace
 {
@@ -470,7 +470,7 @@ TEST_CASE( "domainFromDeclaredScale refuses non-finite scales (#873)",
            "[contracts][scale][issue873]" )
 {
     // +Inf used to pass `> 0.0`, dividing every pixel by +Inf — i.e. by zero.
-    const sicnu::processing::contracts::NumericDomainContract infDomain =
+    const sicnu::contracts::NumericDomainContract infDomain =
         domainFromDeclaredScale( std::numeric_limits<double>::infinity() );
     REQUIRE( std::isfinite( infDomain.divisor ) );
     REQUIRE( infDomain.divisor == 1.0 );
@@ -480,19 +480,19 @@ TEST_CASE( "domainFromDeclaredScale refuses non-finite scales (#873)",
     REQUIRE( infDomain.resolvedBy == QStringLiteral( "refused-declaration" ) );
 
     // NaN is equally not a declaration (was already safe — pin it).
-    const sicnu::processing::contracts::NumericDomainContract nanDomain =
+    const sicnu::contracts::NumericDomainContract nanDomain =
         domainFromDeclaredScale( std::numeric_limits<double>::quiet_NaN() );
     REQUIRE( nanDomain.divisor == 1.0 );
     REQUIRE( nanDomain.regime == NumericScaleRegime::UnitReflectance );
 
     // Negative scales are not scales.
-    const sicnu::processing::contracts::NumericDomainContract negDomain =
+    const sicnu::contracts::NumericDomainContract negDomain =
         domainFromDeclaredScale( -10000.0 );
     REQUIRE( negDomain.divisor == 1.0 );
     REQUIRE( negDomain.regime == NumericScaleRegime::UnitReflectance );
 
     // Genuine declarations are still honored verbatim.
-    const sicnu::processing::contracts::NumericDomainContract dn =
+    const sicnu::contracts::NumericDomainContract dn =
         domainFromDeclaredScale( 10000.0 );
     REQUIRE( dn.isDnScale() );
     REQUIRE( dn.divisor == 10000.0 );

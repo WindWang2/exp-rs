@@ -6,7 +6,7 @@
 #include "app/dialogs/data_doctor_dialog.h"
 
 #include "app/notification_store.h"  // GOAL 02 WP A
-#include "design_tokens.h"
+#include "app/design_tokens.h"
 #include "app/shell/gui_job_adapter.h"
 #include "app/widgets/rs_scan_pool.h"
 #include "app/workbench/marshal_ui.h"

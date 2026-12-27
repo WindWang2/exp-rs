@@ -7,7 +7,7 @@
 // (union-only, never clearing). Negative tests: null buffers, negative
 // uncertainty, aliasing no-op.
 
-#include "processing/algorithms/radiometric_qa.h"
+#include "operators/algorithms/radiometric_qa.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -162,7 +162,7 @@ TEST_CASE( "uncertainty propagation refuses bad arguments", "[qa]" )
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "synthetic_raster_builder.h"
 
 TEST_CASE( "rs:radiometric_qa E2E: flags, mask propagation and summary",

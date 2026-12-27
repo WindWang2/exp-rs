@@ -6,8 +6,8 @@
 
 #include "synthetic_raster_builder.h"
 
-#include "processing/algorithms/band_math.h"
-#include "processing/algorithms/change_detection.h"
+#include "operators/algorithms/band_math.h"
+#include "operators/algorithms/change_detection.h"
 #include "analysis/segmentation/rs_segment_map.h"
 #include "analysis/segmentation/rs_segment_features.h"
 #include "analysis/segmentation/rs_simple_segmenter.h"
@@ -15,7 +15,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/gdal/gdal_operator_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "jobs/job_engine.h"
 #include "support/bounded_wait.h"
 #include "workflow/workflow_runtime.h"

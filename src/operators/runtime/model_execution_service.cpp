@@ -10,8 +10,8 @@
 #include "operators/runtime/model_publish.h"
 #include "operators/runtime/tile_inference_engine.h"
 
-#include "processing/features/feature_cube.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/features/feature_cube.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QFileInfo>
 #include <QStringList>

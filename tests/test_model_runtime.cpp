@@ -14,7 +14,7 @@
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/tile_inference_engine.h"
 #include "processing/framework/execution_plane.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "synthetic_raster_builder.h"
 #include "support/onnx_fixture_builder.h"
 

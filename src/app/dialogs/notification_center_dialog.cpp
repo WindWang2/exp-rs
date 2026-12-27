@@ -7,7 +7,7 @@
 
 #include "app/diagnostics_bundle.h"
 #include "app/notification_store.h"
-#include "design_tokens.h"
+#include "app/design_tokens.h"
 #include "processing/framework/task_center.h"
 
 #include <QCheckBox>

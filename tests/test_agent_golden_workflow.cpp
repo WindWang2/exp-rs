@@ -13,7 +13,7 @@
 #include "processing/framework/algorithm_preflight.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "processing/framework/schema_validator.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "operators/framework/rs_operation_logger.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"

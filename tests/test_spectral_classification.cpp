@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/spectral_classification.h"
+#include "operators/algorithms/spectral_classification.h"
 
 #include <cmath>
 #include <vector>
@@ -17,7 +17,7 @@
 #include "operators/rs/rs_sam_classify_operator.h"
 #include "operators/rs/rs_spectral_similarity_operator.h"
 #include "operators/rs/rs_continuum_removal_operator.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using Catch::Approx;
 

@@ -1,5 +1,5 @@
 // mosaic_plan.cpp — F15 Package A implementation (ADR 0163).
-#include "mosaic_plan.h"
+#include "operators/algorithms/mosaic_plan.h"
 
 #include <ogr_spatialref.h>
 #include <ogr_srs_api.h>

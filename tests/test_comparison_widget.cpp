@@ -3,7 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include "app/widgets/comparison_widget.h"
 #include "app/dialogs/comparison_dialog.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QApplication>
 #include <QPixmap>

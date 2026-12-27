@@ -9,8 +9,8 @@
 #include "data/band_role.h"
 #include "data/data_asset.h"
 #include "data/data_manager.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 #include <qgscontrastenhancement.h>
 #include <qgsmapcanvas.h>
 #include <qgsmaplayer.h>

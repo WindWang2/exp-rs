@@ -5,7 +5,7 @@
 #include "gdal_operator_utils.h"
 
 #include "operators/framework/rs_schema.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QString>
 

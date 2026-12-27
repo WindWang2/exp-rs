@@ -30,7 +30,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/rs/rs_spectral_index_operator.h"
 #include "processing/framework/output_committer.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using sicnu::operators::rs::spectral_index_detail::runSpectralIndexCore;
 

@@ -1,8 +1,8 @@
 // gdal_cell_geometry.cpp — see gdal_cell_geometry.h
-#include "gdal_cell_geometry.h"
+#include "data/raster/gdal_cell_geometry.h"
 
-#include "gdal_dataset_wrapper.h"
-#include "processing/algorithms/math_utils.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "operators/algorithms/math_utils.h"
 
 #include <ogr_spatialref.h>
 

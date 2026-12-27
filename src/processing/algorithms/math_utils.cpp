@@ -1,6 +1,6 @@
 // math_utils.cpp — Shared math utilities for processing algorithms
-#include "math_utils.h"
-#include "nodata_utils.h"
+#include "operators/algorithms/math_utils.h"
+#include "operators/algorithms/nodata_utils.h"
 
 #include <cmath>
 #include <algorithm>

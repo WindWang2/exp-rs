@@ -8,7 +8,7 @@
 #include "geospatial/remote/process_network_policy.h"
 
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "processing/framework/algorithm_engine.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "jobs/job_engine.h"

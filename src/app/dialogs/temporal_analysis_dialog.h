@@ -23,7 +23,7 @@ class QLabel;
 class QLineEdit;
 
 #include "data/collection_types.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
 
 #include <optional>
 

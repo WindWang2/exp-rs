@@ -1,6 +1,6 @@
 #pragma once
 
-#include "processing/framework/runtime_paths.h"
+#include "operators/framework/runtime_paths.h"
 
 #include <QString>
 #include <QDir>

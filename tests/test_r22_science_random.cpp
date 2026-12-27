@@ -9,7 +9,7 @@
 // changing train/test splits, reservoirs, PPI projections or RANSAC
 // samples (see #1685).
 
-#include "processing/algorithms/portable_random.h"
+#include "operators/algorithms/portable_random.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

@@ -22,7 +22,7 @@
 #include "app/dialogs/product_import_dialog.h"
 #include "data/collection_types.h"
 #include "data/data_manager.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using sicnu::data::AssetSnapshot;
 using sicnu::data::CollectionId;

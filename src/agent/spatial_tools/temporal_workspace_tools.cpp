@@ -5,9 +5,9 @@
 
 #include "data/data_manager.h"
 #include "data/temporal_workspace_types.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
 #include "processing/algorithms/temporal/temporal_stac_adapter.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 
 #include <QFile>
 #include <QIODevice>

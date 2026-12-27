@@ -21,6 +21,7 @@ static void portableSetenv(const char *key, const char *value)
 #include "exprs/plugin_registry.h"
 #include "exprs/plugin_validator.h"
 #include "exprs/version.h"
+#include "operators/framework/rs_operator.h"  // complete type: this TU creates/destroys RSOperator instances (arch-debt-layer2 fwd-decl in plugin_interface.h)
 #include "platform/portable.h"
 
 #include <atomic>

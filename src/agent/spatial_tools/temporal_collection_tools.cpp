@@ -2,7 +2,7 @@
 #include "temporal_collection_tools.h"
 
 #include "processing/algorithms/temporal/spatiotemporal_contracts.h"
-#include "processing/algorithms/temporal/temporal_preflight.h"
+#include "operators/algorithms/temporal/temporal_preflight.h"
 
 #include <QFile>
 #include <QFileInfo>

@@ -2,7 +2,7 @@
 #include "speckle_filter_dialog.h"
 #include "dialog_help_catalog.h"
 #include "dialog_utils.h"
-#include "processing/algorithms/image_enhancement_streaming.h"
+#include "operators/algorithms/image_enhancement_streaming.h"
 #include "widgets/raster_layer_combo.h"
 
 #include <raster/qgsrasterlayer.h>

@@ -14,9 +14,9 @@
 // split, solver success, and condition number below the gate.
 #pragma once
 
-#include "registration_types.h"
+#include "operators/algorithms/registration/registration_types.h"
 
-#include "algorithms/geometric_transform.h"
+#include "operators/algorithms/geometric_transform.h"
 #include "algorithms/tps_interpolator.h"
 
 #include <QString>

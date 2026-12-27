@@ -1,6 +1,6 @@
 // primitives/distance_transform.cpp — see distance_transform.h.
 
-#include "distance_transform.h"
+#include "operators/algorithms/primitives/distance_transform.h"
 
 #include <algorithm>
 #include <cmath>

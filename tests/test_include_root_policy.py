@@ -282,9 +282,14 @@ class AngleIncludes(_ScanCase):
         self.assertEqual(res["sites"], [])
 
 
+DEFERRED = REPO / "cmake" / "include-deferred.json"
+
+
 def run_repository_gate() -> int:
-    proc = subprocess.run([sys.executable, str(CHECKER), "--json"],
-                          capture_output=True, text=True, timeout=300)
+    cmd = [sys.executable, str(CHECKER), "--json"]
+    if DEFERRED.is_file():
+        cmd += ["--deferred", str(DEFERRED)]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     try:
         data = json.loads(proc.stdout)
     except json.JSONDecodeError:
@@ -301,6 +306,15 @@ def run_repository_gate() -> int:
         return 1
     if data.get("stale_waivers"):
         print(f"FAIL: {data['stale_waivers']} stale waiver(s): {data.get('stale')}")
+        return 1
+    direction = data.get("direction") or {}
+    if not direction.get("ok", True):
+        print(f"FAIL: include-direction violations remain "
+              f"(upward {direction.get('upward_includes')}, "
+              f"bidirectional {direction.get('bidirectional_includes')})")
+        for site in (direction.get("upward") or []) + (direction.get("bidirectional") or [])[:25]:
+            print(f"  {site['file']}:{site['line']} {site['from_module']} -> "
+                  f"{site['to_module']} via {site['header']}")
         return 1
     print(f"OK: cross_module_private_includes=0 waived={data.get('waived_sites')} "
           f"(cross_module_includes={data.get('cross_module_includes')}, "

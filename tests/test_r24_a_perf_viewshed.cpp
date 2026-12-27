@@ -7,9 +7,9 @@
 // same binary also times the D8 chain with and without the flat-resolution
 // pass, bounding the WP-A4 operator change's structural cost.
 
-#include "processing/algorithms/terrain_flow.h"
-#include "processing/algorithms/terrain_hydrology.h"
-#include "processing/algorithms/terrain_viewshed.h"
+#include "operators/algorithms/terrain_flow.h"
+#include "operators/algorithms/terrain_hydrology.h"
+#include "operators/algorithms/terrain_viewshed.h"
 
 #include <catch2/catch_test_macros.hpp>
 

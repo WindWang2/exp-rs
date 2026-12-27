@@ -10,7 +10,7 @@
 
 #include <cpl_conv.h>
 #include <gdal.h>
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <vector>
 

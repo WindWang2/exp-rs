@@ -1,6 +1,6 @@
 #include "rs_rms_scatter_widget.h"
 
-#include "design_tokens.h"
+#include "app/design_tokens.h"
 
 #include <QColor>
 #include <QPainter>

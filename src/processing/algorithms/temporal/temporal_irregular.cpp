@@ -1,5 +1,5 @@
 // src/processing/algorithms/temporal/temporal_irregular.cpp
-#include "temporal_irregular.h"
+#include "operators/algorithms/temporal/temporal_irregular.h"
 
 #include "temporal_linalg_detail.h"
 

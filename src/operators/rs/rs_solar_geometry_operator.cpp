@@ -9,8 +9,8 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/solar_geometry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/solar_geometry.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QDate>
 #include <QTime>

@@ -1,5 +1,6 @@
 // src/operators/rs/rs_temporal_index_operator.cpp
 #include "rs_temporal_index_operator.h"
+#include "data/scientific_contracts.h"
 
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_context.h"
@@ -7,12 +8,11 @@
 #include "operators/framework/rs_schema.h"
 #include "operators/rs/rs_temporal_collection_input.h"
 #include "operators/rs/rs_temporal_output.h"
-#include "processing/algorithms/math_utils.h"
-#include "processing/algorithms/spectral_indices.h"
-#include "processing/contracts/scientific_contracts.h"
-#include "processing/algorithms/temporal/temporal_stream.h"
-#include "processing/framework/resource_estimation.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/math_utils.h"
+#include "operators/algorithms/spectral_indices.h"
+#include "operators/algorithms/temporal/temporal_stream.h"
+#include "operators/framework/resource_estimation.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 
 #include <gdal.h>
@@ -336,8 +336,8 @@ Json::Value RsTemporalIndexSeriesOperator::run( const Json::Value &params, RSOpe
       }
       if ( maxAbs > 0.0 )
       {
-        sceneDivisor[s] = maxAbs > sicnu::processing::contracts::kDnScaleThreshold
-                              ? static_cast<float>( sicnu::processing::contracts::kCanonicalDnDivisor )
+        sceneDivisor[s] = maxAbs > sicnu::contracts::kDnScaleThreshold
+                              ? static_cast<float>( sicnu::contracts::kCanonicalDnDivisor )
                               : 1.0f;
       }
       else

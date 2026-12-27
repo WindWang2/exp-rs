@@ -15,7 +15,7 @@
 // modality-neutral.
 #pragma once
 
-#include "temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
 
 #include <QString>
 #include <QStringList>

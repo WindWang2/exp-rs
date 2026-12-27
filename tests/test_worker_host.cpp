@@ -5,7 +5,7 @@
 
 #include "processing/framework/local_worker_host.h"
 #include "processing/framework/local_worker_pool.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QCoreApplication>
 #include <QTemporaryDir>

@@ -15,10 +15,10 @@
 
 #include <gdal.h>
 
-#include "processing/algorithms/change_detection.h"
-#include "processing/algorithms/image_enhancement.h"
-#include "processing/algorithms/spectral_unmixing.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/change_detection.h"
+#include "operators/algorithms/image_enhancement.h"
+#include "operators/algorithms/spectral_unmixing.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <algorithm>
 #include <array>

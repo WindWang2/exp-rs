@@ -18,11 +18,11 @@
 // only sanity-check the output exists and is non-empty.
 #include <catch2/catch_test_macros.hpp>
 
-#include "processing/algorithms/spectral_anomaly.h"
-#include "processing/algorithms/change_detection.h"
-#include "processing/algorithms/image_enhancement.h"
+#include "operators/algorithms/spectral_anomaly.h"
+#include "operators/algorithms/change_detection.h"
+#include "operators/algorithms/image_enhancement.h"
 #include "processing/framework/resource_monitor.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"
 

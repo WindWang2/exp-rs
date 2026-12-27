@@ -7,8 +7,8 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/registration/registration_quality.h"
-#include "processing/algorithms/registration/stack_registrator.h"
+#include "operators/algorithms/registration/registration_quality.h"
+#include "operators/algorithms/registration/stack_registrator.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>

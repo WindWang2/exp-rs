@@ -10,7 +10,7 @@
 // so the generalization is additive by design.
 #pragma once
 
-#include "temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
 #include "spatiotemporal_contracts.h"
 
 namespace sicnu::temporal

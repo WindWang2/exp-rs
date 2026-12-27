@@ -25,7 +25,7 @@ class fail tests instead.
 | Error code scanner | `src/contracts/error_code_scanner.*` | ErrorCode enum ↔ toString switch; harness code constants |
 | Contract graph | `src/contracts/contract_graph.*` | nodes/edges/findings, canonical `exp.contract.graph.v1` |
 | Graph assembly | `src/contracts/graph_assembly.*` | builds the live graph from registries, scanners and `data/` JSON |
-| Snapshot tool | `src/contracts/tool/contract_inventory_main.cpp` | regenerates / byte-verifies `data/contracts/contract_graph.snap.json` |
+| Snapshot tool | `src/cli/contract_inventory_main.cpp` | regenerates / byte-verifies `data/contracts/contract_graph.snap.json` |
 | Guards | `tests/test_contract_{platform,projection,command,diagnostics,capability}_9.cpp` | the red/green gates |
 | Benchmark | `tests/benchmark_contract9.cpp` | generation cost evidence (`exp.bench.contract9.v1`) |
 
@@ -68,7 +68,7 @@ class fail tests instead.
 
 ```sh
 cmake --build build --target contract_inventory
-./build/src/contracts/contract_inventory \
+./build/src/cli/contract_inventory \
     --source-root . --out data/contracts/contract_graph.snap.json
 ```
 

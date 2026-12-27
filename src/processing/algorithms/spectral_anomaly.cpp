@@ -1,7 +1,7 @@
 // src/processing/algorithms/spectral_anomaly.cpp — RX anomaly detector
-#include "spectral_anomaly.h"
-#include "processing/algorithms/nodata_utils.h"
-#include "processing/algorithms/primitives/dense_linalg.h"
+#include "operators/algorithms/spectral_anomaly.h"
+#include "operators/algorithms/nodata_utils.h"
+#include "operators/algorithms/primitives/dense_linalg.h"
 
 #include <algorithm>
 #include <cmath>

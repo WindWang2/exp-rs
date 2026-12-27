@@ -40,7 +40,7 @@
 #include "app/widgets/histogram_stretch_widget.h"
 #include "app/widgets/raster_layer_combo.h"
 #include "data/data_manager.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 namespace
 {

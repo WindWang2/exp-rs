@@ -5,7 +5,7 @@
 #include "python_worker_process_pool.h"
 #include "processing/framework/algorithm_engine.h"
 #include "processing/framework/atomic_algorithm_registry.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "jobs/job_engine.h"
 
 #include <QCoreApplication>

@@ -1,13 +1,13 @@
 // main_window_misc.cpp — Settings, help, processing UI, and panel layout
 #include "main_window.h"
-#include "design_tokens.h"
+#include "app/design_tokens.h"
 #include "session/session_paths.h"
 
 #include "app_paths.h"
 #include "dialogs/help_viewer_dialog.h"
 #include "dialogs/preferences_dialog.h"
 #include "panels/workspace_browser_panel.h"
-#include "processing/tools/tool_path_manager.h"
+#include "operators/framework/tool_path_manager.h"
 
 #include <QApplication>
 #include <QCloseEvent>

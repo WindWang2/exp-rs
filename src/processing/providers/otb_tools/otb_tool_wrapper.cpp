@@ -1,7 +1,7 @@
 // src/processing/providers/otb_tools/otb_tool_wrapper.cpp
 #include "core/sicnu_url_redaction.h"
 #include "otb_tool_wrapper.h"
-#include "tools/tool_path_manager.h"
+#include "operators/framework/tool_path_manager.h"
 
 #include "core/sicnu_logging.h"
 #include <qgsapplication.h>

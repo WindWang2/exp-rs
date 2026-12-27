@@ -16,7 +16,7 @@
 #include <opencv2/calib3d.hpp>
 #endif
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal_priv.h>
 

@@ -13,10 +13,10 @@
 #include "analysis/atmospheric/fast_6s_lookup.h"
 #include "analysis/hyperspectral/continuum_removal.h"
 #include "core/radiometric_state.h"
-#include "processing/algorithms/spectral_library.h"
-#include "processing/algorithms/radiometric_calibration.h"
-#include "processing/algorithms/spectral_indices.h"
-#include "processing/algorithms/spectral_unmixing.h"
+#include "operators/algorithms/spectral_library.h"
+#include "operators/algorithms/radiometric_calibration.h"
+#include "operators/algorithms/spectral_indices.h"
+#include "operators/algorithms/spectral_unmixing.h"
 
 #include <qgsapplication.h>
 #include <raster/qgsrasterlayer.h>

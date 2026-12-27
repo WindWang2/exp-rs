@@ -10,7 +10,7 @@
 #include "operators/framework/rs_schema.h"
 #include "operators/rs/rs_raster_vector.h"
 #include "geospatial/crs/crs_policy.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QFile>
 #include <QTextStream>

@@ -1,7 +1,7 @@
 // src/processing/algorithms/temporal/temporal_change.cpp
-#include "temporal_change.h"
+#include "operators/algorithms/temporal/temporal_change.h"
 
-#include "temporal_fit.h"
+#include "operators/algorithms/temporal/temporal_fit.h"
 #include "temporal_linalg_detail.h"
 #include "temporal_design_detail.h"
 

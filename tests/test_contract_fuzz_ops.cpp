@@ -25,7 +25,7 @@
 
 #include "operators/framework/model_catalog.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "support/bounded_fuzz.h"
 
 #include <json/json.h>

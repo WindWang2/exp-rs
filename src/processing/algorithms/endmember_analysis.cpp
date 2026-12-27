@@ -1,8 +1,8 @@
 // src/processing/algorithms/endmember_analysis.cpp — endmember set analysis
-#include "endmember_analysis.h"
+#include "operators/algorithms/endmember_analysis.h"
 
-#include "spectral_classification.h"
-#include "spectral_resampling.h"
+#include "operators/algorithms/spectral_classification.h"
+#include "operators/algorithms/spectral_resampling.h"
 
 #include <algorithm>
 #include <cmath>

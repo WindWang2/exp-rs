@@ -13525,6 +13525,7 @@ target_link_libraries(test_verify_forwarding_removed PRIVATE
 )
 sicnu_discover_tests(test_verify_forwarding_removed TEST_PREFIX "test_verify_forwarding_removed::")
 
+
 # Unified Scientific Verifier engine completion (#1191 slices B..G): check
 # dispatch, packs, two-level rollup, renders, projections and the
 # adversarial battery. All light targets: sicnu_verification + Catch2 + jsoncpp
@@ -24835,6 +24836,16 @@ add_test(
 set_tests_properties(ci_gate_scripts PROPERTIES TIMEOUT 120 LABELS FAST)
 sicnu_set_test_env(ci_gate_scripts)
 
+# Include-direction lane (arch-debt-layer2): reads the live module include
+# report and fails when any operators -> processing/task_center include
+# exists (the leaf operator layer must not reach up into the processing
+# framework). Standalone: python3 -I -B tests/test_operators_processing_direction.py
+add_test(
+  NAME operators_processing_direction
+  COMMAND ${_sicnu_py_module_registry} -I -B ${CMAKE_SOURCE_DIR}/tests/test_operators_processing_direction.py
+)
+set_tests_properties(operators_processing_direction PROPERTIES TIMEOUT 180 LABELS FAST)
+sicnu_set_test_env(operators_processing_direction)
 # GOAL 01 WP B (wiring follow-up): `history export|prune` routed through the
 # REAL sicnu_geo_rs_cli dispatch; the store is seeded through the real store
 # API via cli_history_export_fixture. POSIX-only (popen), like the r4 family.

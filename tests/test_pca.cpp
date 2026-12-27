@@ -2,7 +2,7 @@
 
 #include <limits>
 #include <catch2/catch_approx.hpp>
-#include "processing/algorithms/image_enhancement.h"
+#include "operators/algorithms/image_enhancement.h"
 #include <vector>
 #include <cmath>
 
@@ -51,7 +51,7 @@ TEST_CASE("PCA variance sums to 1", "[pca]") {
     REQUIRE(totalVariance == Approx(1.0f).margin(0.01f));
 }
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include <QTemporaryDir>
 #include <QFile>
 #include <gdal.h>

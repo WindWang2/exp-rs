@@ -16,7 +16,7 @@
 #include <qgsapplication.h>
 
 #include "app/dialogs/spectral_library_dialog.h"
-#include "processing/algorithms/spectral_library.h"
+#include "operators/algorithms/spectral_library.h"
 
 namespace
 {

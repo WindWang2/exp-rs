@@ -11,7 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "processing/framework/local_worker_pool.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "runtime/worker/worker_lease.h"
 
 #include <QCoreApplication>

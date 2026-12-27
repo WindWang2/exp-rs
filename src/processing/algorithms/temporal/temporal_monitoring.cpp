@@ -1,6 +1,6 @@
 // temporal/temporal_monitoring.cpp — see temporal_monitoring.h for contracts.
 
-#include "temporal_monitoring.h"
+#include "operators/algorithms/temporal/temporal_monitoring.h"
 
 #include <algorithm>
 #include <cmath>

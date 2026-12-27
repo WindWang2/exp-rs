@@ -33,7 +33,7 @@
 #include "data/data_asset.h"
 #include "data/data_manager.h"
 #include "processing/framework/execution_plane.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "processing/framework/output_committer.h"
 #include "processing/framework/task_center.h"
 

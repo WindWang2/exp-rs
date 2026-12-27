@@ -23,7 +23,7 @@
 #include "widgets/rs_toolbar_flow_host.h"
 #include "widgets/rs_empty_state_widget.h"
 #include "dialogs/preferences_dialog.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "support/qsettings_redirect.h"
 
 namespace {

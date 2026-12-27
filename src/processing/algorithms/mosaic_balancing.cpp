@@ -1,5 +1,5 @@
 // mosaic_balancing.cpp — F15 Package B implementation (ADR 0163).
-#include "mosaic_balancing.h"
+#include "operators/algorithms/mosaic_balancing.h"
 
 #include <algorithm>
 #include <cmath>

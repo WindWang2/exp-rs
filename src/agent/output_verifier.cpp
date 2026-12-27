@@ -9,7 +9,7 @@
 #include "experiment/evaluation.h"
 #include "geospatial/common.h"
 #include "geospatial/raster/raster_reader.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 // R21-E (#1601): the ADR 0172 authority reaches the production grade
 // report through the adapter-side composer — additive, sealed, three-valued.
 #include "verify_adapters/lab_verify_composer.h"

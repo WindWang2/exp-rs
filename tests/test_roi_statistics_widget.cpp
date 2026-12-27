@@ -7,8 +7,8 @@
 #include <QTemporaryDir>
 
 #include "app/widgets/roi_statistics_widget.h"
-#include "processing/algorithms/math_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/math_utils.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <qgsapplication.h>
 #include <qgsfeature.h>

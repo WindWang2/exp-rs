@@ -1,6 +1,6 @@
 // src/processing/algorithms/glcm_texture.cpp — D15 Package B: GLCM texture.
 #include "glcm_texture.h"
-#include "nodata_utils.h"
+#include "operators/algorithms/nodata_utils.h"
 
 #include <algorithm>
 #include <cmath>

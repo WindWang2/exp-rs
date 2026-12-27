@@ -10,8 +10,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/radiometric_state.h"
-#include "processing/algorithms/satellite_products.h"
-#include "processing/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/satellite_products.h"
+#include "operators/algorithms/sar/sar_metadata.h"
 
 #include <QString>
 #include <QStringList>

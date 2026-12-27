@@ -8,7 +8,7 @@
 #include <qgsvectorlayer.h>
 #include <algorithm>
 
-#include "processing/gdal/gdal_dataset_wrapper.h" // ensureGdalInit
+#include "data/raster/gdal_dataset_wrapper.h" // ensureGdalInit
 
 void GdalRasterizeAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {

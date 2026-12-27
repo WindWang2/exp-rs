@@ -1,7 +1,7 @@
 // nodata_utils.cpp — see nodata_utils.h for the policy contract.
-#include "nodata_utils.h"
+#include "operators/algorithms/nodata_utils.h"
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 namespace sicnu::rs
 {

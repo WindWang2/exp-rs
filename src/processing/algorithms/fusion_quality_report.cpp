@@ -1,5 +1,5 @@
 // fusion_quality_report.cpp — F15 Package F implementation (ADR 0163).
-#include "fusion_quality_report.h"
+#include "operators/algorithms/fusion_quality_report.h"
 #include "geospatial/util/atomic_fs.h"
 
 #include "processing/algorithms/pansharpening.h"

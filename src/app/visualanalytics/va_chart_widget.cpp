@@ -3,7 +3,7 @@
  ***************************************************************************/
 #include "va_chart_widget.h"
 
-#include "design_tokens.h"
+#include "app/design_tokens.h"
 
 #include <QDateTime>
 #include <QJsonDocument>

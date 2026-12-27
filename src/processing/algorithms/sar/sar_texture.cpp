@@ -1,11 +1,11 @@
 // src/processing/algorithms/sar/sar_texture.cpp
-#include "sar_texture.h"
-#include "../nodata_utils.h"
+#include "operators/algorithms/sar/sar_texture.h"
+#include "operators/algorithms/nodata_utils.h"
 
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <algorithm>
 #include <cmath>

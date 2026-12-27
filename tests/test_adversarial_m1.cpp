@@ -4,10 +4,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/topographic_correction.h"
-#include "processing/algorithms/terrain_flow.h"
-#include "processing/algorithms/sar/sar_terrain_geometry.h"
-#include "processing/algorithms/spectral_indices.h"
+#include "operators/algorithms/topographic_correction.h"
+#include "operators/algorithms/terrain_flow.h"
+#include "operators/algorithms/sar/sar_terrain_geometry.h"
+#include "operators/algorithms/spectral_indices.h"
 
 namespace SpectralIndices {
 bool evi(const float *nir, const float *red, const float *blue, float *out, size_t count, bool isScaled);
@@ -20,7 +20,7 @@ bool bai(const float *red, const float *nir, float *out, size_t count, bool isSc
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "synthetic_raster_builder.h"
 
 #include <gdal.h>

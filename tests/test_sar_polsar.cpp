@@ -23,7 +23,7 @@
 #include <vector>
 
 #include "processing/algorithms/sar/sar_hermitian3.h"
-#include "processing/algorithms/sar/sar_polsar.h"
+#include "operators/algorithms/sar/sar_polsar.h"
 
 using namespace sicnu::sar;
 using Catch::Approx;

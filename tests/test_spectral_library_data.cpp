@@ -31,7 +31,7 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/spectral_library.h"
+#include "operators/algorithms/spectral_library.h"
 #include <QJsonValue>
 
 using SpectralLibrary::Entry;

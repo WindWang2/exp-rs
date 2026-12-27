@@ -3,8 +3,8 @@
 // truths. Oracles are derived here by hand/independently (DFS receivers,
 // analytic surfaces) — never by calling the kernel under test.
 
-#include "processing/algorithms/terrain_flow.h"
-#include "processing/algorithms/terrain_hydrology.h"
+#include "operators/algorithms/terrain_flow.h"
+#include "operators/algorithms/terrain_hydrology.h"
 #include "synthetic_terrain_dem.h"
 
 #include <catch2/catch_approx.hpp>

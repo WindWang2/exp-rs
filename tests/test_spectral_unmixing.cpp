@@ -25,8 +25,8 @@
 #include "operators/rs/rs_spectral_unmixing_operator.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
-#include "processing/algorithms/spectral_unmixing.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/spectral_unmixing.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using namespace sicnu::operators;
 using Catch::Approx;

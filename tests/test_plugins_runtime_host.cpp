@@ -9,6 +9,7 @@
 #include "plugins/framework/plugin_runtime_host.h"
 
 #include "exprs/plugin_registry.h"
+#include "operators/framework/rs_operator.h"  // complete type: this TU creates/destroys RSOperator instances (arch-debt-layer2 fwd-decl in plugin_interface.h)
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/framework/rs_operator_error.h"

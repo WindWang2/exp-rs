@@ -49,8 +49,8 @@
 #include "agent/harness/harness_error.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QCoreApplication>
 #include <QFile>

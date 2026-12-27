@@ -32,6 +32,7 @@
 #include "exprs/plugin_quotas.h"
 #include "exprs/plugin_record.h"
 #include "exprs/version.h"
+#include "operators/framework/rs_operator.h"  // complete type: this TU creates/destroys RSOperator instances (arch-debt-layer2 fwd-decl in plugin_interface.h)
 
 #include "plugins/host/plugin_host_process_runtime.h"
 #include "plugins/host/plugin_host_protocol.h"

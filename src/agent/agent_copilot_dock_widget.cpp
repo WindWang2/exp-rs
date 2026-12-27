@@ -9,7 +9,7 @@
 #include "data/data_manager.h"
 
 #include "processing/framework/atomic_algorithm_registry.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "agent/tool_catalog/agent_tool_catalog.h"
 #include "agent/spatial_tools/governance_tools.h"
 #include "runtime/conversation_metrics.h"

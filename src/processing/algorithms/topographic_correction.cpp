@@ -1,6 +1,6 @@
 // topographic_correction.cpp — see topographic_correction.h for contracts.
 
-#include "topographic_correction.h"
+#include "operators/algorithms/topographic_correction.h"
 
 #include <algorithm>
 #include <cmath>

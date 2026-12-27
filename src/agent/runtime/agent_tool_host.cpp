@@ -12,7 +12,7 @@
 #include "processing/framework/agent_workflow_executor.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "processing/framework/execution_plane.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "processing/framework/provider_algorithm_adapter.h"
 #include "processing/framework/task_center.h"
 #include "workflow/workflow_definition.h"

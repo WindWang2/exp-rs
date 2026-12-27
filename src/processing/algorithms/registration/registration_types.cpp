@@ -1,5 +1,5 @@
 // registration_types.cpp — F13 shared contracts.
-#include "registration_types.h"
+#include "operators/algorithms/registration/registration_types.h"
 
 namespace sicnu::registration {
 

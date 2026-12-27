@@ -1,7 +1,7 @@
 // main_window_menus.cpp — Menu bar, toolbars, and status bar setup
 // Extracted from main_window.cpp for maintainability
 #include "main_window.h"
-#include "design_tokens.h"
+#include "app/design_tokens.h"
 #include "session/crash_record.h"
 #include "session/recent_projects.h"
 #include "session/session_paths.h"

@@ -19,9 +19,9 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/sar/sar_complex.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "operators/algorithms/sar/sar_complex.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 using namespace sicnu::sar;
 using Catch::Approx;

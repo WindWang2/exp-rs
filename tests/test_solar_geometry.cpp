@@ -13,7 +13,7 @@
 // Negative tests pin the fail-closed contract: invalid dates, invalid
 // lat/lon, out-of-range day-of-year, null outputs, and non-finite angles.
 
-#include "processing/algorithms/solar_geometry.h"
+#include "operators/algorithms/solar_geometry.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

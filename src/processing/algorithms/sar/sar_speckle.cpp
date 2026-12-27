@@ -1,15 +1,15 @@
 // src/processing/algorithms/sar/sar_speckle.cpp
-#include "sar_speckle.h"
+#include "operators/algorithms/sar/sar_speckle.h"
 
 #include "data/raster_grid_compat.h"
-#include "processing/algorithms/image_enhancement_streaming.h"
-#include "processing/algorithms/nodata_utils.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_grid_compat.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
-#include "processing/gdal/gdal_window_read.h"
+#include "operators/algorithms/image_enhancement_streaming.h"
+#include "operators/algorithms/nodata_utils.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_grid_compat.h"
+#include "data/raster/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_window_read.h"
 
 #include <algorithm>
 #include <cmath>

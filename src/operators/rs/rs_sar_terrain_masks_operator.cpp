@@ -11,16 +11,16 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/sar/sar_terrain_geometry.h"
-#include "processing/algorithms/sar/sar_orbit.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/algorithms/math_utils.h"
-#include "processing/gdal/gdal_cell_geometry.h"
-#include "processing/algorithms/topographic_correction.h" // hornGradient (shared Horn kernels)
-#include "processing/framework/resource_estimation.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h" // GdalStreamingOutput
+#include "operators/algorithms/sar/sar_terrain_geometry.h"
+#include "operators/algorithms/sar/sar_orbit.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/math_utils.h"
+#include "data/raster/gdal_cell_geometry.h"
+#include "operators/algorithms/topographic_correction.h" // hornGradient (shared Horn kernels)
+#include "operators/framework/resource_estimation.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h" // GdalStreamingOutput
 
 #include <QString>
 

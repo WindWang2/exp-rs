@@ -3,9 +3,7 @@
 #include <QObject>
 #include <QString>
 
-#include "data/asset_types.h"
-#include "data/data_result.h"
-#include "data/derivation_record.h"
+#include "data/output_commit_seam.h"
 
 namespace sicnu::data
 {
@@ -21,30 +19,6 @@ class TaskCenter;
 
 namespace sicnu
 {
-
-/// Request describing one algorithm output to commit transactionally.
-struct AlgorithmOutputRequest
-{
-  /// Kind of output. Selects the validation provider (raster vs vector).
-  sicnu::data::AssetKind kind = sicnu::data::AssetKind::Raster;
-  /// Path the algorithm wrote its result to. Consumed (moved) on success.
-  QString tempPath;
-  /// Final, stable path the output is published to. Must be on the same
-  /// filesystem as `tempPath` for an atomic rename.
-  QString stablePath;
-  /// Persistence policy for the registered Data Asset. Defaults to
-  /// `SessionTemporary` — algorithm outputs survive the session but are not
-  /// written into the `.qgz` project until explicitly promoted.
-  sicnu::data::PersistencePolicy persistence = sicnu::data::PersistencePolicy::SessionTemporary;
-  /// When true, the committer emits `displayRequested` once the asset is
-  /// registered. Defaults to false: display is opt-in, never automatic.
-  bool autoLoad = false;
-  /// Provenance attached to the registered asset. `outputAssetId` is stamped
-  /// by the committer with the freshly-registered Asset ID.
-  sicnu::data::DerivationRecord derivation;
-};
-
-using CommitResult = sicnu::data::Result<sicnu::data::AssetId>;
 
 /// Transactional commit for algorithm outputs, performed as a distinct step
 /// after an algorithm reports success.
@@ -63,7 +37,7 @@ using CommitResult = sicnu::data::Result<sicnu::data::AssetId>;
 /// an incomplete task.
 #include "sicnu_processing_export.h"
 
-class SICNU_PROCESSING_EXPORT OutputCommitter : public QObject
+class SICNU_PROCESSING_EXPORT OutputCommitter : public QObject, public OutputCommitSeam
 {
   Q_OBJECT
 
@@ -72,7 +46,7 @@ class SICNU_PROCESSING_EXPORT OutputCommitter : public QObject
 
     /// Commits `request` transactionally. On failure returns structured
     /// diagnostics and leaves the catalog and stable path untouched.
-    CommitResult commit( const AlgorithmOutputRequest &request );
+    CommitResult commit( const AlgorithmOutputRequest &request ) override;
 
     /// Reconciles an artifact that is ALREADY published at `stablePath` with
     /// the catalog (R30-T04 WP04: a chunked-run PUBLISHED-marker hit skips
@@ -113,11 +87,11 @@ class SICNU_PROCESSING_EXPORT OutputCommitter : public QObject
     /// wrong-thread diagnostic and the reconcile FAILS CLOSED (no partial
     /// registration). Wire future production callers accordingly (R1 review
     /// P3 note: the chunked lane may execute on a JobEngine worker).
-    CommitResult reconcilePublished( const AlgorithmOutputRequest &request );
+    CommitResult reconcilePublished( const AlgorithmOutputRequest &request ) override;
 
     /// Discards a temporary output from a failed or cancelled task. Removes
     /// `tempPath` if present. Registers nothing and publishes nothing.
-    void discardTemporary( const QString &tempPath );
+    void discardTemporary( const QString &tempPath ) override;
 
   signals:
     /// Emitted once when `autoLoad` was requested and the asset was

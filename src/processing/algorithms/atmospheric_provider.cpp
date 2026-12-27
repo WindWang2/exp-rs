@@ -2,7 +2,7 @@
 // atmospheric_provider.h for the seam contract and fail-closed semantics.
 #include "atmospheric_provider.h"
 
-#include "atmospheric_correction.h"
+#include "operators/algorithms/atmospheric_correction.h"
 
 #include <algorithm>
 #include <cmath>

@@ -1,8 +1,8 @@
 // src/processing/features/feature_cube.cpp
 #include "platform/jsonio.h"
-#include "feature_cube.h"
+#include "operators/features/feature_cube.h"
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 

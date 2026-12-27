@@ -4,8 +4,8 @@
 #pragma once
 
 #include "data/raster_grid_compat.h"
-#include "processing/contracts/scientific_contracts.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/scientific_contracts.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <processing/qgsprocessingalgorithm.h>
 #include <qgscoordinatereferencesystem.h>
@@ -120,13 +120,13 @@ inline double declaredNumericOffset( GDALDatasetH ds )
 /// @p declaredOffset is non-null it additionally reports the stored-space
 /// SICNU_NUMERIC_OFFSET that belongs with the declared scale (#1740):
 /// physical = ( stored - offset ) / scale.
-inline sicnu::processing::contracts::NumericDomainContract numericDomainFromLayer(
+inline sicnu::contracts::NumericDomainContract numericDomainFromLayer(
   const QgsRasterLayer *layer, const float *const *bands, int bandCount, size_t pixelCount,
   double *declaredOffset = nullptr )
 {
-  using sicnu::processing::contracts::defaultUnitDomain;
-  using sicnu::processing::contracts::domainFromDeclaredScale;
-  using sicnu::processing::contracts::domainFromMaxAbsSample;
+  using sicnu::contracts::defaultUnitDomain;
+  using sicnu::contracts::domainFromDeclaredScale;
+  using sicnu::contracts::domainFromMaxAbsSample;
 
   if ( declaredOffset )
     *declaredOffset = 0.0;
@@ -191,7 +191,7 @@ inline sicnu::processing::contracts::NumericDomainContract numericDomainFromLaye
 }
 
 inline void applyNumericDomain( std::vector<float> &buf,
-                                const sicnu::processing::contracts::NumericDomainContract &domain )
+                                const sicnu::contracts::NumericDomainContract &domain )
 {
   if ( !domain.isDnScale() )
     return;

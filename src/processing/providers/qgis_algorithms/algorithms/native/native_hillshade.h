@@ -14,8 +14,8 @@
 #include <qgsprocessingcontext.h>
 #include <qgsprocessingfeedback.h>
 
-#include "algorithms/terrain_analysis.h"
-#include "processing/algorithms/math_utils.h"
+#include "operators/algorithms/terrain_analysis.h"
+#include "operators/algorithms/math_utils.h"
 
 #include <QFile>
 

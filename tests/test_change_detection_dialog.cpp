@@ -22,7 +22,7 @@
 #include <qgsrasterlayer.h>
 
 #include "app/dialogs/change_detection_dialog.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 namespace
 {

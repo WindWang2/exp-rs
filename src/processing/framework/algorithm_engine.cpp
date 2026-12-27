@@ -11,7 +11,7 @@
 #include "providers/otb_tools/provider.h"
 #include "providers/qgis_algorithms/provider.h"
 #include "providers/generic_cli/provider.h"
-#include "processing/tools/tool_path_manager.h"
+#include "operators/framework/tool_path_manager.h"
 
 namespace sicnu {
 

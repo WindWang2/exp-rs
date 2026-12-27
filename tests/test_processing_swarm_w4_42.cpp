@@ -34,13 +34,13 @@ TEST_CASE( "W4-42 atmospheric calibration rejects unknown methods", "[w4-42][pro
 {
   requireSourceContract( "src/processing/algorithms/atmospheric_correction.cpp",
     { "method != Method::DnToRadiance", "Method::Dos1", "Method::Dos2" } );
-  requireSourceContract( "src/processing/algorithms/atmospheric_correction.h",
+  requireSourceContract( "src/operators/algorithms/atmospheric_correction.h",
     { "Negative values are clamped to 0" } );
 }
 
 TEST_CASE( "W4-42 band math lexer is ASCII-safe and register overflow is rejected", "[w4-42][processing][source-contract]" )
 {
-  requireSourceContract( "src/processing/algorithms/band_math_ast.h",
+  requireSourceContract( "src/operators/algorithms/band_math_ast.h",
     { "isAsciiDigit", "isAsciiAlpha", "isAsciiSpace", "registerOverflow" } );
   requireSourceContract( "src/processing/algorithms/band_math_simd.cpp",
     { "registerOverflow", "ptrdiff_t" } );
@@ -92,7 +92,7 @@ TEST_CASE( "W4-42 mosaic contracts are bounded, mutable for OGR, and neutral wit
     { "cornersX", "double xs[4]", "ct->Transform( 4, xs, ys )" } );
   requireSourceContract( "src/processing/algorithms/mosaic_quality.cpp",
     { "result.score = 0.5" } );
-  requireSourceContract( "src/processing/algorithms/mosaic_balancing.h",
+  requireSourceContract( "src/operators/algorithms/mosaic_balancing.h",
     { "naming every", "scene is rejected rather than silently keeping identity" } );
 }
 

@@ -11,11 +11,11 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/brdf_normalization.h"
-#include "processing/algorithms/satellite_products.h"
-#include "processing/algorithms/solar_geometry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "operators/algorithms/brdf_normalization.h"
+#include "operators/algorithms/satellite_products.h"
+#include "operators/algorithms/solar_geometry.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <gdal.h>
 

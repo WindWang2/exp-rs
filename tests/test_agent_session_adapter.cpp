@@ -12,7 +12,7 @@
 #include "agent_loop/scientific_agent_session.h"
 #include "agent/tools/agent_session_adapter.h"
 #include "agent/harness/harness_verification.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QTemporaryDir>
 

@@ -1,8 +1,8 @@
 // src/processing/algorithms/spectral_hybrid_similarity.cpp — SID-SAM hybrid
-#include "spectral_hybrid_similarity.h"
+#include "operators/algorithms/spectral_hybrid_similarity.h"
 
-#include "spectral_classification.h"
-#include "spectral_wavelength.h"
+#include "operators/algorithms/spectral_classification.h"
+#include "operators/algorithms/spectral_wavelength.h"
 
 #include <algorithm>
 #include <cmath>

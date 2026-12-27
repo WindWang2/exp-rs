@@ -6,20 +6,20 @@
 #include "data/band_role.h"
 #include "geospatial/util/resource_uri.h"
 #include "operators/framework/rs_json_params.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"  // jsonValueFromQJson (arch-debt-layer2: header moved here from processing/framework)
+#include "data/scientific_contracts.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/satellite_products.h"
-#include "processing/algorithms/spectral_indices.h"
-#include "processing/algorithms/math_utils.h"
+#include "operators/algorithms/satellite_products.h"
+#include "operators/algorithms/spectral_indices.h"
+#include "operators/algorithms/math_utils.h"
 
-#include "processing/algorithms/temporal/temporal_band_roles.h"
-#include "processing/contracts/scientific_contracts.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/temporal/temporal_band_roles.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "data/raster_grid_compat.h"
-#include "processing/gdal/gdal_grid_compat.h"
-#include "processing/gdal/gdal_multiband_block_stream.h" // GdalStreamingOutput + Tile
+#include "data/raster/gdal_grid_compat.h"
+#include "data/raster/gdal_multiband_block_stream.h" // GdalStreamingOutput + Tile
 
 #include "platform/portable.h" // UTF-8 <-> fs::path boundary (ACP-safe on Windows)
 #include <qgsdatasourceresolver.h>
@@ -259,7 +259,7 @@ Json::Value runSpectralIndexCore(const std::string& defaultIndex,
     const bool indexNeedsScale =
         (indexName == "EVI" || indexName == "SAVI" || indexName == "MSAVI" ||
          indexName == "EVI2" || indexName == "BAI");
-    sicnu::processing::contracts::NumericDomainContract numericDomain;
+    sicnu::contracts::NumericDomainContract numericDomain;
     double declaredScale = 0.0;
     bool hasDeclaredScale = false;
     if (void *datasetHandle = ds.dataset()) {
@@ -373,13 +373,13 @@ Json::Value runSpectralIndexCore(const std::string& defaultIndex,
         hasDeclaredScale = true;
     }
     if (!indexNeedsScale) {
-        numericDomain = sicnu::processing::contracts::defaultUnitDomain();
+        numericDomain = sicnu::contracts::defaultUnitDomain();
         // Ratio indices: the scale cancels in (a-b)/(a+b), but a NON-ZERO
         // offset does NOT (#1755) — BandSources still subtract it, and the
         // resolvedBy marker says which case ran.
         numericDomain.resolvedBy = QStringLiteral("not-needed-ratio-index");
     } else if (hasDeclaredScale) {
-        numericDomain = sicnu::processing::contracts::domainFromDeclaredScale(declaredScale);
+        numericDomain = sicnu::contracts::domainFromDeclaredScale(declaredScale);
     }
     // (The no-declared-scale branch runs below, after the participating
     // bands are resolved — the probe samples exactly those bands.)
@@ -534,12 +534,12 @@ Json::Value runSpectralIndexCore(const std::string& defaultIndex,
             }
         }
         if (observedMaxAbs > 0.0) {
-            numericDomain = sicnu::processing::contracts::domainFromMaxAbsSample(observedMaxAbs);
+            numericDomain = sicnu::contracts::domainFromMaxAbsSample(observedMaxAbs);
         } else {
             // No finite probe evidence: keep the unit default but say so —
             // a silent unit assumption on a DN scene corrupts the constants
             // (adversarial review FINDING).
-            numericDomain = sicnu::processing::contracts::defaultUnitDomain();
+            numericDomain = sicnu::contracts::defaultUnitDomain();
             context.logWarning("Numeric-domain probe found no finite samples; "
                                "assuming unit reflectance for " + indexName +
                                ". Declare SICNU_NUMERIC_SCALE if this raster is "

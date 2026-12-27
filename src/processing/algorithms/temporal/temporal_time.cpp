@@ -1,5 +1,5 @@
 // src/processing/algorithms/temporal/temporal_time.cpp
-#include "temporal_time.h"
+#include "operators/algorithms/temporal/temporal_time.h"
 
 #include <QDate>
 #include <QDateTime>

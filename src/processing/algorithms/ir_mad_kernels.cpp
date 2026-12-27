@@ -1,5 +1,5 @@
 // ir_mad_kernels.cpp — see ir_mad_kernels.h
-#include "ir_mad_kernels.h"
+#include "operators/algorithms/ir_mad_kernels.h"
 
 #include <algorithm>
 #include <cmath>

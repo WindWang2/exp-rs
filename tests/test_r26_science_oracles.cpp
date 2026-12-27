@@ -45,8 +45,8 @@
 #include "rs_training_data_extraction.h"
 
 #include "processing/algorithms/change_detector.h"
-#include "processing/algorithms/image_enhancement.h"
-#include "processing/algorithms/portable_random.h"
+#include "operators/algorithms/image_enhancement.h"
+#include "operators/algorithms/portable_random.h"
 #include "processing/algorithms/trend_analysis.h"
 
 #include "operators/framework/rs_operator_context.h"

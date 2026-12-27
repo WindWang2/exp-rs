@@ -18,7 +18,7 @@
 #include "jobs/job_types.h"
 #include "operators/framework/rs_operator_registry.h"
 #include "processing/framework/task_center.h"
-#include "processing/tools/tool_path_manager.h"
+#include "operators/framework/tool_path_manager.h"
 
 #include <qgsapplication.h>
 #include <qgslayertree.h>

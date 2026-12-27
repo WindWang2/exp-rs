@@ -1,9 +1,9 @@
 // src/processing/algorithms/temporal/temporal_collection.cpp
 #include "platform/jsonio.h"
-#include "temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
 
 #include "spatiotemporal_contracts.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QDateTime>
 #include <QFile>

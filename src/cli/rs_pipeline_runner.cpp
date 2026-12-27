@@ -6,11 +6,11 @@
 #include "platform/jsonio.h"
 
 #include "processing/framework/task_center.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "workflow/workflow_definition.h"
 #include "workflow/workflow_run_coordinator.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "workflow/workflow_types.h"
 #include "workflow/placeholder_grammar.h"
 // swarm-review WFC-2: one SICNU_PIPELINE_TIMEOUT_SEC policy shared with the

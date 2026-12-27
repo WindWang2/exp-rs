@@ -11,10 +11,10 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/endmember_analysis.h"
-#include "processing/algorithms/spectral_hybrid_similarity.h"
-#include "processing/algorithms/spectral_local_rx.h"
-#include "processing/algorithms/spectral_sparse_unmixing.h"
+#include "operators/algorithms/endmember_analysis.h"
+#include "operators/algorithms/spectral_hybrid_similarity.h"
+#include "operators/algorithms/spectral_local_rx.h"
+#include "operators/algorithms/spectral_sparse_unmixing.h"
 
 using namespace SpectralLocalRx;
 using namespace SpectralSparseUnmixing;

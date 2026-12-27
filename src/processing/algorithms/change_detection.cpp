@@ -1,8 +1,8 @@
 // src/processing/algorithms/change_detection.cpp — Change detection algorithms
-#include "change_detection.h"
-#include "math_utils.h"
-#include "ir_mad_kernels.h"
-#include "primitives/morphology.h"
+#include "operators/algorithms/change_detection.h"
+#include "operators/algorithms/math_utils.h"
+#include "operators/algorithms/ir_mad_kernels.h"
+#include "operators/algorithms/primitives/morphology.h"
 #include "primitives/raster_histogram.h"
 #include "core/sicnu_logging.h"
 #include "framework/input_validator.h"

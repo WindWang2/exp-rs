@@ -7,8 +7,8 @@
 
 #include <QCoreApplication>
 
-#include "processing/algorithms/temporal/temporal_fit.h"
-#include "processing/algorithms/temporal/temporal_gapfill.h"
+#include "operators/algorithms/temporal/temporal_fit.h"
+#include "operators/algorithms/temporal/temporal_gapfill.h"
 
 #include <cmath>
 #include <limits>

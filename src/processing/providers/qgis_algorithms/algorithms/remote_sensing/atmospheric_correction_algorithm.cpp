@@ -1,8 +1,8 @@
 // src/processing/providers/qgis_algorithms/algorithms/remote_sensing/atmospheric_correction_algorithm.cpp
 #include "atmospheric_correction_algorithm.h"
 
-#include "../../../../algorithms/atmospheric_correction.h"
-#include "../../../../algorithms/radiometric_calibration.h"
+#include "operators/algorithms/atmospheric_correction.h"
+#include "operators/algorithms/radiometric_calibration.h"
 
 #include <processing/qgsprocessingparameters.h>
 #include <processing/qgsprocessingoutputs.h>

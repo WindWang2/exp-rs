@@ -2,7 +2,7 @@
 // cumulative viewshed and horizon profiles against independent closed-form
 // truths (flat plane, linear ridge, cone horizon formula).
 
-#include "processing/algorithms/terrain_viewshed.h"
+#include "operators/algorithms/terrain_viewshed.h"
 #include "synthetic_terrain_dem.h"
 
 #include <catch2/catch_approx.hpp>

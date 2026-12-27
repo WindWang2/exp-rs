@@ -1,9 +1,9 @@
 // src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp
 #include "band_math_algorithm.h"
 
-#include "../../../../algorithms/band_math.h"
-#include "../../../../algorithms/band_math_simd.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/band_math.h"
+#include "operators/algorithms/band_math_simd.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "processing/gdal/staged_raster_output.h"
 
 #include <processing/qgsprocessingparameters.h>

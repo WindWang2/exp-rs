@@ -7,7 +7,7 @@
 #include "operators/otb/otb_svm_classification_operator.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
-#include "processing/tools/tool_path_manager.h"
+#include "operators/framework/tool_path_manager.h"
 
 #include <json/json.h>
 

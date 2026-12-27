@@ -12,11 +12,11 @@
 #include <QCoreApplication>
 #include <QDate>
 
-#include "processing/algorithms/temporal/temporal_fit.h"
-#include "processing/algorithms/temporal/temporal_fusion.h"
-#include "processing/algorithms/temporal/temporal_gapfill.h"
-#include "processing/algorithms/temporal/temporal_irregular.h"
-#include "processing/algorithms/temporal/temporal_stream.h"
+#include "operators/algorithms/temporal/temporal_fit.h"
+#include "operators/algorithms/temporal/temporal_fusion.h"
+#include "operators/algorithms/temporal/temporal_gapfill.h"
+#include "operators/algorithms/temporal/temporal_irregular.h"
+#include "operators/algorithms/temporal/temporal_stream.h"
 
 #include <cmath>
 #include <limits>

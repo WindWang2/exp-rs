@@ -21,7 +21,7 @@
 #include "app/widgets/histogram_stretch_widget.h"
 #include "app/widgets/histogram_widget.h"
 #include "support/bounded_wait.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <array>
 #include <cmath>

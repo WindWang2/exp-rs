@@ -4,10 +4,10 @@
 #include "rs_change_streaming.h"
 
 #include "operators/framework/rs_operator_error.h"
-#include "processing/algorithms/change_detection.h"
-#include "processing/algorithms/math_utils.h"
-#include "processing/algorithms/ir_mad_kernels.h"
-#include "processing/gdal/gdal_cell_geometry.h"
+#include "operators/algorithms/change_detection.h"
+#include "operators/algorithms/math_utils.h"
+#include "operators/algorithms/ir_mad_kernels.h"
+#include "data/raster/gdal_cell_geometry.h"
 
 #include <QCryptographicHash>
 #include <QFile>

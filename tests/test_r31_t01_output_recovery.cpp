@@ -37,7 +37,7 @@
 #include "operators/framework/chunked_run.h"
 #include "operators/framework/rs_operator_context.h"
 #include "processing/framework/output_committer.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using sicnu::operators::ChunkedOutputCommitSpec;
 using sicnu::operators::ChunkedRunOptions;

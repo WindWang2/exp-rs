@@ -2,8 +2,8 @@
 #include "dialog_utils.h"
 #include <QStyle>
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_grid_compat.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_grid_compat.h"
 #include "data/raster_grid_compat.h"
 
 #include <QApplication>

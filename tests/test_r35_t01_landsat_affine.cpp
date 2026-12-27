@@ -16,8 +16,8 @@
 
 #include <gdal.h>
 
-#include "processing/algorithms/satellite_products.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/satellite_products.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <array>
 #include <cmath>

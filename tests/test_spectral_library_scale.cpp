@@ -7,7 +7,7 @@
 // Deterministic LCG fixtures: entry values and query values are generated
 // from a fixed linear congruential generator so failures are reproducible.
 
-#include "processing/algorithms/spectral_library.h"
+#include "operators/algorithms/spectral_library.h"
 #include "processing/algorithms/spectral_library_scale.h"
 
 #include <catch2/catch_approx.hpp>

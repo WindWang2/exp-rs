@@ -6,7 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/fusion_quality_report.h"
+#include "operators/algorithms/fusion_quality_report.h"
 
 #include <json/json.h>
 

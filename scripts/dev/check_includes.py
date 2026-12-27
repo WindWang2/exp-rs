@@ -290,6 +290,7 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
     src_root = repo / "src"
     sites: list[dict] = []
     pair_counts: dict[tuple[str, str], int] = {}
+    cross_records: list[dict] = []
     unmapped_targets: dict[str, int] = {}
     public_unknown = unmapped_includers = cross = family_internal = 0
     for f in sorted(src_root.rglob("*")):
@@ -339,6 +340,8 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
                 continue  # intra-module
             cross += 1
             pair_counts[(mf, mt)] = pair_counts.get((mf, mt), 0) + 1
+            cross_records.append({"file": rel, "header": trel,
+                                  "from_module": mf, "to_module": mt})
             if mt in UPSTREAM_ALL_PUBLIC:
                 continue
             if header_is_public(trel, by_name[mt], modules):
@@ -348,6 +351,7 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
     return {
         "sites": sites,
         "pair_counts": pair_counts,
+        "cross_records": cross_records,
         "cross_module_includes": cross,
         "unmapped_includer_directives": unmapped_includers,
         "unowned_family_internal": family_internal,
@@ -357,30 +361,49 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
     }
 
 
-def direction_check(registry: dict, pair_counts: dict[tuple[str, str], int]) -> dict:
+def direction_check(registry: dict, records: list[dict],
+                    waiver_for=None) -> dict:
     """Judge include direction from the registry's `layers` (arch-debt-layer2
     autonomy default: a lower layer must not include a higher one, and a
-    same-layer include pair is a violation when it is bidirectional).
-    Upstream vendored modules have no layer rank of their own and are skipped
-    (their includes were already excluded from visibility judgement)."""
+    same-layer include is a violation when the reverse include also exists).
+    Upstream vendored modules are skipped (no rank of their own). Each
+    violating record may be waived by a `--deferred` entry matching on
+    (site file, header) — the same instrument and staleness rules as the
+    privacy gate, so deferred direction debt stays visible and self-expiring."""
     layers = {m["name"]: m["layer"] for m in registry.get("modules", [])}
+    pair_dirs: dict[tuple[str, str], set[tuple[str, str]]] = {}
     upward: list[dict] = []
     bidirectional: list[dict] = []
-    for (a, b), n in sorted(pair_counts.items()):
+    waived: list[dict] = []
+    for r in records:
+        a, b = r["from_module"], r["to_module"]
         if a in UPSTREAM_ALL_PUBLIC or b in UPSTREAM_ALL_PUBLIC:
-            continue  # vendored upstream is all-public and outside the ranking
+            continue
+        if a not in layers or b not in layers:
+            continue
         if layers[b] > layers[a]:
-            upward.append({"from": a, "to": b, "directives": n,
-                           "layer_from": layers[a], "layer_to": layers[b]})
-        elif layers[a] == layers[b] and (b, a) in pair_counts:
-            bidirectional.append({"from": a, "to": b, "directives": n,
-                                  "reverse": pair_counts[(b, a)]})
+            kind = "upward"
+        elif layers[a] == layers[b]:
+            if r.get("reverse_exists"):
+                kind = "bidirectional"
+            else:
+                continue
+        else:
+            continue
+        item = {**r, "layer_from": layers[a], "layer_to": layers[b], "kind": kind}
+        w = waiver_for(r) if waiver_for else None
+        if w is not None and w.get("reason"):
+            waived.append({**item, "reason": str(w["reason"])})
+        else:
+            (upward if kind == "upward" else bidirectional).append(item)
     return {
         "ok": not upward and not bidirectional,
-        "upward_includes": sum(u["directives"] for u in upward),
-        "bidirectional_pairs": len(bidirectional),
+        "upward_includes": len(upward),
+        "bidirectional_includes": len(bidirectional),
+        "waived_sites": len(waived),
         "upward": upward,
         "bidirectional": bidirectional,
+        "waived": waived,
     }
 
 
@@ -419,23 +442,34 @@ def evaluate(repo: Path, registry: dict, waivers: list[dict]) -> dict:
             deferred.append({**s, "reason": str(w["reason"])})
         else:
             active.append(s)
-    # A waiver that no longer covers a real site is stale: left in place it
-    # would silently cover a future regression at the same spot.
+    # Same-layer records need to know whether the reverse include exists
+    # (bidirectional pair rule) before direction judgement.
+    pair_keys = scanned.get("pair_counts", {})
+    records = []
+    for r in scanned.get("cross_records", []):
+        a, b = r["from_module"], r["to_module"]
+        r = dict(r)
+        r["reverse_exists"] = (b, a) in pair_keys
+        records.append(r)
+    direction = direction_check(registry, records, waiver_for)
+    # A waiver that no longer covers a real site (privacy OR direction) is
+    # stale: left in place it would silently cover a future regression at
+    # the same spot.
     live = {(d["file"], d["header"]) for d in deferred}
+    live |= {(d["file"], d["header"]) for d in direction["waived"]}
     stale = [w for w in waivers if (w.get("site"), w.get("header")) not in live]
 
     by_pair: dict[tuple[str, str], int] = {}
     for s in active:
         key = (s["from_module"], s["to_module"])
         by_pair[key] = by_pair.get(key, 0) + 1
-    direction = direction_check(registry, scanned.get("pair_counts", {}))
     return {
         "ok": not active and not stale and direction["ok"],
         "cross_module_private_includes": len(active),
         "waived_sites": len(deferred),
         "stale_waivers": len(stale),
         "unmapped_files": unmapped,
-        **{k: v for k, v in scanned.items() if k not in ("sites", "pair_counts")},
+        **{k: v for k, v in scanned.items() if k not in ("sites", "pair_counts", "cross_records")},
         "pairs": [{"from": a, "to": b, "directives": n}
                   for (a, b), n in sorted(by_pair.items(), key=lambda kv: (-kv[1], kv[0]))],
         "sites": active,
@@ -461,14 +495,15 @@ def _summary(result: dict) -> list[str]:
              for s in result["stale"]]
     direction = result.get("direction") or {}
     if direction:
-        text += [f"direction: upward_includes={direction['upward_includes']} "
-                 f"bidirectional_pairs={direction['bidirectional_pairs']} "
-                 f"ok={direction['ok']}"]
-        text += [f"  upward: {u['from']} (L{u['layer_from']}) -> {u['to']} (L{u['layer_to']}): "
-                 f"{u['directives']} directive(s)" for u in direction["upward"][:25]]
-        text += [f"  bidirectional same-layer pair: {b['from']} <-> {b['to']} "
-                 f"({b['directives']} + {b['reverse']} directive(s))"
-                 for b in direction["bidirectional"][:25]]
+        text += [f"direction: upward={direction['upward_includes']} "
+                 f"bidirectional={direction['bidirectional_includes']} "
+                 f"waived={direction['waived_sites']} ok={direction['ok']}"]
+        text += [f"  upward: {u['file']}:{u.get('line', '?')} {u['from_module']} (L{u['layer_from']}) -> "
+                 f"{u['to_module']} (L{u['layer_to']}) via {u['header']}" for u in direction["upward"][:25]]
+        text += [f"  bidirectional: {b['file']}:{b.get('line', '?')} {b['from_module']} <-> {b['to_module']} "
+                 f"via {b['header']}" for b in direction["bidirectional"][:25]]
+        text += [f"  direction deferred: {d['file']} -> {d['header']}: {d['reason']}"
+                 for d in direction["waived"]]
     return text
 
 

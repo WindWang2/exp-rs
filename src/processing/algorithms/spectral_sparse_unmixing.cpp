@@ -1,7 +1,7 @@
 // src/processing/algorithms/spectral_sparse_unmixing.cpp — FISTA sparse unmixing
-#include "spectral_sparse_unmixing.h"
+#include "operators/algorithms/spectral_sparse_unmixing.h"
 
-#include "spectral_classification.h"
+#include "operators/algorithms/spectral_classification.h"
 
 #include <algorithm>
 #include <cmath>

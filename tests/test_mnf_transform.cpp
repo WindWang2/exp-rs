@@ -24,7 +24,7 @@
 #include <random>
 #include <vector>
 
-#include "processing/algorithms/mnf_transform.h"
+#include "operators/algorithms/mnf_transform.h"
 
 using Catch::Approx;
 using namespace MnfTransform;

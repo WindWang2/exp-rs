@@ -18,8 +18,8 @@
 #include "data/asset_types.h"
 #include "data/data_manager.h"
 #include "processing/framework/tool_call_dispatcher.h"
-#include "processing/framework/json_params_converter.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/framework/json_params_converter.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <qgsapplication.h>
 #include <qgscoordinatereferencesystem.h>

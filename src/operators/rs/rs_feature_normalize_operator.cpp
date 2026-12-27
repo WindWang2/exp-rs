@@ -8,8 +8,8 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "geospatial/util/atomic_fs.h"
-#include "processing/features/feature_cube.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/features/feature_cube.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "geospatial/util/atomic_fs.h"
 
 #include <gdal.h>

@@ -15,8 +15,8 @@
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/tile_inference_engine.h"
 
-#include "processing/framework/resource_estimation.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/framework/resource_estimation.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QFileInfo>
 

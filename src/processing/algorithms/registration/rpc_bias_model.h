@@ -19,7 +19,7 @@
 // estimate plus aggregate statistics for the quality report.
 #pragma once
 
-#include "registration_types.h"
+#include "operators/algorithms/registration/registration_types.h"
 
 #include <QString>
 #include <array>

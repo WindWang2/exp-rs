@@ -2,10 +2,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/fusion_quality_report.h"
-#include "processing/algorithms/image_fusion.h"
-#include "processing/algorithms/math_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/fusion_quality_report.h"
+#include "operators/algorithms/image_fusion.h"
+#include "operators/algorithms/math_utils.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <json/json.h>
 
@@ -332,7 +332,7 @@ TEST_CASE( "Gram-Schmidt: nodata preserved", "[fusion]" )
     REQUIRE( result[0][2] != NODATA ); // valid pixel stays valid
 }
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include <QTemporaryDir>
 #include <QFile>
 #include <gdal.h>

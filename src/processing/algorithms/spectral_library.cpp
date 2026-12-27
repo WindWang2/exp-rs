@@ -1,8 +1,8 @@
 // src/processing/algorithms/spectral_library.cpp — spectral library domain
-#include "spectral_library.h"
+#include "operators/algorithms/spectral_library.h"
 
-#include "spectral_classification.h"
-#include "spectral_resampling.h"
+#include "operators/algorithms/spectral_classification.h"
+#include "operators/algorithms/spectral_resampling.h"
 
 #include <QFile>
 #include <QJsonArray>

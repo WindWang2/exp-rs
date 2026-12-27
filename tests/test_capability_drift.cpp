@@ -15,6 +15,7 @@
 //      spectral_index operator.
 
 #include <catch2/catch_approx.hpp>
+#include "operators/framework/rs_operator.h"  // complete type: this TU creates/destroys RSOperator instances (arch-debt-layer2 fwd-decl in plugin_interface.h)
 #include <catch2/catch_test_macros.hpp>
 
 #include "agent/data_platform_tools.h"

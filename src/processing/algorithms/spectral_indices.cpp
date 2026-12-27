@@ -1,7 +1,7 @@
 // src/processing/algorithms/spectral_indices.cpp — Spectral index implementations
-#include "spectral_indices.h"
-#include "math_utils.h"
-#include "processing/algorithms/nodata_utils.h"
+#include "operators/algorithms/spectral_indices.h"
+#include "operators/algorithms/math_utils.h"
+#include "operators/algorithms/nodata_utils.h"
 #include "core/sicnu_logging.h"
 #include "framework/input_validator.h"
 

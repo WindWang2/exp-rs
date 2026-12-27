@@ -1,8 +1,8 @@
 // spectral_workbench_panel.cpp — Spectral Workbench 11 endmember/library panel
 #include "spectral_workbench_panel.h"
 
-#include "processing/algorithms/endmember_analysis.h"
-#include "processing/algorithms/spectral_table.h"
+#include "operators/algorithms/endmember_analysis.h"
+#include "operators/algorithms/spectral_table.h"
 
 #include <QLabel>
 #include <QLineEdit>

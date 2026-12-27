@@ -14,7 +14,7 @@
 #include <QDate>
 #include <QVector>
 
-#include "processing/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
 
 namespace sicnu::app
 {

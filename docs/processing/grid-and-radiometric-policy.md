@@ -11,7 +11,7 @@
 
 All multi-input operators preflight their inputs through the shared service:
 
-- `sicnu::processing::gridFromDataset` (`src/processing/gdal/gdal_grid_compat.h`)
+- `sicnu::processing::gridFromDataset` (`src/data/raster/gdal_grid_compat.h`)
   builds a `sicnu::data::RasterGrid` (CRS, geotransform, size, per-band NoData).
 - `sicnu::data::compareGrids` classifies the difference and returns typed
   issues with `blocking` severity and human-readable messages.
@@ -80,7 +80,7 @@ Policy:
    magnitude and falsely flipped unit-reflectance scenes into DN scale,
    collapsing the additive-constant indices). Inventing sentinel constants
    inside operators is review-rejected; sentinel resolution lives in
-   `src/processing/algorithms/nodata_utils.h` (declared metadata only). The
+   `src/operators/algorithms/nodata_utils.h` (declared metadata only). The
    removed re-probing block in `rs_spectral_index_operator.cpp` is the
    canonical regression. Enforced by `tests/test_scientific_defects_9.cpp`
    and `tests/test_semantic_drift_9.cpp`.

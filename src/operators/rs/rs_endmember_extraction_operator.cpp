@@ -7,11 +7,11 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/endmember_extraction.h"
-#include "processing/algorithms/portable_random.h"
-#include "processing/algorithms/spectral_table.h"
-#include "processing/algorithms/spectral_wavelength.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/endmember_extraction.h"
+#include "operators/algorithms/portable_random.h"
+#include "operators/algorithms/spectral_table.h"
+#include "operators/algorithms/spectral_wavelength.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QDateTime>
 #include <QString>

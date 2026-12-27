@@ -1,7 +1,7 @@
 #include "cli_tool_discovery.h"
-#include "tool_path_manager.h"
+#include "operators/framework/tool_path_manager.h"
 
-#include "framework/runtime_paths.h"
+#include "operators/framework/runtime_paths.h"
 
 #include <QCoreApplication>
 #include <QDir>

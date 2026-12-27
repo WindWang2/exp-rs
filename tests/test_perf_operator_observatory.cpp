@@ -36,9 +36,9 @@
 #include "support/qt_lifecycle.h"
 
 #include "processing/framework/task_center.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 #include "jobs/job_engine.h"
 #include "data/data_manager.h"
 #include "data/data_asset.h"

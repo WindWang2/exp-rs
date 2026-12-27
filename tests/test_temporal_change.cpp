@@ -3,8 +3,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/temporal/temporal_change.h"
-#include "processing/algorithms/temporal/temporal_fit.h"
+#include "operators/algorithms/temporal/temporal_change.h"
+#include "operators/algorithms/temporal/temporal_fit.h"
 
 #include <QDate>
 

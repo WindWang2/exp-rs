@@ -1,6 +1,6 @@
 // spectral_spatial_fusion.cpp — see spectral_spatial_fusion.h for contracts.
 
-#include "spectral_spatial_fusion.h"
+#include "operators/algorithms/spectral_spatial_fusion.h"
 
 #include <algorithm>
 #include <cmath>

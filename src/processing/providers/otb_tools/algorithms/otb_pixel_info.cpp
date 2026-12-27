@@ -1,6 +1,6 @@
 // src/processing/providers/otb_tools/algorithms/otb_pixel_info.cpp
 #include "otb_pixel_info.h"
-#include "tools/tool_path_manager.h"
+#include "operators/framework/tool_path_manager.h"
 
 #include <processing/qgsprocessingparameters.h>
 #include <processing/qgsprocessingoutputs.h>

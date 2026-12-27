@@ -28,9 +28,9 @@
 #include "data/asset_types.h"
 #include "data/collection_types.h"
 #include "data/data_manager.h"
-#include "processing/algorithms/satellite_products.h"
+#include "operators/algorithms/satellite_products.h"
 #include "processing/framework/collection_import_service.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using sicnu::data::AssetCapabilities;
 using sicnu::data::AssetCapability;

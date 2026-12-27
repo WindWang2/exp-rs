@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "processing/gdal/gdal_error_handler.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QString>
 #include <QDir>

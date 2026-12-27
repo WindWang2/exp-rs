@@ -1,5 +1,5 @@
 // dense_linalg.cpp — see dense_linalg.h
-#include "dense_linalg.h"
+#include "operators/algorithms/primitives/dense_linalg.h"
 
 #include <algorithm>
 #include <cmath>

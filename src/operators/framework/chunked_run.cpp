@@ -10,7 +10,7 @@
 #include "runtime/exec/execution_governor.h"
 
 #include "platform/portable.h"
-#include "processing/framework/output_committer.h"
+#include "data/output_commit_seam.h"
 #include <QFile>
 #include <QFileInfo>
 

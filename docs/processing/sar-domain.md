@@ -4,7 +4,7 @@
 > by Scientific Algorithm Foundation 5.0 (Milestone D). Companions:
 > [grid-and-radiometric-policy.md](grid-and-radiometric-policy.md),
 > [validation-policy.md](validation-policy.md). Baseline SAR metadata keys
-> and domain math live in `src/processing/algorithms/sar/sar_metadata.h`.
+> and domain math live in `src/operators/algorithms/sar/sar_metadata.h`.
 
 ## 1. Dual-pol features (`rs:sar_dualpol_features`)
 

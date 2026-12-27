@@ -11,14 +11,14 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/primitives/connected_components.h"
-#include "processing/algorithms/primitives/distance_transform.h"
-#include "processing/algorithms/primitives/morphology.h"
-#include "processing/algorithms/primitives/window.h"
-#include "processing/framework/resource_estimation.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h" // GdalStreamingOutput
+#include "operators/algorithms/primitives/connected_components.h"
+#include "operators/algorithms/primitives/distance_transform.h"
+#include "operators/algorithms/primitives/morphology.h"
+#include "operators/algorithms/primitives/window.h"
+#include "operators/framework/resource_estimation.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h" // GdalStreamingOutput
 
 #include <QString>
 

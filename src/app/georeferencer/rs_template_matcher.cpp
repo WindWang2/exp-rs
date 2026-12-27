@@ -1,7 +1,7 @@
 #include "rs_template_matcher.h"
 
 #include "core/sicnu_logging.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include "qgscoordinatereferencesystem.h"
 #include "qgscoordinatetransform.h"

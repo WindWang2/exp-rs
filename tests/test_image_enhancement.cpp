@@ -1,8 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
-#include "processing/algorithms/image_enhancement.h"
-#include "processing/algorithms/band_tools.h"
-#include "processing/algorithms/nodata_utils.h"
+#include "operators/algorithms/image_enhancement.h"
+#include "operators/algorithms/band_tools.h"
+#include "operators/algorithms/nodata_utils.h"
 #include "processing/algorithms/chunked_processor.h"
 #include <QThread>
 #include <atomic>
@@ -164,9 +164,9 @@ TEST_CASE("ChunkedProcessor respects the maxThreads cap", "[enhancement][chunked
 // The full-frame ImageEnhancement kernels are the oracle.
 // ---------------------------------------------------------------------------
 
-#include "processing/algorithms/image_enhancement_streaming.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "operators/algorithms/image_enhancement_streaming.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <QTemporaryDir>
 #include <QString>

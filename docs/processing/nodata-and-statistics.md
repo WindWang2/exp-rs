@@ -16,7 +16,7 @@
    implementation of that normalization, exercised by tests; production paths
    currently re-inline it rather than calling it).
 2. **Declared sentinel resolution is centralized** in
-   `src/processing/algorithms/nodata_utils.h`:
+   `src/operators/algorithms/nodata_utils.h`:
    - `bandNoDataSentinel(ds, band)` → the declared sentinel cast to float, NaN
      when the band declares no finite sentinel.
    - `isNoDataValue(v, sentinel)` → NaN is always invalid; a declared sentinel

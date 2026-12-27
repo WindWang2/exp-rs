@@ -12,7 +12,7 @@
 #include "operators/gdal/gdal_reproject_operator.h"
 #include "operators/gdal/gdal_clip_operator.h"
 #include "operators/gdal/gdal_polygonize_operator.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 #include <cpl_string.h>

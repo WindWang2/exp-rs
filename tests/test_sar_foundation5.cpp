@@ -5,8 +5,8 @@
 // surface-normal contract from sar_terrain_geometry.h (flat ground ⇒ local
 // incidence == declared incidence; a 45° slope facing a 45° look is grazing).
 
-#include "processing/algorithms/sar/sar_dualpol.h"
-#include "processing/algorithms/sar/sar_terrain_geometry.h"
+#include "operators/algorithms/sar/sar_dualpol.h"
+#include "operators/algorithms/sar/sar_terrain_geometry.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -23,7 +23,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using namespace sicnu::sar;
 

@@ -1,7 +1,7 @@
 // src/processing/algorithms/sar/sar_polsar.cpp — PolSAR decomposition
 // kernels. Model conventions are defined (and pinned by tests) in
 // sar_polsar.h; this file implements exactly those matrices.
-#include "sar_polsar.h"
+#include "operators/algorithms/sar/sar_polsar.h"
 
 #include "sar_hermitian3.h"
 

@@ -30,7 +30,7 @@
 #include "data/data_manager.h"
 #include "data/virtual_raster_recipe.h"
 #include "geospatial/convert/raster_convert.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QApplication>
 #include <qgsapplication.h>

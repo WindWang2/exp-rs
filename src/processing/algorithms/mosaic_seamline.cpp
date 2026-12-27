@@ -1,5 +1,5 @@
 // mosaic_seamline.cpp — F15 Package C implementation (ADR 0163).
-#include "mosaic_seamline.h"
+#include "operators/algorithms/mosaic_seamline.h"
 
 #include <algorithm>
 #include <cmath>

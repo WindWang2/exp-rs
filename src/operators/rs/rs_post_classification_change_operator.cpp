@@ -8,10 +8,10 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/post_classification.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_cell_geometry.h"
-#include "processing/gdal/gdal_grid_compat.h"
+#include "operators/algorithms/post_classification.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_cell_geometry.h"
+#include "data/raster/gdal_grid_compat.h"
 #include "rs_partial_output_guard.h"
 
 #include <QString>

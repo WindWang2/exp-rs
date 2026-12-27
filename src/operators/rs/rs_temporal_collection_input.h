@@ -19,8 +19,8 @@
 // the component that rejects them — never a silent guess.
 #pragma once
 
-#include "processing/algorithms/temporal/temporal_collection.h"
-#include "processing/algorithms/temporal/temporal_preflight.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_preflight.h"
 
 #include <json/json.h>
 

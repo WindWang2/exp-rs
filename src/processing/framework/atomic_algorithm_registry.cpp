@@ -2,6 +2,7 @@
 #include "atomic_algorithm_registry.h"
 #include "agent_tool_call_exporter.h"
 #include "provider_algorithm_adapter.h"
+#include "operators/framework/rs_atomic_provider.h"
 
 #include <qgsapplication.h>
 #include <processing/qgsprocessingregistry.h>
@@ -14,22 +15,37 @@
 
 namespace sicnu::processing {
 
-static std::function<void(AtomicAlgorithmRegistry&)> sRsOperatorProvider;
+static sicnu::operators::RsOperatorEnumerator sRsOperatorProvider;
 
-// setRsOperatorProvider writes this from whatever thread registered the
+// setAtomicAlgorithmProvider writes this from whatever thread registered the
 // operator library; initialize/reset/the ctor read it. The std::function
-// itself is not atomic. Copy under the lock, invoke outside it — the
-// callback re-enters registerAdapter and takes mMutex.
+// itself is not atomic. Copy under the lock, invoke outside it — wrapping
+// re-enters registerAdapter and takes mMutex.
 static std::mutex &rsOperatorProviderMutex()
 {
   static std::mutex mutex;
   return mutex;
 }
 
-static std::function<void(AtomicAlgorithmRegistry&)> copyRsOperatorProvider()
+static sicnu::operators::RsOperatorEnumerator copyRsOperatorProvider()
 {
   std::lock_guard<std::mutex> lock( rsOperatorProviderMutex() );
   return sRsOperatorProvider;
+}
+
+// Pulls the operator layer's enumerator and wraps each RSOperator in the
+// registry's RsOperatorAdapter (the wrapping moved here from the operator
+// layer in arch-debt-layer2). No-op while no provider is registered.
+static void applyRsOperatorProvider( AtomicAlgorithmRegistry &registry )
+{
+  if ( const auto provider = copyRsOperatorProvider() )
+  {
+    for ( auto &op : provider() )
+    {
+      if ( !op ) continue;
+      registry.registerAdapter( std::make_shared<RsOperatorAdapter>( std::move( op ) ) );
+    }
+  }
 }
 
 AtomicAlgorithmRegistry& AtomicAlgorithmRegistry::instance()
@@ -51,22 +67,9 @@ void AtomicAlgorithmRegistry::initialize()
   // library has registered its provider — regardless of static-init ordering
   // between this library and the operators library. Called from
   // AlgorithmEngine::initialize() (app startup) and by tests via reset().
-  // Provider callbacks re-enter registerAdapter() (same mMutex): never hold
-  // the lock across them.
-  if ( const auto provider = copyRsOperatorProvider() )
-    provider( *this );
-}
-
-void AtomicAlgorithmRegistry::setRsOperatorProvider( std::function<void(AtomicAlgorithmRegistry&)> provider )
-{
-  // Only store the provider here: the callback re-enters registerAdapter()
-  // which takes mMutex, and some callers (initialize(), reset()) may be
-  // invoked with a lock already held on another thread or path. Populating
-  // happens on the next initialize()/reset() — findAdapter never invokes
-  // the provider (population via the ctor is what makes a bare test
-  // registry resolve rs:* ids).
-  std::lock_guard<std::mutex> lock( rsOperatorProviderMutex() );
-  sRsOperatorProvider = std::move( provider );
+  // Wrapping re-enters registerAdapter() (same mMutex): never hold the
+  // lock across it.
+  applyRsOperatorProvider( *this );
 }
 
 void AtomicAlgorithmRegistry::reset()
@@ -76,13 +79,12 @@ void AtomicAlgorithmRegistry::reset()
     mAdapters.clear();
   }
 
-  // Provider callbacks re-enter registerAdapter() (same mMutex): never hold
-  // the lock across them. The #707 deadlock was the eager provider call in
-  // setRsOperatorProvider() (reachable while the caller already held the
-  // lock); that call is gone — population happens only here and in
-  // initialize(), both lock-free at the call site.
-  if ( const auto provider = copyRsOperatorProvider() )
-    provider( *this );
+  // Wrapping re-enters registerAdapter() (same mMutex): never hold the
+  // lock across it. The #707 deadlock was the eager provider call in the
+  // setter (reachable while the caller already held the lock); that call
+  // is gone — population happens only here and in initialize(), both
+  // lock-free at the call site.
+  applyRsOperatorProvider( *this );
 }
 
 void AtomicAlgorithmRegistry::registerAdapter( AtomicAlgorithmAdapterPtr adapter )
@@ -173,8 +175,23 @@ size_t AtomicAlgorithmRegistry::adapterCount() const
 
 void AtomicAlgorithmRegistry::registerBuiltinRsOperators()
 {
-  if ( const auto provider = copyRsOperatorProvider() )
-    provider( *this );
+  applyRsOperatorProvider( *this );
 }
 
 } // namespace sicnu::processing
+
+namespace sicnu::operators {
+
+void setAtomicAlgorithmProvider( RsOperatorEnumerator provider )
+{
+  // Only store the provider here: wrapping re-enters registerAdapter()
+  // which takes mMutex, and some callers (initialize(), reset()) may be
+  // invoked with a lock already held on another thread or path. Populating
+  // happens on the next initialize()/reset() — findAdapter never invokes
+  // the provider (population via the ctor is what makes a bare test
+  // registry resolve rs:* ids).
+  std::lock_guard<std::mutex> lock( sicnu::processing::rsOperatorProviderMutex() );
+  sicnu::processing::sRsOperatorProvider = std::move( provider );
+}
+
+} // namespace sicnu::operators

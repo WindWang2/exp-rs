@@ -238,7 +238,7 @@ def check_pi_bridge_domains(repo: Path) -> list[dict]:
 
 
 def check_contract_snapshots(repo: Path, build_dir: Path) -> list[dict]:
-    tool = build_dir / "src/contracts/contract_inventory"
+    tool = build_dir / "src/cli/contract_inventory"
     if not tool.is_file():
         return [{
             "step": "contract_inventory --check",

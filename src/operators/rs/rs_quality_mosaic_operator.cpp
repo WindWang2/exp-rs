@@ -7,14 +7,14 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/fusion_quality_report.h"
-#include "processing/algorithms/mosaic_balancing.h"
-#include "processing/algorithms/mosaic_blend.h"
-#include "processing/algorithms/mosaic_plan.h"
-#include "processing/algorithms/mosaic_quality.h"
-#include "processing/algorithms/mosaic_seamline.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/framework/resource_estimation.h"
+#include "operators/algorithms/fusion_quality_report.h"
+#include "operators/algorithms/mosaic_balancing.h"
+#include "operators/algorithms/mosaic_blend.h"
+#include "operators/algorithms/mosaic_plan.h"
+#include "operators/algorithms/mosaic_quality.h"
+#include "operators/algorithms/mosaic_seamline.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "operators/framework/resource_estimation.h"
 
 #include <QFile>
 #include <QString>

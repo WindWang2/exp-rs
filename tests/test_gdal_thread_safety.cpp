@@ -1,7 +1,7 @@
 // tests/test_gdal_thread_safety.cpp — TDD for GDAL init thread safety
 #include <catch2/catch_test_macros.hpp>
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <thread>
 #include <vector>

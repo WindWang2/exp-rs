@@ -6,8 +6,8 @@
 // detection operators).
 #pragma once
 
-#include "processing/algorithms/temporal/temporal_collection.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QFile>
 #include <QString>

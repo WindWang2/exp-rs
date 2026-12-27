@@ -36,7 +36,6 @@ add_library(sicnu_processing SHARED
     # Foundation 6.0: canonical scientific contracts resolved once per
     # raster/dataset and passed explicitly to streaming kernels (never
     # re-derived per tile).
-    contracts/scientific_contracts.cpp
 
     gdal/gdal_dataset_wrapper.cpp
     gdal/gdal_grid_compat.cpp
@@ -192,7 +191,6 @@ add_library(sicnu_processing SHARED
     framework/provider_algorithm_adapter.cpp
     framework/atomic_algorithm_registry.cpp
     framework/algorithm_search.cpp
-    framework/json_params_converter.h
     framework/tool_call_dispatcher.cpp
     framework/python_algorithm_adapter.cpp
     framework/python_processing_provider_adapter.cpp

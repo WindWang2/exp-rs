@@ -1,9 +1,9 @@
 // src/processing/algorithms/sar/sar_temporal_events.cpp — real acquisition-
 // time semantics for multi-temporal SAR. Contract: sar_temporal_events.h.
-#include "sar_temporal_events.h"
+#include "operators/algorithms/sar/sar_temporal_events.h"
 
-#include "sar_metadata.h"
-#include "sar_temporal.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/sar/sar_temporal.h"
 
 #include <algorithm>
 #include <cmath>

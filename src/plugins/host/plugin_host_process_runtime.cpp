@@ -5,6 +5,7 @@
 
 #include "plugin_host_protocol.h"
 #include "plugin_host_proxies.h"
+#include "operators/framework/rs_operator.h"  // complete type: this TU invokes operator factories (arch-debt-layer2 fwd-decl in plugin_interface.h)
 
 #include "exprs/ipc_frame.h"
 #include "exprs/plugin_capabilities.h"

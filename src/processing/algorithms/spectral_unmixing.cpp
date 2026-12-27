@@ -1,7 +1,7 @@
 // src/processing/algorithms/spectral_unmixing.cpp — linear spectral unmixing
-#include "spectral_unmixing.h"
-#include "processing/algorithms/primitives/dense_linalg.h"
-#include "processing/algorithms/endmember_extraction.h"
+#include "operators/algorithms/spectral_unmixing.h"
+#include "operators/algorithms/primitives/dense_linalg.h"
+#include "operators/algorithms/endmember_extraction.h"
 
 #include <algorithm>
 #include <cmath>

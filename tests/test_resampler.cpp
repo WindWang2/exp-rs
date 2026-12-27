@@ -5,7 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "processing/algorithms/resampler.h"
+#include "operators/algorithms/resampler.h"
 
 #include <cmath>
 #include <limits>
