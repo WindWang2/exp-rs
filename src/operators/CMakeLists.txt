@@ -10,6 +10,7 @@ add_library(sicnu_operators_core STATIC
     framework/rs_operator_context.cpp
     framework/rs_operator_error.cpp
     framework/rs_param_validation.cpp
+    framework/rs_progress_callback.cpp
 )
 # BUILD_INTERFACE keeps in-tree consumption unchanged; INSTALL_INTERFACE makes
 # the leaf exportable as part of the ExpRS SDK package (src/sdk/CMakeLists.txt).
@@ -35,7 +36,6 @@ endif()
 set_target_properties(sicnu_operators_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(SICNU_OPERATORS_SOURCES
-    framework/rs_progress_callback.cpp
     framework/rs_schema.cpp
     framework/rs_operator.cpp
     framework/rs_operator_registry.cpp
@@ -45,9 +45,6 @@ set(SICNU_OPERATORS_SOURCES
     framework/model_catalog.cpp
     framework/artifact_digest.cpp
     framework/chunked_run.cpp
-    # ADR 0218: the single SHA-256 (platform/digest) compiled in — keeps the
-    # artifact digest Qt-free without growing a downstream link.
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     runtime/python_environment.cpp
     runtime/python_script_operator.cpp
     runtime/python_environments.qrc

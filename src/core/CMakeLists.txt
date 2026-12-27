@@ -2984,9 +2984,6 @@ set_target_properties(sicnu_core PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 # Embedded-Python plugin hosting: PluginHost pulls in PythonPluginHost and the
 # headless ProjectContext/AppInterface seam (mirrors the app/CLI/test wiring).
 if(SICNU_EMBED_PYTHON)
-  target_sources(sicnu_core PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/app/python/sicnu_app_interface.cpp
-  )
   target_compile_definitions(sicnu_core PRIVATE SICNU_EMBED_PYTHON=1)
   target_link_libraries(sicnu_core PUBLIC
     sicnu_python_isolated

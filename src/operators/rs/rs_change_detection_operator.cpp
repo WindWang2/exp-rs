@@ -10,7 +10,7 @@
  ***************************************************************************/
 #include "rs_change_detection_operator.h"
 
-#include "core/radiometric_state.h"
+#include "platform/radiometric_vocabulary.h"
 #include "data/raster_grid_compat.h"
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_context.h"

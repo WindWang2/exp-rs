@@ -20,7 +20,6 @@ set(SICNU_GEOSPATIAL_SOURCES
     util/url_redaction.cpp
     util/time_normalization.cpp
     # ADR 0218: the repository's single SHA-256 (compiled in; no new link).
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     remote/offline_gate.cpp
     remote/offline_gate.h
     remote/remote_identity_token.cpp
@@ -91,6 +90,7 @@ target_include_directories(sicnu_geospatial PUBLIC
 
 target_link_libraries(sicnu_geospatial PUBLIC
     GDAL::GDAL
+    Sicnu::Platform
 )
 
 # Redirect-controlling egress transport (#1456): libcurl is already a

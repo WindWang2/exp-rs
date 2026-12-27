@@ -9,6 +9,7 @@
 #include "geospatial/cog/cog_validator.h"
 #include "geospatial/convert/raster_convert.h"
 #include "geospatial/raster/raster_reader.h"
+#include "geospatial/stac/publish/stac_item_writer.h"
 #include "platform/portable.h"
 #include "processing/framework/output_retention.h"
 
@@ -36,6 +37,35 @@ namespace sicnu::outputs
 {
 
 namespace fs = std::filesystem;
+
+namespace
+{
+
+const bool kStacArchiveVerifierRegistered = []() {
+    sicnu::geo::registerStacArchiveColdCopyVerifier(
+        []( const ArchiveLedger &ledger,
+            const std::string &executionId,
+            const std::string &assetId,
+            std::string &errorOut ) -> bool {
+            const std::optional<ArchiveLedgerEntry> archivedEntry =
+                findArchiveEntry( ledger, executionId, assetId );
+            if ( !archivedEntry )
+            {
+                errorOut = "archived record has no ledger entry — cold copy unresolvable";
+                return false;
+            }
+            const ColdCopyStatus cold = verifyColdCopy( ledger, *archivedEntry );
+            if ( !cold.present || !cold.verified )
+            {
+                errorOut = "archived source failed verification: " + cold.error;
+                return false;
+            }
+            return true;
+        } );
+    return true;
+}();
+
+} // namespace
 
 namespace
 {

@@ -17,7 +17,7 @@
 #pragma once
 
 #include "application_language.h"
-#include "app_paths.h"
+#include "processing/framework/runtime_paths.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -154,7 +154,7 @@ inline QStringList guideSearchRoots( const QString &language )
 
   // AppPaths resolves the source tree / install prefix root; keep its docs/
   // directory as the last chance so in-tree development still works.
-  const QString resolved = AppPaths::resolveDataPath(
+  const QString resolved = sicnu::processing::resolveRuntimeDataPath(
     QStringLiteral( "docs/" ) + guideDocumentName( language ) );
   roots.append( QFileInfo( resolved ).absolutePath() );
   return roots;

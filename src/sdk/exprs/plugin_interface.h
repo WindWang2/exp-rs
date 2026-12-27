@@ -34,8 +34,11 @@
 #include <string>
 #include <vector>
 
-#include "operators/framework/rs_operator.h"
 #include "exprs/version.h"
+
+namespace sicnu::operators {
+class RSOperator;
+}
 
 namespace exprs {
 
