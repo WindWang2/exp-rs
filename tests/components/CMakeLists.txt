@@ -45,7 +45,10 @@ add_executable(test_phase8_assembly
 )
 target_include_directories(test_phase8_assembly PRIVATE
     ${CMAKE_SOURCE_DIR}/src
-    ${SICNU_FEATURE_FLAGS_GENERATED_DIR}
+    # SicnuFeatureFlags.cmake sets SICNU_FEATURE_FLAGS_GENERATED_DIR only in
+    # the src/plugins directory scope (where domain_assembly consumes it);
+    # tests/components is outside that scope, so use the generated path.
+    ${CMAKE_BINARY_DIR}/generated
 )
 target_link_libraries(test_phase8_assembly PRIVATE
     sicnu_runtime

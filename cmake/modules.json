@@ -1275,7 +1275,18 @@
         "workbench/mission_runtime_store.h"
       ],
       "targets": [
-        "sicnu_geo_rs_shell"
+        "sicnu_geo_rs_shell",
+        "rs_app_shell_core",
+        "rs_app_shell_workbench",
+        "rs_app_shell_dialogs",
+        "rs_app_shell_maptools",
+        "rs_app_shell_widgets",
+        "rs_app_shell_shell",
+        "rs_app_shell_editing",
+        "rs_app_shell_workflow",
+        "rs_app_shell_pipeline",
+        "rs_app_shell_studio",
+        "rs_app_shell_teaching"
       ],
       "depends_on": [
         "agent",
