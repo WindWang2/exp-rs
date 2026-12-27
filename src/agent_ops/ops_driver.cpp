@@ -100,7 +100,7 @@ Json::Value scanRestartHazards(const std::string &directory, ResumeReconciler &r
             continue;
         const std::string stem = it->path().stem().string();
         auto recon = reconciler.reconcileFile(directory, stem);
-        if (recon.ok && !recon.resumable && recon.duplicateSubmitRisk)
+        if (recon.duplicateSubmitRisk)
         {
             Json::Value entry(Json::objectValue);
             entry["session_id"] = stem;
