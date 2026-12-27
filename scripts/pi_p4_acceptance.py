@@ -637,7 +637,6 @@ def probe_host(root: Path, managed_root: Path, build_dir: Path) -> dict:
         "binaries": {
             "gui_delivery": _first_executable([tests_dir / "test_python_agent_gui_delivery"]),
             "visible_rows": _first_executable([tests_dir / "test_pi_p5_visible_rows"]),
-            "native_conversation": _first_executable([tests_dir / "test_native_conversation_runtime"]),
             "surface_mcp_host": _first_executable(
                 [os.environ.get("EXP_RS_MCP_BIN", ""), tests_dir / "surface_mcp_host"]),
             "test_agent_tool_host": _first_executable([tests_dir / "test_agent_tool_host"]),
@@ -1404,7 +1403,7 @@ def _run_visible_suite(context: dict) -> dict:
         context["runner_cache"][cache_key] = result
         return result
 
-    artifact_root = context["artifact_dir"] / "visible-suite"
+    artifact_root = context["artifact_dir"] / f"visible-suite-{context['row']}"
     if artifact_root.exists():
         shutil.rmtree(artifact_root)
     artifact_root.mkdir(parents=True, exist_ok=True)
@@ -1611,7 +1610,8 @@ def run_acceptance_row(row_id: str, args: argparse.Namespace, repo_root: Path) -
         check = {"id": definition["id"], "subitem": definition["subitem"], "title": definition["title"],
                  "status": result["status"], "evidence_level": definition["evidence_level"],
                  "evidence_anchor": result.get("evidence_anchor") or "row runner",
-                 "detail": result.get("detail", ""), "negative": definition["negative"]}
+                 "detail": result.get("detail", ""), "negative": definition["negative"],
+                 "input_fingerprint": _check_input_fingerprint(definition, host, managed_root)}
         if result.get("exit_code") is not None:
             check["exit_code"] = result["exit_code"]
         if result.get("duration_s") is not None:
@@ -1636,8 +1636,8 @@ def run_acceptance_row(row_id: str, args: argparse.Namespace, repo_root: Path) -
               "setup": setup,
               "checks": checks}
     report_path = artifact_dir / f"{row_id}.json"
-    _write_artifact(report_path, json.dumps(report, indent=2, ensure_ascii=False) + "\n", repo_root)
     report["report_anchor"] = _artifact_anchor(report_path, repo_root)
+    _write_artifact(report_path, json.dumps(report, indent=2, ensure_ascii=False) + "\n", repo_root)
 
     results_path = repo_root / ROW_RESULTS_REL
     existing = {}
@@ -1758,7 +1758,7 @@ def run_visible_fact_negative_experiment(row_id: str, check_id: str, repo_root: 
     definition = next((item for item in definitions.get(row_id, []) if item["id"] == check_id), None)
     if definition is None or definition["negative"]["kind"] != "oracle-mutation":
         raise ValueError(f"unknown oracle-mutation check {row_id}/{check_id}")
-    artifact_root = repo_root / ROW_REPORT_DIR_REL / "visible-suite"
+    artifact_root = repo_root / ROW_REPORT_DIR_REL / f"visible-suite-{row_id}"
     facts = {}
     for path in sorted(artifact_root.glob("visible-facts-*.json")):
         language = path.stem.removeprefix("visible-facts-")
@@ -1810,8 +1810,8 @@ def run_visible_fact_negative_experiment(row_id: str, check_id: str, repo_root: 
               "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     artifact_dir = repo_root / "build-logs/pi-acceptance/negative"
     record_path = artifact_dir / f"{row_id}-{check_id}-{mutation}.json"
-    _write_artifact(record_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", repo_root)
     record["record_anchor"] = _artifact_anchor(record_path, repo_root)
+    _write_artifact(record_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", repo_root)
     return record
 
 
@@ -1873,7 +1873,6 @@ def run_harness_negative_experiment(row_id: str, check_id: str, repo_root: Path,
               "evidence_anchor": anchor,
               "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     record_path = artifact_dir / f"{row_id}-{check_id}-{definition['negative']['mutation']}-empty-evidence.json"
-    _write_artifact(record_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", repo_root)
     record["record_anchor"] = _artifact_anchor(record_path, repo_root)
     _write_artifact(record_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", repo_root)
     return record
@@ -1929,11 +1928,90 @@ def run_copy_negative_experiment(row_id: str, check_id: str, repo_root: Path,
                   "sensitive": sensitive, "evidence_anchor": result.get("evidence_anchor"),
                   "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         record_path = artifact_dir / f"{row_id}-{check_id}-{negative['mutation']}.json"
-        _write_artifact(record_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", repo_root)
         record["record_anchor"] = _artifact_anchor(record_path, repo_root)
+        _write_artifact(record_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", repo_root)
         return record
     finally:
         shutil.rmtree(workspace, ignore_errors=True)
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _runner_binaries(runner: dict) -> list[str]:
+    if runner.get("kind") == "cpp-test":
+        return [runner["binary"]]
+    if runner.get("kind") == "visible-fact":
+        return ["visible_rows"]
+    if runner.get("kind") == "compound":
+        binaries: list[str] = []
+        for part in runner.get("runners", []):
+            binaries.extend(_runner_binaries(part))
+        return binaries
+    return []
+
+
+def _stat_token(path: Path) -> dict:
+    try:
+        stat = path.stat()
+    except OSError:
+        return {"path": str(path), "missing": True}
+    return {"path": str(path), "missing": False, "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns}
+
+
+def _check_input_fingerprint(definition: dict, host: dict, managed_root: Path) -> str:
+    """Fingerprint the inputs whose change invalidates a stored row result.
+
+    This is not a security boundary against a hostile editor (someone who can
+    edit evidence can edit the fingerprint too). It is the cheaper accidental-
+    staleness oracle: driver/test/script edits, binary relinks and stage
+    receipt changes all retire previously stored checks instead of letting
+    them promote the current matrix by inheritance.
+    """
+    runner = definition["runner"]
+    material = {"driver": _sha256_file(Path(__file__).resolve()),
+                "node_files": {}, "bridge_sources": {}, "binaries": {}, "receipts": {}}
+    node_files = sorted(set(_runner_node_files(runner)))
+    for file_name in node_files:
+        path = Path(file_name)
+        if not path.is_absolute():
+            path = Path(__file__).resolve().parents[1] / path
+        try:
+            material["node_files"][file_name] = _sha256_file(path)
+        except OSError:
+            material["node_files"][file_name] = "missing"
+    if any(file_name.startswith("pi/test/") for file_name in node_files):
+        for file_name in ("pi/mcp_bridge.ts", "pi/exp-rs-spatial.ts"):
+            path = Path(__file__).resolve().parents[1] / file_name
+            try:
+                material["bridge_sources"][file_name] = _sha256_file(path)
+            except OSError:
+                material["bridge_sources"][file_name] = "missing"
+    for binary in sorted(set(_runner_binaries(runner))):
+        path = host.get("binaries", {}).get(binary)
+        material["binaries"][binary] = _stat_token(Path(path)) if path else {"missing": True}
+    stages = host.get("stages") or {}
+    for key in ("sdk_receipt", "product_receipt"):
+        path = stages.get(key)
+        if path:
+            try:
+                material["receipts"][key] = _sha256_file(Path(path))
+            except OSError:
+                material["receipts"][key] = "missing"
+    python_receipt = managed_root / "python-runtime/share/sicnu-geo-rs/python-runtime.json"
+    if python_receipt.is_file():
+        try:
+            material["receipts"]["python_runtime"] = _sha256_file(python_receipt)
+        except OSError:
+            material["receipts"]["python_runtime"] = "missing"
+    canonical = json.dumps(material, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _stored_row_results(repo_root: Path) -> dict:
@@ -1947,8 +2025,8 @@ def _stored_row_results(repo_root: Path) -> dict:
     return payload.get("rows") or {}
 
 
-def attach_check_results(rows: list, repo_root: Path) -> None:
-    """Merge stored row-check outcomes into the additive checks[] matrix field."""
+def attach_check_results(rows: list, repo_root: Path, host: dict, managed_root: Path) -> None:
+    """Merge fresh row-check outcomes into the additive checks[] matrix field."""
     definitions = partial_row_check_definitions()
     stored = _stored_row_results(repo_root)
     for row in rows:
@@ -1960,12 +2038,20 @@ def attach_check_results(rows: list, repo_root: Path) -> None:
         checks = []
         for definition in definitions[row_id]:
             outcome = stored_checks.get(definition["id"])
-            if outcome:
+            current_fingerprint = _check_input_fingerprint(definition, host, managed_root)
+            if outcome and outcome.get("input_fingerprint") == current_fingerprint:
                 check = {"id": definition["id"], "subitem": definition["subitem"],
                          "title": definition["title"], "status": outcome["status"],
                          "evidence_level": definition["evidence_level"],
                          "evidence_anchor": outcome.get("evidence_anchor") or stored_row.get("report_anchor"),
                          "detail": outcome.get("detail", ""),
+                         "negative": definition["negative"]}
+            elif outcome:
+                check = {"id": definition["id"], "subitem": definition["subitem"],
+                         "title": definition["title"], "status": "not-executed",
+                         "evidence_level": definition["evidence_level"],
+                         "evidence_anchor": outcome.get("evidence_anchor") or stored_row.get("report_anchor"),
+                         "detail": "stored row evidence is stale because a driver/test/binary/stage input changed; rerun the row",
                          "negative": definition["negative"]}
             else:
                 check = {"id": definition["id"], "subitem": definition["subitem"],
@@ -2069,7 +2155,7 @@ def preflight_rows(host: dict) -> list:
             "row": "cancel_fault", "title": "取消/故障", "parent": None,
             "verdict": "partial", "evidence_level": "本机实跑（C++ 回归级）",
             "evidence_anchor": "build-logs/ctest-gate4-cpp.log",
-            "missing": [] if binaries["native_conversation"] is not None else
+            "missing": [] if binaries["test_native_conversation_runtime"] is not None else
             [{"kind": "binary", "name": "test_native_conversation_runtime", "remedy": _build_remedy("test_native_conversation_runtime")}],
         }
         visible_missing = gui_missing + (
@@ -2128,7 +2214,7 @@ def run_preflight(args: argparse.Namespace, repo_root: Path) -> int:
     managed_root = args.managed_root or (repo_root / "build-managed")
     host = probe_host(repo_root, managed_root, args.build_dir)
     rows = preflight_rows(host)
-    attach_check_results(rows, repo_root)
+    attach_check_results(rows, repo_root, host, managed_root)
     for row in rows:
         row["host_runnable"] = not row["missing"]
     for row in rows:

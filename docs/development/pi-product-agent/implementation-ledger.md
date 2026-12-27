@@ -344,14 +344,14 @@ Release 测试缓存原本关闭 `ENABLE_TESTS`，开启会改变共享 `qgsconf
 
 本 track 不改变默认后端、不升级 SDK、不使用 CI；所有结论来自本机命令。矩阵四个 GOAL 级 partial 组（矩阵中五个行 id：`default_enforcement`、`host_authority`、`approval`、`cancel_fault`、`regression`）现在有逐子项执行入口 `python scripts/pi_p4_acceptance.py --row <row>`，报告 schema `sicnu.pi-acceptance-row/1`，`--preflight --json` 把同一结果并入 `sicnu.pi-acceptance/1` 的向后兼容 `checks[]`。本机实跑结果：5/5、6/6、9/9、8/8、6/6 全部 passed，五行 verdict 均为 passed；这不是把旧静态 prose 改判，而是每行都有新命令、退出码与 `build-logs/pi-acceptance/rows/<row>.json` 锚点。`host_authority`/`regression` 的 visible 证据由真实 `RsJobPanel`、结果卡点击、画布渲染、双语错误弹窗和第二进程 reopen 组成；截图经过尺寸/通道/空白/重复内容 oracle，facts JSON 只投影布尔、标题、状态和进度，不带路径或模型文本。
 
-每个新增子项检查都有负向实验记录（`build-logs/pi-acceptance/negative/`，34/34 sensitive）：可复制 Node seam 用复制树真实变异（AuthContext/resource loader/endpoint validation/bridge wait-cancel/surface drift），visible facts/process-scan 用变异副本，已经包含敌意输入的原生 harness 用“同二进制 + 不匹配过滤器/不可能 Node 测试名”证明 acceptance parser 不会把空证据当 pass。截图 oracle 另有空白图与重复图两次实验，控制证据通过、变异证据失败。`python scripts/pi_p4_acceptance.py --negative <row>:<check>` 可单独重跑；exit 0 的含义是“变异被捕获”。
+每个新增子项检查都有负向实验记录（`build-logs/pi-acceptance/negative/`，34/34 sensitive）：可复制 Node seam 用复制树真实变异（AuthContext/resource loader/endpoint validation/bridge wait-cancel/surface drift），visible facts/process-scan 用变异副本，已经包含敌意输入的原生 harness 用“同二进制 + 不匹配过滤器/不可能 Node 测试名”证明 acceptance parser 不会把空证据当 pass。截图 oracle 另有空白图与重复图两次实验，控制证据通过、变异证据失败。行结果携带输入指纹并只在其与当前驱动/测试/二进制/stage receipt 一致时并入矩阵；visible suite 按行隔离。`python scripts/pi_p4_acceptance.py --negative <row>:<check>` 可单独重跑；exit 0 的含义是“变异被捕获”。
 
 四个 #2988 后续项均已闭合：
 
-1. `ActiveViewHost::displayAsset` 在成功入层并设置 extent 后统一调用 `targetCanvas->refresh()`；visible harness 删除了调用方补刷 workaround。新回归 `test_active_view_host_refresh` 先在未修源码上红（首次 render 未调度，exit 42），修复后绿，`ctest -R test_active_view_host_refresh -j1` 1/1 passed。
+1. `ActiveViewHost::displayAsset` 在成功入层并设置 extent 后统一调度画布刷新；画布指针以 `QPointer` 跨越 `addLayer` 的嵌套信号处理，避免对象提前销毁后的悬垂刷新。visible harness 删除了调用方补刷 workaround。新回归 `test_active_view_host_refresh` 先在未修源码上红（首次 render 未调度，exit 42），修复后绿，`ctest -R test_active_view_host_refresh -j1` 1/1 passed。
 2. Python runtime inventory 现在排除 `__pycache__`/`.pyc`；旧收据中的派生 bytecode 项按同一规则过滤，源文件与 payload 哈希不放宽。`tests/test_python_runtime_packaging.py` 22/22 OK，现有 stage `--verify-stage` exit 0；测试同时证明篡改源文件仍失败、运行时重写 bytecode 不使 stage 变脆。
 3. `pi/README.md` 的版本叙述更新为 r46 / 1.12.0；旧句 `r44 pins the current 1.11.0` 零命中。
-4. 两个发布探针表单的 release-build 预算改为宿主自适应：90 分钟基数 + load/free-memory 主导延长量，硬上限 150 分钟；reused/full build step 都记录 `budget_minutes`、`budget_base_minutes`、`budget_extension_minutes`、`host_load1`、`host_cpu_count`、`host_mem_available_mb`。`test_pi_p5_probe_schema` passed，静态字段比对 `missing_sh=[] missing_ps=[]`。
+4. 两个发布探针表单的 release-build 预算改为宿主自适应并真正执行上限：90 分钟基数 + load/free-memory 主导延长量，硬上限 150 分钟；Linux 在 deadline 终止 cmake/ninja 进程组，Windows 用 `taskkill /T /F` 终止进程树，不再是事后计时。reused/full build step 都记录 `budget_minutes`、`budget_base_minutes`、`budget_extension_minutes`、`host_load1`、`host_cpu_count`、`host_mem_available_mb`。`test_pi_p5_probe_schema` passed，静态字段比对 `missing_sh=[] missing_ps=[]`；报告中的 ZIP/截图/visible evidence 路径也统一 `<repo>`/`<home>` 去标识化。
 
 Windows 一键 lane 为 `scripts/dev/run_pi_windows_acceptance.ps1`：三 stage 准备/验证 → `pi_p5_release_probe.ps1` → `pi_p4_acceptance.py --preflight --json` 输出矩阵；探针退出码不被后续矩阵步骤吞掉。Linux 宿主无 pwsh，未冒充 Windows 实跑；静态/参数/顺序/ schema 断言 `STATIC_EXIT=0`，记录为 `verified-on: static`。
 

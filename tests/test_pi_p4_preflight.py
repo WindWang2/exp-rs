@@ -176,6 +176,30 @@ class PiP4PreflightTests(unittest.TestCase):
                 self.assertTrue(check["evidence_level"])
                 self.assertTrue(check["evidence_anchor"])
 
+    def test_stored_check_results_require_matching_input_fingerprint(self):
+        row_id = "default_enforcement"
+        definition = driver.partial_row_check_definitions()[row_id][0]
+        rows = [{"row": row_id, "verdict": "partial", "evidence_level": "test", "evidence_anchor": "old"}]
+        stored = {row_id: {"report_anchor": "report", "checks": [
+            {"id": definition["id"], "status": "passed", "evidence_anchor": "evidence", "detail": "fresh",
+             "input_fingerprint": "matching"}]}}
+        host = {"binaries": {}, "stages": None}
+        with patch.object(driver, "_stored_row_results", return_value=stored), \
+             patch.object(driver, "_check_input_fingerprint", return_value="matching"):
+            driver.attach_check_results(rows, ROOT, host, ROOT / "build-managed")
+        self.assertEqual(rows[0]["checks"][0]["status"], "passed")
+        # Only one of the row's checks is present in this focused fixture, so
+        # the row itself remains partial; the assertion target is freshness.
+        self.assertEqual(rows[0]["verdict"], "partial")
+
+        rows = [{"row": row_id, "verdict": "partial", "evidence_level": "test", "evidence_anchor": "old"}]
+        with patch.object(driver, "_stored_row_results", return_value=stored), \
+             patch.object(driver, "_check_input_fingerprint", return_value="changed"):
+            driver.attach_check_results(rows, ROOT, host, ROOT / "build-managed")
+        self.assertEqual(rows[0]["checks"][0]["status"], "not-executed")
+        self.assertIn("stale", rows[0]["checks"][0]["detail"])
+        self.assertEqual(rows[0]["verdict"], "partial")
+
     def test_secret_redaction_does_not_eat_task_identifiers(self):
         driver.REDACTIONS = driver.build_redactions()
         self.assertEqual(driver.scrub("gui-task-rows task_parameters"), "gui-task-rows task_parameters")

@@ -891,8 +891,18 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
                                   : QStringLiteral( "Add to Display" ) )
       && dialogText == ( chinese ? QStringLiteral( "无法将数据资产添加到当前视图。" )
                                  : QStringLiteral( "Cannot add the data assets to the current view." ) );
+  const auto treeItemVisible = []( QTreeWidgetItem *item ) {
+    for ( QTreeWidgetItem *current = item; current; current = current->parent() )
+    {
+      if ( current->isHidden() )
+        return false;
+    }
+    return item != nullptr;
+  };
+  const bool scriptRowVisible = treeItemVisible( scriptItem );
+  const bool environmentRowVisible = treeItemVisible( environmentItem );
   const QJsonObject scriptRowFacts{
-    { QStringLiteral( "row_visible" ), true },
+    { QStringLiteral( "row_visible" ), scriptRowVisible },
     { QStringLiteral( "title" ), scriptRow },
     { QStringLiteral( "status_text" ), scriptStatusText },
     { QStringLiteral( "progress_text" ), scriptProgressText },
@@ -902,7 +912,7 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
     { QStringLiteral( "detail_contains_output" ), detailContainsOutput },
     { QStringLiteral( "detail_contains_profile" ), detailContainsProfile } };
   const QJsonObject environmentRowFacts{
-    { QStringLiteral( "row_visible" ), true },
+    { QStringLiteral( "row_visible" ), environmentRowVisible },
     { QStringLiteral( "title" ), environmentRow },
     { QStringLiteral( "status_text" ), environmentStatusText },
     { QStringLiteral( "progress_text" ), environmentProgressText },

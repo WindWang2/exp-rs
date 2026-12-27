@@ -257,6 +257,14 @@ TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe 
     REQUIRE( sh.contains( QLatin1String( "| deidentify >" ) ) );
     REQUIRE( sh.contains( QLatin1String( "whole model-combobox interior is masked" ) ) );
     REQUIRE( ps1.contains( QLatin1String( "build_dir = $buildDirReport" ) ) );
+    // Report path fields are evidence too: ZIP, screenshot and visible
+    // evidence-dir values must pass through the same deidentification rule.
+    REQUIRE( sh.contains( QLatin1String( "ZIP_REPORT" ) ) );
+    REQUIRE( sh.contains( QLatin1String( "VISIBLE_EVIDENCE_REPORT" ) ) );
+    REQUIRE( sh.contains( QLatin1String( "report_path(path)" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "ConvertTo-ReportPath $zipPath $repoRoot" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "ConvertTo-ReportPath (Join-Path $visibleOut $_) $repoRoot" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "evidence_dir = (ConvertTo-ReportPath $visibleOut $repoRoot)" ) ) );
   }
 
   SECTION( "release-build budget is host-adaptive, bounded and reported in both forms" )
@@ -278,6 +286,12 @@ TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe 
     }
     REQUIRE( sh.contains( QLatin1String( "compute_build_budget" ) ) );
     REQUIRE( ps1.contains( QLatin1String( "Get-BuildBudget" ) ) );
+    // The cap is enforced while the build is running; a post-hoc elapsed-time
+    // message alone cannot satisfy the acceptance timeout contract.
+    REQUIRE( sh.contains( QLatin1String( "os.killpg" ) ) );
+    REQUIRE( sh.contains( QLatin1String( "sys.exit(124 if timed_out.is_set() else return_code)" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "Invoke-BudgetedBuild" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "taskkill.exe /PID" ) ) );
   }
 
   SECTION( "exit-code semantics are documented identically in both forms" )

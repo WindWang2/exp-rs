@@ -14,8 +14,10 @@ remedy 补什么，再跑对应行。**
 GOAL 的四个原 `partial` 组（矩阵中五个行 id）现在有逐子项执行入口：`python scripts/pi_p4_acceptance.py --row <name>`
 （`<name>` ∈ `default_enforcement` / `host_authority` / `approval` / `cancel_fault` / `regression`）。
 行报告写 `build-logs/pi-acceptance/rows/<name>.json`，`--preflight --json` 把同一结果并入矩阵
-`checks[]`。每个子项登记的负向实验可单独重跑：`python scripts/pi_p4_acceptance.py --negative <row>:<check>`；
-退出码 0 只表示“变异被检查捕获”，不表示被测产品行为成功。
+`checks[]`。结果与执行输入（驱动、Node 测试/桥接源、测试二进制 stat、stage receipts）绑定：任一输入变化后旧行结果不再继承提升 verdict，
+必须重跑 `--row`；这不是防伪边界，而是防止陈旧证据误继承。visible 套件按行隔离在
+`rows/visible-suite-<row>/`，跨行复制截图不能充当新证据。每个子项登记的负向实验可单独重跑：
+`python scripts/pi_p4_acceptance.py --negative <row>:<check>`；退出码 0 只表示“变异被检查捕获”，不表示被测产品行为成功。
 
 ## 0. 宿主分级与一次性准备
 

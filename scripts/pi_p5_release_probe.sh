@@ -200,6 +200,9 @@ write_report
 
 # ------------------------------------------------------------- build -------
 BUILD_STARTED=$SECONDS
+if ! command -v python3 >/dev/null 2>&1; then
+  fail_probe 'python3 is required to compute and enforce the host-adaptive release-build budget'
+fi
 eval "$(compute_build_budget)"
 CACHE_FILE="$BUILD_DIR/CMakeCache.txt"
 if [ "$SKIP_BUILD" -eq 1 ] && [ -f "$CACHE_FILE" ]; then
@@ -223,9 +226,65 @@ else
     -DENABLE_LTO=OFF \
       2>&1 | deidentify > "$OUT_DIR/probe-build-configure.log" \
     || fail_probe "release-package configure failed; see $OUT_DIR/probe-build-configure.log"
-  cmake --build "$BUILD_DIR" --target package -j2 \
-      2>&1 | deidentify > "$OUT_DIR/probe-build.log" \
-    || fail_probe "release-package build failed; see $OUT_DIR/probe-build.log"
+  # The adaptive budget is an enforcement boundary, not a post-hoc note:
+  # the Python driver puts cmake/ninja in their own process group, streams a
+  # deidentified log, and SIGTERM/SIGKILLs the whole group at the deadline.
+  python3 - "$BUILD_BUDGET_MINUTES" "$BUILD_DIR" "$OUT_DIR/probe-build.log" "$REPO_ROOT" <<'BUDGETED_BUILD_PY'
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+
+budget_minutes = int(sys.argv[1])
+build_dir = sys.argv[2]
+log_path = sys.argv[3]
+repo_root = sys.argv[4]
+timeout_s = budget_minutes * 60
+timed_out = threading.Event()
+
+proc = subprocess.Popen(
+    ["cmake", "--build", build_dir, "--target", "package", "-j2"],
+    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+
+def enforce_budget():
+    try:
+        proc.wait(timeout=timeout_s)
+        return
+    except subprocess.TimeoutExpired:
+        timed_out.set()
+    for sig, grace in ((signal.SIGTERM, 30), (signal.SIGKILL, 0)):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            return
+        if not grace:
+            return
+        try:
+            proc.wait(timeout=grace)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+
+threading.Thread(target=enforce_budget, daemon=True).start()
+with open(log_path, "w", encoding="utf-8", errors="replace") as log:
+    for raw in proc.stdout:
+        line = raw.decode("utf-8", "replace")
+        line = line.replace(repo_root, "<repo>")
+        line = re.sub(r"/home/[^/\s\"]+", "<home>", line)
+        log.write(line)
+    if timed_out.is_set():
+        log.write(f"[probe] release build exceeded its {budget_minutes} minute budget; process group terminated\n")
+return_code = proc.wait()
+sys.exit(124 if timed_out.is_set() else return_code)
+BUDGETED_BUILD_PY
+  BUILD_RC=$?
+  if [ "$BUILD_RC" -eq 124 ]; then
+    fail_probe "Release build exceeded its host-adaptive $BUILD_BUDGET_MINUTES minute budget; see $OUT_DIR/probe-build.log"
+  elif [ "$BUILD_RC" -ne 0 ]; then
+    fail_probe "release-package build failed; see $OUT_DIR/probe-build.log"
+  fi
   if budget_exceeded "$BUILD_STARTED" "$BUILD_BUDGET_MINUTES" 'Release build'; then fail_probe "$REASON"; fi
   STEP_BUILD="{\"mode\": \"full\", \"build_dir\": \"$(json_escape "$BUILD_DIR_REPORT")\", \"budget_minutes\": $BUILD_BUDGET_MINUTES, \"budget_base_minutes\": 90, \"budget_extension_minutes\": $BUILD_BUDGET_EXTENSION_MINUTES, \"host_load1\": $BUILD_HOST_LOAD1, \"host_cpu_count\": $BUILD_HOST_CPU_COUNT, \"host_mem_available_mb\": $BUILD_HOST_MEM_AVAILABLE_MB, \"exit_code\": 0}"
 fi
@@ -273,7 +332,8 @@ PY
 [ -f "$ZIP_PATH" ] || fail_probe "expected release ZIP was not created at $ZIP_PATH"
 [ -f "$ZIP_PATH.sha256" ] || fail_probe "expected release ZIP SHA-256 sidecar was not created at $ZIP_PATH.sha256"
 ZIP_BYTES=$(wc -c < "$ZIP_PATH" | tr -d ' ')
-STEP_STAGING="{\"exit_code\": 0, \"zip\": \"$(json_escape "$ZIP_PATH")\", \"sha256_sidecar\": true, \"zip_bytes\": $ZIP_BYTES}"
+ZIP_REPORT="$(printf '%s' "$ZIP_PATH" | deidentify)"
+STEP_STAGING="{\"exit_code\": 0, \"zip\": \"$(json_escape "$ZIP_REPORT")\", \"sha256_sidecar\": true, \"zip_bytes\": $ZIP_BYTES}"
 write_report
 
 # ---------------------------------------------------------- relocation -----
@@ -502,15 +562,18 @@ PY
       mkdir -p "$LANG_OUT"
       cp "$RELOC_ROOT/screenshots-sanitized/"*.png "$LANG_OUT/" || fail_probe "sanitized screenshot publish failed"
       SCREENSHOTS_JSON="$(
-        python3 -I -B - "$LANG_OUT" <<'PY'
-import json, sys
+        python3 -I -B - "$LANG_OUT" "$REPO_ROOT" <<'PY'
+import json, re, sys
 from pathlib import Path
 paths = sorted(Path(sys.argv[1]).glob("*.png"))
 expected = {"fourway-en-native.png", "fourway-en-pi.png",
             "fourway-zh_CN-native.png", "fourway-zh_CN-pi.png"}
 if {path.name for path in paths} != expected:
     raise RuntimeError("delivery did not produce the exact four-way screenshot inventory")
-print(json.dumps([str(path) for path in paths]))
+def report_path(path):
+    text = str(path).replace(sys.argv[2], "<repo>")
+    return re.sub(r"/home/[^/\s\"]+", "<home>", text)
+print(json.dumps([report_path(path) for path in paths]))
 PY
       )" || fail_probe "screenshot inventory failed"
       DELIVERY_OK=1
@@ -584,8 +647,8 @@ if budget_exceeded "$VISIBLE_STARTED" 15 'visible-row delivery'; then fail_probe
 if [ "$VISIBLE_RC" -eq 0 ]; then
   # Exact 12-image inventory (4 four-way + 8 visible), fail closed.
   SCREENSHOTS_JSON="$(
-    python3 -I -B - "$LANG_OUT" "$VISIBLE_EVIDENCE" <<'PY'
-import json, sys
+    python3 -I -B - "$LANG_OUT" "$VISIBLE_EVIDENCE" "$REPO_ROOT" <<'PY'
+import json, re, sys
 from pathlib import Path
 fourway = {path.name for path in sorted(Path(sys.argv[1]).glob("*.png"))}
 visible = {path.name for path in sorted(Path(sys.argv[2]).glob("*.png"))}
@@ -599,11 +662,15 @@ if fourway != expected_fourway:
 if visible != expected_visible:
     raise RuntimeError(f"visible rows did not produce the exact screenshot inventory: {sorted(visible)}")
 paths = sorted(Path(sys.argv[1]).glob("*.png")) + sorted(Path(sys.argv[2]).glob("*.png"))
-print(json.dumps([str(path) for path in paths]))
+def report_path(path):
+    text = str(path).replace(sys.argv[3], "<repo>")
+    return re.sub(r"/home/[^/\s\"]+", "<home>", text)
+print(json.dumps([report_path(path) for path in paths]))
 PY
   )" || fail_probe "screenshot inventory failed"
 fi
-STEP_VISIBLE_ROWS="{\"harness\": \"Visible P5 rows deliver, display and reopen through the product Pi backend\", \"exit_code\": $VISIBLE_RC, \"languages\": [\"en\", \"zh_CN\"], \"evidence_dir\": \"$(json_escape "$VISIBLE_EVIDENCE")\"}"
+VISIBLE_EVIDENCE_REPORT="$(printf '%s' "$VISIBLE_EVIDENCE" | deidentify)"
+STEP_VISIBLE_ROWS="{\"harness\": \"Visible P5 rows deliver, display and reopen through the product Pi backend\", \"exit_code\": $VISIBLE_RC, \"languages\": [\"en\", \"zh_CN\"], \"evidence_dir\": \"$(json_escape "$VISIBLE_EVIDENCE_REPORT")\"}"
 write_report
 
 # ---------------------------------------------------- acceptance rows ------

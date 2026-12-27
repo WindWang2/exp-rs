@@ -65,3 +65,24 @@
 - Fact: `bash scripts/local-gate.sh --fast ...` reached PASS for configure/build/ctest/node/words/github but failed translations with four messages in `QgsAbstractContentCache`/`QgsProjectStoredObjectManagerModel`. This track does not modify those sources, translation catalogs, `scripts/check_translation_freshness.py`, or `scripts/local-gate.sh`; the write scope also excludes all of those files.
 - Options: (a) edit translations/checker outside scope; (b) hide the failure with `--skip translations`; (c) record the failure verbatim as an out-of-scope blocker and do not claim the completion-gate line as met.
 - Taken: **c**. The exact command/exit and output are evidence. A skip is not substituted for the required full gate. This is a completion-gate exception that must be visible in PR_BODY rather than buried.
+
+## D13 — Stored row evidence is freshness-bound, not inherited indefinitely (2026-12-28)
+
+- Fact: Phase 6 adversarial review found that `row-check-results.json` could promote later preflight verdicts without any binding to the inputs that produced it.
+- Options: (a) accept timestamps only; (b) bind to git HEAD; (c) bind each check to the driver, Node/bridge sources, test-binary stat tokens and stage receipts.
+- Taken: **c**. git HEAD alone cannot represent uncommitted verification states and binary rebuilds; a malicious hand-editor is explicitly out of scope. The fingerprint is an accidental-staleness oracle: input drift retires the check to `not-executed` until `--row` is rerun. Visible suites are also row-scoped (`visible-suite-<row>`) so one row's copied artifacts cannot serve another row.
+
+## D14 — The adaptive release-build budget is enforced, not merely reported (2026-12-28)
+
+- Fact: the first adaptive-budget implementation still invoked `cmake --build` synchronously and only measured overrun afterward; adversarial review correctly classified that as an unbounded wait.
+- Taken: enforce the deadline in both probe forms. Linux uses a Python watchdog with `start_new_session` and `SIGTERM`/`SIGKILL` on the whole process group; Windows uses a timed `Process.WaitForExit` plus `taskkill /T /F`. The schema test statically locks both anchors. A direct fake-hanging-build mutation of the Linux watchdog exited 124 and left no child survivor. Configure/staging/delivery harnesses retain their prior step-specific post-hoc guards; converting every probe subprocess to a watchdog is outside this track's narrow probe write scope and is disclosed rather than hidden.
+
+## D15 — Probe report path fields are deidentified as a review fix (2026-12-28)
+
+- Fact: adversarial review found that pre-existing report fields (`zip`, screenshot paths, `evidence_dir`) could persist absolute repository/home paths even though the probe documented a no-user-directory evidence policy.
+- Taken: fix the leak in both probe forms as a Phase 7 review fix despite the narrow original write scope: the report keeps deidentified `<repo>`/`<home>` paths while operational paths remain local variables. Static schema assertions now lock the anchors.
+
+## D16 — Canvas lifetime hardening stays inside the permitted `displayAsset` seam (2026-12-28)
+
+- Fact: adversarial review found that the single added refresh call inherited a raw pointer captured before `addLayer`. The write scope permits only the `displayAsset` refresh fix, so broad view-lifecycle redesign is forbidden.
+- Taken: keep the change local to `displayAsset`: capture a `QPointer` before `addLayer`, use it for extent/refresh, and do not alter `openSource` or view ownership semantics. This is the minimum safe implementation of the mandated refresh, not a broader rendering redesign.

@@ -87,8 +87,13 @@ load/free-memory extension, hard-capped at 150 minutes. The build step records
 `budget_minutes`, `budget_base_minutes`, `budget_extension_minutes`,
 `host_load1`, `host_cpu_count` and `host_mem_available_mb` in both reused and
 full-build report payloads, so the chosen budget and the host readings are
-auditable. The cap is part of the schema contract; the adaptive calculation
-cannot become an unbounded wait.
+auditable. The cap is enforced while the build is running: the Linux form
+terminates the cmake/ninja process group at the deadline (direct watchdog
+mutation: fake hanging build -> exit 124), and the Windows form terminates the
+build process tree with `taskkill /T /F`. The schema test statically locks
+both enforcement paths; the adaptive calculation cannot become an unbounded
+wait. ZIP, screenshot and visible-evidence path fields in the report pass
+through the same `<repo>`/`<home>` deidentification rule as the build path.
 
 Host requirement, confirmed by re-review on 2026-12-09: the probe needs a
 Windows host with pwsh >= 7.4 and the MSVC toolchain. On a Linux host the
