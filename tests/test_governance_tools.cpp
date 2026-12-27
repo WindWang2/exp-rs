@@ -74,8 +74,11 @@ TEST_CASE( "Governance tools return bounded structured results", "[agent][govern
     {
         GovernedAsset a;
         a.assetId = QStringLiteral( "g-%1" ).arg( i );
+        // g-1 also carries an escaped "%23" in the path: the redacted locator
+        // must keep the escape intact — decoding it to '#' would corrupt the
+        // rest of the URL into a fragment for any consumer reusing the locator.
         a.canonicalSource = i == 1
-                                ? QStringLiteral( "https://203.0.113.10/scene.tif?X-Amz-Signature=%1&X-Amz-Expires=3600" )
+                                ? QStringLiteral( "https://203.0.113.10/scene%23part.tif?X-Amz-Signature=%1&X-Amz-Expires=3600" )
                                       .arg( inspectSecret )
                                 : QStringLiteral( "/data/%1.tif" ).arg( i );
         a.kind = QStringLiteral( "raster" );
@@ -160,7 +163,12 @@ TEST_CASE( "Governance tools return bounded structured results", "[agent][govern
         REQUIRE( out.output["sensor"].asString() == "L8" );
         const std::string locator = out.output["locator"].asString();
         REQUIRE( locator.find( inspectSecret.toStdString() ) == std::string::npos );
-        REQUIRE( locator.find( "203.0.113.10/scene.tif" ) != std::string::npos );
+        // The escaped "%23" survives redaction byte-for-byte: decoding it to
+        // '#' would turn the remainder of the URL into a fragment.
+        REQUIRE( locator.find( "203.0.113.10/scene%23part.tif" ) != std::string::npos );
+        REQUIRE( locator.find( "scene#part" ) == std::string::npos );
+        // Credential-shaped query values are still masked.
+        REQUIRE( locator.find( "X-Amz-Signature=***" ) != std::string::npos );
     }
 
     SECTION( "result:inspect exposes lifecycle and producer" )
