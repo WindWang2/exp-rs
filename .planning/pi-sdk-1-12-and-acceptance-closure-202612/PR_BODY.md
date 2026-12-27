@@ -54,12 +54,15 @@ Track `zcode/pi-sdk-1-12-and-acceptance-closure-202612` · 基线 `origin/master
 | preflight 自测 / 实跑 | 6/6 OK；12 行矩阵 JSON，exit 0 |
 | C++：schema / gate-4 battery / 四组合 / backend | 1/1、49/49（0 Skipped）、1/1、2/2 |
 | preflight（复核修复后） | unittest 8/8；`matrix.json` 12 行，结论与 EVIDENCE 矩阵一致 |
+| **rebase 后复验**（`origin/master@343362fdc4`，快速车道） | 重建受影响目标 273 步 0 error；gate-4 battery 50/50（0 Skipped）；backend 2/2；dev 四组合 1/1；Node 69/69（0 skipped）；r46 2/2；no_drift 4/4；打包 25/25；preflight 8/8；visible harness 四段 exit 0，八图与发布探针证据逐字节一致 |
+| `scripts/local-gate.sh --fast` | 补齐环境前置并预构建上游目标后：configure / build / ctest / node / words / github PASS；仅 `translations` 因上游 21 条未翻译字符串失败（#2847、#2820/#2822 等，非本 track）；`--skip translations` → exit 0（如实记录，脚本未改） |
 | **Linux 发布探针** `build-logs/pi-p5-final-57405d7e5e` | **exit 0，status passed**；四行 passed；12 图精确清单；Pi 1.12.0；探针目录 gate 字面脱敏扫描 0 命中、用户主目录路径 0 命中 |
 
 ### 如实披露的四起事故（均已修正并记入 DECISIONS）
 1. **D14** 探针 run 1 作废：rebase 与探针 configure 并发，生成树读到了上游内容（0 处本 track 目标）。终止、清目录、隔离留证；新增红线"探针运行期禁 rebase"。
 2. **D15** 发布构建 104 min 超出探针 90 min 预算守卫（构建本身成功、宿主争用）。**未放宽守卫**；以 `--skip-build` 续跑同一完成态构建（报告 `build.mode=reused`）。完成态发布构建仅一次。
 3. **D17** 首轮探针 passed 之后**自查发现空证据**：四张画布截图字节相同的白底、标题截图无任务行。重做 harness（真实面板、渲染等待、逐格 oracle），旧证据集作废保留。
+**证据来源**：发布探针证据产出于 rebase 前的树（`origin/master@8e5b6a368` + 本 track，提交 `57405d7e5e`，rebase 后为 `0b37d13652`）；完成态发布构建仅一次（硬规则），rebase 后未重做发布构建、未重跑发布探针。上游 38 个提交未触及本 track 修改的任何运行时文件；含上游改动的树以快速车道复验（上表）。
 4. **D18** 我方 dev 腿直接运行了 stage 内解释器，重写了 `__pycache__` → **收据完整性守卫正确拦截**了 install。从 10:29 成功 install 的发布 ZIP 取回收据版本字节，`verify_stage` OK；未重备 stage、未重做发布构建。
 
 ## 独立复核（三只读子代理，见 REVIEW_LOG.md）
