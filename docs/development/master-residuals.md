@@ -83,7 +83,7 @@
 - **处置**（#2883）：`src/experiment/benchmark_runner.cpp:378`（删 prediction 侧注入）、`:490-494`（`no_overlap` 改按 sample-ID 重叠判定）、`:553`（`missingPredictions := missingEvaluable`）。
 - **实测**（B）：8/8 绿。
 - **#2882 合入后**：无变化（其"宽轴 + `truthLabelSet` 前置捕获"读法已放弃）。
-- **已处置（2026-12-27，`zcode/docs-adr-ledger-truth-202612`）**：裁决已落 `docs/adr/0220-benchmark-label-vocabulary.md`（truth 词表权威 + `missingEvaluable` 分母 + `no_overlap` 按样本 ID 判定，转述 D-010/D-030）；同 track 另落 `docs/adr/0221-atomic-journal-graceful-recovery.md`（#2881 撕裂 journal 优雅恢复裁决）并消除 0213 撞号——`0213-session-resilience.md` 重编号为 `0219-session-resilience.md`，映射收录进 `docs/adr/README.md`。编号唯一性与索引完整性可用 `python scripts/dev/check_adr_ledger.py` 验证；编号以 `ls docs/adr` 为准。
+- **已处置（2026-12-27，`zcode/docs-adr-ledger-truth-202612`）**：裁决已落 `docs/adr/0220-benchmark-label-vocabulary.md`（truth 词表权威 + `missingEvaluable` 分母 + `no_overlap` 按样本 ID 判定，转述 D-010/D-030）；同 track 另落 `docs/adr/0221-atomic-journal-graceful-recovery.md`（#2881 撕裂 journal 优雅恢复裁决）并消除 0213 撞号——会话韧性 ADR 重编号为 `0219-session-resilience.md`（映射收录进 `docs/adr/README.md`）。编号唯一性与索引完整性可用 `python scripts/dev/check_adr_ledger.py` 验证；编号以 `ls docs/adr` 为准。
 
 ## R7 · cn_fixtures CBERS 波段编号（`test_cn_product_fixtures`）
 

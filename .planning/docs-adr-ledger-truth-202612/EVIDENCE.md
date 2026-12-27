@@ -77,7 +77,26 @@
 
 ## Phase 5 — 认证（gate 逐条）
 
-（Phase 5 执行时填写）
+| gate | 命令 | 实测结果 | 判定 |
+| --- | --- | --- | --- |
+| 1 | `python scripts/dev/check_adr_ledger.py --json` | stdout 首行 `duplicates=0 index_missing=0 broken_links=0`，JSON `"numbered_files": 203`，**exit 0** | ✅ |
+| 2 | `ls docs/adr \| grep -E '^[0-9]' \| cut -d- -f1 \| sort \| uniq -d` | 无输出（0 重复） | ✅ |
+| 3a | `grep -n '0213-session-resilience' docs/adr/README.md` | :37 映射行 `0213-session-resilience.md → 0219-session-resilience.md` | ✅ |
+| 3b | `git grep -n -F '0213-session-resilience.md' -- docs src tests cmake scripts pi CLAUDE.md .agents` | **恰 1 命中 = README:37 映射行本身**（gate 3a 要求该行存在，其定义即含旧名——字面 0 与 3a 自相矛盾时的诚实读法：映射锚之外 0 命中；master-residuals 的处置描述已改写为不含旧名 token） | ✅（按上述口径） |
+| 4 | `test -s docs/adr/0220-benchmark-label-vocabulary.md`；`grep -c '0220-benchmark-label-vocabulary' docs/adr/README.md` | exit 0；命中 1（≥1）。**编号说明**：GOAL 字面写 `0219-…`，其自注"编号以 Phase 0 复核为准"→ 实取 0220（Autonomy default 3：先重编号 0219 再新 ADR） | ✅ |
+| 5 | 索引完整性 | 脚本断言（gate 1 同源）；README:46 导语 + :250/:251 两行 `预留未用 (reserved, never issued)` | ✅ |
+| 6 | `grep -o 'As of that track the top number is 0221 and the next free number is 0222' AGENTS.md` + `ls docs/adr \| sort \| tail -3` | 注记行输出 0221/0222；目录末三项 `0219-session-resilience.md`、`0220-benchmark-label-vocabulary.md`、`0221-atomic-journal-graceful-recovery.md` —— 一致。**偏差声明（D-06）**：GOAL 点名 `CLAUDE.md`/`.agents/AGENTS.md`，但两者在 origin/master 上是纯指针 shim（"Edit AGENTS.md, not this file"），注记实际在根 `AGENTS.md`；shim 零改动（`git diff --name-only origin/master -- CLAUDE.md .agents/AGENTS.md` 无输出）——避免把必然过期的数字复制三份（X-DOC-01-F01） | ✅（按实质） |
+| 7 | `git diff --name-only origin/master -- .github` | 无输出，exit 0 | ✅（PR_BODY 三张表 Phase 7 落） |
+| 7b | `git diff --stat origin/master -- src tests cmake pi` | 无输出（零字节）——Autonomy default 2 的测试文件名常量分支未触发（`grep -rn 0213 tests/ scripts/` 基线 0 命中） | ✅ |
+| 8 | REVIEW_LOG 三审查 | Phase 6 执行（见下） | ⏳→✅ |
+| 9 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" .planning/…/GOAL.md \| grep -vc "grep -E"` | 0 | ✅ |
+| 存在性断言 1 | goal-template 两条命令（skills 引用扫描） | 无 MISSING 行 | ✅ |
+| 存在性断言 2 | goal-template 两条命令（docs/agents、review、.planning 引用扫描） | 无 MISSING 行 | ✅ |
+
+### gate 3b / gate 6 的两处"字面 vs 实质"偏差（如实声明，供审查）
+
+1. **gate 3b**：映射行本身必然含旧文件名（gate 3a 要求它存在）→ 验收口径 = "映射锚之外 0 命中"（实测恰 1 命中且即为映射行）。
+2. **gate 6**：GOAL 基线把根 `AGENTS.md` 误记为 `CLAUDE.md`/`.agents/AGENTS.md`（它们是 shims）。注记改在根 `AGENTS.md`，shim 不动，理由与证据如上（D-06）。
 
 ## Completion gate 断言汇总
 
