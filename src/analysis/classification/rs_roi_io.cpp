@@ -75,6 +75,16 @@ namespace
                  << read.error.c_str();
       return false;
     }
+    if ( read.source == ReadSource::LastGood ) {
+      // #2969: recovered bytes are NOT the current generation — the main
+      // sidecar was missing or unreadable and these class definitions come
+      // from the last successful rotation. Surface the degraded recovery
+      // instead of silently presenting them as business truth.
+      qWarning() << "RsRoiIO: main sidecar missing/unreadable for" << sidecarPath( shp )
+                 << "— class definitions RECOVERED from the last-good snapshot"
+                 << "and may be stale; re-save the ROIs to republish the current generation."
+                 << read.error.c_str();
+    }
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(
       QByteArray( read.bytes.data(), static_cast<int>( read.bytes.size() ) ), &err );
@@ -233,6 +243,27 @@ bool RsRoiIO::save( const QString &shp, const RsRoiCollection &col, const QgsCoo
     sicnu::geo::atomic_fs::removeFileQuiet( stagedSidecar );
     sicnu::geo::atomic_fs::discardStaged( stagedShp );
     return false;
+  }
+
+  // #2969: rotate the last-good recovery copy with the SAME payload that
+  // just committed. The transactional rewrite (#2792) dropped the rotation
+  // channel, so a pre-existing "<name>.classes.json.last-good" froze at
+  // whatever generation it was written and readSidecar could later recover
+  // stale class definitions as if they were current. The rotation is
+  // best-effort — the main group is already committed — exactly the
+  // durable_sidecar contract ("last-good may lag main, never lead").
+  {
+    sicnu::platform::sidecar::WriteRequest rotation;
+    rotation.targetPath = targetSidecar.toStdString()
+                          + sicnu::platform::sidecar::kDefaultLastGoodSuffix;
+    rotation.bytes = std::string( sidecarBytes.constData(),
+                                  static_cast<std::size_t>( sidecarBytes.size() ) );
+    rotation.lastGoodSuffix.clear(); // no nested rotation of the copy itself
+    const sicnu::platform::sidecar::WriteResult rotated =
+      sicnu::platform::sidecar::write( rotation );
+    if ( !rotated )
+      qWarning() << "RsRoiIO::save: last-good rotation failed for" << targetSidecar
+                 << rotated.error.c_str();
   }
   return true;
 }

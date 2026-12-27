@@ -334,3 +334,65 @@ TEST_CASE( "RsObjectClassify: missing probabilities yield unknown uncertainty, n
     CHECK( std::isnan( it.value() ) );
 }
 #endif
+
+#ifdef SICNU_HAS_OPENCV
+TEST_CASE( "labels sidecar: a stale model beside new labels fails closed (#2976)",
+           "[analysis][w1-07][labels-sidecar][p3-2976]" )
+{
+  using namespace sicnu::classification::labels_sidecar;
+  QTemporaryDir tmp;
+  REQUIRE( tmp.isValid() );
+  const QString modelPath = tmp.path() + QStringLiteral( "/model.yml" );
+
+  const auto writeBytes = []( const QString &path, const QByteArray &bytes ) {
+    QFile f( path );
+    if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+      return false;
+    return f.write( bytes ) == bytes.size();
+  };
+
+  QJsonArray labels;
+  labels.append( QStringLiteral( "forest" ) );
+  const QJsonDocument doc( labels );
+
+  // Generation A commits cleanly: model bytes "gen-a", matching stamp hash.
+  REQUIRE( writeModelAndPair( modelPath, doc, [&]( const QString &staged ) {
+    return writeBytes( staged, QByteArrayLiteral( "gen-a" ) );
+  } ) );
+  QJsonArray out;
+  REQUIRE( loadArray( modelPath, out ) == LoadStatus::Ok );
+
+  // Simulate the crash window: generation B's labels+stamp published, but
+  // the model rename never happened — the model file still holds gen-a
+  // bytes while the stamp binds to gen-b. Publish order is side→stamp→model,
+  // so reproduce it by hand: overwrite sidecar+stamp with gen-b bindings
+  // while the model stays at gen-a.
+  REQUIRE( writeModelAndPair( tmp.path() + QStringLiteral( "/decoy.yml" ), doc,
+                              [&]( const QString &staged ) {
+                                return writeBytes( staged, QByteArrayLiteral( "gen-b" ) );
+                              } ) );
+  REQUIRE( QFile::copy( tmp.path() + QStringLiteral( "/decoy.yml.labels.json" ),
+                        tmp.path() + QStringLiteral( "/b-side" ) ) );
+  REQUIRE( QFile::copy( tmp.path() + QStringLiteral( "/decoy.yml.labels.required" ),
+                        tmp.path() + QStringLiteral( "/b-stamp" ) ) );
+  QFile::remove( modelPath + QStringLiteral( ".labels.json" ) );
+  QFile::remove( modelPath + QStringLiteral( ".labels.required" ) );
+  REQUIRE( QFile::rename( tmp.path() + QStringLiteral( "/b-side" ),
+                          modelPath + QStringLiteral( ".labels.json" ) ) );
+  REQUIRE( QFile::rename( tmp.path() + QStringLiteral( "/b-stamp" ),
+                          modelPath + QStringLiteral( ".labels.required" ) ) );
+
+  // The generation mismatch must fail closed — before #2976 the mismatched
+  // labels loaded silently against the stale model.
+  out = QJsonArray();
+  CHECK( loadArray( modelPath, out ) == LoadStatus::Failed );
+
+  // Control: a consistent pair still loads.
+  REQUIRE( writeModelAndPair( modelPath, doc, [&]( const QString &staged ) {
+    return writeBytes( staged, QByteArrayLiteral( "gen-c" ) );
+  } ) );
+  out = QJsonArray();
+  CHECK( loadArray( modelPath, out ) == LoadStatus::Ok );
+  REQUIRE( out.size() == 1 );
+}
+#endif
