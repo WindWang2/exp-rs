@@ -193,7 +193,15 @@ QgsRasterBlock *QgsMultiBandColorRenderer::block( int bandNo, QgsRectangle const
   // Duplicate colour bands (e.g. redBand == greenBand) must be fetched once:
   // the fetch loop below iterates this list, and a repeated entry would
   // overwrite its map entry with a second block and leak the first one.
-  bands.removeDuplicates();
+  // QList has no removeDuplicates(): keep the first occurrence of each band.
+  QSet<int> seenBands;
+  for ( QList<int>::iterator it = bands.begin(); it != bands.end(); )
+  {
+    if ( seenBands.contains( *it ) )
+      it = bands.erase( it );
+    else
+      seenBands.insert( *it++ );
+  }
 
   QMap<int, QgsRasterBlock *> bandBlocks;
   QgsRasterBlock *defaultPointer = nullptr;
