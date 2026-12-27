@@ -31,7 +31,7 @@ dock（agent_copilot_dock_widget）不可写 ⇒ 不能新增 dock 级信号连�
 
 ## D-6 `--check-backend` 的形态与诊断边界
 
-- 形态：`outputs pack --check-backend`（不带 dir/--out 时合法；`commandOutputsCrypto` 内、pack 参数校验前短路）。stdout 一份 `sicnu.crypto-backend-status/1` JSON：`{schema, backend, available, missing, version?, next_steps[3]}`；exit 0/5（GOAL default 1）。文本模式（无 --json）下探测 JSON 仍走 stdout（该子功能的产品就是 JSON；--check-backend 不参与 envelope 四元组）。
+- 形态：`outputs pack --check-backend`（不带 dir/--out 时合法；`commandOutputsCrypto` 内、pack 参数校验前短路）。stdout 一份 `sicnu.crypto-backend-status/1` JSON：`{schema, backend, available, missing, version?, next_steps[3]}`；exit 0/5（GOAL default 1）。JSON 文档在**所有模式**下都走 stdout（该子功能的产品就是 JSON；gate 1 要求 stdout 合法 JSON 含四字段）；JSON 模式下文档**替代** envelope（单一文档，不双打）；文本模式下不可用时另发标准 `[E-5:MISSING_DEPENDENCY]` 四元组到 stderr（ADR 0211 纪律保持）。
 - 诊断内容：缺失时 `missing` 说明"PATH 上找不到 openssl 工具"；可探测到时附 `version`（`openssl version` 捕获的首行，截断 200 字符）。不读取任何用户数据、不触碰 vault、不打印任何环境变量的**值**或用户路径（default 5；子代理 #2 将逐行复核）。
 - `next_steps` 固定三条（可执行、不引导安装本 track 外的软件之外的东西）：(1) 安装系统 openssl 工具（给出常见包管理命令形态）；(2) 改用不加密导出 `outputs export`（manifest 校验链仍可用）；(3) 由维护者决策引入进程内审计密码库（指向 docs/security/export-encryption.md 事实表）。
 - 打包失败路径：`vaultFailure` 的 hint 升级为同内容三行（探测结果 + 三种下一步），与 `--check-backend` 输出同源（同一 probe 函数）。
@@ -87,3 +87,11 @@ sidecar `sicnu.retention-eval-state/1`：`{schema, lastEvaluatedAtMs}`，路径 
 下载中心现有布局 = 摘要 + 表 + 动作行（单页）。选项：(a) QTabWidget 两页；(b) 顶部小切换（QToolButton/checkable 双态）切换表模型。
 取舍：**(b)** —— 改动面最小、保持 dock 高度约束；视图标签含"恢复点 / Restore points"（default 3 字面）。动作行按视图态显隐（恢复点态：校验/重新导出/清理；历史态：既有三动作）。
 依据：default 3；BASELINE §2（现有布局）。
+
+## D-16 master 红缺陷（qgis_gui moc 多重定义）阻塞 GUI 测试目标——不改只读区，分批验证 + rebase 择机恢复
+
+- 事实：`src/gui/libqgis_gui.so` 链接失败——`QgsFeatureFilterWidget` / `QgsBrowserLayerProperties` / `QgsBrowserPropertiesDialog` / `QgsDockBrowserTreeView` 的 moc 符号在 `qgis_gui_autogen` 与 `rs_gui_attributetable_forms_autogen` / `rs_gui_layertree_browser_autogen` 双重定义（build2 日志 :12853-:12865）。`git diff --name-only origin/master -- src/gui` → **空**（0 文件；本 track 未触碰）；重复符号全部位于 vendored QGIS TU（qgsfeaturefilterwidget_p / qgsbrowserdockwidget_p）。开放 PR #3003 标题即"master 红热修 —— qgis_gui moc 多重定义"。
+- 传导面：`sicnu_agent`（SHARED）组合 `sicnu_agent_ui`（OBJECT，链接 qgis_gui）⇒ 依赖 sicnu_agent 的 `test_download_center` / 本 track 新增的 `test_download_center_restore`，以及链接 qgis_gui 的 `test_data_doctor_dialog`、`sicnu_geo_rs_shell`，在本机当前 master 上**无法链接**。CLI 不受影响（`SICNU_EMBED_PYTHON=OFF`（CMakeCache :877），`sicnu_geo_rs_cli` 链接集不含 qgis_gui）。
+- 选项：(a) 本地修补 src/gui（跟随 #3003 的改法）——**否决**：`src/gui` 在本 track read-only，且该文件被开放 PR #3003 持有（让位规则）；(b) 等待 #3003 合入再开工——**否决**：track 不等待远端（No-CI/不等待合并纪律），且合并时间不可控；(c) 分批验证：Qt-free / CLI 目标集立即构建 + 全量 ctest；GUI 测试目标标 `blocked-by-master-defect`（EVIDENCE 记证据行）；每个 commit 后的 rebase 自动拾取 #3003（若合入），收尾 rebase 后重试被阻塞目标，重试结果如实入档。
+- 取舍：**(c)**。gate 3 的"三种结局"覆盖已备两份载体：Qt-free `test_output_export_convert`（追加用例，gate-3 家族内可运行）+ `test_download_center_restore`（含 kind 映射到 store 的全链断言，若 master 仍红则如实报告 blocked）。gate 4/5 与 local-gate 的 GUI 依赖部分同此处置。
+- 依据：Write scope read-only 清单（src/gui、cmake/**）；PR 交叠让位规则（D-2）；「FAIL-honesty」纪律（PROMPT_DEFECTS Part II #6）；runbook 第 4 步（逐 commit rebase）。

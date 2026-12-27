@@ -18,27 +18,44 @@
 
 ## Runbook 第 2 步：.gitignore 白名单与 check-ignore
 
-（待首次 commit 后填写）
+- `.gitignore` 追加（三行模式，照 lab-spec-data-driven 先例）：`!.planning/outputs-phase5-availability-and-restore-202612/` + `.planning/outputs-phase5-availability-and-restore-202612/*` + `!.planning/outputs-phase5-availability-and-restore-202612/*.md`。
+- `git check-ignore -v .planning/outputs-phase5-availability-and-restore-202612/GOAL.md` → 输出决定性负模式行（`!.planning/outputs-phase5-availability-and-restore-202612/*.md`）exit 0；`git check-ignore`（plain）→ **exit 1**（未忽略；D-10 判定基准：plain exit 1 + `git status` 可见 `??`）。前 track D-10 记录的 2.98 行为（-v 对负模式命中输出并 exit 0）与本次一致。
+- 首次 commit：`0edc73fd04`（.gitignore + GOAL/BASELINE/PLAN/DECISIONS/EVIDENCE/REVIEW_LOG/PR_BODY），`git status --porcelain` 干净。
+- runbook 第 4 步（首次）：`git fetch origin && git rebase origin/master` → "当前分支是最新的"（origin/master == 基线，零漂移）。
 
-## Phase 1（工作包 A）
+## 构建配置（Build entry 记录）
 
-（待填：configure 退出码、构建日志摘要、ctest 输出、`git status --porcelain`）
+- `cmake --preset linux-dev`（D-1：`build-dev` 不存在）→ **configure exit 0**（82.5 s；`CMakeUserPresets` 生成完成，构建目录 `.build/linux-dev`）。日志：/tmp/phase5-configure.log。
+- 构建资源监测：60 s 间隔采样 `uptime`（load）+ `ps -eo rss,comm`（RSS 前 4），写入 /tmp/phase5-build-resources.log（load 峰值 ≈ 13.9 < 1.5×16=24；RSS 无异常跃升）。`-j2` 全程（preset 钉死）。
 
-## Phase 2（工作包 B）
+## master 红缺陷记录（D-16）：qgis_gui moc 多重定义 —— 阻塞一切传递依赖 qgis_gui 的目标
 
-（待填）
+- 失败：`FAILED: src/gui/libqgis_gui.so.1.0.0`（build2 :12853）——`QgsFeatureFilterWidget::staticMetaObject` 等 moc 符号在 `qgis_gui_autogen/KGL6C277NT/` 与 `rs_gui_attributetable_forms_autogen/KGL6C277NT/`、`rs_gui_layertree_browser_autogen/EWIEGA46WW/` 双重定义（moc_qgsfeaturefilterwidget_p.cpp:116 起、moc_qgsbrowserdockwidget_p.cpp:198/326/408/416 起）。
+- **A/B 实证（与本 track 无关）**：`git stash push -u`（清空本 track 全部 25 个改动文件）后 `ninja -C .build/linux-dev src/gui/libqgis_gui.so.1.0.0` → **同一链接失败、同一符号**（"multiple definition of QgsDockBrowserTreeView::qt_metacall…"）→ 纯 origin/master 红缺陷；stash pop 恢复。`git diff --name-only origin/master -- src/gui` → 空。
+- 归因：开放 PR #3003 标题即"fix(build): master 红热修 —— qgis_gui moc 多重定义"；该 PR 持有 `src/gui/CMakeLists.txt`（本 track read-only + 让位规则 → 不修）。
+- 传导面（`ninja -t commands <target> | grep -c qgis_gui` 实测）：`sicnu_geo_rs_cli`=788（链接行含 `src/agent/libsicnu_agent.so` → `src/gui/libqgis_gui.so.1.0.0`，SICNU_EMBED_PYTHON=OFF 下仍经 sicnu_cli_agent_ops/agent_ops 拉入 sicnu_agent）、`test_cli_outputs_crypto_dispatch`=789、`test_download_center*` / `test_data_doctor_dialog`（qgis_gui 直链）/ `cli_outputs_fixture`（qgis_gui 直链 :11404）。**不受影响**（0 refs）：test_output_crypto_backend_probe / test_output_crypto / test_export_archive / test_output_catalog(+index) / test_output_export_convert / test_output_export_split_resume / test_output_export_ocr_p1_2834 / test_output_retention(+archive) / test_output_archived_read。
+- 处置（DECISIONS D-16）：可运行集立即构建 + 全量 ctest；被阻塞集记 `blocked-by-master-defect`；每个工作包 commit 后 rebase（runbook 第 4 步）——若 #3003 合入 origin/master 则被阻塞集在收尾 rebase 后重跑，结果如实入档。
 
-## Phase 3（工作包 C）
+## Phase 1（工作包 A）— Qt-free 部分已验证；CLI 级验证 blocked-by-master-defect
 
-（待填）
+- 构建：11 个 qgis_gui-free 测试目标 **build exit 0**（/tmp/phase5-build5.log，175 步，0 errors）。
+- `ctest -R test_output_crypto_backend_probe -j1`（QT_QPA_PLATFORM=offscreen）→ **100% passed，3/3**（可用路径 / 空-目录假 PATH 不可用路径 / 探测不读缓存），0.73 s。
+- gate 1 的 CLI 半边（`sicnu_geo_rs_cli outputs pack --check-backend` 退出码 + JSON + `cli_outputs_crypto` python 套件）：**blocked-by-master-defect**（CLI 链接行含 libsicnu_agent.so → libqgis_gui.so；见 master 红缺陷记录）。代码已编译（`src/cli/CMakeFiles/sicnu_cli_io.dir/outputs_crypto_commands.cpp.o` 已生成）。若收尾 rebase 后 #3003 已合入则补跑并回填。
 
-## Phase 4（工作包 D）
+## Phase 2/3（工作包 B/C）— Qt-free 部分已验证；GUI 视图测试 blocked-by-master-defect
 
-（待填）
+- `ctest -R "test_output_export" -j1` → **100% passed，18/18**（含 `test_output_export_convert` 新增"三种结局各触发 started+ending"用例：completed/failed/cancelled；cancelled 断言 staging manifest 保留 + 目标未发布），13.8 s。
+- `ctest -R "test_output_crypto|test_export_archive|test_output_catalog|test_output_retention" -j1` → **exit 0（84 tests，208.9 s，无失败行）**。
+- `test_download_center_restore`（gate 4 全链断言 + gate 3 的 kind 映射）、`test_data_doctor_dialog`、`test_download_center`：**blocked-by-master-defect**（qgis_gui 直链/传递）。二进制未构建 → 不执行（避免 NOT_BUILT 假红）。
+
+## Phase 4（工作包 D）— Qt-free 部分已验证；Doctor 用例 blocked-by-master-defect
+
+- `ctest -R "test_output_retention" -j1` 已含于上条 exit 0 的 84 tests（新增 2 用例：temp 统计/delta 语义、sidecar 往返与外来 schema 拒绝——Catch2 发现数计入 84）。
+- `tests/test_data_doctor_dialog` 的"摘要含 Recoverable temp products"用例：**blocked-by-master-defect**（同上）。
 
 ## Phase 5（收口验证）
 
-（待填：ctest 家族全绿、存在性断言、local-gate --fast 退出码）
+（待填）
 
 ## Phase 6（交叉复核）
 

@@ -1,14 +1,57 @@
-# PR_BODY — outputs-phase5-availability-and-restore-202612
+# 产物管理五期 —— 加密导出的后端探测、下载中心恢复点与可回收产物提示
 
-> **未使用 CI，验收全部来自本地命令**（本仓库 track 纪律）：每条能力声明对应 EVIDENCE.md 中的本地命令 + 退出码；未执行项明确标注 not-executed。
+> **未使用 CI，验收全部来自本地命令**（本仓库 track 纪律）：每条能力声明对应
+> `.planning/outputs-phase5-availability-and-restore-202612/EVIDENCE.md` 中的本地命令 + 退出码；
+> 未执行项在 EVIDENCE 中明确标注 `not-executed`。
 
-（收尾时按模板展开：概览、工作包明细、验收证据摘要、后续项、范围外 P0 标注位）
+## 概览（GOAL 05 五期 · 三个工作包面 + 文档）
+
+继续产物管理四期留下的三处"已交付但不够可用"：
+
+1. **加密导出的后端可用性（WP A）** —— 新增 `outputs pack --check-backend`：不接触任何用户数据，stdout 输出 `sicnu.crypto-backend-status/1` JSON（后端名 / 是否可用 / 缺失项 / 工具版本 / 三条可执行的下一步），退出码 0（可用）/ 5（`MISSING_DEPENDENCY`）。打包/解包因后端失败时，错误四元组的 hint 升级为同一探测结果 + 三条下一步（不再是"装个 openssl 就行"的笼统提示）。探测与诊断改进只落在 `output_crypto` 的现有后端接缝上——**不新增任何加密后端实现、不改容器格式**。
+2. **恢复点记录（WP B）** —— `output_export` 的导出流程新增 `RestorePointEvent` 钩子（Qt-free，ExportOptions 回调，零成本缺省）：导出开始（running）/ 完成（ok|partial）/ 中断（failed|cancelled）三个时点触发。下载中心新增实例无关的静态记录器把事件落进 `sicnu.download-history/1`（追加 `kind: restore-point` 字段，向后兼容——旧文档无该键，旧记录视为普通导出）。
+3. **下载中心恢复点视图（WP C）** —— 「恢复点 / Restore points」视图 + 三个动作：**校验既有导出**（复用 `verifyExportedTree` 的 size+sha256 链）、**重新导出到同一目标**（目标 100% 是本产品导出物——manifest 可解析且每个文件都在清单内——才原位替换；存在任何清单之外的文件/symbolic link 一律不覆盖，改走 dock 既有的时间戳同级目录路径并提示）、**清理中断的导出**（只删 `.exp-rs-export-*` 产品标记目录；带 manifest 的还要求内容全在清单内；外来目录拒绝并提示"该目录不是由导出创建"）。
+4. **可回收产物提示与决策事实（WP D）** —— Data Doctor 体检摘要新增一行「Recoverable temp products: N item(s) / X MiB / 可回收的临时产物」（复用 `output_retention` 评估入口，纯 dry-run，≤5 s 预算，超时如实显示）；`output_retention` 新增结构化输出（temp 统计 + "自上次评估以来新增 temp"delta + `sicnu.retention-eval-state/1` sidecar）；`docs/security/export-encryption.md` 新增**「后端可用性与决策所需事实」**一节——加密后端选型（进程内 OpenSSL / vcpkg openssl / libsodium / 维持现状）的许可证、平台覆盖、包体增量、Qt 6.8 关系逐项列表，每行要么带官方文档链接，要么如实标注 `not-verified`，把 #2873 D-1 的人工决策所需事实备齐。
+
+**不新增第三方依赖、不改 `.github`、不触碰 `pi/` `vendor/` `cmake/`（gate 7 有零 diff 断言）。**
+
+## 变更清单
+
+| 文件 | 内容 |
+| --- | --- |
+| `src/processing/framework/output_crypto.{h,cpp}` | `CryptoBackendStatus` + `probeCryptoBackend()`（诊断探测，不经加密路径缓存）；（收尾时补 commit 级明细） |
+| `src/cli/outputs_crypto_commands.{h,cpp}`* | `--check-backend` 子功能 + `vaultFailure` hint 升级（*仅 .cpp 实际改动） |
+| `src/processing/framework/output_export.{h,cpp}` | `RestorePointEvent` + `ExportOptions::onRestorePoint` 钩子（导出主体零逻辑改动，公共函数变薄包装） |
+| `src/agent/widgets/download_center_widget.{h,cpp}` | kind/error 字段、静态/实例恢复点记录器、恢复点视图 + 三动作、showEvent 重载 |
+| `src/agent/widgets/results_panel_widget.cpp` | 唯一改动点：导出启动接缝安装恢复点钩子（DECISIONS D-4） |
+| `src/processing/framework/output_retention.{h,cpp}` | `RetentionTempStats` / `RetentionEvalDelta` / `RetentionEvalState` + 三个纯函数与 sidecar 存取 |
+| `src/app/dialogs/data_doctor_dialog.cpp` | 摘要追加可回收临时产物行（池任务内计算、GUI 线程折叠进摘要） |
+| `tests/test_output_crypto_backend_probe.cpp`（新） | 探测：可用路径 / 空-目录假 PATH 不可用路径 / 不读缓存 |
+| `tests/test_download_center_restore.cpp`（新） | 三种结局恢复点记录 + 校验/重导出/清理视图契约（gate 3/4） |
+| `tests/cli_outputs_crypto.py`（扩展） | `--check-backend` 11 项契约 check |
+| `tests/test_output_retention.cpp`、`tests/test_data_doctor_dialog.cpp`（受裁追加） | WP-D 统计/delta/sidecar 用例；Doctor 摘要 hint 用例（DECISIONS D-8） |
+| `tests/CMakeLists.txt` | 仅追加两个注册块（test_output_crypto_backend_probe / test_download_center_restore） |
+| `resources/translations/sicnu_zh_CN.ts` | 新字符串 zh_CN 条目（DownloadCenterWidget 17 / DataDoctorDialog 5 / QObject 11） |
+| `docs/cli/outputs.md`、`docs/agent/output-retention.md`、`docs/security/export-encryption.md` | `--check-backend` 节；结构化输出/提示节；「后端可用性与决策所需事实」 |
+
+## 验收证据（摘要 — 全文见 EVIDENCE.md）
+
+（收尾时回填：各 ctest 家族输出摘要、`--check-backend` 实测 JSON、gate 1-9 逐条结果）
+
+## 决策记录
+
+全部决策（`build-dev`→`linux-dev` 修正、开放 PR 交叠、恢复点 schema、导出并加密入口落点、重导出/清理的安全判定序列、D-8 受裁例外清单等）见
+`.planning/outputs-phase5-availability-and-restore-202612/DECISIONS.md`（D-1…D-14）。
 
 ## 后续项（不在本 PR）
 
-- 进程内审计密码库引入（DECISIONS D-1 人工决策项，#2873 承接）——决策所需事实表已备齐于 `docs/security/export-encryption.md`「后端可用性与决策所需事实」。
-- MCP HTTP 的多会话与鉴权（本 track 只读 `mcp_http_bridge` / `mcp_server`）。
+- **进程内审计密码库引入**（OpenSSL::Crypto / vcpkg openssl / libsodium）——#2873 D-1 人工决策项；本 PR 已把决策所需事实表备齐于 `docs/security/export-encryption.md`「后端可用性与决策所需事实」，决策本身留给维护者。
+- **MCP HTTP 的多会话与鉴权**——`src/agent/mcp_http_bridge.{h,cpp}` / `mcp_server.cpp` 本 track 只读，未触碰。
 
 ## P0 (out of scope)
 
-（无，或收尾时按实际填写）
+（无 — 收尾时复核）
+
+## 阅读顺序建议
+
+GOAL → BASELINE（三项盘点）→ DECISIONS（D-3/D-4/D-10/D-11 的安全判定序列）→ REVIEW_LOG（三份独立审查）→ EVIDENCE（每条声明的本地命令 + 退出码）。
