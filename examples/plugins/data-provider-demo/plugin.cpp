@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <mutex>
@@ -20,7 +21,12 @@ namespace {
 
 Json::Value loadIndex( const std::string &path )
 {
-    std::ifstream input( path );
+    // EN-33-F02: the host hands out UTF-8 paths (plugin_discovery UTF-8
+    // contract). Constructing the stream from a plain char pointer would
+    // decode those bytes in the ANSI code page on Windows and silently miss
+    // the index under non-ASCII plugin directories; u8path keeps the
+    // byte-exact wide conversion.
+    std::ifstream input( std::filesystem::u8path( path ) );
     if ( !input )
         return Json::Value( Json::nullValue );
     std::stringstream buffer;
