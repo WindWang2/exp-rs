@@ -16,3 +16,18 @@ Every finding was re-measured by the main agent before disposition; "fixed" entr
 
 - Two living verification docs (`docs/verification/README.md`, `INTEGRATION.md`) open with a 2026-11-14 note naming `src/verify/` (`sicnu_verifier`) as the production implementation; WP B makes that false. A dated "Superseded" block was added above each note (D-014), since a token swap would have made the note contradict itself.
 - `docs/repo-layout.md`'s operators row said the contract declarations live under `framework/algorithms/`; they live under `algorithms/` and `features/`. Corrected together with the D-018 relocation.
+
+## After the reviews: the Phase 7 rebase (main-agent self-review, no subagent)
+
+The three reviews above ran against `0324b80b61` (base `343362fdc4`). The mandated rebase moved the base to `17f3f48436`, and the reconciliation changed the diff in ways no reviewer has seen. The GOAL's budget of three read-only subagents was spent, so this part was self-reviewed against the skill's rule for conflicts (preserve both intents, pick upstream where both fixed the same site, invent nothing). What changed and how each item was checked:
+
+| Change | Why | Checked by |
+| --- | --- | --- |
+| Four of this track's fixes withdrawn (`radiometric_state.h`, `design_tokens.h`, the `archive_ledger.h` carve, the `plugin_interface.h` comment); two waivers and the waiver file gone | upstream #2993 fixed the same sites its own way (D-021) | the four withdrawn paths are absent; no registry claim or path string names them; every include that resolved on master still resolves (1 exception found and rewritten) |
+| `src/verify_adapters/CMakeLists.txt` re-resolved onto upstream's three OBJECT sub-targets | the WP B retarget had to be re-applied inside upstream's configure function | configure + link of the adapters targets (see the Phase 7 build row) |
+| `check_includes.py` follows `$<TARGET_OBJECTS:…>` composition | the gate was blind on master after the splits (D-022) | 3 unit tests; the repository gate; the measurement on a master checkout (229 → 11 → 0 sites) |
+| Seven `public_headers` claims for upstream's new cross-module headers | upstream never declared them (D-022) | each site's layer direction is downward or equal-layer one-way; gate exit 0 |
+| `scientific_contracts.cpp` placed in `sicnu_data_core`; `contract_inventory` kept in cli on upstream's restructured cli CMake | upstream split the data and cli libraries | build of those targets |
+| ADR 0218 follow-up bullet, repo-layout rows, `docs/math-utils.md`, `docs/datasets/spectral-library.md` | they described the withdrawn moves | grep for the superseded paths across living docs → 0 |
+
+Not re-reviewed by a second reader and not verifiable on this host beyond compile level: everything that links `libqgis_gui`, because master itself does not (D-023).
