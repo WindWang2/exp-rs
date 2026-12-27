@@ -72,19 +72,21 @@ bool temporalOverlap( const AssetRecord &record, const std::string &startUtc, co
   }
   if ( !record.startUtc.empty() || !record.endUtc.empty() )
   {
-    // Interval overlap: recordStart <= end && recordEnd >= start.
+    // Half-open interval overlap: recordStart < end && recordEnd > start.
+    // Touching endpoints do not overlap; this is the same [start,end)
+    // algebra the catalog applies to point instants (#2978).
     if ( !endUtc.empty() && !record.startUtc.empty() )
     {
       const InstantParse s = parseIso8601Instant( record.startUtc );
       const InstantParse e = parseIso8601Instant( endUtc );
-      if ( !s.ok || !e.ok || s.epochNanos > e.epochNanos )
+      if ( !s.ok || !e.ok || s.epochNanos >= e.epochNanos )
         return false;
     }
     if ( !startUtc.empty() && !record.endUtc.empty() )
     {
       const InstantParse e = parseIso8601Instant( record.endUtc );
       const InstantParse s = parseIso8601Instant( startUtc );
-      if ( !e.ok || !s.ok || e.epochNanos < s.epochNanos )
+      if ( !e.ok || !s.ok || e.epochNanos <= s.epochNanos )
         return false;
     }
     return true;

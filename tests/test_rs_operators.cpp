@@ -4188,6 +4188,45 @@ TEST_CASE("recode preserves declared finite NoData as a non-class sentinel (#276
     CHECK(outLabels[1] == 2);   // real classes recode normally
 }
 
+TEST_CASE("recode refuses a mapping target that collides with declared NoData (#2959)",
+          "[operators][rs][recode][nodata]") {
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+
+    constexpr int W = 4;
+    constexpr int H = 4;
+    const QString inputPath = tmp.path() + "/labels_collision.tif";
+    std::array<double, 6> gt = {0, 1, 0, 0, 0, -1};
+    GDALDatasetH ds = createOutputTiff(inputPath, W, H, 1, GDT_Byte, gt, QString());
+    REQUIRE(ds != nullptr);
+    std::vector<quint8> labels(W * H, 1);
+    labels[0] = 255;
+    REQUIRE(GDALRasterIO(GDALGetRasterBand(ds, 1), GF_Write, 0, 0, W, H,
+                         labels.data(), W, H, GDT_Byte, 0, 0) == CE_None);
+    REQUIRE(GDALSetRasterNoDataValue(GDALGetRasterBand(ds, 1), 255.0) == CE_None);
+    GDALClose(ds);
+
+    auto op = RSOperatorRegistry::instance().create("rs:recode");
+    REQUIRE(op != nullptr);
+    Json::Value params(Json::objectValue);
+    params["input"] = inputPath.toStdString();
+    const QString outputPath = tmp.path() + "/recoded_collision.tif";
+    params["output"] = outputPath.toStdString();
+    Json::Value map(Json::objectValue);
+    map["1"] = 255;
+    params["recode_map"] = map;
+
+    RSOperatorContext ctx;
+    try {
+        (void)op->run(params, ctx);
+        FAIL("expected typed refusal for a recode target equal to NoData");
+    } catch (const RSOperatorError &e) {
+        CHECK(e.code() == ErrorCode::InvalidParameter);
+        CHECK(std::string(e.what()).find("equals the input NoData value") != std::string::npos);
+    }
+    CHECK_FALSE(QFile::exists(outputPath));
+}
+
 TEST_CASE("recode refuses non-integer label values instead of casting sentinels", "[operators][rs][recode][hardening16]") {
     QTemporaryDir tmp;
     REQUIRE(tmp.isValid());

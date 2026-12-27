@@ -66,10 +66,11 @@ struct AssetRecord
     static AssetRecord fromJson( const Json::Value &json );
 };
 
-/// Inclusive interval-overlap test of a record against a UTC range filter.
+/// Interval-overlap test of a record against a UTC range filter.
 /// Point-instant records match when the instant lies inside the range;
 /// range-only records (start/end without a point datetime) match on
-/// [start,end) overlap — a mid-interval query must not miss them (#2775).
+/// half-open [start,end) overlap — touching endpoints do not overlap, and a
+/// mid-interval query must not miss them (#2775/#2978).
 /// Undated records fail the filter: absence is not evidence of match.
 bool temporalOverlap( const AssetRecord &record, const std::string &startUtc, const std::string &endUtc );
 
