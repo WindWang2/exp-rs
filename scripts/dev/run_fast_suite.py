@@ -424,8 +424,17 @@ def main() -> int:
     for meta in metas:
         if meta.get("killed"):
             continue
-        meta_numbers = meta.get("numbers") or list(
-            range(meta.get("start", 0), meta.get("end", -1) + 1))
+        meta_numbers = meta.get("numbers")
+        if meta_numbers is None:
+            # Legacy metas (pre-#2956 chunking) carry no `numbers`; their
+            # start/end are dense positions in the filtered -N list, not
+            # ctest indices. Treating positions as indices reports false
+            # coverage gaps whenever label exclusions leave holes above
+            # len(expected), so map positions back through the current
+            # discovery order (1-based: position p <-> expected[p - 1]).
+            start, end = meta.get("start", 0), meta.get("end", -1)
+            meta_numbers = (expected[start - 1:end]
+                            if 1 <= start <= end <= len(expected) else [])
         executed_numbers.update(meta_numbers)
     total["ctest_index_coverage"] = all(n in executed_numbers for n in expected)
     summary_path.write_text(json.dumps(total, indent=2) + "\n",

@@ -97,6 +97,37 @@ class FastSuiteNumbering(unittest.TestCase):
             self.assertEqual(summary["passed"], 2)
 
 
+class FastSuiteLegacyMetaCoverage(unittest.TestCase):
+    def test_legacy_dense_position_metas_do_not_report_false_coverage_gap(self):
+        # Pre-#2956 metas carry no `numbers` key; their start/end are dense
+        # positions in the filtered -N list. With a label hole (slow at
+        # index 3), positions 1..3 map to ctest indices 1, 2, 4 — a complete
+        # legacy run must still summarize as full coverage.
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build"
+            logs = Path(tmp) / "logs"
+            build.mkdir()
+            logs.mkdir()
+            _write_fast_fixture(build)
+            for chunk, start, end in ((0, 1, 2), (1, 3, 3)):
+                meta = {"chunk": chunk, "start": start, "end": end,
+                        "total": end - start + 1, "passed": end - start + 1,
+                        "failed": 0, "skipped": 0, "not_run": 0, "killed": 0,
+                        "exit": 0, "wall_sec": 0.1, "failures": []}
+                (logs / f"chunk-{chunk:02d}.meta.json").write_text(
+                    json.dumps(meta) + "\n", encoding="utf-8")
+            env = _ctest_env()
+            proc = subprocess.run(
+                [sys.executable, str(REPO / "scripts/dev/run_fast_suite.py"),
+                 "--build-dir", str(build), "--chunk-size", "2",
+                 "--aggregate-only", "--log-root", str(logs)],
+                env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            summary = json.loads((logs / "summary.json").read_text(encoding="utf-8"))
+            self.assertTrue(summary["ctest_index_coverage"],
+                            proc.stdout + proc.stderr)
+
+
 class VerificationLadderIdentity(unittest.TestCase):
     def test_bare_add_test_executable_dependency_is_registered(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -138,6 +169,32 @@ class VerificationLadderIdentity(unittest.TestCase):
                 'add_test([=[na)me]=] "x" "y")'))
             self.assertEqual(len(invocations), 1)
             self.assertIn('"y"', invocations[0])
+
+    def test_comment_with_unmatched_add_test_does_not_hide_registrations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build"
+            build.mkdir()
+            exe = build / "cli_fixture"
+            exe.write_bytes(b"fake executable")
+            exe.chmod(0o755)
+            (build / "CTestTestfile.cmake").write_text(
+                "# CMake generated Testfile\n"
+                "# Build directory: /tmp/hypothetical-add_test( tree\n"
+                f'add_test([=[cli]=] "{sys.executable}" "-c" "pass" "{exe}")\n'
+                f'add_test([=[cli2]=] "{sys.executable}" "-c" "pass" "{exe}")\n',
+                encoding="utf-8")
+            self.assertEqual(verification_ladder._registered_test_binaries(build),
+                             [exe.resolve()])
+            invocations = list(verification_ladder._iter_add_test_invocations(
+                '# comment mentioning add_test( unterminated\n'
+                'add_test([=[one]=] "x")\n'
+                'add_test([=[two]=] "y")\n'))
+            self.assertEqual(len(invocations), 2)
+            # `#` inside quoted or bracketed arguments is literal, not a comment.
+            bracketed = list(verification_ladder._iter_add_test_invocations(
+                'add_test([=[na#me]=] "x#y")'))
+            self.assertEqual(len(bracketed), 1)
+            self.assertIn('"x#y"', bracketed[0])
 
 
 class PosixScannerOwnership(unittest.TestCase):
