@@ -539,7 +539,7 @@ void ScopedObjectStoreCredentials::constructCredentialWindow( const ObjectStoreC
   // principal fingerprint in their cache key — blocks fetched under one
   // account are never served to another. The fingerprint is a non-secret
   // shape hash; nothing credential-shaped ever leaves this call.
-  mOwnContext = objectStoreCredentialContext( vsiPrefix, credentials );
+  mOwnContext = objectStoreCredentialContext( mPrefix, credentials );
   mPriorContext = currentRangeCacheCredentialContext();
   setRangeCacheCredentialContext( mOwnContext );
 }
