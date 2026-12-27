@@ -289,6 +289,42 @@ def _repo_root_from_build_dir(build_dir: Path) -> Path | None:
     return None
 
 
+def _strip_cmake_comments(text: str) -> str:
+    """Blank `#` comments to spaces, preserving length and newlines.
+
+    Generated CTestTestfile.cmake headers carry `#` comment lines with the
+    source/build paths; a `#` outside quoted or [=[bracketed]=] arguments is
+    a CMake comment, not command text. Without stripping, a comment holding
+    an unmatched `add_test(` (e.g. inside a path) is read as an invocation
+    whose open paren swallows the real registrations that follow it."""
+    out = list(text)
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if char == '"':
+            i += 1
+            while i < len(text) and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+            i += 1
+            continue
+        if char == "[":
+            bracket = re.match(r"\[=*\[", text[i:])
+            if bracket:
+                close = "]" + "=" * (bracket.end() - 2) + "]"
+                end = text.find(close, i + bracket.end())
+                i = len(text) if end < 0 else end + len(close)
+                continue
+        if char == "#":
+            end = text.find("\n", i)
+            end = len(text) if end < 0 else end
+            for j in range(i, end):
+                out[j] = " "
+            i = end
+            continue
+        i += 1
+    return "".join(out)
+
+
 def _iter_add_test_invocations(text: str):
     """Yield the raw argument text of every add_test(...) invocation.
 
@@ -297,6 +333,7 @@ def _iter_add_test_invocations(text: str):
     e.g. a build path containing `)` — silently dropping the executable
     entries after it and letting a rebuild stale-resume. Scan with a small
     quote/bracket-aware lexer instead."""
+    text = _strip_cmake_comments(text)
     pos = 0
     while True:
         match = re.search(r"add_test\s*\(", text[pos:])
