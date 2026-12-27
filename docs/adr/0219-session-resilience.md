@@ -1,6 +1,6 @@
 # ADR 0219 — Session resilience: autosave, crash records, safe mode, recent projects, shortcut persistence
 
-- Renumbered from 0213 (docs-adr-ledger-truth-202612, 2026-12): the two 0213 files landed in one batch merge with undeterminable order, so the alphabetical tiebreak keeps `0213-run-history-record.md` at 0213; see `docs/adr/README.md` mapping.
+- Renumbered from 0213 (docs-adr-ledger-truth-202612, 2026-12): in the 2026-12-21 batch merge the run-history ADR (#2742) entered the ledger four minutes ahead of this file (#2744) by master's merge-commit order and keeps 0213; see `docs/adr/README.md` mapping.
 - Status: accepted (session-resilience track, 2026-12)
 - Deciders: agent track `zcode/feature-session-resilience-202612`
 - Supersedes: none; complements ADR 0179 (unified shell) and the WorkflowRunCoordinator recovery (workflow-scoped, #697 — that mechanism stays domain-specific and does NOT generalize to projects)

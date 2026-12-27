@@ -9,7 +9,7 @@ ADR 台账三类账的收口（背景见 `.planning/docs-adr-ledger-truth-202612
 | 工作包 | 内容 | 关键证据 |
 | --- | --- | --- |
 | **A** 检查脚本 | `scripts/dev/check_adr_ledger.py`（纯标准库）：编号唯一 / Complete index 完整 / README 相对链接可达三检，`--json`，违规退出 1。**在改动前的基线上如实报 `duplicates=1 index_missing=6`（exit 1）**，处置后转绿 | EVIDENCE Phase 1 |
-| **B** 0213 撞号处置 | `0213-session-resilience.md` → **`0219-session-resilience.md`**（slug 不变，头部 `Renumbered from 0213`；保留原号的 `0213-run-history-record.md` 由 **Autonomy default 2 字母序回退**裁决——两文件同一批量合入、先后不可判定（详见 REVIEW_LOG 审查 #2/#3 与 DECISIONS D-02），r < s）；README 映射行 + 第二批 dedup 说明；引用更新 4 文件（session-resilience.md、ui-architecture.md、CHANGELOG.md、master-residuals.md） | EVIDENCE Phase 2；gate 2/3 |
+| **B** 0213 撞号处置 | `0213-session-resilience.md` → **`0219-session-resilience.md`**（slug 不变，头部 `Renumbered from 0213`；保留原号的 `0213-run-history-record.md` 在 12-21 批量合入的 master 合并提交序中早 4 分钟（#2742 23:02:05 早于 #2744 23:06:02 +08:00，gh mergedAt 同秒不可分）→ 先入者留原号；字母序回退 r < s 落点相同。GOAL 基线的"12-25 09:45/09:52"陈述与证据矛盾，已在审查中如实废弃——详见 REVIEW_LOG 与 DECISIONS D-02）；README 映射行 + 第二批 dedup 说明；引用更新 4 文件（session-resilience.md、ui-architecture.md、CHANGELOG.md、master-residuals.md） | EVIDENCE Phase 2；gate 2/3 |
 | **C** 决策迁入 ADR | 新 **ADR 0220**（benchmark 词表）与 **ADR 0221**（atomic_fs 撕裂 journal 优雅恢复）；README「Complete index」补齐 0212–0221（导语重写，删除已失效的 "generated 2026-12-09 / Numbering is unique" 占位断言；0215/0216 标注预留未用） | EVIDENCE Phase 3；gate 1/4/5 |
 | **D** 运行时文档同步 | 根 `AGENTS.md` §4 ADR 注记改写：两次 dedup 史、0215/0216 预留未用、当前最高号 **0221** / 下一个可用号 **0222**（与 `ls docs/adr` 实况一致）、`check_adr_ledger.py` 指针 | EVIDENCE Phase 4；gate 6 |
 
@@ -47,5 +47,5 @@ ADR 台账三类账的收口（背景见 `.planning/docs-adr-ledger-truth-202612
 
 - `git diff --name-only origin/master -- .github` → 空；`git diff --stat origin/master -- src tests cmake pi` → 空。本 PR 无编译单元改动，未执行构建与测试（runbook 明示不跑 `local-gate.sh`）；Autonomy default 2 的"测试文件名常量"分支未触发（`tests/`、`scripts/` 中无断言 ADR 文件名的契约，基线 grep 0 命中）。
 - 完成门禁 1–9 逐条实测见 `EVIDENCE.md` Phase 5 表（含两处字面-实质偏差的如实声明）；`python scripts/dev/check_adr_ledger.py --json` → `duplicates=0 index_missing=0 broken_links=0`（exit 0，`numbered_files: 203`）。
-- 三份独立只读审查（基线复算 / 对抗 / Standards-Spec）入 `REVIEW_LOG.md`，P0/P1 = 0（处置明细见该文件发现登记表）。
+- 三份独立只读审查（#1 基线复算 / #2 对抗 / #3 Standards-Spec）入 `REVIEW_LOG.md`：共 **18 项发现（P0 = 0；P1 = 5、P2 = 4、P3 = 9），全部 fixed or justified，开放 P0/P1 = 0**。要点：审查 #2/#3 的 P1（master-residuals 接手清单残留、GOAL 合入时间陈述与证据矛盾）已按修正后事实改写六处并在正确事实（first-parent 合并提交序）下维持落点；审查 #1 的 P1（BASELINE §5 残留旧依据）随之清零。
 - 规划七件套齐备：`.planning/docs-adr-ledger-truth-202612/{GOAL,BASELINE,DECISIONS,EVIDENCE,PLAN,REVIEW_LOG,PR_BODY}.md`。

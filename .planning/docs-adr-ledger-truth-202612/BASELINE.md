@@ -20,6 +20,8 @@ Baseline captured 2026-12-27（worktree `../exp-rs-docs-adr-ledger-truth-202612`
 
 Mission 覆盖度：两 PR 均不覆盖本 Mission ≥ 50%（一个是 refactor、一个是 build hotfix）→ 继续。其余 GOAL 提及的"02（Phase 8）"未开放。
 
+**Phase 7 前复核（2026-12-28）**：开放 PR 增至 7 条（#3002–#3008）——#3002 仍开放（0218 让位与 D-08 前提不变）；新增 #3004–#3008 为 swarm 修复批次，文件清单经 `gh pr view --json files` 逐一核对与本 track 写范围（docs/adr、docs/development、docs/ui-architecture、CHANGELOG、AGENTS、.gitignore、scripts/dev/check_adr_ledger.py）**零重叠**、无一新增 ADR 文件。
+
 ## §2 · ADR 现状盘点（Phase 0 第 5 步）
 
 命令（worktree 内）：
@@ -30,7 +32,7 @@ ls docs/adr/ | grep -E '^[0-9]' | cut -d- -f1 | sort | uniq -d   → 0213
 ```
 
 - **编号文件全集**：201 份；**最高号 `0218-single-digest-and-verify-core.md`**。
-- **重复编号**：仅 `0213` —— `0213-run-history-record.md`（#2872，2026-12-25T09:45Z 合入）与 `0213-session-resilience.md`（#2744，2026-12-25T09:52Z 合入）。两份文件内容互不引用（`git grep` 无 `docs/adr/` 内命中）。**合入先后实际无法判定**（Phase 6 审查 F-1 修正）：GOAL 基线"#2872 12-25 09:45 早于 #2744 09:52"与证据矛盾——gh mergedAt：#2744 = 2026-12-21T15:07:19Z、#2872 = 2026-12-25T09:45:59Z；且 run-history ADR 的**进入 PR 是 #2742**（`gh pr view 2742 --json files` 含该文件），其 mergedAt 与 #2744 同秒（2026-12-21T15:07:19Z，批量合入、平行分支、无祖先关系：`git merge-base --is-ancestor 281507457a 63a620152e` → 非祖先）。→ **Autonomy default 2 字母序回退适用**：`0213-run-history-record.md`（r < s）保留 0213，`0213-session-resilience.md` 重编号——与 GOAL 写范围/gate 3/default 3 示例指定的落点一致。
+- **重复编号**：仅 `0213` —— `0213-run-history-record.md`（由 **#2742** 于 2026-12-21 引入，与 #2744 同一 12-21 批量合入；#2872 是其 12-25 的追加修改 PR）与 `0213-session-resilience.md`（#2744，同批引入）。两份文件内容互不引用（`git grep` 无 `docs/adr/` 内命中）。**合入先后实际无法判定**（Phase 6 审查 F-1 修正）：GOAL 基线"#2872 12-25 09:45 早于 #2744 09:52"与证据矛盾——gh mergedAt：#2744 = 2026-12-21T15:07:19Z、#2872 = 2026-12-25T09:45:59Z；且 run-history ADR 的**进入 PR 是 #2742**（`gh pr view 2742 --json files` 含该文件），其 mergedAt 与 #2744 同秒（2026-12-21T15:07:19Z，批量合入、平行分支、无祖先关系：`git merge-base --is-ancestor 281507457a 63a620152e` → 非祖先）。→ **Autonomy default 2 字母序回退适用**：`0213-run-history-record.md`（r < s）保留 0213，`0213-session-resilience.md` 重编号——与 GOAL 写范围/gate 3/default 3 示例指定的落点一致。
 - **空号**：`0215`、`0216`（前两波预留未用）；另有历史性未发放号 `0011`、`0013`–`0023`、`0168`–`0170`、`0173`（dedup 前 de facto 缺口，README 起始注记已述 0179 起重编号史）。README 只需对 0215、0216 作"预留未用"说明（gate 5）；历史缺口随重写后的索引导语一并如实说明。
 - **README「Complete index」覆盖**：索引表止于 `0211` + 无编号文件 `agent-atomic-audit.md`；导语"generated 2026-12-09 … Numbering is unique — verified by …"为**已失效占位断言**（0213 撞号使其为假）。脚本比对结果：
 
@@ -41,14 +43,14 @@ ls docs/adr/ | grep -E '^[0-9]' | cut -d- -f1 | sort | uniq -d   → 0213
 
 `git grep -n -F`（worktree，含 `.planning`）命中分类：
 
-### `0213-run-history-record`（14 个文件，均在 `.planning` 之下，除 1 处）
+### `0213-run-history-record`（按钉住基线 12906c22f 实测 23 个文件：`.planning` 22 + track 外 1）
 
 | 位置 | 类别 | 处置 |
 | --- | --- | --- |
 | `docs/development/master-residuals.md:86`（提及两份撞号文件 + "最高 0218 → 取 0219"） | **track 内更新** | WP-B：改写为处置后的事实（撞号已消除、benchmark ADR 已落） |
 | `.planning/{arch-debt-layer1…, feature-run-history-center…, foundation-fast-suite-green-202612b, foundation-test-portability…, master-residual-deep-water…, run-history-cross-project…, security-output-transactions…, wiring-debts…}/…` | 历史记录 | **保留原文**（GOAL Read-only：`.planning/<其它 track>/**` 历史不改写），解引用由 README 映射承担 |
 
-### `0213-session-resilience`（track 外共 3 文件 4 处）
+### `0213-session-resilience`（`.planning` 12 个文件；track 外 3 文件 3 处）
 
 | 位置 | 类别 | 处置 |
 | --- | --- | --- |
@@ -59,8 +61,8 @@ ls docs/adr/ | grep -E '^[0-9]' | cut -d- -f1 | sort | uniq -d   → 0213
 
 ### 相关旁证（不属撞号引用，但影响"运行时文档一致"）
 
-- 权威指南文件实为**根 `AGENTS.md`**（12 KB）；`CLAUDE.md` 与 `.agents/AGENTS.md` 是各 10 行的**纯指针 shim**（"Edit `AGENTS.md`, not this file"）。`AGENTS.md:74` 仍写 "**every number is unique**"（撞号期间为假）+ "33 renumbered duplicates"。GOAL 写的是 `CLAUDE.md` 与 `.agents/AGENTS.md`——按 shim 实情处置，见 DECISIONS D-06。
-- `tests/`、`scripts/` 中无任何断言 ADR 文件名的契约（`grep -rn '0213' tests/ scripts/` → 0 命中）→ Autonomy default 2 的"测试文件名常量"分支不触发。
+- 权威指南文件实为**根 `AGENTS.md`**（12 KB）；`CLAUDE.md`（10 行）与 `.agents/AGENTS.md`（11 行）是**纯指针 shim**（"Edit `AGENTS.md`, not this file"）。`AGENTS.md:74` 仍写 "**every number is unique**"（撞号期间为假）+ "33 renumbered duplicates"。GOAL 写的是 `CLAUDE.md` 与 `.agents/AGENTS.md`——按 shim 实情处置，见 DECISIONS D-06。
+- `tests/`、`scripts/` 中无断言 ADR **文件名**的契约（`grep -rn '0213' tests/ scripts/` → tests/ 5 命中、scripts/ 0；命中均为裸编号注释或 TEST_CASE 名，无文件名常量）→ Autonomy default 2 的"测试文件名常量"分支不触发（审查 R-03 修正计数）。
 
 ## §4 · 无 ADR 的已实现决策盘点（Phase 0 第 7 步）
 
@@ -81,7 +83,7 @@ ls docs/adr/ | grep -E '^[0-9]' | cut -d- -f1 | sort | uniq -d   → 0213
 
 | 号 | 文件 | 来源 |
 | --- | --- | --- |
-| 0213 | `0213-run-history-record.md`（**保持原号**） | #2872（09:45Z）早于 #2744（09:52Z） |
+| 0213 | `0213-run-history-record.md`（**保持原号**） | master first-parent 合并提交序可分辨：run-history 的合并提交 `453e7bd9ec`（#2742，2026-12-21T23:02:05+0800）早于 session-resilience 的 `61b0c992dc`（#2744，23:06:02+0800）4 分钟（gh mergedAt 同秒不可分）→ 先入者留原号；字母序回退（r < s）落点相同。GOAL 基线"09:45/09:52"陈述与证据矛盾已废弃（审查 F-1/R-07） |
 | **0219** | `0219-session-resilience.md`（由 `0213-session-resilience.md` 重编号，slug 不变；头部加 `renumbered from 0213`） | WP-B |
 | **0220** | `0220-benchmark-label-vocabulary.md`（新） | WP-C（GOAL 指定 slug；GOAL gate 4 原文写 `0219-…`，其自注"编号以 Phase 0 复核为准"→ 实际为 **0220**） |
 | **0221** | `0221-atomic-journal-graceful-recovery.md`（新） | WP-C（§4 #2） |

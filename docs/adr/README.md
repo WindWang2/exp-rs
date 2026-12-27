@@ -7,13 +7,13 @@ Filename and the first-line `# ADR NNNN` header were updated together;
 cross-references to renamed files were updated in place.
 
 A second collision — 0213, reserved by two fifth-wave tracks — was resolved
-2026-12-27 (docs-adr-ledger-truth track). The two files landed in the same
-batch-merge event (PRs #2742/#2744 share one mergedAt second, parallel
-branches, no ancestry), so merge order is undeterminable and the
-alphabetical tiebreak keeps `0213-run-history-record.md` at 0213;
-session-resilience was renumbered to 0219 (slug unchanged, header notes
-`renumbered from 0213`). Numbering is unique again; the check is
-`python scripts/dev/check_adr_ledger.py`.
+2026-12-27 (docs-adr-ledger-truth track). The two files landed in one
+2026-12-21 batch merge; master's first-parent merge-commit order puts the
+run-history ADR (#2742, 23:02:05+08:00) four minutes ahead of
+session-resilience (#2744, 23:06:02+08:00), so the earlier-entered
+run-history ADR keeps 0213 and session-resilience was renumbered to 0219
+(slug unchanged, header notes `renumbered from 0213`). Numbering is unique
+again; the check is `python scripts/dev/check_adr_ledger.py`.
 
 | Original number | Kept | Renumbered to |
 | --- | --- | --- |
