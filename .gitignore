@@ -1060,3 +1060,8 @@ r6_dev.cmd
 !.planning/pi-sdk-1-12-and-acceptance-closure-202612/
 .planning/pi-sdk-1-12-and-acceptance-closure-202612/*
 !.planning/pi-sdk-1-12-and-acceptance-closure-202612/*.md
+
+# Foundation residual red-zero track (GOAL 03: 全量套件残余清零 —— 5 个基线红目标 + 3 条范围外 P1 + 嵌入 Python 构建线) planning notes (markdown only).
+!.planning/foundation-residual-red-zero-202612/
+.planning/foundation-residual-red-zero-202612/*
+!.planning/foundation-residual-red-zero-202612/*.md
