@@ -43,10 +43,15 @@
 
 src/cli 31、src/analysis 30、src/experiment 29、src/data 22、src/python 15、src/dataset 15、src/providers 11、src/runtime 9、src/sdk 7、src/plugins 6、src/study 2、其他 3；以及第一波各片未触及的条目。
 
-## 预检（最新 master 可构建性）
+## 预检（最新 master 可构建性）—— 结果：master 红构建，已热修（PR #3003）
 
 - configure：`cmake --preset linux-dev` exit 0（22:53:57–22:55:56，0 错误）。
-- 构建：22 个夹具 + `test_build_wiring_drift` / `test_mission_surface_parity` / `test_workbench_host` / `test_export_archive` / `test_surface_e2e`（4,528 步，进行中，日志 /tmp/swarm-state/logs/preflight-build.log）。
+- 预热构建暴露 **master @12906c22f3 在 linux-dev 预设下无法构建**（昨天 `343362fdc4` 同机两目标均可编，均为当日合入引入）：
+  1. `libqgis_gui.so` 链接失败——moc 多重定义（`QgsDockBrowserTreeView::metaObject()`、`QgsFeatureFilterWidget::metaObject()`）。根因：#3001（Phase 7）的孤儿头计算把 `QGIS_GUI_PRIVATE_HDRS` 里的 `.cpp` 伴生源也当成孤儿塞回 `qgis_gui`，且未镜像 AUTOMOC 的 `X.cpp`↔`X_p.h` 配对规则。
+  2. `sicnu_plugins_hostprocess` 3 个 TU 与 `tests/test_plugin_host_process.cpp` 编译失败——`RSOperator` 不完整类型。根因：#2993（Phase 0 解环）从 `src/sdk/exprs/plugin_interface.h` 摘掉了向上的 `#include "operators/framework/rs_operator.h"`，这 4 个 TU 此前只靠这条传递包含。
+- 热修分支 `zcode/hotfix-master-red-202612`（`eb9fa00e38` 插件宿主 3 个 TU 补直接包含；`fdd53a869e` 修正 `src/gui/CMakeLists.txt` 孤儿规则；`af04eb69d9` 测试 TU 补包含）→ **PR #3003**（未合并）。
+- 热修验证：同一目标集（22 个夹具 + 3 个生产库 + 2 道门禁 + 各片 80 个测试目标，共 1,040 步）`BUILD_RC=0`，FAILED=0；定向 ctest 14 个用例 100% 通过（含 `test_plugin_host_process`、`test_build_wiring_drift`、`test_mission_surface_parity`、`test_surface_e2e`）。
+- 编排决定：(a) 8 个代理在预热期间**暂停构建**（避免 9 个冷构建目录重复编译同一批 TU），预热由编排 worktree 的单个构建以 `-j8` 完成——偏离"每构建 -j2"常规，前提是其余构建全部暂停；(b) 放行时各片先 `git rebase origin/zcode/hotfix-master-red-202612` 再构建，PR base 仍为 master，正文注明底部 3 个热修提交在 #3003 合入后自动从 diff 消失。23:33 创建 `/tmp/swarm-state/BUILD-GO` 并通知全部 8 片。
 
 ## 结果汇总（按波次填写）
 
