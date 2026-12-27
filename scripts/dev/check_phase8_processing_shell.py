@@ -149,6 +149,23 @@ def check_split_library(spec: Dict[str, object], errors: List[str]) -> Tuple[int
     if "POSITION_INDEPENDENT_CODE ON" not in clean:
         errors.append(f"{cmake_rel}: missing POSITION_INDEPENDENT_CODE ON")
 
+    # Orphan-rule guard (RV-B1): AUTOMOC scans $<TARGET_OBJECTS:> sources, so
+    # an aggregate parent with AUTOMOC ON re-mocs every sub-target Q_OBJECT
+    # header (duplicate qt_metacast symbols at link time). The zero-source
+    # parents must carry AUTOMOC OFF; the sub-target helpers carry AUTOMOC ON.
+    parent_text = extract_block(
+        clean,
+        rf"(?:qt_)?add_library\s*\(\s*{re.escape(parent)}\s+(?:STATIC|SHARED)\b(.*?)\)",
+    )
+    tail_after_parent = clean
+    if parent_text is not None:
+        tail_after_parent = clean[clean.find(parent_text):]
+    if "AUTOMOC OFF" not in tail_after_parent:
+        errors.append(
+            f"{cmake_rel}: parent {parent} must set AUTOMOC OFF "
+            "(AUTOMOC ON on an aggregate parent duplicates sub-target mocs)"
+        )
+
     if helper not in clean:
         errors.append(f"{cmake_rel}: missing sub-target configure helper {helper}")
 

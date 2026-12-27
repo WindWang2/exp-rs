@@ -244,5 +244,25 @@ function(sicnu_register_domain_targets)
     sicnu_verify_adapters_gdal
   )
 
-  message(STATUS "SicnuDomains: registered 11 functional-domain aggregate targets (domain_foundation .. domain_headless_all)")
+  # Phase 8: processing framework slice — all 10 rs_processing_* OBJECT
+  # sub-targets plus the aggregate libraries. sicnu_processing links
+  # qgis_core PUBLIC, so these stay OUT of domain_headless_all (guarded by
+  # the check_phase7 gate).
+  _sicnu_add_domain_target(processing
+    rs_processing_framework
+    rs_processing_algorithms
+    rs_processing_algorithms_sar
+    rs_processing_algorithms_temporal
+    rs_processing_algorithms_registration
+    rs_processing_gdal
+    rs_processing_providers_gdal
+    rs_processing_providers_otb
+    rs_processing_providers_qgis
+    rs_processing_providers_cli
+    sicnu_processing
+    sicnu_run_history_core
+    sicnu_task_center
+  )
+
+  message(STATUS "SicnuDomains: registered 12 functional-domain aggregate targets (domain_foundation .. domain_headless_all, domain_processing)")
 endfunction()
