@@ -251,7 +251,7 @@ void sha256Bytes( const uint8_t *data, size_t length, uint8_t out[32] )
 
 bool sha256FileBytes( const std::string &path, uint8_t out[32] )
 {
-    std::ifstream in( path, std::ios::binary );
+    std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
     if ( !in )
         return false;
     sicnu::digest::Sha256 hash;
@@ -587,6 +587,15 @@ std::string scratchToken()
     return hexEncode( raw.data(), 8 );
 }
 
+/// '/'-separated UTF-8 rendering of a filesystem path. Container entry names
+/// follow the repo-wide std::string path convention (UTF-8), never the
+/// Windows ANSI code page produced by path::generic_string().
+std::string genericPathToUtf8( const fs::path &path )
+{
+    const std::u8string text = path.generic_u8string();
+    return std::string( text.begin(), text.end() );
+}
+
 std::string serializeHeaderJson( uint16_t version, uint32_t iterations,
                                  const std::array<uint8_t, 16> &salt, const std::string &backend,
                                  const std::vector<VaultFileEntry> &files )
@@ -729,7 +738,7 @@ VaultError parseHeaderJson( const std::string &text, VaultHeader *out )
 VaultResult readPreambleAndHeader( const std::string &vaultPath, VaultHeader *out,
                                    std::string *headerJsonOut, uint64_t *headerMacOffsetOut )
 {
-    std::ifstream in( vaultPath, std::ios::binary );
+    std::ifstream in( sicnu::portable::pathFromUtf8( vaultPath ), std::ios::binary );
     if ( !in )
         return failResult( VaultError::IoError, "cannot open vault: " + vaultPath );
     in.seekg( 0, std::ios::end );
@@ -853,11 +862,12 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
         return failResult( VaultError::BackendUnavailable,
                            "cipher backend '" + backend->name() + "' is not available on this host" );
 
-    const fs::path srcDir( dir );
+    const fs::path srcDir = sicnu::portable::pathFromUtf8( dir );
+    const fs::path vaultFsPath = sicnu::portable::pathFromUtf8( vaultPath );
     std::error_code ec;
     if ( !fs::is_directory( srcDir, ec ) )
         return failResult( VaultError::IoError, "source directory missing: " + dir );
-    if ( fs::exists( vaultPath, ec ) )
+    if ( fs::exists( vaultFsPath, ec ) )
         return failResult( VaultError::IoError, "vault path already exists: " + vaultPath );
 
     // Collect relative entry names (sorted for a deterministic layout).
@@ -878,9 +888,10 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
         }
         if ( !entry.is_regular_file( ec ) )
             continue;
-        std::string relative = fs::relative( entry.path(), srcDir, ec ).generic_string();
+        const fs::path relativePath = fs::relative( entry.path(), srcDir, ec );
         if ( ec )
             return failResult( VaultError::IoError, "relative path failed: " + ec.message() );
+        std::string relative = genericPathToUtf8( relativePath );
         if ( !isSafeEntryName( relative ) )
             return failResult( VaultError::NameUnsafe,
                                "unrepresentable entry name: " + relative );
@@ -895,7 +906,7 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
     entries.reserve( names.size() );
     for ( const std::string &name : names )
     {
-        const fs::path path = srcDir / fs::path( name );
+        const fs::path path = srcDir / sicnu::portable::pathFromUtf8( name );
         std::error_code sizeEc;
         const uint64_t size = static_cast<uint64_t>( fs::file_size( path, sizeEc ) );
         if ( sizeEc )
@@ -907,7 +918,7 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
         entry.name = name;
         entry.size = size;
         uint8_t digest[32];
-        if ( !sha256FileBytes( path.string(), digest ) )
+        if ( !sha256FileBytes( sicnu::portable::pathToUtf8( path ), digest ) )
             return failResult( VaultError::IoError, "digest failed for " + name );
         entry.sha256 = hexEncode( digest, 32 );
         entries.push_back( std::move( entry ) );
@@ -959,13 +970,14 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
     // final path is replaced by the rename instead of being written through,
     // and a crash never leaves a half-written vault at the real path.
     const std::string buildingPath = vaultPath + "." + scratchToken() + ".building";
-    std::ofstream out( buildingPath, std::ios::binary | std::ios::trunc );
+    const fs::path buildingFsPath = sicnu::portable::pathFromUtf8( buildingPath );
+    std::ofstream out( buildingFsPath, std::ios::binary | std::ios::trunc );
     if ( !out )
         return failResult( VaultError::IoError, "cannot create vault: " + vaultPath );
 
     auto abortPack = [&]( VaultError error, const std::string &message ) -> VaultResult {
         out.close();
-        fs::remove( buildingPath, ec );
+        fs::remove( buildingFsPath, ec );
         return failResult( error, message );
     };
 
@@ -995,24 +1007,25 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
     for ( size_t i = 0; i < entries.size(); ++i )
     {
         const VaultFileEntry &entry = entries[i];
-        const fs::path plainPath = srcDir / fs::path( entry.name );
+        const fs::path plainPath = srcDir / sicnu::portable::pathFromUtf8( entry.name );
         const std::string ctPath =
             vaultPath + "." + scratchToken() + "-part-" + std::to_string( i ) + ".ct";
+        const fs::path ctFsPath = sicnu::portable::pathFromUtf8( ctPath );
 
         const std::string backendError =
-            backend->encryptFile( plainPath.string(), ctPath, encKey, entry.nonce );
+            backend->encryptFile( sicnu::portable::pathToUtf8( plainPath ), ctPath, encKey, entry.nonce );
         if ( !backendError.empty() )
         {
-            fs::remove( ctPath, ec ); // backend may have left a partial file
+            fs::remove( ctFsPath, ec ); // backend may have left a partial file
             return abortPack( VaultError::BackendUnavailable,
                               "cipher backend failed: " + backendError );
         }
 
         std::error_code ctEc;
-        const uint64_t ctSize = static_cast<uint64_t>( fs::file_size( ctPath, ctEc ) );
+        const uint64_t ctSize = static_cast<uint64_t>( fs::file_size( ctFsPath, ctEc ) );
         if ( ctEc || ctSize != entry.bytes )
         {
-            fs::remove( ctPath, ctEc );
+            fs::remove( ctFsPath, ctEc );
             return abortPack( VaultError::IoError,
                               "ciphertext size mismatch for " + entry.name );
         }
@@ -1030,7 +1043,7 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
         mac.update( entry.sha256.data(), entry.sha256.size() );
         mac.update( entry.nonce.data(), entry.nonce.size() );
 
-        std::ifstream ctIn( ctPath, std::ios::binary );
+        std::ifstream ctIn( ctFsPath, std::ios::binary );
         if ( !ctIn )
             return abortPack( VaultError::IoError, "ciphertext reopen failed: " + entry.name );
         std::vector<char> chunk( kIoChunk );
@@ -1055,7 +1068,7 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
             return abortPack( VaultError::IoError, "vault write failed (mac): " + entry.name );
 
         ctIn.close();
-        fs::remove( ctPath, ctEc );
+        fs::remove( ctFsPath, ctEc );
     }
 
     out.flush();
@@ -1063,10 +1076,10 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
         return abortPack( VaultError::IoError, "vault flush failed" );
     out.close();
 
-    fs::rename( buildingPath, vaultPath, ec );
+    fs::rename( buildingFsPath, vaultFsPath, ec );
     if ( ec )
     {
-        fs::remove( buildingPath, ec );
+        fs::remove( buildingFsPath, ec );
         return failResult( VaultError::IoError, "cannot finalize vault: " + ec.message() );
     }
 
@@ -1100,7 +1113,8 @@ VaultResult OutputCrypto::verifyVault( const std::string &vaultPath, const std::
         return read;
 
     std::error_code ec;
-    const uint64_t fileSize = static_cast<uint64_t>( fs::file_size( vaultPath, ec ) );
+    const fs::path vaultFsPath = sicnu::portable::pathFromUtf8( vaultPath );
+    const uint64_t fileSize = static_cast<uint64_t>( fs::file_size( vaultFsPath, ec ) );
     if ( ec )
         return failResult( VaultError::IoError, "cannot size vault: " + ec.message() );
 
@@ -1120,7 +1134,7 @@ VaultResult OutputCrypto::verifyVault( const std::string &vaultPath, const std::
 
     // header MAC first: a tampered header must fail here, before any entry work
     {
-        std::ifstream in( vaultPath, std::ios::binary );
+        std::ifstream in( vaultFsPath, std::ios::binary );
         if ( !in )
             return failResult( VaultError::IoError, "cannot reopen vault" );
         in.seekg( static_cast<std::streamoff>( headerMacOffset ), std::ios::beg );
@@ -1144,7 +1158,7 @@ VaultResult OutputCrypto::verifyVault( const std::string &vaultPath, const std::
     }
 
     // per-file MACs, streamed
-    std::ifstream in( vaultPath, std::ios::binary );
+    std::ifstream in( vaultFsPath, std::ios::binary );
     if ( !in )
         return failResult( VaultError::IoError, "cannot reopen vault" );
     for ( size_t i = 0; i < header.files.size(); ++i )
@@ -1234,9 +1248,11 @@ VaultResult OutputCrypto::unpackVault( const std::string &vaultPath, const std::
         return verified;
 
     std::error_code ec;
-    if ( fs::exists( destDir, ec ) )
+    const fs::path dest = sicnu::portable::pathFromUtf8( destDir );
+    const fs::path vaultFsPath = sicnu::portable::pathFromUtf8( vaultPath );
+    if ( fs::exists( dest, ec ) )
         return failResult( VaultError::IoError, "destination already exists: " + destDir );
-    if ( !fs::create_directories( destDir, ec ) || ec )
+    if ( !fs::create_directories( dest, ec ) || ec )
         return failResult( VaultError::IoError,
                            "cannot create destination: " + destDir + ": " + ec.message() );
 
@@ -1248,13 +1264,12 @@ VaultResult OutputCrypto::unpackVault( const std::string &vaultPath, const std::
     auto abortUnpack = [&]( VaultError error, const std::string &message ) -> VaultResult {
         for ( const fs::path &path : created )
             fs::remove( path, ec );
-        fs::remove( destDir, ec );
+        fs::remove( dest, ec );
         encKey.wipe();
         macKey.wipe();
         return failResult( error, message );
     };
 
-    const fs::path dest( destDir );
     for ( size_t i = 0; i < header.files.size(); ++i )
     {
         const VaultFileEntry &entry = header.files[i];
@@ -1263,18 +1278,18 @@ VaultResult OutputCrypto::unpackVault( const std::string &vaultPath, const std::
         // delivered from another mount), and the names are unpredictable so
         // a local attacker cannot pre-place symlinks for the backend to
         // write through.
-        const std::string ctPath = ( dest / ( ".sicnu-vault-" + scratchToken() + "-part-" +
-                                              std::to_string( i ) + ".ct" ) )
-                                       .string();
-        created.push_back( fs::path( ctPath ) );
+        const fs::path ctFsPath = dest / ( ".sicnu-vault-" + scratchToken() + "-part-" +
+                                           std::to_string( i ) + ".ct" );
+        const std::string ctPath = sicnu::portable::pathToUtf8( ctFsPath );
+        created.push_back( ctFsPath );
 
         // extract this entry's ciphertext to a scratch file for the backend
         {
-            std::ifstream in( vaultPath, std::ios::binary );
+            std::ifstream in( vaultFsPath, std::ios::binary );
             if ( !in )
                 return abortUnpack( VaultError::IoError, "cannot reopen vault" );
             in.seekg( static_cast<std::streamoff>( entry.offset ), std::ios::beg );
-            std::ofstream ctOut( ctPath, std::ios::binary | std::ios::trunc );
+            std::ofstream ctOut( ctFsPath, std::ios::binary | std::ios::trunc );
             if ( !ctOut )
                 return abortUnpack( VaultError::IoError, "cannot write scratch ciphertext" );
             std::vector<char> chunk( kIoChunk );
@@ -1286,7 +1301,7 @@ VaultResult OutputCrypto::unpackVault( const std::string &vaultPath, const std::
                 if ( in.gcount() != static_cast<std::streamsize>( want ) )
                 {
                     ctOut.close();
-                    fs::remove( ctPath, ec );
+                    fs::remove( ctFsPath, ec );
                     return abortUnpack( VaultError::IoError,
                                         "vault truncated inside entry " + entry.name );
                 }
@@ -1296,7 +1311,7 @@ VaultResult OutputCrypto::unpackVault( const std::string &vaultPath, const std::
             ctOut.close();
         }
 
-        const fs::path target = dest / fs::path( entry.name );
+        const fs::path target = dest / sicnu::portable::pathFromUtf8( entry.name );
         const fs::path partPath = dest / ( ".sicnu-vault-" + scratchToken() + "-part-" +
                                            std::to_string( i ) + ".plain" );
         created.push_back( partPath );
@@ -1306,20 +1321,20 @@ VaultResult OutputCrypto::unpackVault( const std::string &vaultPath, const std::
                                 "cannot create subdirectory for " + entry.name );
         if ( fs::exists( target, ec ) && !options.overwrite )
         {
-            fs::remove( ctPath, ec );
+            fs::remove( ctFsPath, ec );
             return abortUnpack( VaultError::IoError, "destination entry exists: " + entry.name );
         }
 
         const std::string backendError =
-            backend->decryptFile( ctPath, partPath.string(), encKey, entry.nonce );
-        fs::remove( ctPath, ec );
+            backend->decryptFile( ctPath, sicnu::portable::pathToUtf8( partPath ), encKey, entry.nonce );
+        fs::remove( ctFsPath, ec );
         if ( !backendError.empty() )
             return abortUnpack( VaultError::IoError,
                                 "cipher backend failed for " + entry.name + ": " + backendError );
 
         // double integrity: header sha256 over the decrypted bytes
         uint8_t digest[32];
-        if ( !sha256FileBytes( partPath.string(), digest ) ||
+        if ( !sha256FileBytes( sicnu::portable::pathToUtf8( partPath ), digest ) ||
              hexEncode( digest, 32 ) != entry.sha256 )
         {
             fs::remove( partPath, ec );
