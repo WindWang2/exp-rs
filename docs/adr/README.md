@@ -31,8 +31,13 @@ cross-references to renamed files were updated in place.
 ## Complete index
 
 Every ADR file under `docs/adr/`, generated 2026-12-09 (foundation-ci-green
-and new-code review track). Numbering is unique — verified by
-`ls docs/adr | grep -E '^[0-9]' | awk -F- '{print $1}' | sort | uniq -d` returning empty.
+and new-code review track) and extended as later files landed. One regression
+since generation: `0213` is duplicated — `0213-run-history-record.md` and
+`0213-session-resilience.md` — so
+`ls docs/adr | grep -E '^[0-9]' | awk -F- '{print $1}' | sort | uniq -d`
+currently returns `0213`, not empty. Until that duplicate is resolved, cite
+ADRs by full filename (number + slug); the bare number does not disambiguate
+0213.
 
 | ADR | File | Title |
 | --- | --- | --- |
@@ -231,6 +236,12 @@ and new-code review track). Numbering is unique — verified by
 | 0209 | [`0209-scientific-inspector-ui.md`](0209-scientific-inspector-ui.md) | ADR 0209: Scientific Inspector UI — 科学状态与证据检查工作台 |
 | 0210 | [`0210-experiment-debugger-14.md`](0210-experiment-debugger-14.md) | ADR 0210: Experiment Debugger — First-Divergence Localization over Recorded Run Evidence |
 | 0211 | [`0211-cli-error-contract-vs-agent-envelope-adapter.md`](0211-cli-error-contract-vs-agent-envelope-adapter.md) | ADR 0211: CLI error contract vs the agent/MCP error envelope — adapter first, versioned bump later |
+| 0212 | [`0212-result-lattice-shared-algebra.md`](0212-result-lattice-shared-algebra.md) | ADR 0212: The shared result lattice — converging the algebra, not the nouns |
+| 0213 | [`0213-run-history-record.md`](0213-run-history-record.md) | ADR 0213: Run history — persisted cross-session run records at the TaskCenter terminal chokepoint |
+| 0213 | [`0213-session-resilience.md`](0213-session-resilience.md) | ADR 0213 — Session resilience: autosave, crash records, safe mode, recent projects, shortcut persistence |
+| 0214 | [`0214-output-publish-and-convert.md`](0214-output-publish-and-convert.md) | ADR 0214 — Output publish (STAC) and export-as-convert |
+| 0217 | [`0217-export-vault-and-mcp-http.md`](0217-export-vault-and-mcp-http.md) | ADR 0217 — Export vault (sicnu.export-vault/1) and MCP Streamable HTTP (loopback) |
+| 0218 | [`0218-single-digest-and-verify-core.md`](0218-single-digest-and-verify-core.md) | ADR 0218 — Single digest implementation, single verification core, declared header privacy |
 | agent | [`agent-atomic-audit.md`](agent-atomic-audit.md) | ADR 0121 / Agent Atomic Audit: Algorithm Atomicity Audit & Primitive Decomposition |
 
 ## Related survey assets (review/r6, 2026-12-03 census)
