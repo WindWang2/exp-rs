@@ -415,7 +415,19 @@ def main() -> int:
     total["build_dir"] = str(build_dir)
     total["test_count"] = count
     total["max_ctest_index"] = max_number
-    total["ctest_index_coverage"] = covered == expected
+    # Coverage must reflect execution evidence, not the chunking plan: with
+    # `--chunks 3,7-9` (or a killed chunk) only a subset of the suite ran, so
+    # comparing the plan against the discovery list would always report full
+    # coverage. A ctest index counts as covered when a completed (not
+    # wall-clock-killed) chunk actually selected it.
+    executed_numbers: set[int] = set()
+    for meta in metas:
+        if meta.get("killed"):
+            continue
+        meta_numbers = meta.get("numbers") or list(
+            range(meta.get("start", 0), meta.get("end", -1) + 1))
+        executed_numbers.update(meta_numbers)
+    total["ctest_index_coverage"] = all(n in executed_numbers for n in expected)
     summary_path.write_text(json.dumps(total, indent=2) + "\n",
                             encoding="utf-8")
 
