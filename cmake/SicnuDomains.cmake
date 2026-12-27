@@ -2,11 +2,11 @@
 #
 # Provides `domain_<name>` custom targets aligned with the 8 functional domains
 # (Foundation, Display, RasterBase, VectorBase, Preprocess, Classification,
-# SpatialAnalysis, Extension) plus `domain_agent_headless` and
-# `domain_headless_all` so developers can compile a single functional slice with
-# `cmake --build <dir> --target domain_*`.
+# SpatialAnalysis, Extension) plus `domain_gui_all`, `domain_agent_headless`,
+# and `domain_headless_all` so developers can compile a single functional slice
+# with `cmake --build <dir> --target domain_*`.
 #
-# Phase 6: wires Phase 4, Phase 5, and Phase 6 functional-domain OBJECT
+# Phase 7: wires Phase 7 Display (rs_gui_*) and remaining Core/CLI OBJECT
 # sub-targets alongside their aggregate libraries.
 
 function(_sicnu_add_domain_target domain_name)
@@ -44,6 +44,11 @@ function(sicnu_register_domain_targets)
     sicnu_verification_packs
     sicnu_verification_legacy_engine
     sicnu_verification
+    sicnu_verify_adapters_io
+    sicnu_verify_adapters_views
+    sicnu_verify_adapters
+    sicnu_verify_adapters_gdal_probe
+    sicnu_verify_adapters_gdal
     sicnu_faultlab_core
     sicnu_faultlab_transforms
     sicnu_faultlab_runner
@@ -56,12 +61,33 @@ function(sicnu_register_domain_targets)
 
   _sicnu_add_domain_target(display
     sicnu_qgis_display
+    rs_gui_canvas_maptools
+    rs_gui_layertree_browser
+    rs_gui_symbology_styling
+    rs_gui_attributetable_forms
+    rs_gui_layout_elevation
+    rs_gui_processing_modeler
+    rs_gui_raster_vector_dialogs
+    rs_gui_core_widgets
     qgis_gui
     sicnu_help_core
     sicnu_help_diagnostics
     sicnu_help_providers
     sicnu_help_presenters
     sicnu_help
+  )
+
+  # Dedicated Display GUI slice across all 8 rs_gui_* sub-targets + qgis_gui.
+  _sicnu_add_domain_target(gui_all
+    rs_gui_canvas_maptools
+    rs_gui_layertree_browser
+    rs_gui_symbology_styling
+    rs_gui_attributetable_forms
+    rs_gui_layout_elevation
+    rs_gui_processing_modeler
+    rs_gui_raster_vector_dialogs
+    rs_gui_core_widgets
+    qgis_gui
   )
 
   _sicnu_add_domain_target(raster_base
@@ -126,6 +152,9 @@ function(sicnu_register_domain_targets)
     sicnu_recipes_compiler
     sicnu_recipes_registry
     sicnu_recipes
+    sicnu_study_core
+    sicnu_study_export
+    sicnu_study
   )
 
   _sicnu_add_domain_target(extension
@@ -141,6 +170,9 @@ function(sicnu_register_domain_targets)
     sicnu_experiment_studio_projections
     sicnu_experiment_studio_session
     sicnu_experiment_studio
+    sicnu_explain_core
+    sicnu_explain_render
+    sicnu_explain
     sicnu_teaching_admin_authoring
     sicnu_teaching_admin_rubric_packs
     sicnu_teaching_admin_adapters
@@ -162,6 +194,9 @@ function(sicnu_register_domain_targets)
     sicnu_autonomy_engine
     sicnu_autonomy_observability
     sicnu_autonomy
+    sicnu_cli_core
+    sicnu_cli_commands
+    sicnu_cli_io
   )
 
   # Headless agent slice: compiles sicnu_agent_core without qgis_gui/Qt6::Widgets.
@@ -192,7 +227,22 @@ function(sicnu_register_domain_targets)
     rs_operators_temporal_change
     rs_operators_classification
     rs_operators_model_runtime
+    sicnu_study_core
+    sicnu_study_export
+    sicnu_study
+    sicnu_explain_core
+    sicnu_explain_render
+    sicnu_explain
+    sicnu_exp_debugger_snapshots
+    sicnu_exp_debugger_analysis
+    sicnu_exp_debugger_projections
+    sicnu_experiment_debugger
+    sicnu_verify_adapters_io
+    sicnu_verify_adapters_views
+    sicnu_verify_adapters
+    sicnu_verify_adapters_gdal_probe
+    sicnu_verify_adapters_gdal
   )
 
-  message(STATUS "SicnuDomains: registered 10 functional-domain aggregate targets (domain_foundation .. domain_headless_all)")
+  message(STATUS "SicnuDomains: registered 11 functional-domain aggregate targets (domain_foundation .. domain_headless_all)")
 endfunction()
