@@ -1101,3 +1101,8 @@ r6_dev.cmd
 !.planning/foundation-fast-suite-last-mile-202612/
 .planning/foundation-fast-suite-last-mile-202612/*
 !.planning/foundation-fast-suite-last-mile-202612/*.md
+
+# swarm-p2p3-wave2-202612 track planning artifacts (markdown only).
+!.planning/swarm-p2p3-wave2-202612/
+.planning/swarm-p2p3-wave2-202612/*
+!.planning/swarm-p2p3-wave2-202612/*.md
