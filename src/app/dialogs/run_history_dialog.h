@@ -183,6 +183,11 @@ class RunHistoryDialog : public QWidget
     std::function<std::vector<sicnu::run_history::AggregateVolume>()>
         m_aggregateVolumesProvider;
     QString m_openStorePath;
+    /// Last path an open() was ATTEMPTED on — the retry latch. Kept separate
+    /// from m_openStorePath (the path whose rows are actually shown) so a
+    /// failed switch neither relabels the old workspace's rows nor retries
+    /// every poll tick (UI3-01-F04).
+    QString m_attemptedStorePath;
     QStyledItemDelegate *m_delegate = nullptr;
 };
 

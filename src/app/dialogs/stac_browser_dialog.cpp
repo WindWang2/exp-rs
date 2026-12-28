@@ -21,6 +21,7 @@
 #include <QFrame>
 #include <QFileDialog>
 #include <QFile>
+#include <QSaveFile>
 #include <QLabel>
 #include <QHeaderView>
 #include <QMessageBox>
@@ -671,11 +672,20 @@ bool StacBrowserDialog::exportCogBatchReport( const QString &filePath ) const
 {
     if ( m_lastCogBatchReport.isEmpty() || filePath.isEmpty() )
         return false;
-    QFile out( filePath );
-    if ( !out.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+    // QSaveFile stages the bytes and commits with a rename (X-EN-04 idiom):
+    // a disk-full/short-write/flush failure must neither silently report
+    // success nor tear a report that already existed at the target path.
+    QSaveFile out( filePath );
+    if ( !out.open( QIODevice::WriteOnly ) )
         return false;
-    out.write( QJsonDocument( QJsonObject::fromVariantMap( m_lastCogBatchReport ) ).toJson() );
-    return out.error() == QFileDevice::NoError;
+    const QByteArray bytes =
+        QJsonDocument( QJsonObject::fromVariantMap( m_lastCogBatchReport ) ).toJson();
+    if ( out.write( bytes ) != bytes.size() )
+    {
+        out.cancelWriting();
+        return false;
+    }
+    return out.commit();
 }
 
 void StacBrowserDialog::launchCogBatch( const QStringList &urls )
