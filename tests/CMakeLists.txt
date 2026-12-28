@@ -26583,3 +26583,6 @@ sicnu_add_test(test_data_w2_r2 TIMEOUT 300)
 target_link_libraries(test_data_w2_r2 PRIVATE SQLite::SQLite3)
 sicnu_add_test(test_runtime_w2_r2 TIMEOUT 300)
 target_link_libraries(test_runtime_w2_r2 PRIVATE sicnu_runtime)
+# wave-2 R6: dataset contract guards + raster read budget + source pins.
+sicnu_add_io_test(test_w2_r6 TIMEOUT 300)
+target_link_libraries(test_w2_r6 PRIVATE Sicnu::dataset SQLite::SQLite3)

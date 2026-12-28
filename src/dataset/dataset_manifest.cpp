@@ -101,7 +101,12 @@ bool strictString( const QJsonObject &parent, const QString &key, QString *out, 
 /// Integral ≥0 revision/version field. Absent → caller default (0 = "not
 /// pinned" stays legal); JSON numbers beyond qint64 or fractional/negative
 /// values are refused — QJsonValue cannot hold quint64 and a silent wrap or
-/// clamp would falsify the pinned revision. 2^63 itself is refused too:
+/// clamp would falsify the pinned revision. The cap is 2^53, not 2^63:
+/// QJsonValue stores every number as a double, so JSON text above 2^53 is
+/// ROUNDED before this function ever sees it (9007199254740993 arrives as
+/// ...992) and a parse→commit round-trip would silently fixate the mutated
+/// revision. Integers < 2^53 round-trip exactly; anything larger cannot be
+/// represented faithfully and is refused. 2^63 itself is refused too:
 /// double(qint64max) rounds UP to 2^63, and storing it would wrap negative
 /// on the qint64 encode side, breaking round-trips.
 bool strictNonNegativeInteger( const QJsonObject &parent, const QString &key, quint64 *out, QString *error )
@@ -115,8 +120,11 @@ bool strictNonNegativeInteger( const QJsonObject &parent, const QString &key, qu
         return false;
     }
     const double raw = value.toDouble();
-    // 9223372036854775808.0 == 2^63 exactly (the double rounding of qint64 max).
-    if ( std::floor( raw ) != raw || raw < 0.0 || raw >= 9223372036854775808.0 )
+    // 9007199254740992.0 == 2^53 (the JSON-safe integer range: doubles
+    // represent every integer below it exactly, so anything the parser
+    // already rounded is caught here); 2^63 would additionally wrap the
+    // qint64 encode side.
+    if ( std::floor( raw ) != raw || raw < 0.0 || raw >= 9007199254740992.0 )
     {
         *error = QStringLiteral( "manifest field '%1' must be an integer >= 0" ).arg( key );
         return false;

@@ -201,3 +201,40 @@ Post-R5 `git status --porcelain` (source tree clean; only planning docs pending)
 
 Regression state at commit time (QT_QPA_PLATFORM=offscreen, ctest -j1):
 `ctest -R "test_data_w2_r2|test_runtime_w2_r2|test_chunk_contract_11|test_observability_export|test_plugin_ui_schema|test_exprs_external_process|test_io_catalog_query|test_io_fabric_multidim_11|test_io_doctor"` → 35 passed / 36;唯一非绿 `test_plugin_ui_schema_host_NOT_BUILT` 为 sicnu_discover_tests 对未构建目标的 `_NOT_BUILT` 占位(插件 host 目标本配置未启用,非本 track 用例)。test_plugin_ui_schema 全套 9/9 cases 29 assertions 绿。
+
+### R6 (geospatial 16 + dataset 8) — 逐条处置
+
+状态汇总:15 fixed / 7 already-fixed / 2 wontfix-with-reason。
+
+| Item | 位置 | 状态 | 证据 |
+|---|---|---|---|
+| EN-18-F08 | src/geospatial/raster/raster_reader.cpp readWindowResampled | fixed | 2^28 元素(2 GiB double)预算闸,超限抛 typed InvalidArgument(分配前拒绝);test_w2_r6::EN-18-F08 用稀疏 VRT(17000×17000×3=867M 元素)验证拒绝+预算内对照通过 |
+| EN-18-F09 | src/geospatial/remote/remote_source_validator.cpp:529-548 | wontfix-with-reason | status=0+空 body+无 entity 头 = 本 GDAL/curl 栈上 bare-304 的实际形态(Qt 对纯 304 上报 0),真实 RFC-7232 往返 test_io_remote_validator.cpp:115 固化("The revalidation must have gone out as a conditional request…answered 304");真死连接触发 GeoError→Offline 分支(:503-513);Unchanged 路径不修改 identity |
+| EN-19-F01 | src/geospatial/stac/publish/stac_item_writer.cpp:420 | fixed | 空摘要(打不开 staged 资产)→ 条目 skipped("cannot hash the staged asset"),不再以空 sha256 发布;Windows 窄路径半已在 R 之前修复(assetTarget 经 portable::pathFromUtf8 :314);source pin test_w2_r6 contract |
+| EN-19-F02 | src/geospatial/stac/stac_mapper.cpp:220-229 | already-fixed | parseText 已走 sicnu::jsonio::parseBounded(深度 128/64MB,内部 catch Json::Exception),深嵌套 JSON 变 typed GeoError(#2759) |
+| EN-19-F03 | src/geospatial/util/atomic_fs.cpp recoverFromJournalFile | fixed | fullyRecovered 闸:target 删除或 backup 还原失败 → 保留 journal+backups 并返回 false(可重试),不再"删 journal 返回 true";atomic_fs.h 契约文档同步;test_adversarial_m3 B06-iteration2 断言由 true→false(物理不变量不变:backup/journal 幸存、权限恢复后重试完成回滚),test_w2_r6 source pin |
+| EN-19-F04 | src/geospatial/util/atomic_fs.cpp sidecarsFor | already-fixed | 现实现按 stem+peer 扩展名生成:X.shp→X.shp.xml、X.tif→X.tfw 均正确(#2768 索引对齐重做已含),真实 sidecar 进入组事务 |
+| EN-19-F05 | src/geospatial/util/atomic_fs.cpp publishStagedFile | fixed | POSIX 同设备 rename 前补 fsyncFile(stagedPath)(数据先于改名落盘);EXDEV 回退本已 fsync;Windows 走 MOVEFILE_WRITE_THROUGH;source pin test_w2_r6 |
+| EN-38-F03 | src/geospatial/remote/vsi_object_identity.cpp:64-87 | fixed | Content-Length 仅接受纯数字、完整消费、无溢出:"−1"(stoull 回绕)与"12junk"(前缀消费)均 hasSize=false |
+| EN-38-F05 | src/geospatial/multidim/multidim_view.h:101-108 | fixed | 注释改为真实契约(其余前导维固定为 0,非报错;实现 multidim_view.cpp:531-540 一直如此);source pin 断言旧句已删 |
+| X-DATA-01-F15 | src/geospatial/util/atomic_fs.cpp:561-577 | wontfix-with-reason | 损坏 journal 删除是 in-code 文档化的 fail-open 决策(撕裂写=崩溃发生在 publish 前、无物可回滚;残留窗口由 .bak sweep/resurrection 覆盖),由 adversarial crash 契约 test_adversarial_m3("Deeply nested JSON…" :705+)固化;改 fail-close 会如注释所警示砖化所有撕裂写恢复 |
+| X-EN-02-F07 | src/geospatial/products/product_adapters.cpp:498-511 | fixed | cloudy_pixel_percentage 补 isfinite 闸(boa_quantification 路径已带同款闸,in-code 注释已引 X-EN-02-F07) |
+| X-EN-05-F03 | src/geospatial/remote/range_cache.cpp:1699-1728 | already-fixed | fetch owner 已有 catch(std::exception)+catch(...) → transportFailed → fetchInProgress 复位+notify_all(X-EN-05-F03 注释在位),等待者不再永久挂起 |
+| X-EN-05-F09 | src/geospatial/stac/stac_client.cpp:1155-1171 | already-fixed | emplace_back 已包 try/catch,线程创建失败降级串行(X-EN-05-F09 注释在位),不再 std::terminate |
+| X-EN-06-F10 | src/geospatial/remote/range_cache.cpp:767-778 | already-fixed | 磁盘层 basis 已混入 credential:identityBasis(..., entry->credentialContext)(range_cache.cpp:777)且 range_cache_disk.cpp:323 拼 "cc="+credentialContext,双 principal 磁盘键隔离 |
+| X-IO-02-F01 | src/geospatial/remote/range_cache.cpp:1403-1427/1447-1471 | already-fixed | 两个 Read 重载 catch 内 CPLError(CE_Failure, CPLE_FileIO)+mError(X-IO-02-F01 注释在位),短读不再无声冒充 EOF |
+| X-IO-02-F09 | src/geospatial/products/product_adapters.cpp:454-479 | already-fixed | 声明值不可解析/非有限/非正 → numericScale=0.0(下游=未声明),不再保留 10000 猜测值(in-code 注释已引 X-IO-02-F09) |
+| EN-24-F07 | src/dataset/dataset_manifest.cpp strictNonNegativeInteger | fixed | 上限由 2^63 收紧到 2^53(JSON-safe 整数域:QJsonValue double 已在 >2^53 处舍入,9007199254740993 到手已是 …992,parse→commit 会固化被改数值);test_w2_r6::EN-24-F07(2^53+1 revision 被拒且诊断点名 revision) |
+| EN-25-F02 | src/dataset/sample.cpp validateSample | fixed | Object 空 assetId、Polygon 空 wkt、Temporal 非法 timeUtc 拒绝;test_w2_r6::EN-25-F02 三拒绝+三正控 |
+| EN-25-F03 | src/dataset/label_schema.cpp validate | fixed | 逐类补 code 非空 + validIdText(stable_id),与 fromJson 拒绝信息逐字一致(存→读闭环);test_w2_r6::EN-25-F03 精确断言两条拒绝文案+正控 |
+| EN-25-F04 | src/dataset/leakage_audit.cpp exact_duplicate/hashKeyedCheck | fixed | 哈希键对检查逐对 consumePairBudget(crossSplitOnly 跳过不再免费),扫尾 return pairScanFailure(false);test_w2_r6::EN-25-F04:7000 同 scene 全 Train → dataset.leakage_pair_scan_cap 定时拒绝(原状 24.5M 次静默跳对),混合角色对照仍出 finding |
+| EN-25-F05 | src/dataset/split.cpp SpatialBuffer | fixed | testRatio>0 且 floor→0 时 targetTest 提到 1(全不可定位样本仍走 #2729 Unassigned 路径);test_w2_r6::EN-25-F05(6 样本 0.15 → ≥1 Test) |
+| EN-25-F06 | src/dataset/patch_generator.cpp Stratified | fixed | 精确期望发射量 Σ min(perClass, anchors) 预检,超 kDefaultMaxBatchPatches 拒(dataset.patch_budget_exceeded);test_w2_r6::EN-25-F06(100001 类×1 锚拒绝,2 类对照产出 2 patch) |
+| EN-25-F07 | src/dataset/dataset_store_samples.cpp addSamples | fixed | Pair 载荷成员引用在 BEGIN IMMEDIATE 写锁内复查(批内引用放行),并发 removeSample 不再能在 promoter 检查与提交之间插入;test_w2_r6::EN-25-F07(悬空 pair 拒 dataset.sample_not_found;先成员后 pair 正控) |
+| EN-25-F08 | src/dataset/dataset_quality.cpp labelQualityAudit | fixed | label.no_class 只由 sawClass 门控(空/短 classCodes 恰是本告警的场景),不再漏报成 Certified;test_w2_r6::EN-25-F08(空 classCodes 触发告警且推荐≠Certified;带类对照不告警) |
+
+R6 回归(本地 QT_QPA_PLATFORM=offscreen, ctest -j1):
+- `./test_w2_r6` → All tests passed (49 assertions in 10 test cases)
+- dataset/raster 邻域:ctest -R "test_dataset_core|test_dataset_fingerprint_determinism|test_dataset_version_migration|test_dataset_e2e_examples|test_d19_dataset_foundry|test_io_raster_contract|test_io_fabric_locality_11|test_w2_r6" → 100% (32/32)
+- atomic_fs/stac/adversarial 邻域:ctest -R "test_adversarial_m2|test_adversarial_m3|test_atomic_fs_caller_contract|test_io_atomic_failures|test_io_stac" → 100% (87/87)
+- 契约变更披露:recoverDatasetGroup 返回值语义收紧(不完全回滚=false,journal/backup 保留可重试),test_adversarial_m3 B06-iteration2 断言随之更新;其余 86 个用例不动。

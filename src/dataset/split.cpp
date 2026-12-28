@@ -952,7 +952,14 @@ sicnu::data::Result<SplitManifest> SplitEngine::generatePlain( SplitManifest man
             random.shuffle( order );
             QSet<int> accepted;
             QSet<int> excluded;
-            const int targetTest = int( std::floor( config.testRatio * inputs.size() ) );
+            int targetTest = int( std::floor( config.testRatio * inputs.size() ) );
+            // EN-25-F05: floor(0.15 * 6) == 0 — a requested test share must
+            // not silently produce a split with zero Test assignments (and a
+            // success return). Any nonzero testRatio yields at least one test
+            // pick; a fully-unlocatable input set still ends Unassigned via
+            // the buffer-exclusion path (#2729).
+            if ( config.testRatio > 0.0 && targetTest == 0 && !inputs.isEmpty() )
+                targetTest = 1;
             for ( const int candidate : order )
             {
                 const SplitInput &input = inputs.at( candidate );

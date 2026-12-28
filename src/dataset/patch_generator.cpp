@@ -374,6 +374,34 @@ sicnu::data::Result<QVector<GeneratedPatch>> PatchGenerator::generate(
         }
     }
 
+    if ( config.strategy == PatchStrategy::Stratified )
+    {
+        // EN-25-F06: stratified emits max(1, randomCount/classes) patches per
+        // class, so exploding the class count bypassed the randomCount
+        // admission gate (randomCount=1 x 100001 classes = 100001 patches).
+        // Hold the exact expected emission — per class, min(perClass,
+        // anchors) — to the same batch cap as the grid paths.
+        QHash<QString, int> anchorsByClass;
+        for ( const PatchAnchor &anchor : anchors )
+            anchorsByClass[anchor.classCode]++;
+        const int classes = anchorsByClass.size();
+        const int perClass = classes > 0 ? std::max<int>( 1, config.randomCount / classes ) : 0;
+        qint64 totalExpected = 0;
+        for ( auto it = anchorsByClass.constBegin(); it != anchorsByClass.constEnd(); ++it )
+            totalExpected += qMin<qint64>( perClass, it.value() );
+        if ( totalExpected > kDefaultMaxBatchPatches )
+        {
+            return Result::failure(
+                Diagnostic{ QStringLiteral( "dataset.patch_budget_exceeded" ),
+                            QStringLiteral( "stratified generates %1 patches (classes=%2), "
+                                            "exceeding memory limit %3" )
+                                .arg( totalExpected )
+                                .arg( classes )
+                                .arg( kDefaultMaxBatchPatches ),
+                            DiagnosticSeverity::Error } );
+        }
+    }
+
     const QString hash = configHash( config );
     QVector<GeneratedPatch> patches;
     // swarm-review DAT-3: first footprint refusal, propagated after the

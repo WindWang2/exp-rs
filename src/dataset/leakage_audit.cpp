@@ -453,13 +453,19 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
             if ( !samples.at( i ).contentDigest.isEmpty() )
                 byDigest[samples.at( i ).contentDigest].append( i );
         }
-        for ( auto it = byDigest.constBegin(); it != byDigest.constEnd() && !pairCapExceeded; ++it )
+        for ( auto it = byDigest.constBegin(); it != byDigest.constEnd() && !pairCapExceeded && !pairScanExceeded; ++it )
         {
             const QVector<int> &indices = it.value();
-            for ( int a = 0; a < indices.size() && !pairCapExceeded; ++a )
+            for ( int a = 0; a < indices.size() && !pairCapExceeded && !pairScanExceeded; ++a )
             {
                 for ( int b = a + 1; b < indices.size(); ++b )
                 {
+                    // Skipped pairs consume the budget too: with
+                    // crossSplitOnly, an all-same-role group would otherwise
+                    // scan n²/2 pairs with the cap never seeing a comparison
+                    // (F-S-dataset-03-02's hash-check twin).
+                    if ( !consumePairBudget() )
+                        break;
                     const AuditSample &left = samples.at( indices.at( a ) );
                     const AuditSample &right = samples.at( indices.at( b ) );
                     if ( config.crossSplitOnly && !crossSplit( left, right, foldBased ) )
@@ -476,7 +482,7 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
     // --- hash-keyed parent/group collisions ---------------------------------
     auto hashKeyedCheck = [&]( LeakageKind kind,
                                const std::function<QString( const AuditSample & )> &keyFn ) {
-        if ( pairCapExceeded )
+        if ( pairCapExceeded || pairScanExceeded )
             return;
         QHash<QString, QVector<int>> byKey;
         for ( int i = 0; i < count; ++i )
@@ -485,13 +491,18 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
             if ( !key.isEmpty() )
                 byKey[key].append( i );
         }
-        for ( auto it = byKey.constBegin(); it != byKey.constEnd() && !pairCapExceeded; ++it )
+        for ( auto it = byKey.constBegin(); it != byKey.constEnd() && !pairCapExceeded && !pairScanExceeded; ++it )
         {
             const QVector<int> &indices = it.value();
-            for ( int a = 0; a < indices.size() && !pairCapExceeded; ++a )
+            for ( int a = 0; a < indices.size() && !pairCapExceeded && !pairScanExceeded; ++a )
             {
                 for ( int b = a + 1; b < indices.size(); ++b )
                 {
+                    // Budget consumed per examined pair (see exact_duplicate):
+                    // crossSplitOnly skips must not be free, or an all-
+                    // same-role key group scans n²/2 pairs unbounded.
+                    if ( !consumePairBudget() )
+                        break;
                     const AuditSample &left = samples.at( indices.at( a ) );
                     const AuditSample &right = samples.at( indices.at( b ) );
                     if ( config.crossSplitOnly && !crossSplit( left, right, foldBased ) )
@@ -530,6 +541,8 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
                 .arg( kMaxLeakagePairFindings ),
             DiagnosticSeverity::Error } );
     }
+    if ( pairScanExceeded )
+        return pairScanFailure( false );
 
     // --- parent-sample leakage (augmentation / pseudo) -----------------------
     auto parentLeakCheck = [&]( const QString &check, LeakageKind kind, bool pseudoOnly ) {
