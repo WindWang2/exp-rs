@@ -9,6 +9,7 @@
 
 #include "plugin_host_protocol.h"
 
+#include "operators/framework/rs_operator.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 
