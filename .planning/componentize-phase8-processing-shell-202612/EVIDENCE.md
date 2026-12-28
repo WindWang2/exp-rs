@@ -126,6 +126,17 @@
   - `domain_preprocess` 的 4 个 GUI 成员与 `domain_display`（raster_only 声称 `display=true`）被既有红墙阻断 → 标 **`pre-existing-cropped-break`（根因 = D-10 `pre-existing-full-break`）**，不归因本 track 拆分。
 - 结论：raster_only 配置下，本 track 新增的 `domain_processing` 及其 260 个 TU 全部构建通过；该 profile 声称的域中，凡不依赖 `qgis_gui` 的切片全部 exit 0；依赖 `qgis_gui` 的切片因 master 既有红墙不可建（与 full 配置同墙）。
 
+### HEAD 重验（`a4c523573d`，D-17 之后；本节为最终提交上的权威数字）
+
+D-17 改动了 processing 子目标的编译标志（`sicnu_processing_EXPORTS`、OpenCV SYSTEM include），故在最终提交上重跑两个裁剪配置（命令同上；脚本 `/tmp/p8_cropped_reverify.sh`，bash，串行 -j2，结束即删临时目录）。首次重跑尝试因 zsh 未对未加引号变量分词而把三个目标当成一个（`ninja: unknown target`，非构建失败），改用 bash 后重跑：
+
+| Profile | Configure exit | 目标 | Build exit | 步数 | 产物 | `libsicnu_processing.so` | `rs_processing_*` .o |
+|---|---:|---|---:|---|---:|---:|---|
+| `headless_science` | 0 | `domain_foundation domain_headless_all domain_processing` | **0** | `[2097/2097]` | 1987 | 45,402,304 B | 31/75/23/18/7/7/28/32/37/2 = 260 |
+| `raster_only` | 0 | `domain_foundation domain_raster_base domain_processing` | **0** | `[1988/1988]` | 1903 | 45,402,200 B | 31/75/23/18/7/7/28/32/37/2 = 260 |
+
+`raster_only` 的 `domain_preprocess` 无 gui 成员（`rs_analysis_georef`、`rs_operators_preprocess`、`rs_operators_sar`、`sicnu_spectral_analysis`）的 exit 0 证据取自 D-17 之前的提交；D-17 未改动这些目标的 TU 及其编译标志（只改了 `rs_processing_*` / `rs_app_shell_*`），且 `domain_processing` 已在两个 profile 下于 HEAD 重验通过。
+
 ### 裁剪相关 ctest 面（gate 4 的 ctest 子句）
 
 - `QT_QPA_PLATFORM=offscreen ctest -R '^module_registry$' -j1` → **Failed（pre-existing）**：该测试即 `modules.py check --build-dir <build> --json` 的包装（tests/CMakeLists.txt:26236-26240），失败根因 = D-03 的 108 个基线未登记目标，与本 track 无关（问题集 delta=0）。同理 `include_root_policy`（check_includes.py 包装）亦基线即红。两者在 PR_BODY 顶部披露清单内。
@@ -146,6 +157,70 @@
 
 - 判定：`local-gate.sh --fast → 退出码 0`（gate 8）在 master 现状下因**两个独立的 pre-existing 红**不可达——(1) gui 链接墙（D-10），(2) 翻译新鲜度（本节）。二者均非本 track 引入；合入 #3003 后 (1) 消除、(2) 仍在。→ DECISIONS D-15。
 
+## P7 收尾完整构建（D-14(d)；取证方式与还原证据）
+
+### 取证状态与还原
+
+| 项 | 值 |
+|---|---|
+| 合入对象 | `origin/pr-3003-head` = `af04eb69d9`（开放 PR #3003，5 文件；`git merge-tree` 预演无冲突） |
+| 合入方式 | `git merge --no-commit --no-ff`，两次；均不 commit、不 push |
+| HEAD（合入前 / 合入后 / 中止后） | 第 1 次：`4ec7703816` / `4ec7703816` / `4ec7703816`；第 2 次：`a4c523573d` / `a4c523573d` / `a4c523573d` |
+| 中止后 | `git status --porcelain` 0 行；`MERGE_HEAD` 消失；`src/gui/CMakeLists.txt` 中 #3003 的循环出现次数 0 |
+
+原始流水：`verify_notes.log`（被 .gitignore 忽略，摘要如下）。
+
+### 三次调用（同一构建目录增量；构建次数口径 = 基线 1 次 + 收尾 1 次）
+
+| # | 时窗 | 模式 | 推进 | 结果 |
+|---|---|---|---|---|
+| 1 | 09:52:30–09:55:08 | `cmake --build --preset linux-dev` | `[378/8083]` | `libqgis_gui.so.1.0.0`（152,689,160 B）链接成功——**master 既有墙 #1 被 #3003 打通**；随后 `rs_app_shell_core.dir/main_window_view.cpp.o` 失败（`fatal error: rs_obia_main_window.h`）→ 本拆分缺陷，中止合并 → D-17 修复 |
+| 2 | 10:05:12–10:23:41 | 同上 | `[4359/8040]` | **`libsicnu_geo_rs_shell.a`（151,088,482 B，10:17:27）与产品 exe `sicnu_geo_rs`（117,764,480 B，10:17:58）产出**；停在 `tests/test_exprs_plugin_loader.cpp.o`（见下，既有墙 #2） |
+| 3 | 10:24:29–10:53:52 | `-- -k 0` | `[3678/3681]` | 除 7 步外全部完成；`command ninja -j2 -n` 显示剩余恰为 7 步 → **8040 步中 8033 步已构建** |
+
+资源：60s 采样 78 次，load1 峰值 6.09、内存峰值 12 GB（-j1 阈值：RSS>70%≈43GB / load>24），全程 -j2。
+
+### shell 子目标首次真编译的产物清点（`.build/linux-dev/src/app/CMakeFiles`）
+
+`rs_app_shell_core` 20（19 + `durable_file_write`）· `workbench` 36（34 + 2 个 classify 适配）· `dialogs` 41 · `maptools` 32 · `widgets` 24 · `shell` 20 · `editing` 44 · `workflow` 7 · `pipeline` 7 · `studio` 12 · `teaching` 5 = **248 个源对象**，每个子目标各 1 个 autogen moc 对象；父库 `sicnu_geo_rs_shell.dir` 只有 `qrc_icons.cpp.o` 与 `qrc_help_content.cpp.o`（零源父库，D-05 / RV-B1）。
+
+### 未能构建的 7 步（4 个测试可执行文件，全部 master 既有；归属逐项有证据）
+
+| 可执行文件 | 失败形态 | 归属证据 |
+|---|---|---|
+| `tests/test_exprs_plugin_loader` | 编译：`对不完全的类型 sicnu::operators::RSOperator 的非法使用`（:200, :757） | 该 TU 的编译命令与 origin/master **逐字节相同**；`src/sdk/exprs/plugin_interface.h:40` 仅前向声明；文件不在本 PR diff |
+| `tests/test_plugin_lifecycle_unload_order_r4` | 编译：`invalid application of 'sizeof' to incomplete type RSOperator` | 编译命令与基线逐字节相同；文件不在 diff |
+| `tests/test_mission_runtime_parity`（源在 `mission-runtime-gate/`） | 编译：`objectKindToken 未声明`、`QJsonArray 不完全类型` | 编译命令与基线逐字节相同；目录不在 diff |
+| `tests/test_obia_main_window` | 链接：`undefined reference to sicnu::app::GuiJobHandle::* / RsScanPool::*` | 链接行与基线**完全相同**（186 项，diff 为空）；顺序 `libqgis_app_obia.a` → `libtest_fixture_app_shell.a` → `libqgis_app_classify.a`，引用出现在夹具归档之后（静态归档顺序问题）；shell 归档不在其链接行上，与拆分无关 |
+
+另有 3 步 `collect2: fatal error: ld 以信号 11 [段错误]`（`tests/test_layers`、`tests/test_task_center`、`test_study_export`）：链接行与基线相同、不含本拆分的任何归档；**隔离重试各 exit 0（2s / 3s / 1s）**——并发链接负载下的工具链偶发（与 `cmake/raise-compiler-stack.sh` 头注释记载的 "intermittently dies with segfault" 同类；该包装只覆盖编译，不覆盖链接，默认栈 8MB）。
+
+### 合入态下的收尾验证
+
+- **oracle 假阳性的 12 个内嵌目标**（D-16）：`cmake --build --target …` → `ninja: no work to do`、**exit 0**（`test_python_plugin_host` 为 `SICNU_EMBED_PYTHON` 条件目标，本配置未定义）。可执行的 6 个直接运行：`test_pipeline_runner`（110 断言/14 用例）、`test_roi_spectrum_tool`（26/4）、`test_workflow_resume_provenance`（67/2）、`test_georef_dual_window_workbench`（38/7）、`test_product_import_dialog`（82/7）、`test_temporal_scene_model`（23/3）全部通过——"链接聚合父库即可解析符号"成立。
+- **链接真实 shell 归档的 9 个测试**：ctest 33/33 通过（`test_recent_projects` 7、`test_recovery_dialog` 8、`test_safe_mode` 5、`test_session_window_wiring` 4、`test_shortcut_editor` 5、`test_start_page_dialog` 4，462.86s）；直接运行 `test_maptool_layer_guard`（17/7）与 `test_bilingual_delivery_ui`（223/3）通过；`test_agent_catalog_locale` 5 条中 1 条失败（子进程 `english_binding_save_failed`，`ConversationCheckpointStore::saveCompleted`，位于 `src/agent`）——其链接行与基线相同，且在**两个不含本拆分的 master 系构建**（worktree `exp-rs-foundation-residual-red-zero-202612` @ `5cd2592bc7`、`exp-rs-foundation-fast-suite-green-202612c` @ `03d14188ea`）上以完全相同的方式失败 → 既有。
+- **`local-gate.sh --fast`（合入态）→ exit 1**：configure PASS · **build PASS** · **ctest PASS（58/58）** · node PASS（153 / 138 通过 / 0 失败 / 15 跳过）· translations FAIL（既有 4 条）· words PASS · github PASS。唯一红步 = translations。
+- 组件测试 `test_phase8_assembly|test_shell_component_bootstrap|test_component_framework` → 3/3 通过。
+- 结构类测试（`test_app_swarm_w4_21` 等 131 用例）→ 129/131，2 个失败均为既有：`llm settings status colors`（断言 `src/agent/llm_settings_dialog.cpp` 源码文本，该文件 diff 为 0 行）、`minute-scale add_test slow tier labels`（offender = `tests/test_local_gate_semantics`，`tests/CMakeLists.txt:20956`，该文件 diff 为 0 行）。`test_buildci_swarm_w2b_{09,21,22,27,32}` 直接运行 53 断言全过。
+- `python -m unittest discover -s scripts/dev/tests -t scripts/dev` → **91 tests OK，exit 0**。
+
+### 分支现状（中止合并后）的最终验证
+
+| 检查 | 结果 |
+|---|---|
+| `check_phase8_processing_shell.py` / `--build .build/linux-dev` | exit 0 / exit 0（`2 parents / 21 OBJECT / tus=505 duplicates=0 missing=0 + 13 domain_*`） |
+| `git grep -c 'add_library\(rs_processing_[a-z_]+ OBJECT'` / `rs_app_shell_` | 10 / 11 |
+| phase3 / 4 / 5 / 6 / 7、`check_domain_targets`、`check_module_includes`（裸跑） | 全部 exit 0（D-17 改动后复跑） |
+| `modules.py check` | exit 1（既有）；问题集与基线逐项相同（delta=0）；library_targets=211 |
+| `git diff --name-only origin/master -- .github` / `-- 'src/**/*.cpp' 'src/**/*.h'` | 0 行 / 0 行 |
+| GOAL.md 不可判定词 | 0 |
+| 存在性断言（两条命令） | 输出均为空 |
+| `git diff --name-only origin/master HEAD` | 恰为写入范围 12 个文件 + 7 个规划文档 |
+
+### 清理
+
+`/var/tmp/exp-rs-phase8-cropped-headless_science`（2.5G）与 `…-raster_only`（4.5G）已删除；基线探针 worktree 以不带 `--force` 的 `git worktree remove` 移除；临时 ref `origin/pr-3003-head` 已删除。`.build/linux-dev` 保留（worktree 内的 preset 构建目录，产物为合入态构建）。
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | 级别 | 发现 | 证据 | 处置 |
@@ -153,6 +228,14 @@
 | P1 | `python3 scripts/dev/modules.py check` 在基线 master 即红：exit 1，108 个 "library target '…' is not in any module"（全部为 Phase 6/7 的 rs_* OBJECT 子目标与 sicni_agent_* 拆分目标未登记 `cmake/modules.json`） | `/tmp/modules_check_baseline.txt` 快照 110 行；BASELINE.md §8 | 不修（超 GOAL 两字段授权）；本 track 保持 delta=0；PR_BODY 顶部标注 |
 | P2 | open PR #3003 标题称 master 存在 qgis_gui moc 多重定义与插件宿主不完整类型（红热修未合入） | `gh pr view 3003` 文件清单；本机基线构建为最终裁决（§P0-BUILD） | 若基线构建在本机复现同一红 → 按 runbook 步骤 9 处理；否则记录为"未复现" |
 | P2 | 宿主 shell `ninja` 别名 `-j16`（违反 -j2 硬约束的环境陷阱） | `alias ninja` 输出 | 已规避（DECISIONS D-09） |
+| P1 | **master 既有墙 #2**（测试树）：`tests/test_exprs_plugin_loader.cpp`、`tests/test_plugin_lifecycle_unload_order_r4.cpp` 对不完全类型 `sicnu::operators::RSOperator` 的非法使用（Phase 0 解环遗留；#3003 只修了插件宿主侧与 `test_plugin_host_process`） | 编译命令与基线逐字节相同（§P7 表） | 不修（`tests/**` 与 `src/sdk` 不在写入范围）；PR_BODY 顶部披露
+| P2 | `tests/test_mission_runtime_parity`（`mission-runtime-gate/`）编译失败：`objectKindToken` 未声明、`QJsonArray` 不完全类型 | 编译命令与基线逐字节相同 | 不修；披露
+| P2 | `tests/test_obia_main_window` 链接失败：`GuiJobHandle` / `RsScanPool` 未定义——静态归档顺序（夹具归档被扫描早于 `qgis_app_classify` 的引用） | 链接行与基线完全相同（186 项） | 不修（`tests/CMakeLists.txt` 不在写入范围）；披露
+| P2 | `test_agent_catalog_locale`：子进程 `english_binding_save_failed`（`ConversationCheckpointStore::saveCompleted`，`src/agent`） | 在两个不含本拆分的 master 系构建上同样失败 | 不修；披露
+| P2 | `test_app_swarm_w4_21::x-ag-01-p3-5`（`src/agent/llm_settings_dialog.cpp` 源码文本断言）与 `test_buildci_swarm_w6b_55` 的 slow-tier 标签（offender `test_local_gate_semantics`） | 被断言文件相对 origin/master 的 diff 为 0 行 | 不修；披露
+| P3 | 链接期 `ld` 偶发 SIGSEGV：`cmake/raise-compiler-stack.sh` 只为编译提升栈上限，链接命令走裸 `c++`（默认 8MB 栈） | 隔离重试 exit 0 | 环境项；记录供 toolchain 维护者参考
+| P3 | `test_build_wiring_drift` 规则 3 要求测试在顶层 `tests/CMakeLists.txt` 注册，与 `tests/components/` 目录惯例冲突（基线已 2 个 offender） | D-16 | oracle 归属其他 track；披露 |
+| P2 | `test_build_wiring_drift` 规则 11 不追踪 `$<TARGET_OBJECTS:>`（本 PR +51 offender，均为假阳性；Phase 5/6/7 在基线已有同类） | D-16；§P7 12 个内嵌目标链接与运行通过 | 建议后续让 oracle 识别聚合父库；披露 |
 
 ## 预算日志（phase 超出 1.5× 分配时追加）
 
