@@ -256,3 +256,10 @@ D-17 改动了 processing 子目标的编译标志（`sicnu_processing_EXPORTS`�
 ## 预算日志（phase 超出 1.5× 分配时追加）
 
 （暂无）
+
+## Exit（runbook 第 6–7 步）
+
+- `git push -u origin zcode/componentize-phase8-processing-shell-202612` → **exit 0**（新分支，15 个提交，未 force）。
+- `gh pr create --base master --head zcode/componentize-phase8-processing-shell-202612 --title "refactor(build): 组件化 Phase 8 —— 拆分 sicnu_processing（278 TU）与主壳剩余域，裁剪配置本机验证" --body-file .planning/componentize-phase8-processing-shell-202612/PR_BODY.md` → **exit 0** → **PR #3015**：https://github.com/WindWang2/exp-rs/pull/3015
+- 未 merge；未读取任何 PR 检查状态或 CI 运行结果。worktree 保留至合入。
+- 预算：全程未触发"phase 超 1.5× 分配"的上报条件（各 phase 的实际消耗未逐 phase 计量，如实说明：本 track 未做逐 phase 的 token 计量，仅记录了各 phase 的命令与产物）。
