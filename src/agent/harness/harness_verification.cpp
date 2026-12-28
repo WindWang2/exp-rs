@@ -173,6 +173,9 @@ ArtifactVerification verifyArtifact( const std::string &path,
   if ( result.kind == "vector" )
   {
     OGRRegisterAll();
+    // X-EN-01-F03 needs no flag here: GDAL hands out an already-open shared
+    // dataset only to callers that pass GDAL_OF_SHARED, and this open does
+    // not, so it always gets a handle of its own.
     std::unique_ptr<GDALDataset> ds(
       GDALDataset::Open( qpath.toUtf8().constData(), GDAL_OF_VECTOR ) );
     const bool opened = ds != nullptr;

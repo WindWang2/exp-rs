@@ -97,6 +97,7 @@
 #include "qgsfields.h"
 #include "qgsgeometry.h"
 #include "qgsspatialindex.h"
+#include "qgsvariantutils.h"
 #include "qgsvectordataprovider.h"
 
 #include "moc_qgsvectorlayerproperties.cpp"
@@ -1732,6 +1733,55 @@ void QgsVectorLayerProperties::populateStatistics()
   {
     QVBoxLayout *attrLayout = new QVBoxLayout( mAttrStatsGroup );
     const QgsFields fields = mLayer->fields();
+
+    // Provider-backed numeric fields use the layer-level aggregate dispatch
+    // (provider aggregates, cheap). Join and expression fields have no
+    // provider storage, so that dispatch would rescan the whole layer once
+    // PER field on this page; they are computed in a single bounded pass
+    // instead (same bound as the geometry walk above).
+    constexpr int MAX_ATTRIBUTE_STATS_FEATURES = 100000;
+    QList<int> scannedFields;
+    for ( int i = 0; i < fields.count(); ++i )
+    {
+      if ( !fields.at( i ).isNumeric() )
+        continue;
+      const Qgis::FieldOrigin origin = fields.fieldOrigin( i );
+      if ( origin == Qgis::FieldOrigin::Join || origin == Qgis::FieldOrigin::Expression )
+        scannedFields.append( i );
+    }
+
+    QMap<int, QPair<QVariant, QVariant> > scannedMinMax;
+    int scannedCount = 0;
+    if ( !scannedFields.isEmpty() )
+    {
+      QgsFeatureIterator it = mLayer->getFeatures( QgsFeatureRequest()
+                                .setFlags( Qgis::FeatureRequestFlag::NoGeometry )
+                                .setSubsetOfAttributes( scannedFields ) );
+      QgsFeature f;
+      while ( scannedCount < MAX_ATTRIBUTE_STATS_FEATURES && it.nextFeature( f ) )
+      {
+        ++scannedCount;
+        for ( int index : std::as_const( scannedFields ) )
+        {
+          const QVariant v = f.attribute( index );
+          if ( !v.isValid() || QgsVariantUtils::isNull( v ) )
+            continue;
+          auto itMinMax = scannedMinMax.find( index );
+          if ( itMinMax == scannedMinMax.end() )
+          {
+            scannedMinMax.insert( index, qMakePair( v, v ) );
+          }
+          else
+          {
+            if ( qgsVariantLessThan( v, itMinMax->first ) )
+              itMinMax->first = v;
+            if ( qgsVariantGreaterThan( v, itMinMax->second ) )
+              itMinMax->second = v;
+          }
+        }
+      }
+    }
+
     for ( int i = 0; i < fields.count(); ++i )
     {
       const QgsField &field = fields.at( i );
@@ -1743,7 +1793,19 @@ void QgsVectorLayerProperties::populateStatistics()
         // fields whose indexes do not exist in provider storage.
         QVariant minVal;
         QVariant maxVal;
-        mLayer->minimumAndMaximumValue( i, minVal, maxVal );
+        if ( scannedFields.contains( i ) )
+        {
+          const auto itMinMax = scannedMinMax.constFind( i );
+          if ( itMinMax != scannedMinMax.constEnd() )
+          {
+            minVal = itMinMax->first;
+            maxVal = itMinMax->second;
+          }
+        }
+        else
+        {
+          mLayer->minimumAndMaximumValue( i, minVal, maxVal );
+        }
         QFormLayout *fieldLayout = new QFormLayout();
         fieldLayout->addRow( tr( "Min:" ), new QLabel( minVal.toString(), mAttrStatsGroup ) );
         fieldLayout->addRow( tr( "Max:" ), new QLabel( maxVal.toString(), mAttrStatsGroup ) );
@@ -1751,6 +1813,11 @@ void QgsVectorLayerProperties::populateStatistics()
         fieldGroup->setLayout( fieldLayout );
         attrLayout->addWidget( fieldGroup );
       }
+    }
+
+    if ( scannedCount >= MAX_ATTRIBUTE_STATS_FEATURES && !scannedMinMax.isEmpty() )
+    {
+      attrLayout->addWidget( new QLabel( tr( "Joined/expression field values computed over the first %1 features." ).arg( scannedCount ), mAttrStatsGroup ) );
     }
   }
 }

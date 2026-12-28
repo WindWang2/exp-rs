@@ -405,6 +405,18 @@ TEST_CASE("ChangeDetection percentileThreshold p=0 returns the minimum", "[proce
     CHECK(threshold == 20.0f);
 }
 
+TEST_CASE("ChangeDetection percentileThreshold refuses a non-finite percentile (EN-01-F11)", "[processing][change_detection]") {
+    // std::clamp passes NaN through and the rank conversion would be a
+    // float-NaN -> size_t cast (UB); the threshold is undefined instead.
+    const std::vector<float> values = {10.0f, 5.0f, 20.0f, 3.0f};
+    float threshold = 12345.0f;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    REQUIRE_FALSE(percentileThreshold(values.data(), values.size(), nan, &threshold));
+    REQUIRE_FALSE(percentileThreshold(values.data(), values.size(), inf, &threshold));
+    CHECK(threshold == 12345.0f); // untouched on refusal
+}
+
 TEST_CASE("ChangeDetection madChange computes Chi-Square distance for multi-band change", "[processing][change_detection][mad]") {
     constexpr size_t N = 16;
     constexpr int B = 2;
@@ -985,10 +997,15 @@ TEST_CASE("ChangeDetection::irMadChange Degenerate Input Does Not Crash", "[chan
 
     std::vector<const float*> bPtrs = {beforeBands[0].data(), beforeBands[1].data()};
     std::vector<const float*> aPtrs = {afterBands[0].data(), afterBands[1].data()};
-    std::vector<float> chiSq(N, 0.0f);
+    // Seeded with a stale value: every failure path must overwrite the whole
+    // buffer with NaN so a refused run cannot leak readable garbage as
+    // chi-square output (EN-01-F12).
+    std::vector<float> chiSq(N, 99.0f);
     QString err;
 
     CHECK_FALSE(irMadChange(bPtrs.data(), aPtrs.data(), B, N, chiSq.data(), 20, 1e-4, &err));
+    for (float v : chiSq)
+        CHECK(std::isnan(v));
 }
 
 TEST_CASE("RsSpectralIndexOperator supports extended indices (NBR, dNBR, BSI, NDRE, CI, NDSI, NDTI)", "[operators][spectral_index]") {

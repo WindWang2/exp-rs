@@ -258,7 +258,7 @@ Indeterminate / typed gaps instead of confident wrong verdicts.
 GOAL 02: the desktop finally keeps working after a bad event — autosave,
 crash recovery, one-shot safe mode, recent projects / start page and a
 shortcut editor. Qt-free cores in `src/app/session/` (`Sicnu::session_core`),
-thin dialogs in the shell; behavior contract in ADR 0213 +
+thin dialogs in the shell; behavior contract in ADR 0219 +
 `docs/development/session-resilience.md`.
 
 - **工程自动保存**: `AutosaveStore` sidecar `<name>.sicnu-autosave/`
@@ -283,7 +283,7 @@ thin dialogs in the shell; behavior contract in ADR 0213 +
 - **快捷键编辑器**: `ShortcutEditorDialog` — list/search/rebind/conflict
   highlight/restore-default over the named shortcut-bearing QActions;
   persists `preferences/shortcuts/<objectName>`, applied once per launch.
-- ADR `0213-session-resilience.md`; ui-architecture §39; seven new test
+- ADR `0219-session-resilience.md`; ui-architecture §39; seven new test
   suites (`test_autosave_store`, `test_crash_record`, `test_safe_mode`,
   `test_recovery_dialog`, `test_recent_projects`, `test_start_page_dialog`,
   `test_shortcut_editor`); bilingual (en-source `tr()` + `sicnu_zh_CN.ts`).

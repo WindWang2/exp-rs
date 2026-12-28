@@ -1846,7 +1846,7 @@
           },
           "extent" : 
           {
-            "description" : "Clip extent [xmin,ymin,xmax,ymax]. A comma-separated string is also accepted at run time.",
+            "description" : "Clip extent [xmin,ymin,xmax,ymax]. The comma-separated string form old callers send is tolerated by the runtime for legacy compatibility only and is NOT schema-valid \u2014 always send the 4-number array.",
             "items" : 
             {
               "type" : "number"
@@ -4094,13 +4094,13 @@
           "bias" : 
           {
             "default" : 0.0,
-            "description" : "Radiance bias (optional; when omitted, resolved from product metadata)",
+            "description" : "Radiance bias (method dn_to_radiance only; when omitted, resolved from product metadata)",
             "type" : "number"
           },
           "gain" : 
           {
             "default" : 1.0,
-            "description" : "Radiance gain (optional; when omitted, resolved from product metadata)",
+            "description" : "Radiance gain (method dn_to_radiance only; when omitted, resolved from product metadata)",
             "type" : "number"
           },
           "input" : 

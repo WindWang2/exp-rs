@@ -425,6 +425,24 @@ ScopedObjectStoreCredentials::ScopedObjectStoreCredentials(
   const std::string &vsiPrefix, const ObjectStoreCredentials &credentials )
   : mPrefix( vsiPrefix )
 {
+  // EN-16-F07: everything below can unwind (allocation failure mid-install,
+  // a typed refusal after earlier keys landed). A throwing constructor never
+  // runs its destructor, so the rollback journal must be replayed here —
+  // otherwise AWS_SECRET_ACCESS_KEY & co. stay in the GDAL global config
+  // and the window balance leaks.
+  try
+  {
+    constructCredentialWindow( credentials );
+  }
+  catch ( ... )
+  {
+    restoreInstalledKeys();
+    throw;
+  }
+}
+
+void ScopedObjectStoreCredentials::constructCredentialWindow( const ObjectStoreCredentials &credentials )
+{
   const bool hasPair = !credentials.accessKeyId.empty() && !credentials.secretAccessKey.empty();
   if ( !credentials.anonymous && !hasPair )
     throw GeoError( ErrorCode::InvalidArgument,
@@ -521,20 +539,14 @@ ScopedObjectStoreCredentials::ScopedObjectStoreCredentials(
   // principal fingerprint in their cache key — blocks fetched under one
   // account are never served to another. The fingerprint is a non-secret
   // shape hash; nothing credential-shaped ever leaves this call.
-  mOwnContext = objectStoreCredentialContext( vsiPrefix, credentials );
+  mOwnContext = objectStoreCredentialContext( mPrefix, credentials );
   mPriorContext = currentRangeCacheCredentialContext();
   setRangeCacheCredentialContext( mOwnContext );
 }
 
 ScopedObjectStoreCredentials::~ScopedObjectStoreCredentials()
 {
-  for ( auto it = mSetKeys.rbegin(); it != mSetKeys.rend(); ++it )
-  {
-    if ( it->hadPrior )
-      CPLSetConfigOption( it->key.c_str(), it->priorValue.c_str() );
-    else
-      CPLSetConfigOption( it->key.c_str(), nullptr );
-  }
+  restoreInstalledKeys();
   // GDAL caches authenticated handles per URL (the VSICURL property cache):
   // without this wipe, a LATER window for the same URL would silently reuse
   // the PREVIOUS window's signed context — credentials lingering past their
@@ -559,6 +571,17 @@ ScopedObjectStoreCredentials::~ScopedObjectStoreCredentials()
                                       ? std::string()
                                       : mPriorContext );
   gActiveCredentialWindows.fetch_sub( 1 );
+}
+
+void ScopedObjectStoreCredentials::restoreInstalledKeys()
+{
+  for ( auto it = mSetKeys.rbegin(); it != mSetKeys.rend(); ++it )
+  {
+    if ( it->hadPrior )
+      CPLSetConfigOption( it->key.c_str(), it->priorValue.c_str() );
+    else
+      CPLSetConfigOption( it->key.c_str(), nullptr );
+  }
 }
 
 int activeScopedCredentialWindows() { return gActiveCredentialWindows.load(); }
