@@ -1096,3 +1096,8 @@ r6_dev.cmd
 !.planning/module-registry-completeness-202612/
 .planning/module-registry-completeness-202612/*
 !.planning/module-registry-completeness-202612/*.md
+
+# foundation-fast-suite-last-mile-202612 track (GOAL 02: 全量快速套件最后 7 条 —— 门禁自测、source-pin 裁决、棘轮基线与翻译门禁) planning notes (markdown only).
+!.planning/foundation-fast-suite-last-mile-202612/
+.planning/foundation-fast-suite-last-mile-202612/*
+!.planning/foundation-fast-suite-last-mile-202612/*.md
