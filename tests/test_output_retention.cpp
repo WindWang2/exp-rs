@@ -8,9 +8,11 @@
 #include "data/governance/retention_records.h"
 #include "app/notification_store.h"  // GOAL 02: setRetentionDryRunSink declaration
 
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QTemporaryDir>
 
 #include <vector>
 
@@ -236,4 +238,77 @@ TEST_CASE( "dry-run evaluations invoke the notification sink, applied runs do no
     ( void ) outputs::evaluateRetention( records, outputs::RetentionRule(), kNow,
                                          /*dryRun=*/false );
     REQUIRE( captured.candidates.empty() );
+}
+
+// ── Outputs phase-5 (GOAL 05 五期 / WP-D — adjudicated add-on, the track's
+// DECISIONS D-8): the structured evaluation output. The temp breakdown is
+// what the Data Doctor's "可回收的临时产物" hint reports; the delta + the
+// sicnu.retention-eval-state/1 sidecar answer "新增 since the last
+// evaluation". Pure functions — nothing here deletes anything.
+
+TEST_CASE( "temp stats and the since-last-evaluation delta report the recoverable numbers",
+           "[outputs][retention]" )
+{
+    using sicnu::outputs::OutputRecord;
+    using sicnu::outputs::OutputState;
+    using sicnu::outputs::RetentionEvalState;
+    using sicnu::outputs::RetentionRule;
+
+    std::vector<OutputRecord> records;
+    // Old temp (beyond the 7-day default) → Purge = recoverable.
+    records.push_back( makeRecord( "temp-old", OutputState::Temp, kNow - 8 * kDay, 2 * 1000 * 1000 ) );
+    // Fresh temp (inside the window) → kept, but NEW since the last eval.
+    records.push_back( makeRecord( "temp-new", OutputState::Temp, kNow - 1 * kDay, 500 * 1000 ) );
+    // Committed sibling — never counted in temp stats.
+    records.push_back(
+        makeRecord( "committed", OutputState::Committed, kNow - 1 * kDay, 10 * 1000 * 1000 ) );
+
+    const auto plan = sicnu::outputs::evaluateRetention( records, RetentionRule{}, kNow, /*dryRun=*/true );
+    const auto stats = sicnu::outputs::retentionTempStats( plan );
+    REQUIRE( stats.tempCount == 2 );
+    REQUIRE( stats.tempBytes == 2 * 1000 * 1000 + 500 * 1000 );
+    REQUIRE( stats.recoverableCount == 1 );
+    REQUIRE( stats.recoverableBytes == 2 * 1000 * 1000 );
+
+    // Missing state file = first evaluation: every temp record counts as new.
+    RetentionEvalState first;
+    REQUIRE( sicnu::outputs::loadRetentionEvalState( "/nonexistent/retention-eval-state.json", first ) );
+    REQUIRE( first.lastEvaluatedAtMs == 0 );
+    const auto deltaFirst = sicnu::outputs::retentionEvalDelta( records, first );
+    REQUIRE( deltaFirst.sinceMs == 0 );
+    REQUIRE( deltaFirst.newTempCount == 2 );
+
+    // After a stamped evaluation: only the newer temp record is new.
+    RetentionEvalState stamped;
+    stamped.lastEvaluatedAtMs = kNow - 2 * kDay;
+    const auto delta = sicnu::outputs::retentionEvalDelta( records, stamped );
+    REQUIRE( delta.sinceMs == kNow - 2 * kDay );
+    REQUIRE( delta.newTempCount == 1 );
+    REQUIRE( delta.newTempBytes == 500 * 1000 );
+}
+
+TEST_CASE( "retention eval state round trips and fails closed on a foreign schema",
+           "[outputs][retention]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString statePath = dir.filePath( QStringLiteral( "retention-eval-state.json" ) );
+
+    sicnu::outputs::RetentionEvalState state;
+    state.lastEvaluatedAtMs = 1721990400000LL;
+    REQUIRE( sicnu::outputs::saveRetentionEvalState( statePath.toStdString(), state ) );
+
+    sicnu::outputs::RetentionEvalState loaded;
+    REQUIRE( sicnu::outputs::loadRetentionEvalState( statePath.toStdString(), loaded ) );
+    REQUIRE( loaded.lastEvaluatedAtMs == 1721990400000LL );
+    REQUIRE( loaded.schema == "sicnu.retention-eval-state/1" );
+
+    {
+        QFile foreign( statePath );
+        REQUIRE( foreign.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+        foreign.write( "{\"schema\":\"someone-else/9\",\"lastEvaluatedAtMs\":5}" );
+    }
+    sicnu::outputs::RetentionEvalState rejected;
+    REQUIRE_FALSE( sicnu::outputs::loadRetentionEvalState( statePath.toStdString(), rejected ) );
+    REQUIRE( rejected.lastEvaluatedAtMs == 0 );
 }

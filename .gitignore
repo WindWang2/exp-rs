@@ -1065,3 +1065,7 @@ r6_dev.cmd
 !.planning/docs-adr-ledger-truth-202612/
 .planning/docs-adr-ledger-truth-202612/*
 !.planning/docs-adr-ledger-truth-202612/*.md
+# outputs-phase5 track (availability & restore) planning artifacts (markdown only).
+!.planning/outputs-phase5-availability-and-restore-202612/
+.planning/outputs-phase5-availability-and-restore-202612/*
+!.planning/outputs-phase5-availability-and-restore-202612/*.md

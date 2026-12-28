@@ -84,6 +84,63 @@ RetentionPlan evaluateRetention( const std::vector<OutputRecord> &records,
                                  const RetentionRule &rule, long long nowMs,
                                  bool dryRun = true );
 
+// ── Outputs phase-5 (WP D): structured evaluation output + since-last delta
+//
+// The plan answers "what would happen"; the surfaces need two numbers it
+// does not carry: how much TEMP product is recoverable right now (the Data
+// Doctor hint line) and what appeared since the previous evaluation (五期
+// WP D). Both are pure computations over records + the plan — the evaluator
+// itself stays untouched.
+
+/// Temp-state breakdown of one evaluation: the recoverable-space numbers
+/// behind the Data Doctor's "可回收的临时产物" hint.
+struct RetentionTempStats
+{
+    /// Records in state Temp (whatever the plan decided for them).
+    int tempCount = 0;
+    long long tempBytes = 0;
+    /// Temp records the plan marks Purge (age or quota) — the recoverable
+    /// set. Committed/orphaned/kept records are never recoverable.
+    int recoverableCount = 0;
+    long long recoverableBytes = 0;
+};
+
+/// Walks `plan.candidates` (which carries every record) and returns the
+/// temp-state breakdown. Pure.
+RetentionTempStats retentionTempStats( const RetentionPlan &plan );
+
+/// "自上次评估以来新增的 temp 产物" (五期 WP D): temp records whose
+/// completedAtMs is newer than the persisted evaluation timestamp.
+struct RetentionEvalDelta
+{
+    /// The state's timestamp this delta was computed against (0 = first
+    /// evaluation — every temp record counts as new).
+    long long sinceMs = 0;
+    int newTempCount = 0;
+    long long newTempBytes = 0;
+};
+
+/// The `sicnu.retention-eval-state/1` sidecar (store-adjacent, the same
+/// convention as the archive ledger). Carries the last evaluation
+/// timestamp only — deliberately no seen-set (the timestamp IS the delta
+/// boundary; a full seen-set would outgrow its value here).
+struct RetentionEvalState
+{
+    std::string schema = "sicnu.retention-eval-state/1";
+    long long lastEvaluatedAtMs = 0;
+};
+
+/// Computes the delta over `records` against `state`. Pure.
+RetentionEvalDelta retentionEvalDelta( const std::vector<OutputRecord> &records,
+                                       const RetentionEvalState &state );
+
+/// Loads @p statePath. A missing file yields the zero state and true;
+/// malformed JSON or a foreign schema yields false (fail closed).
+bool loadRetentionEvalState( const std::string &statePath, RetentionEvalState &out );
+
+/// Persists the state atomically (temp file + rename).
+bool saveRetentionEvalState( const std::string &statePath, const RetentionEvalState &state );
+
 /// The state transition the surfaces may apply between evaluations:
 /// temp → archived. Returns the record unchanged unless it was `temp`.
 OutputRecord applyRetentionTransition( const OutputRecord &record );
