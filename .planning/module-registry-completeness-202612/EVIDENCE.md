@@ -83,6 +83,18 @@ Duplicate-compiled registered src/ files: 1
   - platform/digest.cpp: 2 targets ['rs_processing_framework', 'sicnu_platform']
 ```
 
+## WP B 预演证据（D-012；应用窗口 = #3002 合入后）
+
+| # | 声明 | 命令 | 退出码 / 结果 |
+| --- | --- | --- | --- |
+| B-P1 | suitability 三兄弟为循环创建（全 src 唯一一处变量名 add_library） | `grep -rn 'add_library(\${' src --include=CMakeLists.txt` | 仅 `src/suitability/CMakeLists.txt:66,68,70` 三行 |
+| B-P2 | 三目标 configure 期真实存在 | `grep -c '^build sicnu_suitability_core:' .build/linux-dev/build.ninja`（criteria / adapters 同法） | 1 / 1 / 1 |
+| B-P3 | 除 suitability 外无其他解析器不可见的库目标 | `ninja -t targets all`（过滤 phony 标识符）对账 `owner ∪ excluded ∪ add_executable ∪ INTERFACE`，剔除 `module_*`/`domain_*`/custom 工具目标 | src 域内未对账 = 108 子目标 + 3 suitability + custom/工具目标（`header_probe_*`、`sicnu_i18n`、`update_translations`、`sicnu_header_probes` 等）；tests/ 域夹具（`broken_plugin` 等）定义于 `tests/CMakeLists.txt`，src 域外 |
+| B-P4 | 预演状态（/tmp 副本 `/tmp/modules_wpB.json`，未触碰 worktree 的 modules.json）：owner 99+108=207、excluded 5+3=8 | 预演脚本：追加 108 行至 28 个模块的 `targets` + 3 条 excluded（理由照 `_sicnu_operators` 粒度）→ `fs_missing=[]`、`fs_extra=[]`、`mp.validate_manifest → clean` | 全部断言通过 |
+| B-P5 | 预演的 module-map 再生成产物已备 | `mp.module_map_markdown(data)` → `/tmp/wpD_module_map.md`（383 行） | 待 #3002 合入后正式再生成 |
+
+配置期链接边风险（RV-3 语义提示）：登记后 108 个 OBJECT 子目标的 `LINK_LIBRARIES` 将进入 configure 期跨模块边校验；应用 WP B 后必须立刻 configure 验证（预期存在少量未声明边 → 按 PLAN.md 风险表处置：复核归属/记主干真实违规，不改 depends_on）。
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | # | 发现 | 归属 |
@@ -91,7 +103,7 @@ Duplicate-compiled registered src/ files: 1
 | OOS-2 | `platform/digest.cpp` 重复编译（`rs_processing_framework` + `sicnu_platform`） | #3002（#3015 披露 3 同项） |
 | OOS-3 | `check_module_includes --build` 的 17 条向上跨层泄漏边 + 24 模块 Header SCC（BASELINE §5 V-1/V-4） | 包含方向 track（#3002 之后）；其中 2 条边为 #2993 已披露遗留 |
 | OOS-4 | `check_phase8_processing_shell.py` 同样未接常设检查 | 下一条 track（D-010） |
-| OOS-5 | configure 期覆盖校验不含 `OBJECT_LIBRARY` 类型（`SicnuModules.cmake:165`） | 记录于 D-003；扩展属语义变更，非本期 Write scope |
+| OOS-5 | configure 期覆盖校验不含 `OBJECT_LIBRARY` 类型（`SicnuModules.cmake:165-168`） | 记录于 D-003；扩展属语义变更，非本期 Write scope |
 | OOS-6 | #3015 披露 7 的 master 测试树既有红（4 个测试可执行文件 + locale/swarm 断言） | 对应模块 track（非本 GOAL 范围） |
 
 ## 资源记录

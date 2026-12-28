@@ -246,5 +246,5 @@ ctest -R '^include_root_policy$' -j1  → exit 8, Failed (7.54 s)
 
 ## 6. 资源与环境
 
-- configure：`cmake --preset linux-dev` → exit 0（后台运行，日志 `/tmp/configure_p0.log`，11041 行；`SicnuModules: 51 modules, 683 cross-module link edges validated`）；configure 输出中 `is not registered in cmake/modules.json` 出现 **0 次**——configure 期校验的类型过滤不含 `OBJECT_LIBRARY`（`cmake/SicnuModules.cmake:165` 只匹配 `STATIC|SHARED|MODULE|INTERFACE`）；`module_registry` 的红完全来自 `modules.py check` 的文本解析路径，后者把 OBJECT 归为 library kind。GOAL Autonomy default #2 中"modules.py check 不把 OBJECT 算作 library target"的前提**不成立**，已实测否定——见 DECISIONS.md D-003。
+- configure：`cmake --preset linux-dev` → exit 0（后台运行，日志 `/tmp/configure_p0.log`，11041 行；`SicnuModules: 51 modules, 683 cross-module link edges validated`）；configure 输出中 `is not registered in cmake/modules.json` 出现 **0 次**——configure 期校验的类型过滤不含 `OBJECT_LIBRARY`（`cmake/SicnuModules.cmake:165-168` 只匹配 `STATIC|SHARED|MODULE|INTERFACE`）；`module_registry` 的红完全来自 `modules.py check` 的文本解析路径，后者把 OBJECT 归为 library kind。GOAL Autonomy default #2 中"modules.py check 不把 OBJECT 算作 library target"的前提**不成立**，已实测否定——见 DECISIONS.md D-003。
 - 本 track 无完整构建需求（`--build` 形式脚本只读 `build.ninja` / `compile_commands.json`，configure 后即可运行；`check_phase3/4/5/6/7 --build` 在本机构建树上全部 exit 0 佐证）。
