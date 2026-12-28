@@ -132,3 +132,13 @@ providers 按家族拆（GOAL autonomy default 2）：四个目录即四个家�
 
 - `local-gate.sh --fast` 在 master 现状下 exit 1，红步骤 = build（D-10 的 gui 链接墙）+ ctest（随 build）+ translations（`check_translation_freshness.py` 4 条未翻译消息，全在 QGIS 原生类，基线探针同样 exit 1 且逐字相同）。
 - 处置：与 D-03 / D-11 同机制——不修（翻译文件与 QGIS 源均不在写入范围；gui 修复属 #3003）。收尾在"本地 `--no-commit` 合入 #3003"状态下复跑 local-gate（D-14(d)）：预期 build / ctest 转绿，translations 仍红（pre-existing）。PR_BODY 顶部披露统一为四项 pre-existing：modules.py check（含 ctest `module_registry`）、check_includes.py（含 ctest `include_root_policy`）、check_module_includes --build 重复编译项、translation freshness。
+
+## D-16 `test_build_wiring_drift`（既有结构 oracle）：基线即红 + 本拆分带来的规则 11 新增 offender
+
+- 事实（分支与基线各建一个 oracle 二进制实测；基线在 origin/master 的临时 detached worktree 构建）：
+  - **基线**：`test_build_wiring_drift` → exit 42，`assertions: 85 | 81 passed | 4 failed`（12 用例 4 红）。**分支**：完全相同的 `85 | 81 | 4`、exit 42——4 个红用例是 master 既有（offender 涉及 `rs_geospatial_foundation`、`sicnu_workflow_core_obj`、`sicnu_experiment_studio_core`、`sicnu_range_cache_disk_pid_guard`、`tests/test_analysis_swarm_w1_07.cpp`，以及 `tests/components/` 下的 2 个既有测试）。
+  - 归一化 diff（源码根路径与 `rs_processing_*`→`sicnu_processing` 名字归一）：分支**新增 177 行 / 51 条规则 11 offender**，分布在 12 个内嵌目标：`test_fixture_app_shell`(25)、`test_fixture_dialog_forms`(8)、`test_fixture_dialog`(3)、`test_fixture_run_history`(2)、`test_fixture_teaching`(2)、`test_pipeline_runner`(2)、`test_python_plugin_host`(2)、`test_roi_spectrum_tool`(2)、`test_workflow_resume_provenance`(2)、`test_georef_dual_window_workbench`(1)、`test_product_import_dialog`(1)、`test_temporal_scene_model`(1)；另规则 3 +1（`test_phase8_assembly` 未在顶层 `tests/CMakeLists.txt` 注册——与既有的 `test_component_framework`、`test_shell_component_bootstrap` 完全同类，均按 `tests/components/` 目录惯例注册）。
+  - shell 侧：oracle 输出**零提及** `rs_app_shell_*` / `sicnu_geo_rs_shell`。
+- 根因（读 oracle 实现，`tests/test_build_wiring_drift.cpp:2838-2849`）：规则 11 的"已链接"判定 = 内嵌目标链接闭包中某目标的 `sources` **逐字列有该 `.cpp`**。聚合父库列的是 `$<TARGET_OBJECTS:rs_processing_*>`，不含 `.cpp` 字面量，于是"链接 `sicnu_processing`"不被认可；而对象确实在父库归档中，真实链接无碍。这是 oracle 不追踪 `TARGET_OBJECTS` 的局限，master 上 Phase 5/6/7 的拆分已以同一方式挂红（基线输出里的 `rs_geospatial_foundation` 等）。
+- 备选：(a) 修 oracle 让 `source_owners` / 链接闭包识别 `$<TARGET_OBJECTS:>` 成员——正确根因修复，但 `tests/test_build_wiring_drift.cpp` 不在写入范围，且会改变既有门禁对其他阶段 offender 的判定；(b) 把 12 个内嵌目标改为链接子目标——需改 `tests/CMakeLists.txt`，超范围且大面积改动；(c) 改用 `target_link_libraries(父库 子目标)` 聚合代替 `$<TARGET_OBJECTS:>`——偏离 Phase 6/7 既定体例与门禁脚本断言，且与 GOAL gate 2 的父库形态要求冲突。**决策：维持拆分形态，按范围外发现披露**。
+- 披露承诺：PR_BODY 顶部把本项列入 pre-existing 红清单并写明"本 PR 使该 oracle 的规则 11 offender +51（假阳性类：内嵌目标链接聚合父库即可解析符号）"；在本地合入 #3003 的收尾完整构建后，显式构建这 12 个内嵌目标并记录 exit 0，作为"真实链接无碍"的证据（EVIDENCE §P7）。
