@@ -56,7 +56,8 @@ def run_row(stem: str, extra: list[str], timeout: int) -> dict:
     t0 = time.monotonic()
     try:
         proc = subprocess.run(argv, cwd=str(REPO), capture_output=True,
-                              text=True, timeout=timeout)
+                              text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout)
         out = (proc.stdout or "") + (proc.stderr or "")
         row.update(exit=proc.returncode, seconds=round(time.monotonic() - t0, 2))
         lines = [ln for ln in out.splitlines() if ln.strip()]
