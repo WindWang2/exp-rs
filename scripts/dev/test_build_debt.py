@@ -34,6 +34,20 @@ Modes:
 * ``--json`` — dump every production source with its count and targets,
   always exit 0 (measurement, not alarm);
 * ``--file SRC`` — print the targets compiling one source.
+
+Registered exemptions (``--allowlist FILE``): a JSON object
+``{"entries": [{"source": ..., "reason": ..., "recheck": ...}]}`` naming the
+documented ``needs-source-seam`` survivors.  With ``--allowlist``, unregistered
+hits still exit 1 (new debt is never exempt just because a registry exists),
+and so do *stale* entries whose source no longer has >= min-count targets —
+an exemption that stopped matching means the registry no longer describes the
+tree and must be pruned before the alarm passes.  An entry may pin its granted
+fan-out with ``"max_targets": N``; a registered source compiled by more than N
+targets then trips ``FANOUT-EXCEEDED`` (exit 1) — a registry entry never
+licenses unbounded growth.  Exit codes: 0 = clean (or ``--json``/``--file``
+measurement, which bypass the allowlist), 1 = debt / unregistered / stale /
+fan-out, 2 = usage or malformed allowlist (unreadable, duplicate entry, bad
+schema).
 """
 
 from __future__ import annotations
@@ -667,6 +681,49 @@ def compute_counts(interp: Interp) -> dict[str, list[str]]:
     return {src: sorted(tgts) for src, tgts in by_source.items()}
 
 
+def load_allowlist(path: Path) -> dict[str, dict[str, str]] | None:
+    """Parse a registered-exemption file; None (after a message) = fatal."""
+    if not path.exists():
+        print(f"error: allowlist {path} not found", file=sys.stderr)
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"error: allowlist {path} is not readable JSON: {exc}", file=sys.stderr)
+        return None
+    entries = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        print(f"error: allowlist {path} must be an object with an \"entries\" list",
+              file=sys.stderr)
+        return None
+    out: dict[str, dict[str, str]] = {}
+    for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            print(f"error: allowlist {path} entry #{i} is not an object", file=sys.stderr)
+            return None
+        fields = {key: entry.get(key, "") for key in ("source", "reason", "recheck")}
+        if any(not isinstance(v, str) or not v.strip() for v in fields.values()):
+            print(f"error: allowlist {path} entry #{i} needs non-empty "
+                  f"source/reason/recheck strings", file=sys.stderr)
+            return None
+        if fields["source"] in out:
+            print(f"error: allowlist {path} lists {fields['source']} twice", file=sys.stderr)
+            return None
+        # optional fan-out ceiling: pins the exemption to the target count it
+        # was granted for, so a registered source that accrues NEW compiling
+        # targets still trips the alarm
+        max_targets = entry.get("max_targets")
+        if max_targets is not None and (
+                isinstance(max_targets, bool) or not isinstance(max_targets, int)
+                or max_targets < 0):
+            print(f"error: allowlist {path} entry #{i} ({fields['source']}): "
+                  f"max_targets must be a non-negative integer", file=sys.stderr)
+            return None
+        fields["max_targets"] = "" if max_targets is None else str(max_targets)
+        out[fields["source"]] = fields
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--cmake-file", type=Path, default=DEFAULT_CMAKE_FILE,
@@ -679,6 +736,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="limit the printed list to the first N entries")
     parser.add_argument("--file", metavar="SRC",
                         help="print only the targets compiling this source")
+    parser.add_argument("--allowlist", metavar="FILE", type=Path,
+                        help="JSON of registered exemptions "
+                             "({\"entries\": [{\"source\", \"reason\", \"recheck\", "
+                             "optional \"max_targets\"}]}); unregistered hits, stale entries and "
+                             "fan-out beyond max_targets exit 1; a malformed allowlist exits 2")
     args = parser.parse_args(argv)
 
     if not args.cmake_file.exists():
@@ -719,6 +781,22 @@ def main(argv: list[str] | None = None) -> int:
     print(f"production sources compiled directly by test targets: {len(debt)} "
           f"({total_refs} target compilations)")
     print(f"sources compiled by >= {args.min_count} targets: {len(hits)}")
+
+    unregistered: list[tuple[str, list[str]]] = []
+    stale: list[str] = []
+    fanout: list[tuple[str, int, int]] = []
+    if args.allowlist:
+        allow = load_allowlist(args.allowlist)
+        if allow is None:
+            return 2
+        registered = set(allow)
+        unregistered = [(src, tgts) for src, tgts in hits if src not in registered]
+        stale = sorted(registered - {src for src, _ in hits})
+        for src, tgts in hits:
+            cap = allow[src]["max_targets"]
+            if cap and len(tgts) > int(cap):
+                fanout.append((src, len(tgts), int(cap)))
+
     if args.top:
         hits = hits[: args.top]
     for src, tgts in hits:
@@ -727,6 +805,15 @@ def main(argv: list[str] | None = None) -> int:
             shown = ", ".join(tgts[:6])
             more = f" … (+{len(tgts) - 6} more)" if len(tgts) > 6 else ""
             print(f"      {shown}{more}")
+    for src, _ in unregistered:
+        print(f"UNREGISTERED  {src}  (exemptions live in {args.allowlist})")
+    for src in stale:
+        print(f"STALE-ALLOWLIST-ENTRY  {src}  (no longer >= {args.min_count} targets; "
+              f"prune {args.allowlist})")
+    for src, n, cap in fanout:
+        print(f"FANOUT-EXCEEDED  {src}  ({n} targets compile it, allowlist caps at {cap})")
+    if args.allowlist:
+        return 1 if (unregistered or stale or fanout) else 0
     return 1 if hits else 0
 
 

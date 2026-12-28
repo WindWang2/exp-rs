@@ -8,9 +8,23 @@
 // end-to-end ProjectContext test, not here.
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
+#include <cstdlib>
+#include <memory>
+#include <optional>
+
 #include <QByteArray>
+#include <QCoreApplication>
+#include <QDebug>
+#include <QElapsedTimer>
+#include <QHostAddress>
 #include <QMap>
 #include <QString>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QThread>
+
+#include <qgsapplication.h>
 
 #include "app/display/network_probe.h"
 #include "data/asset_types.h"
@@ -261,4 +275,131 @@ TEST_CASE( "probe still reaches public http services (#2842 control)",
                                     QStringLiteral( "https://tiles.example.com/wms" ), wmsOptions() );
   REQUIRE( outcome.state == AssetState::Ready );
   REQUIRE_FALSE( fetcher.lastUrl.isEmpty() );
+}
+
+// --------------------------------------- production fetcher over loopback ----
+
+namespace
+{
+
+void initQgisForLoopback()
+{
+  if ( QCoreApplication::instance() )
+    return;
+  static int argc = 1;
+  static char applicationName[] = "test_network_probe";
+  static char *argv[] = { applicationName, nullptr };
+  static auto *application = new QgsApplication( argc, argv, true );
+  ( void )application;
+  QgsApplication::initQgis();
+}
+
+/// Loopback HTTP server serving kWmsCaps, running on its own QThread with its
+/// own event loop. QgsNetworkAccessManager::blockingGet spins a nested event
+/// loop on the CALLING thread, so a QTcpServer on that same (main) thread
+/// would never accept — this is exactly the deadlock behind the historical
+/// remote-probe case2 red (master-residual-deep-water R3 / #2883 D-036).
+class LoopbackCapsServer
+{
+  public:
+    LoopbackCapsServer()
+    {
+      m_thread = new QThread;
+      m_worker = new QObject;
+      m_worker->moveToThread( m_thread );
+      QObject::connect( m_thread, &QThread::started, m_worker, [this]() {
+        // parented to m_worker: destroyed on the worker thread via the
+        // finished → deleteLater edge below, never touched from this thread
+        auto *server = new QTcpServer( m_worker );
+        QObject::connect( server, &QTcpServer::newConnection, server, [server]() {
+          while ( QTcpSocket *socket = server->nextPendingConnection() )
+          {
+            const auto respond = [socket]() {
+              if ( socket->bytesAvailable() <= 0 )
+                return;
+              socket->readAll();
+              const QByteArray body = kWmsCaps;
+              const QByteArray response = QByteArrayLiteral( "HTTP/1.1 200 OK\r\n"
+                                                             "Content-Type: text/xml\r\n"
+                                                             "Content-Length: " ) +
+                                          QByteArray::number( body.size() ) +
+                                          QByteArrayLiteral( "\r\nConnection: close\r\n\r\n" ) + body;
+              socket->write( response );
+              socket->flush();
+              socket->disconnectFromHost();
+            };
+            QObject::connect( socket, &QTcpSocket::readyRead, server, respond );
+            respond();
+          }
+        } );
+        m_port = server->listen( QHostAddress::LocalHost ) ? server->serverPort() : quint16( 0 );
+        m_listening = true;
+      } );
+      QObject::connect( m_thread, &QThread::finished, m_worker, &QObject::deleteLater );
+      m_thread->start();
+
+      QElapsedTimer timer;
+      timer.start();
+      while ( !m_listening && timer.elapsed() < 5000 )
+        QThread::msleep( 5 );
+    }
+
+    ~LoopbackCapsServer()
+    {
+      if ( m_thread )
+      {
+        m_thread->quit();
+        // the slots are non-blocking by construction; a thread that fails to
+        // stop within the bound would make `delete m_thread` fatal, so treat
+        // it as a test failure rather than risking undefined behaviour
+        if ( !m_thread->wait( 5000 ) )
+        {
+          qCritical( "LoopbackCapsServer worker thread did not stop in time" );
+          std::terminate();
+        }
+        delete m_thread;
+      }
+    }
+
+    LoopbackCapsServer( const LoopbackCapsServer & ) = delete;
+    LoopbackCapsServer &operator=( const LoopbackCapsServer & ) = delete;
+
+    quint16 port() const { return m_port; }
+    bool listening() const { return m_listening; }
+
+  private:
+    QThread *m_thread = nullptr;
+    QObject *m_worker = nullptr;
+    std::atomic<bool> m_listening{ false };
+    std::atomic<quint16> m_port{ 0 };
+};
+
+} // namespace
+
+TEST_CASE( "the production blocking fetcher fetches GetCapabilities over loopback",
+           "[remote_map][network_probe][loopback]" )
+{
+  // The stub-based cases above pin the probe's state mapping against canned
+  // bytes; none of them exercises the production fetcher itself. This case is
+  // the unit-level minimal repro of that gap: the real
+  // QgsBlockingCapabilitiesFetcher (QgsNetworkAccessManager::blockingGet)
+  // against a real loopback HTTP server. Note the probe layer cannot be used
+  // here: its #2842 SSRF guard refuses loopback hosts before any request.
+  initQgisForLoopback();
+
+  LoopbackCapsServer server;
+  REQUIRE( server.listening() );
+  REQUIRE( server.port() != 0 );
+
+  const std::unique_ptr<CapabilitiesFetcher> fetcher =
+      sicnu::display::makeProductionCapabilitiesFetcher();
+  REQUIRE( fetcher );
+  const QString url = QStringLiteral( "http://127.0.0.1:%1/wms?SERVICE=WMS&REQUEST=GetCapabilities" )
+                        .arg( server.port() );
+  const std::optional<CapabilitiesResponse> response = fetcher->fetch( url, QString() );
+
+  REQUIRE( response.has_value() );
+  CHECK( response->httpStatus == 200 );
+  CHECK( response->contentType.contains( QStringLiteral( "text/xml" ) ) );
+  CHECK( response->body.contains( "WMS_Capabilities" ) );
 }

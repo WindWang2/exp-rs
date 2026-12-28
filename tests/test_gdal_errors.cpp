@@ -5,7 +5,6 @@
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
 #include <QString>
-#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <gdal.h>
