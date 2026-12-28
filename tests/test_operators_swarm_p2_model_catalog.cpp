@@ -132,3 +132,75 @@ TEST_CASE( "F-S-operators-framework-02-04: mistyped calibration/grid declaration
     CHECK( anyIssueContains( issues, "eo.calibration.state" ) );
     CHECK( anyIssueContains( issues, "eo.grid" ) );
 }
+
+// --- swarm operators-w1 (EN-09-F06) ---
+TEST_CASE( "EN-09-F06: mistyped preprocess declarations are findings",
+           "[operators][swarm_p2][model_catalog]" )
+{
+    auto &catalog = sicnu::operators::ModelCatalog::instance();
+
+    const char *manifestBody =
+        "{ \"manifest_version\": 2, \"name\": \"p\", \"id\": \"p\", \"version\": \"1\","
+        "  \"task\": \"classification\","
+        "  \"output\": { \"type\": \"mask\", \"format\": \"tif\" },"
+        "  \"runtime\": { \"backend\": \"onnx\" },";
+
+    // A scalar preprocess section parsed as an EMPTY contract (toObject() on
+    // a string is {}) — the whole declaration silently vanished.
+    const auto stringSection = catalog.validateManifestJson(
+        std::string( manifestBody ) + "  \"preprocess\": \"mean_std\" }",
+        "probe-pre-str.json" );
+    INFO( "string-section issues: " << [ &stringSection ] {
+        std::string joined;
+        for ( const auto &i : stringSection ) joined += i + " | ";
+        return joined;
+    }() );
+    CHECK( anyIssueContains( stringSection, "preprocess must be an object" ) );
+
+    const auto badNormalize = catalog.validateManifestJson(
+        std::string( manifestBody ) + "  \"preprocess\": { \"normalize\": 123 } }",
+        "probe-pre-norm.json" );
+    CHECK( anyIssueContains( badNormalize, "preprocess.normalize must be a string" ) );
+
+    const auto badResize = catalog.validateManifestJson(
+        std::string( manifestBody ) + "  \"preprocess\": { \"resize\": true } }",
+        "probe-pre-resize.json" );
+    CHECK( anyIssueContains( badResize, "preprocess.resize must be a string" ) );
+
+    // A quoted number parsed as offset 0.0 through toDouble(0.0).
+    const auto badOffset = catalog.validateManifestJson(
+        std::string( manifestBody ) + "  \"preprocess\": { \"offset\": \"0.1\" } }",
+        "probe-pre-offset.json" );
+    CHECK( anyIssueContains( badOffset, "preprocess.offset must be a number" ) );
+
+    // The per-input override follows the same closed typing: a mistyped
+    // override must not silently disable the global contract.
+    const auto badInputSection = catalog.validateManifestJson(
+        std::string( manifestBody ) +
+        "  \"inputs\": [ { \"name\": \"a\", \"preprocess\": \"mean_std\" } ] }",
+        "probe-pre-input.json" );
+    INFO( "input-section issues: " << [ &badInputSection ] {
+        std::string joined;
+        for ( const auto &i : badInputSection ) joined += i + " | ";
+        return joined;
+    }() );
+    CHECK( anyIssueContains( badInputSection,
+                             "inputs[0].preprocess must be an object" ) );
+
+    const auto badInputField = catalog.validateManifestJson(
+        std::string( manifestBody ) +
+        "  \"inputs\": [ { \"name\": \"a\", \"preprocess\": { \"normalize\": 123 } } ] }",
+        "probe-pre-input-field.json" );
+    CHECK( anyIssueContains( badInputField,
+                             "inputs[0].preprocess.normalize must be a string" ) );
+
+    // Well-typed declarations (including the documented explicit null) stay clean.
+    const auto good = catalog.validateManifestJson(
+        std::string( manifestBody ) +
+        "  \"preprocess\": { \"normalize\": \"mean_std\", \"resize\": \"none\","
+        "                    \"offset\": 0.1, \"scale\": null } }",
+        "probe-pre-good.json" );
+    CHECK_FALSE( anyIssueContains( good, "preprocess must be an object" ) );
+    CHECK_FALSE( anyIssueContains( good, "preprocess.normalize must be a string" ) );
+    CHECK_FALSE( anyIssueContains( good, "preprocess.offset must be a number" ) );
+}
