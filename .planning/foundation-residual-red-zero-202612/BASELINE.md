@@ -66,16 +66,16 @@ worktree HEAD（首次 commit 后）：`b5abf72570`。主检出 `master` 落后 
 
 | # | 项 | 来源 | 复现命令 | 复现结果（原文摘录） | 初判 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `test_m2_dialog_stress`（`dlg.minimumWidth() >= 500`） | #2996 基线红 | `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R 'M2 Dialogs' -j1 --output-on-failure`（**注册名为用例名**，`^test_m2_dialog_stress$` 形态不匹配任何条目——首轮空匹配已识别并纠正，见 EVIDENCE 过程注记） | 当前基线态 **3/3 全绿（100% passed）**；`minimumWidth>=500` 红未再现 | closed-as-passing（上游已修复/环境差异；GOAL 允许） |
-| 2 | `test_batch_processing_dialog`（2 败） | #2996 基线红 | 同上 -R `'Batch (dialog\|run)'` | **5/5 全绿**；2 处 [layout] 失败未再现 | closed-as-passing |
+| 1 | `test_m2_dialog_stress`（`dlg.minimumWidth() >= 500`） | #2996 基线红 | `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R '^M2 ' -j1 --output-on-failure`（**全覆盖 5 用例**；注册名为纯 TEST_CASE 名。首轮 `-R 'M2 Dialogs'` 为子集匹配 3/5，恰好排除 Batch A/B 两用例——审查 #3 P0 纠正） | **实红**：`M2 Batch B Dialogs Structure and Reset Verification` → `:550 REQUIRE( dlg.minimumWidth() >= 500 )` → `0 >= 500`（1053/1054）；SECTION `ProductImportDialog` | 修复后绿（产品：`SicnuUi::polishDialog(this,560)`，D-010） |
+| 2 | `test_batch_processing_dialog`（2 败） | #2996 基线红 | 同上 -R `'^Batch (dialog\|run\|algorithm\|RS) '`（**全覆盖 7 用例**） | **7/7 全绿**，含 #2996 所记两个 `[layout]` 用例（`Batch algorithm changes keep large Boolean captions…`:250、`Batch RS enum rebuilds tolerate long option captions…`:324）；红未再现 | closed-as-passing |
 | 3 | `test_edit_roi_semantics`（1 败） | #2996 基线红 | 同上 -R `'^test_edit_roi_semantics$'` | 首跑 **exit 8**：`:209 CHECK( result.validPixelCount == 12 )` → `30 == 12`；`:213 CHECK( result.bands[0].max == 20.0*8+9 )` → `255.0 == 169.0`。归因+修复后 **exit 0，100% passed**（D-008：夹具双哨兵违反 GeoTIFF 单 GDAL_NODATA 约束；oracle 断言逐字未动） | 修复后绿（产品零改动） |
-| 4 | `test_mission_runtime_parity`（`the mission family is wired into every surface`） | #2996 基线红 + #2883 行 3 | -R 四个用例名（含 `the mission family is wired`） | needle 更新（D-007）后 **4/4 全绿** | 修复后绿（测试侧 needle） |
-| 5 | `test_obia_main_window`（链接失败） | #2996 基线红 | `cmake --build --preset linux-dev --target test_obia_main_window` + `-R 'ObiaMainWindow'` | 两层断链（§3）；修复后链接 exit 0 + **11/11 用例全绿** | 修复后绿（测试链接序） |
+| 4 | `test_mission_runtime_parity`（`the mission family is wired into every surface`） | #2996 基线红 + #2883 行 3 | 二进制全量 `./tests/test_mission_runtime_parity`（**6 用例**） | needle 更新（D-007）后 **6/6，123 断言，exit 0**。原断言 `"meta,spatial,data,temporal,cartography,symbology,workflow,workspace,layout,harness,mission"`（引号须紧跟 mission）→ 新断言 `"…,harness,mission,asset"`；依据：`pi/exp-rs-spatial.ts` 默认族清单尾部新增 `asset`（GOAL 05），`pi/**` 归 track 06 不可改 | 修复后绿（测试侧 needle） |
+| 5 | `test_obia_main_window`（链接失败） | #2996 基线红 | `cmake --build --preset linux-dev --target test_obia_main_window` + 二进制全量 `./tests/test_obia_main_window`（**14 用例**） | 两层断链（§3）；修复后链接 exit 0 + **14/14，120 断言，exit 0**（含 `ObiaAdapter:*`、`OBIA/MapTools:*`） | 修复后绿（测试链接序） |
 | 6 | `qgis_python.cpp:827` `Qt::ConvertInvalidToNull` | #2996 P1 | 编译探针（§4） | `python scripts/dev/test_build_debt.py` 默认 exit 1，含 `src/python/qgis_python.cpp`（5 消费者）✓ 已复现 | |
 | 7 | `test_build_wiring_drift` Rule 11 / Rule 13 | #2996 P1 | `ctest -R 'build wiring drift' -j1`（11 个注册分节） | pristine 基线 **221 违例**（#2994/#3000 漂移，D-006②）；缺陷修复 + 漂移修复后 **11/11 全绿**（红→绿记录见 R5） | |
 | 8 | `test_build_debt.py` 无豁免机制 | #2996 P1 | `python scripts/dev/test_build_debt.py` | **已复现**：默认 exit **1**，命中 8 条——`sicnu_app_interface.cpp`(5)、`plugin_host.cpp`(5)、`qgis_python.cpp`(5)、`sicnu_python_api.cpp`(5)、`sicnu_python_runner.cpp`(5)、`active_view_host.cpp`(3)、`rs_pipeline_runner.cpp`(3)、`sicnu_algorithm_dialog.cpp`(2)；`--json` exit 0（top keys: cmake_file/min_count/production_sources/sources_compiled_by_two_or_more/entries）；grep `allowlist\|exempt\|waiver\|registered` 于脚本 0 命中 | R5 夹具清偿 7 条 → 2 条；`--allowlist` 落地，exit 0/1 行为 8 分支实测 |
-| 9 | lab14 preflight（3 required vs 1 executable） | #2883 行 6 | `ctest -R 'test_buildci_swarm_w6b_01'`（23 用例）+ `-R 'Committed artifacts are drift-free'` | 编译器侧修复（D-006/R6）后：w6b **23/23 全绿**（含 `scientific-recipe preflight operators match executable stages`）+ drift-free **1/1 绿** | |
-| 10 | `the mission family is wired into every surface` | #2883 行 3 | 同 item-4（同一二进制） | needle 更新后 4/4 绿（含该用例）——**非** closed-as-passing，需测试侧更新（D-007） | 修复后绿 |
+| 9 | lab14 preflight（3 required vs 1 executable） | #2883 行 6 | `ctest -R 'test_buildci_swarm_w6b_01'`（23 用例）+ `-R 'Committed artifacts are drift-free'` | 编译器侧修复（D-011）后：w6b **23/23 全绿**（含 `scientific-recipe preflight operators match executable stages`）+ drift-free **1/1 绿** | |
+| 10 | `the mission family is wired into every surface` | #2883 行 3 | 同 item-4（同一二进制） | needle 更新后 6/6 绿（含该用例）——**非** closed-as-passing，需测试侧更新（D-007） | 修复后绿 |
 | 11 | `test_network_probe.cpp` 缺"真 fetcher 打 loopback"例 | #2991 遗留 5 | `-R 'QgisNetworkProbe\|GetCapabilities over loopback'` | 新用例 `the production blocking fetcher fetches GetCapabilities over loopback` 实跑 **9/9 passed**（`Test #750 … Passed 0.63s`，仅连 127.0.0.1） | |
 | 12 | `execution_id.h` include `<QString>` 不自带 Qt 包含路径（P2） | #2996 P2 | 源码核查 + 消费目标核查 | 线索修正：实际路径 `src/processing/framework/execution_id.h`（§6.c）；两个测试消费者均已显式提供 Qt6::Core 编译面（`test_execution_id` 经 `sicnu_add_test`；`test_fixture_outputs_framework` 显式链 Qt6::Core 并带注释） | R7 复核后处置（候选：closed-as-passing / 残留收尾） |
 | 13 | `test_gdal_errors.cpp` 用 `QDir::current()` 取路径（P2） | #2996 P2 | 源码核查 + `-R 'GdalErrorHandler'` ×2 | **线索已失效**：master 现用 `QTemporaryDir`（line 35/62），无 `QDir::current()`；残留未使用的 `#include <QDir>`（line 8）已删 | closed-as-passing：删残留 include + 两次定向复跑（结果见 R7） |
@@ -93,9 +93,41 @@ Phase 0 步 6 的"两次通过 → 核销候选"规则适用对象：item-10（m
    - 修复：`qgis_app_classify` 提为直接依赖、列于 `test_fixture_dialog` 之前（D-009）；重建 OBIA_EXIT=0、0 条 undefined reference。
    - 目标块核对：`add_executable(test_obia_main_window)` 链 `qgis_app_obia`（注释言明 classify 经其传递），夹具在第二个 `target_link_libraries` 追加——传递依赖（classify）落位在直接夹具之后，即断链根因。
 
+
+**原始错误行粘录**：
+
+第一层（`/usr/bin/ld`，libqgis_gui.so）：
+
+```
+src/gui/CMakeFiles/qgis_gui.dir/qgis_gui_autogen/mocs_compilation.cpp.o:…/src/gui/qgis_gui_autogen/KGL6C277NT/moc_qgsfeaturefilterwidget_p.cpp:127: multiple definition of `QgsFeatureFilterWidget::staticMetaObject'
+…/qgis_gui_autogen/KGL6C277NT/moc_qgsfeaturefilterwidget_p.cpp:166: multiple definition of `QgsFeatureFilterWidget::metaObject() const'
+```
+
+第二层（解锁 gui 后链接 `tests/test_obia_main_window`）：
+
+```
+/usr/bin/ld: src/app/classification/libqgis_app_classify.a(qgsclassificationmainwindow.cpp.o): in function `QgsClassificationMainWindow::QgsClassificationMainWindow(QgisInterface*, QWidget*)':
+…/src/app/classification/qgsclassificationmainwindow.cpp:232:(.text+0xc6a): undefined reference to `sicnu::app::GuiJobHandle::GuiJobHandle(QObject*, sicnu::TaskCenter*)'
+…/qgsclassificationmainwindow.cpp:338:(.text+0x2b6c): undefined reference to `sicnu::app::GuiJobHandle::~GuiJobHandle()'
+…/qgsclassificationmainwindow.cpp:345:(.text+0x2c0b): undefined reference to `sicnu::app::RsScanPool::instance()'
+…/qgsclassificationmainwindow.cpp:2882:(.text+0x20aeb): undefined reference to `sicnu::app::GuiJobHandle::cancel()'
+```
+
 ## §4 嵌入 Python 编译探针（Phase 0 步 8）
 
-（待 ci-full 构建图：`ninja -t commands` 取真实编译命令 + `-fsyntax-only` 探针输出原文）
+命令来源：`ninja -t commands "tests/CMakeFiles/test_python_engine.dir/__/src/python/qgis_python.cpp.o"`（cwd `.build/ci-full`，tail -1，16,497 字节真实编译命令，含 `-DSICNU_EMBED_PYTHON` 与 Qt 包含路径）；探针脚本剥去 `-o/-c/-MD/-MT/-MF/-MMD` 后追加 `-fsyntax-only`（`/tmp/rsz-probe-clean.sh`，本地留档）。
+
+**修复前（rc=1）原文**：
+
+```
+qgis_python.cpp:827:47: error: 'ConvertInvalidToNull'不是'Qt'的成员
+  827 |         QTextCodec::ConverterState state( Qt::ConvertInvalidToNull );
+qgis_python.cpp:828:63: error: invalid conversion from 'QTextCodec::ConverterState*' {aka 'QStringConverterBase::State*'} to 'int'
+note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
+  QString toUnicode(const char *in, int length, ConverterState *state = nullptr) const
+```
+
+**修复后（rc=0）**：同一命令 → `PROBE_AFTER_RC=0`；stdout+stderr 合计 **0 字节**（`wc -c /tmp/rsz-probe-after.txt` → 0——`-fsyntax-only` 成功时编译器零输出）；`grep -c error` → 0。gate 2 另一断言：`rg -n 'Qt::ConvertInvalidToNull' src` → 无输出、退出码 1（rg 的无命中语义）。
 
 ## §5 #2991 遗留现状核查（子代理实测）
 

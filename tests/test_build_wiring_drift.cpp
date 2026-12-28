@@ -1755,14 +1755,12 @@ RepoModel build_model( const fs::path &root )
 // conditionally added directories count as reachable, which is the direction
 // that keeps honest modules green; edges with unresolved variables or
 // absolute paths cannot be checked statically and are skipped).
-std::vector<std::string> check_unreachable_cmakelists( const fs::path &root )
+// Directories reachable from <root>/CMakeLists.txt through add_subdirectory
+// edges (best-effort static resolution, same edges Rule 1 walks). Shared by
+// Rule 1 (unreachable src scripts) and Rule 3 (which tests/<sub>/CMakeLists.txt
+// registrations count).
+std::set<fs::path> reachable_cmakelists_dirs( const fs::path &canon_root )
 {
-    std::vector<std::string> out;
-    const fs::path canon_root = fs::weakly_canonical( root );
-    const fs::path src_root = fs::weakly_canonical( canon_root / "src" );
-    if ( !fs::exists( src_root ) )
-        return out;
-
     std::set<fs::path> reachable;
     std::vector<fs::path> queue{ canon_root };
     reachable.insert( canon_root );
@@ -1784,7 +1782,18 @@ std::vector<std::string> check_unreachable_cmakelists( const fs::path &root )
                 queue.push_back( *resolved );
         }
     }
+    return reachable;
+}
 
+std::vector<std::string> check_unreachable_cmakelists( const fs::path &root )
+{
+    std::vector<std::string> out;
+    const fs::path canon_root = fs::weakly_canonical( root );
+    const fs::path src_root = fs::weakly_canonical( canon_root / "src" );
+    if ( !fs::exists( src_root ) )
+        return out;
+
+    const std::set<fs::path> reachable = reachable_cmakelists_dirs( canon_root );
     for ( auto it = fs::recursive_directory_iterator( src_root ),
                end = fs::recursive_directory_iterator();
           it != end; ++it )
@@ -1959,20 +1968,25 @@ std::vector<std::string> check_unregistered_test_sources( const fs::path &root )
         strip_cmake_comments( slurp( canon_root / "tests" / "CMakeLists.txt" ) );
     // Registration scripts of add_subdirectory'd test subpackages (e.g.
     // tests/components/ — #3000 registers its targets in its own script, wired
-    // from the root CMakeLists.txt). Rule 1 already requires every such
-    // script to be reachable, so a rogue self-registering directory cannot
-    // pass through this surface.
+    // from the root CMakeLists.txt). Only scripts reachable through
+    // add_subdirectory count: a rogue self-registering tests/<sub>/CMakeLists.txt
+    // that nothing wires in must not launder an unregistered source.
     std::map<fs::path, std::string> sub_cm;
+    const std::set<fs::path> reachable = reachable_cmakelists_dirs( canon_root );
     std::error_code dec;
     for ( auto sit = fs::directory_iterator( canon_root / "tests", dec ), send = fs::directory_iterator();
           sit != send; sit.increment( dec ) )
     {
         if ( dec || !sit->is_directory() || is_excluded_dir( sit->path().filename().string() ) )
             continue;
-        const fs::path cm = sit->path() / "CMakeLists.txt";
         std::error_code ec;
-        if ( fs::exists( cm, ec ) )
-            sub_cm.emplace( sit->path(), strip_cmake_comments( slurp( cm ) ) );
+        const fs::path canon_sub = fs::weakly_canonical( sit->path(), ec );
+        if ( ec || !reachable.count( canon_sub ) )
+            continue;
+        const fs::path cm = sit->path() / "CMakeLists.txt";
+        if ( !fs::exists( cm, ec ) )
+            continue;
+        sub_cm.emplace( sit->path(), strip_cmake_comments( slurp( cm ) ) );
     }
     for ( auto it = fs::recursive_directory_iterator( canon_root / "tests" ),
                end = fs::recursive_directory_iterator();
@@ -3474,6 +3488,37 @@ TEST_CASE( "wiring oracle rules kill injected faults (mutation)", "[build_wiring
         std::ofstream( fx2.root / "tests" / "test_ghost.cpp" ) << "int main(){return 0;}\n";
         fx2.append( "tests/CMakeLists.txt", "sicnu_fx_add_test(test_ghost)\n" );
         REQUIRE( wiring::check_unregistered_test_sources( fx2.root ).empty() );
+    }
+    SECTION( "rule 3 accepts a tests/<sub>/CMakeLists.txt registration only when that subdir is wired in" )
+    {
+        // a rogue directory that registers a test in its own script but that
+        // nothing add_subdirectory's must not launder the source
+        const Fixture fx = Fixture::make( "orphan_test_sub" );
+        fs::create_directories( fx.root / "tests" / "rogue" );
+        std::ofstream( fx.root / "tests" / "rogue" / "CMakeLists.txt" )
+            << "sicnu_fx_add_test(test_rogue_sub)\n";
+        std::ofstream( fx.root / "tests" / "rogue" / "test_rogue_sub.cpp" ) << "int main(){return 0;}\n";
+        const std::vector<std::string> v = wiring::check_unregistered_test_sources( fx.root );
+        REQUIRE( count_with_prefix( v, "test source not registered in tests/CMakeLists.txt" ) == 1 );
+        REQUIRE( v.front().find( "test_rogue_sub" ) != std::string::npos );
+
+        // control: the same layout wired from tests/CMakeLists.txt is green
+        Fixture fx2 = Fixture::make( "wired_test_sub" );
+        fs::create_directories( fx2.root / "tests" / "wired" );
+        std::ofstream( fx2.root / "tests" / "wired" / "CMakeLists.txt" )
+            << "sicnu_fx_add_test(test_wired_sub)\n";
+        std::ofstream( fx2.root / "tests" / "wired" / "test_wired_sub.cpp" ) << "int main(){return 0;}\n";
+        fx2.append( "tests/CMakeLists.txt", "add_subdirectory(wired)\n" );
+        REQUIRE( wiring::check_unregistered_test_sources( fx2.root ).empty() );
+
+        // control: wired from the root script (the tests/components shape) is green too
+        Fixture fx3 = Fixture::make( "root_wired_test_sub" );
+        fs::create_directories( fx3.root / "tests" / "comp" );
+        std::ofstream( fx3.root / "tests" / "comp" / "CMakeLists.txt" )
+            << "sicnu_fx_add_test(test_comp_sub)\n";
+        std::ofstream( fx3.root / "tests" / "comp" / "test_comp_sub.cpp" ) << "int main(){return 0;}\n";
+        fx3.append( "CMakeLists.txt", "add_subdirectory(tests/comp)\n" );
+        REQUIRE( wiring::check_unregistered_test_sources( fx3.root ).empty() );
     }
     SECTION( "rule 4 kills an unguarded duplicate; accepts guarded and branch-separated forms" )
     {

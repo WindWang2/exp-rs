@@ -1,15 +1,15 @@
 # test: 全量套件残余清零 —— 5 个基线红目标、3 条范围外 P1（嵌入 Python 构建线等）与 lab14 配方 preflight
 
 > 状态词表：`fixed` / `closed-as-passing` / `deferred-owned-by-<track>` / `needs-domain-ruling` / `wontfix-environment`；本 PR **open = 0**。
-> 全部结论出自本地命令 + 退出码（`.planning/foundation-residual-red-zero-202612/EVIDENCE.md`）；**未使用 CI**：全程未读取任何远端运行结果或 PR 检查状态（No-CI 硬规则）。
+> **未使用 CI，验收全部来自本地命令**：全程未读取任何远端运行结果或 PR 检查状态（No-CI 硬规则）；每条结论对应 `.planning/foundation-residual-red-zero-202612/EVIDENCE.md` 中的命令 + 退出码。
 
 ## 交付范围（13 行处置台账，`docs/development/master-residuals.md` GOAL-03 节）
 
 - **5 个基线红目标**：
-  1. `test_m2_dialog_stress` —— 当前基线态 3/3 绿，红未再现 → `closed-as-passing`；
-  2. `test_batch_processing_dialog` —— 5/5 绿 → `closed-as-passing`；
+  1. `test_m2_dialog_stress` —— **实红**（`M2 Batch B :550 REQUIRE( dlg.minimumWidth() >= 500 )` → `0 >= 500`，`ProductImportDialog`）。归因：#2928（`8e6efac529`）有意删除硬编码 `setMinimumWidth(560)`，但该对话框从未接入设计系统 `SicnuUi::polishDialog`（兄弟对话框均靠它兜底）→ 迁移遗漏；产品修复一行 `SicnuUi::polishDialog( this, 560 )`，**断言逐字不动** → `fixed`（D-010）；
+  2. `test_batch_processing_dialog` —— 全覆盖 7/7 绿（含 #2996 所记两个 `[layout]` 用例）→ `closed-as-passing`；
   3. `test_edit_roi_semantics` —— 夹具双哨兵（255/1255）违反 GeoTIFF 单 GDAL_NODATA 约束（GDAL 官方警告实证），重开后 band1 哨兵失标 → 夹具共享 255 哨兵；**产品 `RsRoiSemantics` 无缺陷**；oracle 断言逐字保留 → `fixed`；
-  4. `test_mission_runtime_parity` —— pi 源钉住清单新增 `asset` 族（GOAL 05）→ 测试侧 needle 更新（整串精确断言不减）→ `fixed`；
+  4. `test_mission_runtime_parity` —— pi 源钉住清单新增 `asset` 族（GOAL 05）→ 测试侧 needle 更新（整串精确断言不减）→ `fixed`；二进制全量 6/6；
   5. `test_obia_main_window` —— 两层断链：①#3003 的 libqgis_gui 多重定义（其文件归 #3003，本 PR 零提交 src/gui，本地未提交解锁见下）；②归档序断链：`a1029d69d9` 让 classify 主窗口引用 GuiJobHandle/RsScanPool，而定义 TU 所在 `test_fixture_dialog` 在链接线上排于 `libqgis_app_classify.a` 之前 → `qgis_app_classify` 提为直接依赖并置于夹具之前 → `fixed`。
 - **3 条范围外 P1**：
   6. `qgis_python.cpp:827` —— `QStringConverterBase::Flag::ConvertInvalidToNull` + 显式指针/长度 `toUnicode`（QtCore5Compat 下语义逐字保留）；编译探针 rc=1→0；
@@ -25,9 +25,9 @@
 
 ## 验证（本地）
 
-- 定向：5 基线红目标 + 门禁/配方/mission/probe/gdal 全部绿（各带实测用例数；注册名形态见 EVIDENCE「过程注记」——对话框族按纯 TEST_CASE 名注册，目标名正则会空匹配假绿）。
-- 收尾：`python scripts/dev/run_fast_suite.py` 单次全量快速套件 → `failed=0`（结果回填此处）。
-- `bash scripts/local-gate.sh --fast` → exit 0；`.github/**` 对 origin/master 零 diff。
+- 定向（**全覆盖**，审查 #3 纠正子集正则后）：M2 5/5（修复后）、Batch 7/7、obia 14/14、mission 6/6、edit_roi 5/5；门禁 wiring 12/12（含 3+1 个人造违规 SECTION）、w6b 23/23、drift-free 1/1、teaching 4/4、gdal ×2 各 6/6、probe 9/9。注册名注记：对话框/窗口/mission/probe 族按纯 TEST_CASE 名注册，`ctest -R '<目标名>'` 会空匹配且 exit 0（假绿）——本 PR 所有证据改用全覆盖模式。
+- 收尾：`python scripts/dev/run_fast_suite.py` 单次全量快速套件 → （FAST_SUITE 结果待回填：passed / failed / skipped / Not Run / 总耗时）。
+- `bash scripts/local-gate.sh --fast` → （待运行，回填退出码）；`.github/**` 对 origin/master 零 diff（`git diff --name-only origin/master -- .github` → 无输出）。
 
 ## 资源纪律
 

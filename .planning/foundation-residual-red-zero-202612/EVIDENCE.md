@@ -40,8 +40,8 @@
 
 
 
-- `cmake --build --preset linux-dev --target test_m2_dialog_stress test_batch_processing_dialog test_edit_roi_semantics test_mission_runtime_parity test_obia_main_window test_buildci_swarm_w6b_01 test_build_wiring_drift test_gdal_errors test_network_probe` → 后台运行中（全量依赖图 4344 步，-j2 预设上限），BUILD_EXIT 待补。
-- 资源监视：`/tmp/rsz-resmon3.log`（60 s 间隔）。实测 load 峰值 < 8（阈值 24，未触发降级）；mem 待补。
+- `cmake --build --preset linux-dev --target test_m2_dialog_stress test_batch_processing_dialog test_edit_roi_semantics test_mission_runtime_parity test_obia_main_window test_buildci_swarm_w6b_01 test_build_wiring_drift test_gdal_errors test_network_probe` → 后台运行（全量依赖图，-j2 预设上限）。多轮结果：baseline9 exit 1（obia 第二层断链，见复现表）→ obia 修复后 `test_obia_main_window` exit 0；`test_edit_roi_semantics`/`test_mission_runtime_parity` 补建 exit 0；最终 linux-dev 全图 `cmake --build --preset linux-dev` → `ninja: no work to do`（FULLDEV3_EXIT=0，1464 个测试可执行文件）。
+- 资源监视（`/tmp/rsz-resmon*.log`，60 s 间隔，全程 211 个采样）：**load 峰值 22.12**（1 分钟均值；阈值 24 = 1.5×16 核，未触发降级——峰值出现在 linux-dev 全图 + ci-full 嵌入 lane 双构建并发的 -j2×2 期间，两起 ld 信号 11 与 fast-suite attempt-1 的枚举失败均发生于该窗口，与内存压力一致）。**RSS：not-executed**——监视器 awk 的 `rss_mib=` 字段在全部 211 个采样中为空（表达式缺陷），未取得任何内存读数；不以 load 推断内存。补救：fast-suite attempt-2 期间 `free -g` 单点读数 已用 9 GB / 可用 53 GB（62 GB 宿主）。
 
 ### 编译探针（Phase 0 步 8）—— 基线（修复前）rc=1 / 修复后 rc=0
 
@@ -107,7 +107,7 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 - `recipe_validator.cpp:330-333`：对 `required_operators` 只断言 isArray，无子集约束 → 修复不破坏 validator。
 - `tests/test_teaching_foundation_e2e.cpp`：grep `required_operators|preflight` → 0 命中 → 无连带。
 - `tests/test_recipe_equivalence.cpp` 的 5 个 exemplars（lab01/02/05/07/11_obia）均无 requiredOperatorIds → 输出不变（`--check` 0 drifted 已证）。
-- 二进制门禁（`test_buildci_swarm_w6b_01` / `test_recipe_equivalence` / teaching_e2e / derived-freshness）待 linux-dev 构建完成后运行（本节待补 ctest 行）。
+- 二进制门禁：见「R6/R7/R8 验证组 ctest 终局记录」（w6b 23/23、drift-free 1/1、teaching 4/4 全绿）。
 
 ## R5 — 门禁与嵌入 lane（含基线漂移清偿）
 
@@ -130,8 +130,11 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 | rule 3 注册面 | #3000 的 tests/components/CMakeLists.txt（根 CMakeLists:1057 add_subdirectory）注册的两条测试被 rule 3 判未注册 | rule 3 接受 `tests/<sub>/CMakeLists.txt`（rule 1 已保证该脚本可达，孤儿目录仍红） | "build wiring drift gate"（line 198）红→绿 |
 
 - 中途事故与修复：bind 别名首版把 `bound.find()` 的迭代器与 **bindings.end()** 比较（不同容器，UB）→ SIGSEGV（gdb/addr2line 定位到 `_M_construct` 收到悬垂 `"Qt6::Widgets"`）→ 改为 `bound.end()`。全程在案。
-- 红→绿记录（gate 3 要求）：run1（旧规则 + 3 个人造 SECTION）exit 42、3 SECTION 红（run1 log 3689/3726/3746 行）；修复后 run6/run8 全部 mutation SECTION 绿。
-- 修复后剩余 3 个真实树契约案（rule 10/11/12）= 纯 #3000 漂移，修复见下节。
+- 红→绿记录（gate 3 要求）：命令均为 `QT_QPA_PLATFORM=offscreen ./.build/linux-dev/tests/test_build_wiring_drift`（二进制全量 12 用例）。run1（旧规则 + 新增 3 个人造 SECTION）→ **exit 42**，3 SECTION 红（日志行 3689/3726/3746：`rule 11 does not count the TU's own override` / `rule 11 binds helper call-site positional args` / `rule 13 accepts explicit qt6_wrap_cpp`）；逐项修复后 run6/run8 → mutation SECTION 全绿；**终局 exit 0，`All tests passed (96 assertions in 12 test cases)`**（审查 #3 F-07 回补 Rule 3 负测试后：mutation 单跑 84 断言、全量 96 断言）。
+- 修复后剩余 3 个真实树契约案（纯 #3000 漂移）：
+  1. rule 10（platform link guard）：`sicnu_range_cache_disk_pid_guard` 缺 jsoncpp → `target_link_libraries(sicnu_range_cache_disk_pid_guard PRIVATE Sicnu::Geospatial jsoncpp)`（tests/CMakeLists.txt，附 D-037 注释）；
+  2. rule 11（embed companion）：#3000 把 `rs_operators_*` provider 搬进 OBJECT 库后消费者断链 → 由 `$<TARGET_OBJECTS:>` 承载边建模修复（见上表）+ 6 个嵌入 lane 目标改链 `test_fixture_python_host`；
+  3. rule 12（test TU includes）：`tests/test_analysis_swarm_w1_07.cpp` 缺 `QJsonArray`/`QJsonDocument` 直含 → 补 include。
 
 ### 嵌入 lane（R5 主体）
 
@@ -146,7 +149,17 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 - 首轮 `cmake --build --preset ci-full --target <6 目标>` → 到 **[3977/3987]** 失败，唯一真失败 TU = `tests/test_python_plugin_host.cpp`：`:460 INFO( "leaked /dev/shm entries: " << ownShm << ", " << ownSem )` → `no match for 'operator<<' (std::ostream, const QString)`（随后 cc1plus 段错误为级联）。该行在 master 原样存在（`cbf57f61fd` 引入），本 track 零触碰该文件 → **嵌入 lane 从未在本机构建过而暴露的基线红**（与 `qgis_python.cpp:827` 同性质）。
 - 修复：改用同文件既有惯例 `.toStdString()`（`:48/:204` 先例）；扫 6 个嵌入 TU 无其它 `QString` 直流入 INFO 的命中。
 - 其余 5 个目标 + 夹具 `test_fixture_python_host` 的 3977 步全部编译链接通过（含 `qgis_python.cpp` 在真实 ci-full 编译面的编译——探针之外的第二重证据）。
-- 重建结果：（见下）
+- 重建：`cmake --build --preset ci-full --target test_python_engine test_python_plugin_manager test_plugin_host test_python_plugin_host test_python_processing_provider test_python_script_editor` → **EMBED2_EXIT=0**（11 步：1 TU 重编 + 6 个 `Linking CXX executable`：test_python_engine / test_python_plugin_manager / test_plugin_host / test_python_processing_provider / test_python_script_editor / test_python_plugin_host）。夹具 `test_fixture_python_host` 作为 6 个链接面的 PUBLIC 依赖随之归档并链接（静态归档随消费者拉入）——**嵌入 lane 6 目标全部链接通过**。
+- 结论：`test_fixture_python_host` 链接接口完整（无符号缺失）；`qgis_python.cpp` 在 ci-full 真实编译面下编译通过（探针之外的第二重证据）。
+
+### 审查 #3 回补：全覆盖复验（子集正则纠正）
+
+| 目标 | 全覆盖命令 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| test_batch_processing_dialog | `ctest -R '^Batch (dialog\|run\|algorithm\|RS) '` | **7/7 passed** | 含 #2996 所记两个 `[layout]` 用例（`Batch algorithm changes keep large Boolean captions…`、`Batch RS enum rebuilds tolerate long option captions…`）→ item-2 `closed-as-passing` 成立 |
+| test_obia_main_window | `./tests/test_obia_main_window`（二进制全量） | **14/14，120 断言，exit 0** | 含 `ObiaAdapter:*` 1 例 + `OBIA/MapTools:*` 2 例 |
+| test_mission_runtime_parity | `./tests/test_mission_runtime_parity`（二进制全量） | **6/6，123 断言，exit 0** | 含 `shell hunks reference only declared ContextRules predicates`、`the harness stubs match the real object identity source` |
+| test_m2_dialog_stress | `ctest -R '^M2 '` | **4/5，exit 8** → **实红** | `M2 Batch B Dialogs Structure and Reset Verification` `:550 REQUIRE( dlg.minimumWidth() >= 500 )` → `0 >= 500`（1053/1054 断言）。归因与修复见 D-010 |
 
 ## R9 — FAST_SUITE（收尾全量，仅此一节）
 
@@ -187,9 +200,15 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 
 ## OUT_OF_SCOPE
 
+（#3003 所述的 master 红与 #2994/#3000 门禁漂移按 D-006 处理，见 R5 节；以下为核查中发现、不在 GOAL 封闭清单内的残余——Autonomy default 6）
 
-
-（暂无——#3003 所述的 master 红与 #2994/#3000 门禁漂移按 D-006 处理，见 R5 节）
+| # | 项 | 归属 / 原因 | 建议 |
+| --- | --- | --- | --- |
+| O-1 | `docs/adr/0219-benchmark-label-vocabulary.md` 不存在（R6 benchmark 词表 ADR 未落，`master-residuals.md` 接手清单第 1 条） | GOAL 约束「不新增 ADR」 | 由 ADR 属主 track 补（引用 D-010 / D-030 与 `test_experiment_benchmark_r4.cpp:222`） |
+| O-2 | ADR `0213` 撞号仍在（`0213-run-history-record.md` 与 `0213-session-resilience.md` 并存；AGENTS.md 声称 every number is unique） | 不在 GOAL 清单；改 ADR 编号属 ADR 台账维护 | 按 AGENTS.md 流程补登记映射 |
+| O-3 | `test_plugin_lifecycle_unload_order_r4.cpp` / `test_exprs_plugin_loader.cpp` 的 `RSOperator` 不完全类型（#2994/#3000 库拆分后） | 已在本 track 修复（tests/** 在写范围内，提交 `6ec6b3bd55`）——列出以说明其不属于 11 项清单 | 已清偿 |
+| O-4 | `src/plugins/host/*` 3 文件 + `tests/test_plugin_host_process.cpp` 同型缺 include（master 红第二层） | #3003 写范围 → 本 track 零提交，本地解锁 | 随 #3003 合入根治 |
+| O-5 | `test_build_debt.py` 豁免按 `source` 键匹配，已登记源新增编译目标不会触发告警（审查 #3 F-22） | 豁免机制语义扩展，超出 GOAL「--allowlist 落地」范围 | 后续可在 entry 记录计数并对增长告警 |
 
 
 
@@ -198,6 +217,11 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 
 
 （暂无）
+
+### git status --porcelain（runbook 步 3，各轮提交后）
+
+- 提交 `31d6fcc820` 后：` M src/gui/CMakeLists.txt` / ` M src/plugins/host/plugin_host_process_runtime.cpp` / ` M src/plugins/host/plugin_host_proxies.cpp` / ` M src/plugins/host/plugin_host_worker_main.cpp` / ` M tests/test_plugin_host_process.cpp`（= 且仅 = #3003 写范围内的 5 个本地解锁文件；每次提交后 `git show --stat HEAD | grep -cE "gui/CMakeLists|plugins/host|test_plugin_host_process"` → 0）。
+- fetch/rebase：Phase 7 执行 `git fetch origin` 并记录 `origin/master` 是否前移（本条待 Phase 7 回填实测）。
 
 ## 预算记录
 

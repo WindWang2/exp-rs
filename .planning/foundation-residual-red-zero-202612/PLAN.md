@@ -12,7 +12,7 @@
 | R3 | A | item-3 `test_edit_roi_semantics`、item-4 `test_mission_runtime_parity` | 完成：edit_roi 夹具单哨兵修复（GeoTIFF 单 GDAL_NODATA 实证，D-008）5/5 绿；mission needle+编译面修复（D-007）4/4 绿（a42c62f224） |
 | R4 | B | item-6 `qgis_python.cpp` ConvertInvalidToNull + 探针 | 完成：QStringConverterBase 修复 + 探针 rc=1→0（更早轮次提交 167658e6b1） |
 | R5 | B | item-7 Rule 11/13、item-8 `--allowlist`、嵌入 lane `test_fixture_python_host` | 完成：门禁 6 缺陷 + 3 漂移修复（221→0，12 分节绿）；debt 8→2 + --allowlist 8 分支实测；test_fixture_python_host 落地，ci-full 嵌入 lane 链接验证在途（[447/3988]） |
-| R6 | C | item-9 lab14 preflight 裁决 + 再生成 | 完成：编译器侧裁决（D-004/R6）；lab14 再生成 13606B；--check 0 drifted；w6b 23/23 + drift-free 绿（更早轮次提交 167658e6b1） |
+| R6 | C | item-9 lab14 preflight 裁决 + 再生成 | 完成：编译器侧裁决（D-011）；lab14 再生成 13606B；--check 0 drifted；w6b 23/23 + drift-free 绿（更早轮次提交 167658e6b1） |
 | R7 | C | item-12 `execution_id.h`、item-13 `test_gdal_errors.cpp`（两条 P2 随附清偿） | 完成：execution_id.h closed-as-passing（两路径均不适用 + 危害已结构性解决）；test_gdal_errors 残留 include 删除，×2 复跑绿 |
 | R8 | C | item-10 mission 复跑判定、item-11 `test_network_probe` loopback 例 | 完成：mission 复跑判定=测试侧修复（非自愈，D-007）；network_probe loopback 用例落地并注册，9/9 绿（复验在途） |
 | R9 | D | 台账 `docs/development/master-residuals.md` + 收尾全量快速套件（仅一次） | in_progress：台账 13 行已追加 master-residuals.md（open=0）；linux-dev 全图构建 7787 步 + 单次 fast suite 待排 |
@@ -20,7 +20,7 @@
 
 ## 台账行定义（gate 5 的"11 行"）
 
-主表 11 行 = item-1…item-11（5 基线红 + 3 P1 + lab14 + mission + network_probe）；
+口径裁决见 DECISIONS D-005。主表 11 行 = item-1…item-11（5 基线红 + 3 P1 + lab14 + mission + network_probe）；
 另 2 行 P2（item-12 `execution_id.h`、item-13 `test_gdal_errors.cpp`）随附清偿，同表记录，状态域相同。
 `docs/development/master-residuals.md` 追加本 track 小节（#2991 已建 8 项表）。
 
