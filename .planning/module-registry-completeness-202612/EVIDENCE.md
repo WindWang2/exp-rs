@@ -98,6 +98,13 @@ Duplicate-compiled registered src/ files: 1
 
 配置期链接边风险（RV-3 语义提示）：登记后 108 个 OBJECT 子目标的 `LINK_LIBRARIES` 将进入 configure 期跨模块边校验；应用 WP B 后必须立刻 configure 验证（预期存在少量未声明边 → 按 PLAN.md 风险表处置：复核归属/记主干真实违规，不改 depends_on）。
 
+## Phase 5 — `local-gate --fast` 首次早跑（2026-12-29，WP B 应用前）
+
+| # | 声明 | 命令 | 退出码 / 结果 |
+| --- | --- | --- | --- |
+| P5-1 | 七步全绿 | `bash scripts/local-gate.sh --fast`（worktree 内，后台运行，完整日志 `/tmp/localgate_fast1.log`） | **exit 0**：configure PASS（已配置复用）· build PASS（12 个固定目标，`-j2`）· ctest PASS（默认族 59 tests）· node PASS（153 tests：136 pass / 0 fail / 17 skipped，`model-runtime-lifecycle` 因 `SICNU_TEST_PI_NODE_MODULES` 未满足而 skip——reported not failed）· **translations PASS**（GOAL 预期的 4 条主干未翻译消息在当前 `dec0e3d243` 已不存在——#3015/#3016 之后的合并已修复；`--skip translations` 预案无需启用）· words PASS · github PASS |
+| P5-2 | 资源采样（60 s × 65 样本，构建全程） | `while true; … load=$(cat /proc/loadavg) rss_pct=$(awk /proc/meminfo …); sleep 60` | 峰值 load **15.8 / 16 核**（< 1.5× cores 触发线 24；未触发降档）· 峰值 RSS **18%**（< 70% 触发线）——资源护栏未触发，`-j2` 全程 |
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | # | 发现 | 归属 |
@@ -124,7 +131,7 @@ Duplicate-compiled registered src/ files: 1
 - [x] WP C-3 CTest `phase_gates` 注册（同上）
 - [ ] WP B 注册表补全（**被 #3002 阻塞**，D-011 轮询窗口；修订版 105+6 已预演验证）
 - [ ] WP D 文档（module-map / repo-layout / README「常设门禁」，**被 #3002 阻塞**；草稿在 /tmp/wpD_*.md）
-- [ ] Phase 5 `local-gate --fast`（首次早跑进行中，最终记录在收尾重跑）
+- [x] Phase 5 `local-gate --fast`（首次早跑全绿，见 P5 节；最终记录在收尾重跑）
 - [x] Phase 6 三份审查 → REVIEW_LOG.md（RV-1/RV-2/RV-3 全部完成；P0/P1 均已处置，无 open 项；gate-8 grep = 0、gate-9 grep = 0 实测通过）
 - [ ] Phase 7 rebase + PR
 
