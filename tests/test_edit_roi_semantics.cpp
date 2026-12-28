@@ -90,6 +90,16 @@ QString makeRoiRaster( const QString &path, bool withNodataBlock )
                   static_cast<float>( ( b == 0 ? 0 : 1000 ) + y * 20 + x );
         if ( withNodataBlock )
         {
+            // Classic GeoTIFF carries a single GDAL_NODATA value per dataset
+            // (GDAL warns: "TIFFTAG_GDAL_NODATA only supports one value per
+            // dataset … will be used for all bands on re-opening"). Both
+            // bands therefore mask with the same 255 sentinel and rely on
+            // the masked regions being disjoint: band 1 masks rows 2..4,
+            // band 2 masks rows 5..6. 255 never collides with real data
+            // INSIDE the ROI window (band 1 raws 44..169, band 2 raws
+            // 1044..1169); outside it band 1 does contain a raw 255 at
+            // (x=15, y=12), which bandStatsPreview never reads — it only
+            // blocks out provider->block(band, windowExtent, …).
             if ( b == 0 )
             {
                 for ( int y = 2; y <= 4; ++y )
@@ -100,7 +110,7 @@ QString makeRoiRaster( const QString &path, bool withNodataBlock )
             {
                 for ( int y = 5; y <= 6; ++y )
                     for ( int x = 4; x <= 9; ++x )
-                        band[static_cast<size_t>( y * 20 + x )] = 1255.0f;
+                        band[static_cast<size_t>( y * 20 + x )] = 255.0f;
             }
         }
         if ( GDALRasterIO( GDALGetRasterBand( ds, b + 1 ), GF_Write, 0, 0, 20, 20,
@@ -109,10 +119,8 @@ QString makeRoiRaster( const QString &path, bool withNodataBlock )
             GDALClose( ds );
             return QStringLiteral( "GDALRasterIO failed" );
         }
-        if ( b == 0 && withNodataBlock )
-            GDALSetRasterNoDataValue( GDALGetRasterBand( ds, 1 ), 255.0 );
-        if ( b == 1 && withNodataBlock )
-            GDALSetRasterNoDataValue( GDALGetRasterBand( ds, 2 ), 1255.0 );
+        if ( withNodataBlock )
+            GDALSetRasterNoDataValue( GDALGetRasterBand( ds, b + 1 ), 255.0 );
     }
     GDALClose( ds );
     return {};
@@ -197,7 +205,9 @@ TEST_CASE( "NoData pixels are excluded from validPixelCount but pixelCount cover
     REQUIRE( layer.isValid() );
 
     // Request BOTH bands explicitly. Band 1 masks rows 2..4 (18 px) and
-    // band 2 masks the disjoint rows 5..6 (12 px), all inside the 42-px ROI:
+    // band 2 masks the disjoint rows 5..6 (12 px) with the dataset-wide
+    // 255 sentinel (GeoTIFF allows a single GDAL_NODATA per dataset), all
+    // inside the 42-px ROI:
     //   exact band-intersection valid count = 42 - 30 = 12
     // while a per-band minimum proxy would report min(42-18, 42-12) = 24,
     // so the two implementations are now observably different.
@@ -211,7 +221,8 @@ TEST_CASE( "NoData pixels are excluded from validPixelCount but pixelCount cover
     // Band 1 min excludes the 255 sentinel (smallest remaining is 20*5+4=104).
     CHECK( result.bands[0].min == 104.0 );
     CHECK( result.bands[0].max == 20.0 * 8 + 9 );
-    // Band 2's own 1255 sentinel is excluded from its statistics too.
+    // Band 2's masked pixels carry the same 255 sentinel; excluded from its
+    // statistics too.
     CHECK( result.bands[1].min == 1000.0 + ( 20.0 * 2 + 4 ) );
     CHECK( result.bands[1].max == 1000.0 + ( 20.0 * 8 + 9 ) );
 }

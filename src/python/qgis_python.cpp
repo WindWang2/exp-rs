@@ -824,8 +824,17 @@ bool QgisPython::runFile(const QString &filePath, QString &error)
             error = "Unknown script encoding '" + codecName + "': " + filePath;
             return false;
         }
-        QTextCodec::ConverterState state( Qt::ConvertInvalidToNull );
-        const QString decoded = codec->toUnicode( utf8Source, &state );
+        // Qt6 (QtCore5Compat): ConverterState takes QStringConverterBase flags.
+        // ConvertInvalidToNull keeps the Qt4-era decoding behaviour (an
+        // undecodable byte becomes U+0000 rather than U+FFFD in the decoded
+        // text; the text itself is discarded below). The refusal that follows
+        // keys on state.invalidChars, which QTextCodec counts independently of
+        // this flag. toUnicode() has no (QByteArray, state*) overload, so pass
+        // pointer + length explicitly.
+        QTextCodec::ConverterState state( QStringConverterBase::Flag::ConvertInvalidToNull );
+        const QString decoded = codec->toUnicode( utf8Source.constData(),
+                                                  static_cast<int>( utf8Source.size() ),
+                                                  &state );
         if ( state.invalidChars > 0 )
         {
             error = "Script is not valid " + codecName + ": " + filePath;

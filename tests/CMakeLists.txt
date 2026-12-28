@@ -1214,7 +1214,12 @@ if(WIN32)
   add_library(sicnu_range_cache_disk_pid_guard OBJECT
     ${CMAKE_SOURCE_DIR}/src/geospatial/remote/range_cache_disk.cpp)
   target_compile_definitions(sicnu_range_cache_disk_pid_guard PRIVATE _CRT_DECLARE_NONSTDC_NAMES=0)
-  target_link_libraries(sicnu_range_cache_disk_pid_guard PRIVATE Sicnu::Geospatial)
+  # The TU includes <json/json.h> and uses it (wiring-gate rule 10): declare
+  # the dependency outright — bare `jsoncpp` resolves as the canonical target
+  # where it exists and as -ljsoncpp on pkg-config-only hosts (never guarded:
+  # foundation-test-build-debt-202612 D-037). WIN32-only block: the link is
+  # not-executed on the Linux dev host (wiring-gate rule 10 verifies the text).
+  target_link_libraries(sicnu_range_cache_disk_pid_guard PRIVATE Sicnu::Geospatial jsoncpp)
   add_dependencies(test_io_range_cache sicnu_range_cache_disk_pid_guard)
 endif()
 
@@ -9296,6 +9301,11 @@ if(SICNU_HAS_OPENCV AND TARGET qgis_app_obia)
 
 target_link_libraries(test_obia_integration PRIVATE
   test_fixture_app_shell
+  # same archive-order shape as test_obia_main_window below: this TU pulls
+  # none of the classify members that reference GuiJobHandle/RsScanPool today,
+  # so the transitive classify archive after the fixture is harmless — a
+  # future reference breaks identically; fix by linking qgis_app_classify
+  # before test_fixture_dialog, as test_obia_main_window does.
   test_fixture_dialog
 )
   # Phase 10B.5 — OBIA main window UI smoke tests
@@ -9334,6 +9344,13 @@ target_link_libraries(test_obia_integration PRIVATE
 
 target_link_libraries(test_obia_main_window PRIVATE
   test_fixture_app_shell
+  # qgis_app_classify (transitive via qgis_app_obia; a1029d69d9) references
+  # sicnu::app::GuiJobHandle / RsScanPool, whose TUs (shell/gui_job_adapter.cpp,
+  # widgets/rs_scan_pool.cpp) live in test_fixture_dialog. Static archives
+  # resolve left-to-right and nothing before the classify archive references
+  # those symbols, so the classify archive must precede the fixture — link it
+  # directly here to pin that order.
+  qgis_app_classify
   test_fixture_dialog
 )
   add_executable(test_obia_segmentation test_obia_segmentation.cpp)
@@ -9391,13 +9408,11 @@ if(TARGET sicnu_operators)
     TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data"
   )
   # Headless plugin hosting (ADR 0023): the runner composes PluginHost with a
-  # view-less ProjectContext and a widget-free SicnuAppInterface — compiled in
-  # only when embedded-Python support is enabled (mirrors plugin_host.cpp).
+  # view-less ProjectContext and a widget-free SicnuAppInterface — linked from
+  # the python-host fixture when embedded-Python support is enabled (mirrors
+  # plugin_host.cpp; #2996 needs-source-seam).
   if(SICNU_EMBED_PYTHON)
-    target_sources(test_pipeline_runner PRIVATE
-      ${CMAKE_SOURCE_DIR}/src/core/plugin_host.cpp
-      ${CMAKE_SOURCE_DIR}/src/app/python/sicnu_app_interface.cpp
-    )
+    target_link_libraries(test_pipeline_runner PRIVATE test_fixture_python_host)
     target_include_directories(test_pipeline_runner PRIVATE
       ${CMAKE_SOURCE_DIR}/src/core
       ${CMAKE_SOURCE_DIR}/src/app
@@ -10847,12 +10862,67 @@ target_link_libraries(test_classify_workflow_bridge PRIVATE
 )
 
 if(SICNU_EMBED_PYTHON)
-qt_add_executable(test_python_engine
-  test_python_engine.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/active_view_host.cpp
+# Test fixture library (test-build-debt track, #2996 needs-source-seam): the
+# python-host lane compiled these six production TUs into every one of its
+# targets. One fixture builds them once; the lane targets link it. The
+# SICNU_EMBED_PYTHON=1 definition rides the fixture PUBLICly because
+# rs_pipeline_runner.cpp (and plugin_host.cpp) switch on it — the same
+# definition the consumers previously compiled these TUs with on this lane.
+qt6_wrap_cpp(TEST_FIXTURE_PYTHON_HOST_MOC_SRCS
+  ${CMAKE_SOURCE_DIR}/src/python/qgis_python.h
+  ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_api.h
+  ${CMAKE_SOURCE_DIR}/src/app/python/sicnu_app_interface.h
+  ${CMAKE_SOURCE_DIR}/src/core/plugin_host.h
+  TARGET test_fixture_python_host
+)
+add_library(test_fixture_python_host STATIC
   ${CMAKE_SOURCE_DIR}/src/python/qgis_python.cpp
   ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_api.cpp
   ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_runner.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/python/sicnu_app_interface.cpp
+  ${CMAKE_SOURCE_DIR}/src/core/plugin_host.cpp
+  ${CMAKE_SOURCE_DIR}/src/cli/rs_pipeline_runner.cpp
+  ${TEST_FIXTURE_PYTHON_HOST_MOC_SRCS}
+)
+set_target_properties(test_fixture_python_host PROPERTIES AUTOMOC ON)
+target_link_libraries(test_fixture_python_host PUBLIC
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  Sicnu::qgis_display
+  sicnu_processing
+  sicnu_operators
+  sicnu_task_center
+  sicnu_jobs
+  sicnu_workflow
+  sicnu_workflow_runtime
+  Sicnu::data
+  sicnu_python_isolated
+  Python::Python
+  CURL::libcurl
+  xml2
+  jsoncpp
+  ${PCRE2_16}
+  ${PCRE2_8}
+  GDAL::GDAL
+)
+target_include_directories(test_fixture_python_host PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_SOURCE_DIR}/src/app/python
+  ${CMAKE_SOURCE_DIR}/src/core
+  ${CMAKE_SOURCE_DIR}/src/python
+  ${CMAKE_SOURCE_DIR}/src/python/isolated
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_fixture_python_host PUBLIC
+  SICNU_EMBED_PYTHON=1
+)
+
+qt_add_executable(test_python_engine
+  test_python_engine.cpp
 )
 target_link_libraries(test_python_engine PRIVATE
   Catch2::Catch2
@@ -10886,17 +10956,13 @@ target_compile_definitions(test_python_engine PRIVATE
 sicnu_discover_tests(test_python_engine RUN_SERIAL TRUE)
 
 target_link_libraries(test_python_engine PRIVATE
+  test_fixture_python_host
   test_fixture_app_shell
   test_fixture_dialog
 )
 
 qt_add_executable(test_python_plugin_manager
   test_python_plugin_manager.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/python/sicnu_app_interface.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/qgis_python.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_api.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_runner.cpp
-  ${CMAKE_SOURCE_DIR}/src/core/plugin_host.cpp
 )
 target_link_libraries(test_python_plugin_manager PRIVATE
   Catch2::Catch2
@@ -10936,13 +11002,12 @@ target_compile_definitions(test_python_plugin_manager PRIVATE
 # timeouts. Serialize them so no two Python worker pools run at once.
 sicnu_discover_tests(test_python_plugin_manager RUN_SERIAL TRUE)
 
+target_link_libraries(test_python_plugin_manager PRIVATE
+  test_fixture_python_host
+)
+
 qt_add_executable(test_plugin_host
   test_plugin_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/python/sicnu_app_interface.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/qgis_python.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_api.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_runner.cpp
-  ${CMAKE_SOURCE_DIR}/src/core/plugin_host.cpp
 )
 target_link_libraries(test_plugin_host PRIVATE
   Catch2::Catch2WithMain
@@ -10978,11 +11043,12 @@ target_compile_definitions(test_plugin_host PRIVATE
 )
 sicnu_discover_tests(test_plugin_host RUN_SERIAL TRUE)
 
+target_link_libraries(test_plugin_host PRIVATE
+  test_fixture_python_host
+)
+
 qt_add_executable(test_python_plugin_host
   test_python_plugin_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/cli/rs_pipeline_runner.cpp
-  ${CMAKE_SOURCE_DIR}/src/core/plugin_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/python/sicnu_app_interface.cpp
 )
 target_link_libraries(test_python_plugin_host PRIVATE
   Catch2::Catch2
@@ -11014,12 +11080,12 @@ target_compile_definitions(test_python_plugin_host PRIVATE
 )
 sicnu_discover_tests(test_python_plugin_host RUN_SERIAL TRUE)
 
+target_link_libraries(test_python_plugin_host PRIVATE
+  test_fixture_python_host
+)
+
 qt_add_executable(test_python_processing_provider
   test_python_processing_provider.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/active_view_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/qgis_python.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_api.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_runner.cpp
 )
 target_link_libraries(test_python_processing_provider PRIVATE
   Catch2::Catch2
@@ -11049,6 +11115,7 @@ target_compile_definitions(test_python_processing_provider PRIVATE
 sicnu_discover_tests(test_python_processing_provider RUN_SERIAL TRUE)
 
 target_link_libraries(test_python_processing_provider PRIVATE
+  test_fixture_python_host
   test_fixture_app_shell
   test_fixture_dialog
 )
@@ -11056,10 +11123,6 @@ target_link_libraries(test_python_processing_provider PRIVATE
 qt_add_executable(test_python_script_editor
   test_python_script_editor.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/python_script_editor.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_runner.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/qgis_python.cpp
-  ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_api.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/active_view_host.cpp
 )
 target_link_libraries(test_python_script_editor PRIVATE
   Catch2::Catch2WithMain
@@ -11088,6 +11151,7 @@ target_compile_definitions(test_python_script_editor PRIVATE
 )
 sicnu_discover_tests(test_python_script_editor RUN_SERIAL TRUE)
 target_link_libraries(test_python_script_editor PRIVATE
+  test_fixture_python_host
   test_fixture_app_shell
   test_fixture_dialog
 )
@@ -12728,6 +12792,7 @@ qt_add_executable(test_network_probe
 target_link_libraries(test_network_probe PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
+  Qt6::Network
   Sicnu::qgis_display
 )
 target_include_directories(test_network_probe PRIVATE
@@ -13202,11 +13267,10 @@ if(TARGET jsoncpp)
   target_link_libraries(test_workflow_resume_provenance PRIVATE jsoncpp)
 endif()
 if(SICNU_EMBED_PYTHON)
-  target_sources(test_workflow_resume_provenance PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/core/plugin_host.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/python/sicnu_app_interface.cpp
+  target_link_libraries(test_workflow_resume_provenance PRIVATE
+    test_fixture_python_host
+    sicnu_python_isolated
   )
-  target_link_libraries(test_workflow_resume_provenance PRIVATE sicnu_python_isolated)
   target_include_directories(test_workflow_resume_provenance PRIVATE
     ${CMAKE_SOURCE_DIR}/src/core
     ${CMAKE_SOURCE_DIR}/src/app
