@@ -55,7 +55,17 @@ bf63488d88 chore(planning): phase8 track scaffolding
 
 复算方法：对 `dec0e3d243` 的全部 `src/**/CMakeLists.txt` 提取非 ALIAS 的 `add_library(<name> ...)`（与 `scripts/dev/narrow_targets.py` 的判定对齐：跳过 `ALIAS` 与含 `$` 的名字），剔除 `INTERFACE`（既有排除惯例）后与 `modules.json` 的 `targets` ∪ `excluded_targets` 做差。结果：**108 个未登记、全部 `OBJECT`、分布在 35 个 CMakeLists.txt**，与 GOAL 基线逐项一致；归属按"父库所在模块"判定（父库对照 Phase 各 PR 正文的拆分表）。
 
-模块分布：qgis_gui 8、operators 8、geospatial 5、verification 7（verification 4 + verify_adapters 3）、experiment 7（experiment 4 + debugger 3）、data 4、help 4、science_context 4、teaching_admin 4、agent 5（agent 2 + autonomy 3）、plugins 3（framework 2 + assembly 1）、其余（analysis 3、app_classify 3、app_georef 3、cli 3、contracts 3、dataset 3、experiment_studio 3、faultlab 3、grader 3、planner 3、preflight 3、recipes 3、repair_planner 3、study 2、explain 2、suitability 3、workflow 2、app_shell 1）各 1–3。
+模块分布（按父库所在模块；勘误 D-013：首版漏计 agentbench、误列 suitability）：qgis_gui 8、operators 8、agent 8（agent 2 + autonomy 3 + agentbench 3）、verification 7（verification 4 + verify_adapters 3）、experiment 7（experiment 4 + debugger 3）、geospatial 5、data 4、help 4、science_context 4、teaching_admin 4、analysis 3、app_classify 3、app_georef 3、cli 3、contracts 3、dataset 3、experiment_studio 3、faultlab 3、grader 3、planner 3、plugins 3（framework 2 + assembly 1）、preflight 3、recipes 3、repair_planner 3、study 2、explain 2、workflow 2、app_shell 1 —— 合计 108（下表为准）。
+
+### 2.1 文本解析器不可见的库目标（WP B 预演发现，D-012）
+
+| 目标 | 定义处 | 类型 | 可见性 | 处置 |
+| --- | --- | --- | --- | --- |
+| `sicnu_suitability_core` | `src/suitability/CMakeLists.txt:66`（`foreach` + 变量名） | OBJECT | configure 期真实（build.ninja `^build sicnu_suitability_core:` 存在）；`narrow_targets` 文本解析不可见 → 不在 108 清单 | WP B：`excluded_targets` 追加（先例 `_sicnu_operators`） |
+| `sicnu_suitability_criteria` | `:67-68` | OBJECT | 同上 | 同上 |
+| `sicnu_suitability_adapters` | `:69-70` | OBJECT | 同上 | 同上 |
+
+完备性证据：`grep -rn 'add_library(\${' src --include=CMakeLists.txt` 仅 suitability 一处；configure 期覆盖校验（STATIC/SHARED/MODULE/INTERFACE）当前绿 ⇒ 不存在其他"解析器不可见的非 OBJECT 库目标"；`ninja -t targets` 对账（src 域内未对账目标 = 108 子目标 + 3 suitability + custom/工具目标如 `header_probe_*`、`sicnu_i18n`、`update_translations`；tests/ 内的 `broken_plugin` 等夹具在 src 域外）。
 
 | 目标 | 文件 | 类型 | 源目录 | 父库 | 所属模块 | Phase | 引入 PR |
 | --- | --- | --- | --- | --- | --- | --- | --- |
