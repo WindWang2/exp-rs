@@ -46,7 +46,10 @@ std::string envOrEmpty( const char *name )
 bool dirExists( const std::string &path )
 {
   std::error_code ec;
-  return std::filesystem::is_directory( path, ec );
+  // EN-16-F24: decode through the UTF-8 path policy — a narrow fs::path on
+  // Windows routes a Chinese GDAL_DATA / SICNU_DATA_DIR through the ANSI
+  // codepage and reports a false "missing".
+  return std::filesystem::is_directory( sicnu::portable::pathFromUtf8( path ), ec );
 }
 
 std::string joinStrings( const std::vector<std::string> &parts, const std::string &sep )
@@ -364,19 +367,19 @@ void checkRuntimeData( EnvDoctorReport &report, const EnvCheckOptions &options )
   else
   {
     std::error_code ec;
-    const std::string cwd = std::filesystem::current_path( ec ).string();
+    const std::string cwd = u8PathString( std::filesystem::current_path( ec ) );
     if ( !ec )
       roots.push_back( cwd );
   }
 
   auto walkToMarker = []( const std::string &start, std::string &found ) {
     std::error_code ec;
-    std::filesystem::path dir( start );
+    std::filesystem::path dir = sicnu::portable::pathFromUtf8( start );
     for ( int i = 0; i < 32; ++i )
     {
       if ( std::filesystem::is_directory( dir / "data", ec ) )
       {
-        found = dir.string();
+        found = u8PathString( dir );
         return true;
       }
       if ( !dir.has_parent_path() || dir.parent_path() == dir )
@@ -436,7 +439,7 @@ void checkFilesystem( EnvDoctorReport &report )
   std::string probed;
   const std::string failure = probeWritable( temp, probed );
   Json::Value td;
-  td["path"] = temp.string();
+  td["path"] = u8PathString( temp );
   if ( failure.empty() )
   {
     emitFinding( report, "ok", "fs.temp", "temp directory writable", td );

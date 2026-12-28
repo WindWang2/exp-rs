@@ -221,6 +221,14 @@ class ScopedObjectStoreCredentials
     ScopedObjectStoreCredentials &operator=( const ScopedObjectStoreCredentials & ) = delete;
 
   private:
+    /// The window-opening body (config installs + context install) — kept
+    /// separate so the constructor can wrap it in an exception rollback
+    /// (EN-16-F07): a throwing constructor never runs its destructor.
+    void constructCredentialWindow( const ObjectStoreCredentials &credentials );
+    /// Restores exactly the GDAL config keys installed so far (EN-16-F07:
+    /// shared by the destructor and the constructor's exception rollback —
+    /// a failed constructor must not leave credentials in the global config).
+    void restoreInstalledKeys();
     std::string mPrefix;
     std::vector<FabricInstalledConfigKey> mSetKeys;   ///< exact restore journal
     std::string mOwnContext;                          ///< cache-context fingerprint

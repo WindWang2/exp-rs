@@ -189,23 +189,24 @@ class InstantiateRecipeTool final : public SpatialTool
         return SpatialToolResult::failure( error.summary, error.code, "validation" );
 
       Json::Value out( Json::objectValue );
-      out["plan"] = plan;
       // Validate compile-ability immediately so the agent sees typed issues
       // now rather than at execution time.
       AgentPlan parsed;
       HarnessError readError;
       if ( readAgentPlan( plan, parsed, readError ) )
       {
+        out["plan"] = plan;
         const Json::Value estimates = estimatePlanResources( parsed );
         out["estimates"] = estimates;
         out["next"] = "harness:execute_plan {plan}";
+        return SpatialToolResult::ok( std::move( out ) );
       }
-      else
-      {
-        out["error"] = readError.summary;
-        out["error_code"] = readError.code;
-      }
-      return SpatialToolResult::ok( std::move( out ) );
+      // AG3-01-F07: the catalog accepted the recipe but the plan reader
+      // rejects the generated plan — return a typed failure and withhold the
+      // plan, which cannot be executed or repaired through this tool's
+      // contract (execute_plan would fail its own readAgentPlan anyway).
+      return SpatialToolResult::failure( readError.summary, readError.code,
+                                         "validation" );
     }
 };
 

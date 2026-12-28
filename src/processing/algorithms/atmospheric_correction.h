@@ -184,9 +184,12 @@ namespace AtmosphericCorrection
     /**
      * Apply multi-band atmospheric correction to a GeoTIFF and write output.
      *
-     * Currently supports only Method::Quac, which requires all bands in memory.
-     * The output is a Float32 multi-band GeoTIFF preserving geotransform and
-     * projection. Band order follows the source raster.
+     * Currently supports only Method::Quac, streamed band-by-band with
+     * O(tile) memory (#634) — the all-bands-in-memory quac() kernel remains
+     * available for direct callers/tests. The output is a Float32 multi-band
+     * GeoTIFF preserving geotransform and projection; every invalid pixel is
+     * written as NaN and NaN is declared NoData per band (#675). Band order
+     * follows the source raster.
      *
      * @param method Method::Quac
      */

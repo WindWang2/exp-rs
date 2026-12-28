@@ -9,6 +9,7 @@
 #include "exprs/plugin_interface.h"
 #include "exprs/plugin_registry.h"
 
+#include "operators/framework/rs_operator.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 

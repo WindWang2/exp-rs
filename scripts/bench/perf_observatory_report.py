@@ -134,15 +134,25 @@ def cmd_validate(args) -> int:
         for field in REQUIRED:
             if field not in rec:
                 problems.append("%s: missing field %r" % (name, field))
-        env = rec.get("environment", {})
+        # EN-31-F10: schema-legal JSON can still carry null for these
+        # containers ("a metric that is null stays null"); guard the shape
+        # instead of crashing on `field not in None`.
+        env = rec.get("environment")
+        if not isinstance(env, dict):
+            problems.append("%s: environment is not an object" % name)
+            env = {}
         for field in ("os", "compiler", "build_type", "cores"):
             if field not in env:
                 problems.append("%s: environment missing %r" % (name, field))
-        meas = rec.get("measurement", {})
+        meas = rec.get("measurement")
+        if not isinstance(meas, dict):
+            problems.append("%s: measurement is not an object" % name)
+            meas = {}
         for field in ("wall_ms", "cpu_ms", "peak_rss_mb"):
             if field not in meas:
                 problems.append("%s: measurement missing %r" % (name, field))
-        if "io" not in meas or "available" not in meas["io"]:
+        io = meas.get("io")
+        if not isinstance(io, dict) or "available" not in io:
             problems.append("%s: measurement.io.available missing" % name)
     for problem in problems:
         print("  SCHEMA  %s" % problem)

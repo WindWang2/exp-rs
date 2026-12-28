@@ -1058,7 +1058,11 @@ void QgsLayoutItemElevationProfile::recreateCachedImageInBackground()
     // the job, painter and image. The job itself is the receiver now.
     QPointer<QgsLayoutItemElevationProfile> self( this );
     connect( oldJob, &QgsProfilePlotRenderer::generationFinished, oldJob, [self, oldPainter, oldJob, oldImage] {
-      if ( self )
+      // Only retract the background-busy state when no replacement job is in
+      // flight: a live mRenderJob owns the pending count and reports its own
+      // completion, so emitting -1 here would clear the new job's busy state
+      // (QgsLayout removes the item entry for any count <= 0).
+      if ( self && !self->mRenderJob )
         emit self->backgroundTaskCountChanged( -1 );
       oldJob->deleteLater();
       delete oldPainter;

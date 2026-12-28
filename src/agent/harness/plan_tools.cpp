@@ -19,6 +19,7 @@
 #include "harness_verification.h"
 #include "verification/result_lattice.h"
 #include "lab_copilot.h"
+#include "platform/jsonio.h"
 #include "scientific_preflight.h"
 #include "spatial_tools/spatial_tool.h"
 #include "operators/framework/model_catalog.h"
@@ -808,7 +809,8 @@ class PreflightTool final : public SpatialTool
       for ( const auto &entry : input["inputs"] )
       {
         Json::Value summary( Json::objectValue );
-        summary["name"] = entry.get( "name", "" ).asString();
+        // AG3-01-F13: an object-typed name must degrade to empty, not throw.
+        summary["name"] = sicnu::jsonio::stringOr( entry, "name" );
         summaries.append( summary );
       }
       out["inputs"] = summaries;

@@ -2,7 +2,7 @@
 
 What the desktop does after a bad event: where the state lives, what each
 piece guarantees, and how to test it. The behavior decisions are recorded in
-[ADR 0213](../adr/0213-session-resilience.md); this page is the operator /
+[ADR 0219](../adr/0219-session-resilience.md); this page is the operator /
 developer contract.
 
 ## On-disk layout
@@ -34,7 +34,7 @@ Support/SICNU/SICNU GEO RS/session` on macOS.
 - The write detaches the window's `writeProject` handler and embeds ONLY the
   SICNU data catalog into the copy — the mission authority is not published
   by autosave. After recovery, mission state re-syncs from the project's own
-  sidecar (honest degradation, see ADR 0213 D2).
+  sidecar (honest degradation, see ADR 0219 D2).
 - A real save (`saveProject` / `saveProjectAsTo`) and a confirmed clean exit
   delete the sidecar: it never describes a saved project.
 

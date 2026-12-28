@@ -359,10 +359,48 @@ TEST_CASE( "local STAC trees serve through the same query vocabulary — link-fo
   // One item survives: stray JSONs and broken files never kill the walk.
   REQUIRE( plainResult.records.size() == 1 );
   CHECK( plainResult.records[0].id == "s1" );
+  // EN-16-F23: the aggregate result still reports the corrupt/stray entries —
+  // a mixed catalog must not look like clean success to searchAll callers.
+  CHECK( plainResult.unreadableFiles >= 1 );
+  CHECK( plainResult.skippedFiles >= 1 );
 
   // Single-file root: one record.
   const CatalogService fileService = openCatalogService( plain + "/s1.json" );
   CHECK( fileService.searchAll( {} ).records.size() == 1 );
+}
+
+TEST_CASE( "a single catalog document's item-link fan-out respects localMaxFiles",
+           "[io][fabric][catalog][local]" )
+{
+  // EN-16-F12: the link-following walk only checked the candidate cap
+  // between documents, so one root catalog declaring far more item links
+  // than localMaxFiles blew past the declared bound. The per-document
+  // loop must stop at the cap and report the truncation.
+  const std::string root = scratchDir( "linkfan" );
+  Json::Value links( Json::arrayValue );
+  for ( int i = 0; i < 8; ++i )
+  {
+    writeFile( root + "/item-" + std::to_string( i ) + ".json",
+               itemJson( "item-" + std::to_string( i ), "2024-05-01T10:00:00Z", 3.0, "S2A", "p.tif" ) );
+    Json::Value link;
+    link["rel"] = "item";
+    link["href"] = "item-" + std::to_string( i ) + ".json";
+    links.append( link );
+  }
+  Json::Value rootCatalog;
+  rootCatalog["type"] = "Catalog";
+  rootCatalog["stac_version"] = "1.0.0";
+  rootCatalog["id"] = "fan";
+  rootCatalog["links"] = links;
+  Json::StreamWriterBuilder builder;
+  writeFile( root + "/catalog.json", Json::writeString( builder, rootCatalog ) );
+
+  CatalogServiceOptions options;
+  options.localMaxFiles = 3;
+  const CatalogService service = openCatalogService( root, options );
+  const CatalogService::SearchAllResult result = service.searchAll( {} );
+  REQUIRE( result.records.size() == 3 );
+  CHECK( result.truncatedByCap );
 }
 
 namespace

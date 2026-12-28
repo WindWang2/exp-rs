@@ -39,15 +39,8 @@ def manifest_algorithm_ids(root: str) -> list:
     return sorted(ids)
 
 
-def handcrafted_ids(root: str) -> list:
-    path = os.path.join(root, "data", "processing", "toolbox_manifest.json")
-    with open(path, "r", encoding="utf-8") as handle:
-        manifest = json.load(handle)
-    return sorted(set(manifest.get("handcrafted_required", [])))
-
-
 def scan_sidecars(root: str):
-    """Returns (by_id, by_filename, invalid, dirs_seen).
+    """Returns (by_id, by_filename, invalid).
 
     by_id:        id field -> [paths]
     by_filename:  basename -> [paths]
@@ -61,7 +54,6 @@ def scan_sidecars(root: str):
         directory = os.path.join(base, dirname) if dirname else base
         if not os.path.isdir(directory):
             continue
-        dirs_seen = os.path.relpath(directory, root)
         for name in sorted(os.listdir(directory)):
             if not name.endswith(".json"):
                 continue
@@ -80,12 +72,12 @@ def scan_sidecars(root: str):
             sidecar_id = document.get("id")
             if isinstance(sidecar_id, str) and sidecar_id:
                 by_id.setdefault(sidecar_id, []).append(rel)
-    return by_id, by_filename, invalid, None
+    return by_id, by_filename, invalid
 
 
 def coverage(root: str) -> dict:
     algorithm_ids = manifest_algorithm_ids(root)
-    by_id, by_filename, invalid, _ = scan_sidecars(root)
+    by_id, by_filename, invalid = scan_sidecars(root)
 
     present = []
     missing = []

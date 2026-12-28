@@ -26379,3 +26379,16 @@ if(TARGET sicnu_test_modal_watchdog)
     endif()
   endforeach()
 endif()
+
+# --- swarm scripts-build-w1 ---
+# EN-33-F03: bounded Catch2 discovery probe (cmake/SicnuCatchAddTests.cmake).
+add_test(NAME test_catch_discovery_timeout
+  COMMAND ${CMAKE_COMMAND}
+    -DWRAPPER=${CMAKE_SOURCE_DIR}/cmake/SicnuCatchAddTests.cmake
+    -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/catch_discovery_timeout
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/test_p2p3_scripts_build_w1_discovery_timeout.cmake)
+set_tests_properties(test_catch_discovery_timeout PROPERTIES TIMEOUT 120)
+
+# --- swarm scripts-build-w1 (wordcount streaming regression, EN-41-F10) ---
+add_test(NAME test_p2p3_scripts_build_w1_wordcount
+  COMMAND ${Python_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/test_p2p3_scripts_build_w1_wordcount.py)

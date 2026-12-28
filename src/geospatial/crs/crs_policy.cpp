@@ -570,12 +570,33 @@ CrsBoundingBox CrsTransform::forwardBounds( const CrsBoundingBox &box, int edgeS
   {
     throw GeoError( ErrorCode::TransformFailed, "Coordinate transformation failed (bounds)" );
   }
+  // EN-16-F17: edge samples outside the CRS valid domain come back with
+  // success[i] == 0. Silently dropping them would publish a shrunken envelope
+  // (e.g. a STAC bbox) that under-covers the real footprint, so a partially
+  // failed sampling refuses the bounds instead of quietly guessing.
+  // A sample that "succeeds" with a non-finite ordinate (the pole in Web
+  // Mercator) is just as unusable: it would otherwise leak inf into the bounds.
+  int failedSamples = 0;
+  for ( int i = 0; i < count; ++i )
+  {
+    if ( !success[i] || !std::isfinite( xs[i] ) || !std::isfinite( ys[i] ) )
+      ++failedSamples;
+  }
+  if ( failedSamples > 0 )
+  {
+    Json::Value details;
+    details["failed_samples"] = failedSamples;
+    details["total_samples"] = count;
+    details["reason"] = "edge sampling left the CRS valid domain";
+    throw GeoError( ErrorCode::TransformFailed,
+                    "Coordinate transformation failed (bounds): " + std::to_string( failedSamples ) + " of " +
+                      std::to_string( count ) + " edge samples outside the CRS valid domain",
+                    details );
+  }
   std::vector<CrsPoint> transformed;
   transformed.reserve( count );
   for ( int i = 0; i < count; ++i )
   {
-    if ( !success[i] )
-      continue;
     double x = xs[i];
     if ( mTargetGeographic )
     {

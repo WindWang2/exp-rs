@@ -332,7 +332,9 @@ bool QgsGCPListModel::setData( const QModelIndex &index, const QVariant &value, 
       bool ok = false;
       const double number = value.toString().toDouble( &ok );
       // #2292: toDouble() without ok stores a mistype as 0 and refits.
-      if ( !ok )
+      // QString::toDouble() also accepts "nan"/"inf"/"-inf"; either would
+      // poison every residual and the fit, so only finite values land.
+      if ( !ok || !std::isfinite( number ) )
         return false;
       QgsPointXY sourcePoint = rowSourcePoint( row );
       if ( column == Column::SourceMapX )
@@ -349,7 +351,7 @@ bool QgsGCPListModel::setData( const QModelIndex &index, const QVariant &value, 
     {
       bool ok = false;
       const double number = value.toString().toDouble( &ok );
-      if ( !ok )
+      if ( !ok || !std::isfinite( number ) )
         return false;
       QgsPointXY destinationPoint = rowDestinationPoint( row );
       if ( column == Column::DestMapX )

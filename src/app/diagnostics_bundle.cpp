@@ -157,6 +157,45 @@ std::string readTextFile( const std::string &path )
                         std::istreambuf_iterator<char>() );
 }
 
+/// Window size for readTextFileTail: generous enough to cover the newest
+/// metrics/tail lines of a very chatty trace, small enough that a multi-GB
+/// trace log cannot balloon the bundle builder's RSS.
+constexpr long long kTraceTailReadBytes = 16LL * 1024 * 1024;
+
+/// Reads at most @p maxBytes from the END of @p path (UI3-01-F10): trace
+/// logs can grow to multi-GB sizes and the bundle only ever consumes the
+/// newest lines. When the file is larger than the window the partial first
+/// line is dropped so line-oriented consumers never see a torn record.
+std::string readTextFileTail( const std::string &path, long long maxBytes )
+{
+    std::ifstream in( path, std::ios::binary );
+    if ( !in )
+        return {};
+    in.seekg( 0, std::ios::end );
+    const std::streamoff endPos = in.tellg();
+    if ( endPos <= 0 )
+        return {};
+    const long long fileSize = static_cast<long long>( endPos );
+    const long long window = std::min<long long>( maxBytes, fileSize );
+    if ( window <= 0 )
+        return {};
+    in.seekg( static_cast<std::streamoff>( fileSize - window ), std::ios::beg );
+    std::string text( static_cast<std::size_t>( window ), '\0' );
+    in.read( text.data(), window );
+    text.resize( static_cast<std::size_t>( in.gcount() ) );
+    if ( text.empty() )
+        return {};
+    if ( window < fileSize )
+    {
+        // Drop the (almost certainly partial) first line of the window.
+        const std::string::size_type firstNewline = text.find( '\n' );
+        if ( firstNewline == std::string::npos )
+            return {}; // window smaller than one line: nothing complete
+        text.erase( 0, firstNewline + 1 );
+    }
+    return text;
+}
+
 /// Keeps the last @p tailLines lines (the newest survive, GOAL default 4).
 std::string tailLines( const std::string &text, long long tailLinesLimit )
 {
@@ -230,7 +269,7 @@ Json::Value metricsFromTraceSink( long long limit )
         const std::string activePath = file->activeFilePath();
         if ( activePath.empty() )
             return records;
-        const std::string text = readTextFile( activePath );
+        const std::string text = readTextFileTail( activePath, kTraceTailReadBytes );
         std::vector<std::string> matchedLines;
         std::string::size_type start = 0;
         while ( start <= text.size() )
@@ -713,7 +752,7 @@ BundleOutcome prepareSupportBundle( const BundleOptions &options )
         manifest.missing.push_back( "logs (no sources configured)" );
     for ( const std::string &logPath : options.logFilePaths )
     {
-        const std::string text = readTextFile( logPath );
+        const std::string text = readTextFileTail( logPath, kTraceTailReadBytes );
         if ( text.empty() )
         {
             manifest.missing.push_back( logPath + " (unreadable)" );

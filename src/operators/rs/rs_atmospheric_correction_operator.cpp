@@ -10,7 +10,6 @@
 #include "processing/algorithms/atmospheric_correction.h"
 #include "processing/algorithms/radiometric_calibration.h"
 #include "processing/algorithms/satellite_products.h"
-#include "processing/framework/resource_estimation.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
 #include <QString>
@@ -18,8 +17,6 @@
 
 #include <cmath>
 
-#include <cstdint>
-#include <optional>
 #include <vector>
 
 namespace sicnu::operators::rs {
@@ -44,8 +41,8 @@ Json::Value RsAtmosphericCorrectionOperator::schema() const {
     props["metadata_path"] = makeStringParam("metadata_path",
         "Path to Landsat *_MTL.txt or Sentinel-2 MTD_*.xml (optional; when omitted, "
         "auto-detected next to the input; used to resolve radiance gain/bias)", "");
-    props["gain"] = makeNumberParam("gain", "Radiance gain (optional; when omitted, resolved from product metadata)", 1.0);
-    props["bias"] = makeNumberParam("bias", "Radiance bias (optional; when omitted, resolved from product metadata)", 0.0);
+    props["gain"] = makeNumberParam("gain", "Radiance gain (method dn_to_radiance only; when omitted, resolved from product metadata)", 1.0);
+    props["bias"] = makeNumberParam("bias", "Radiance bias (method dn_to_radiance only; when omitted, resolved from product metadata)", 0.0);
     props["airmass"] = makeNumberParam("airmass", "Relative airmass for DOS2", 1.0);
 
     Json::Value outputs(Json::objectValue);
@@ -68,8 +65,10 @@ Json::Value RsAtmosphericCorrectionOperator::metadata() const {
     meta["tags"].append("radiometric");
     meta["purpose"] = "Convert DN to radiance or surface reflectance before spectral analysis.";
     meta["workflowHints"].append("Apply before computing spectral indices.");
-    meta["limitations"].append("Gain/bias are resolved from product metadata (MTL/MTD) when omitted; "
-                               "explicit values always win.");
+    meta["limitations"].append("Gain/bias apply to method dn_to_radiance only (resolved from "
+                               "product metadata MTL/MTD when omitted; explicit values always "
+                               "win there). dos1/dos2 run in TOA-reflectance space and refuse "
+                               "explicit gain/bias.");
     meta["facadeOf"] = "rs:dn_to_radiance,rs:atmospheric_dos1,rs:atmospheric_dos2,rs:atmospheric_quac";
     return meta;
 }
@@ -90,40 +89,18 @@ Json::Value RsAtmosphericCorrectionOperator::executionEstimate() const {
 namespace atmospheric_detail {
 
 Json::Value estimateAtmosphericCorrectionRam(const std::string& method, const Json::Value& params) {
-    if (method == "quac" && params.isObject()
-        && params.isMember("input") && params["input"].isString())
-    {
-        GdalDatasetWrapper probe;
-        if (probe.open(QString::fromStdString(params["input"].asString()))
-            && probe.width() > 0 && probe.height() > 0 && probe.bandCount() > 0)
-        {
-            std::optional<std::uint64_t> pixels =
-                sicnu::processing::checkedMul(
-                    static_cast<std::uint64_t>(probe.width()),
-                    static_cast<std::uint64_t>(probe.height()));
-            if (pixels)
-            {
-                // Input + output Float32 buffers ≈ 2 x pixels x bands x 4 B.
-                std::optional<std::uint64_t> ram =
-                    sicnu::processing::checkedMulN(
-                        { *pixels, static_cast<std::uint64_t>(probe.bandCount()),
-                          static_cast<std::uint64_t>(sizeof(float)), 2ULL });
-                if (ram)
-                {
-                    Json::Value est(Json::objectValue);
-                    est["tileWidth"] = 0; // full-raster
-                    est["tileHeight"] = 0;
-                    est["estimatedRamBytes"] = Json::Value::UInt64(*ram);
-                    est["basis"] = "dynamic";
-                    return est;
-                }
-            }
-        }
-    }
+    // EN-10-F16: QUAC streams per band in 256x256 tiles (#634) — two tile
+    // buffers in flight plus the streaming-percentile bins. The working set
+    // no longer scales with the scene, so declaring the old full-raster
+    // 2 x pixels x bands x 4 B estimate made the admission gate false-reject
+    // large scenes. Declare the tile working set instead (the DOS/DN shape
+    // plus the percentile-bin term).
+    (void)method;
+    (void)params;
     Json::Value est(Json::objectValue);
     est["tileWidth"] = 256;
     est["tileHeight"] = 256;
-    est["estimatedRamBytes"] = 524288;
+    est["estimatedRamBytes"] = 1048576; // 2 stream tiles + percentile bins
     return est;
 }
 
@@ -224,6 +201,20 @@ Json::Value runAtmosphericCorrectionCore(const std::string& defaultMethod,
             if ( !inputState.isEmpty() )
                 context.logInfo( "Input radiometric state: " + inputState.toStdString() );
         }
+    }
+
+    // EN-10-F15: gain/bias are dn_to_radiance parameters — the DOS paths run
+    // in TOA-reflectance space and never read them, so an explicit pair used
+    // to be a silent no-op. Refuse typed so the misdirected calibration
+    // intent surfaces (scoped exactly like the airmass gate above).
+    if ((methodCode == AtmosphericCorrection::Dos1
+         || methodCode == AtmosphericCorrection::Dos2)
+        && (hasGain || hasBias)) {
+        throw RSOperatorError(
+            ErrorCode::InvalidParameter,
+            "gain/bias apply to method dn_to_radiance only; dos1/dos2 run in "
+            "TOA-reflectance space and never read them — remove gain/bias or "
+            "use method dn_to_radiance");
     }
 
     // DOS1/DOS2 now run in TOA-reflectance space (#610): they require

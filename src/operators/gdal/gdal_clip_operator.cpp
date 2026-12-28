@@ -23,8 +23,10 @@ Json::Value GdalClipOperator::schema() const {
                                               "Crop output extent to cutline bounds",
                                               true);
     props["extent"] = makeArrayParam("extent",
-                                     "Clip extent [xmin,ymin,xmax,ymax]. A comma-separated "
-                                     "string is also accepted at run time.",
+                                     "Clip extent [xmin,ymin,xmax,ymax]. The comma-separated "
+                                     "string form old callers send is tolerated by the runtime "
+                                     "for legacy compatibility only and is NOT schema-valid — "
+                                     "always send the 4-number array.",
                                      "number", 4, 4);
     props["extent"]["required"] = false;
     // Also accept extent as array of 4 numbers in params directly.

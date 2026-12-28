@@ -52,11 +52,21 @@ TEST_CASE( "wave5 #2723: batch cancel reports counts instead of success",
   CHECK( tail.contains( QStringLiteral( "QMessageBox::warning" ) ) );
   CHECK( tail.contains( message ) );
 
+  // X-TE-01-F02: the message literals alone are mutation-blind — swapping
+  // the cancel branch's format args (wrong counts) or making the dispatch
+  // above unreachable keeps every literal intact. Pin both surfaces to the
+  // real counters and pin the dispatch that keeps the cancel branch
+  // reachable (it only runs while m_batchFail == 0).
+  const QString countedArgs = QStringLiteral( ".arg(m_batchSuccess).arg(m_batchFail)" );
+  CHECK( tail.contains( countedArgs ) );
+  CHECK( text.contains( QStringLiteral( "if (m_batchFail > 0) {" ) ) );
+
   // The status-label surface carries the same counted message.
   const int label = text.indexOf( message );
   REQUIRE( label >= 0 );
   const QString labelTail = text.mid( text.lastIndexOf( QStringLiteral( "if (m_canceled)" ), label ), 300 );
   CHECK( labelTail.contains( message ) );
+  CHECK( labelTail.contains( countedArgs ) );
 }
 
 TEST_CASE( "wave5 #2724: STAC batch progress callbacks marshal to qApp",

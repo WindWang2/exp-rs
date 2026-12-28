@@ -23,6 +23,7 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileDialog>
 #include <QDir>
 #include <QMessageBox>
@@ -396,15 +397,24 @@ bool DataDoctorDialog::exportReport( const QString &filePath, const QString &for
                                                       sicnu::geo::renderDoctorReportJson( m_items ) );
   // QFile takes the QString path (UTF-16 on Windows). ofstream(toStdString())
   // opens through the narrow ANSI code page and drops non-ASCII paths.
-  QFile out( filePath );
-  if ( !out.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+  // QSaveFile stages the bytes and commits with a rename (X-EN-04 idiom): a
+  // write/flush failure (disk full, quota, device error) must not leave a
+  // torn report where a complete previous one existed.
+  QSaveFile out( filePath );
+  if ( !out.open( QIODevice::WriteOnly ) )
     return false;
   const qint64 size = static_cast<qint64>( document.size() );
   if ( out.write( document.data(), size ) != size || out.error() != QFileDevice::NoError )
+  {
+    out.cancelWriting();
     return false;
+  }
   if ( !out.flush() || out.error() != QFileDevice::NoError )
+  {
+    out.cancelWriting();
     return false;
-  return true;
+  }
+  return out.commit();
 }
 
 void DataDoctorDialog::startExamination()

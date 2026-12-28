@@ -743,24 +743,12 @@ void QgsSymbolsListWidget::setSymbolFromStyle( const QString &name, QgsStyle::St
   mSymbol->setFlags( s->flags() );
   mSymbol->setRenderHints( s->renderHints() );
 
-  // Symbol-level properties are not carried by the layers, so they must be
-  // copied explicitly as well.
-  if ( mSymbol->type() == Qgis::SymbolType::Marker && s->type() == Qgis::SymbolType::Marker )
-  {
-    QgsMarkerSymbol *dst = static_cast<QgsMarkerSymbol *>( mSymbol );
-    const QgsMarkerSymbol *src = static_cast<const QgsMarkerSymbol *>( s.get() );
-    dst->setSize( src->size() );
-    dst->setAngle( src->angle() );
-    dst->setDataDefinedSize( src->dataDefinedSize() );
-    dst->setDataDefinedAngle( src->dataDefinedAngle() );
-  }
-  else if ( mSymbol->type() == Qgis::SymbolType::Line && s->type() == Qgis::SymbolType::Line )
-  {
-    QgsLineSymbol *dst = static_cast<QgsLineSymbol *>( mSymbol );
-    const QgsLineSymbol *src = static_cast<const QgsLineSymbol *>( s.get() );
-    dst->setWidth( src->width() );
-    dst->setDataDefinedWidth( src->dataDefinedWidth() );
-  }
+  // Size, width, angle, unit/scale and data-defined properties live on the
+  // symbol layers themselves and moved with them above — copying the
+  // symbol-level size/width/angle accessors here would read from the now
+  // emptied style symbol (0 / invalid properties) and destroy the applied
+  // layers' geometry: setAngle(0) rotates every layer, setWidth(0) scales
+  // widths to zero, and empty data-defined properties clear each layer's own.
 
   updateSymbolInfo();
   emit changed();

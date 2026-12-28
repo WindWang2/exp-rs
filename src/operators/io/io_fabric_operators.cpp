@@ -298,6 +298,22 @@ Json::Value IoCubeWindowOperator::run( const Json::Value &params, RSOperatorCont
 
     context.throwIfCancelled();
 
+    // EN-09-F02: when EVERY consulted asset failed, the window values are all
+    // NoData and publishing them as a complete "cube window" raster invites
+    // misuse. The per-asset truth stays in the report/provenance — fail typed
+    // here instead of shipping a fabricated all-NoData product. A PARTIAL
+    // failure keeps the current degraded-output contract (the report carries
+    // the per-asset outcomes).
+    if ( report.assetsConsulted > 0 && report.assetsFailed >= report.assetsConsulted )
+    {
+      throw sicnu::geo::GeoError(
+        sicnu::geo::ErrorCode::OpenFailed,
+        "io:cube_window: every consulted asset failed (" +
+          std::to_string( report.assetsFailed ) + "/" +
+          std::to_string( report.assetsConsulted ) +
+          "); refusing to publish an all-NoData window" );
+    }
+
     context.reportProgress( 0.8, "writing atomic raster output" );
     const std::string output = requireString( params, "output" );
     sicnu::geo::atomic_fs::writeFileAtomic( output, [ & ]( const std::string &staged ) {
