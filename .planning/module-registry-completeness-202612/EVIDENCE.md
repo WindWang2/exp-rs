@@ -105,6 +105,17 @@ Duplicate-compiled registered src/ files: 1
 | P5-1 | 七步全绿 | `bash scripts/local-gate.sh --fast`（worktree 内，后台运行，完整日志 `/tmp/localgate_fast1.log`） | **exit 0**：configure PASS（已配置复用）· build PASS（12 个固定目标，`-j2`）· ctest PASS（默认族 59 tests）· node PASS（153 tests：136 pass / 0 fail / 17 skipped，`model-runtime-lifecycle` 因 `SICNU_TEST_PI_NODE_MODULES` 未满足而 skip——reported not failed）· **translations PASS**（GOAL 预期的 4 条主干未翻译消息在当前 `dec0e3d243` 已不存在——#3015/#3016 之后的合并已修复；`--skip translations` 预案无需启用）· words PASS · github PASS |
 | P5-2 | 资源采样（60 s × 65 样本，构建全程） | `while true; … load=$(cat /proc/loadavg) rss_pct=$(awk /proc/meminfo …); sleep 60` | 峰值 load **15.8 / 16 核**（< 1.5× cores 触发线 24；未触发降档）· 峰值 RSS **18%**（< 70% 触发线）——资源护栏未触发，`-j2` 全程 |
 
+## 收尾验证（HEAD `d1463aafe3`，2026-12-29）
+
+| # | 声明 | 命令 | 退出码 / 结果 |
+| --- | --- | --- | --- |
+| F-1 | `local-gate --fast` 终跑（最后代码提交后） | `bash scripts/local-gate.sh --fast`（日志 `/tmp/localgate_fast2.log`） | **exit 0**，七步全 PASS（configure/build/ctest/node/translations/words/github；node 153 tests：136 pass / 0 fail / 17 skipped） |
+| F-2 | 存在性断言 1 | goal-template「存在性断言」第 1 条（skills 路径存在性） | exit 0，输出 **0 字节**（`/tmp/assert1.txt`） |
+| F-3 | 存在性断言 2 | goal-template「存在性断言」第 2 条（docs/review/.planning 路径） | exit 0，输出 **0 字节**（`/tmp/assert2.txt`） |
+| F-4 | 范围声明 | `git diff --name-only origin/master -- .github` 与 `-- src` | 均 **0 字节输出** |
+| F-5 | gate 8 机械校验 | `grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` | **0**（exit 1 = 无匹配） |
+| F-6 | gate 9 机械校验 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc …` | **0** |
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | # | 发现 | 归属 |
