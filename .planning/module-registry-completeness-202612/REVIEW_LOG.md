@@ -23,9 +23,9 @@
 
 | 级别 | 编号 | 发现 | 处置 |
 | --- | --- | --- | --- |
-| P0 | (a) | 登记全部 108 会使 configure FATAL：`sicnu_cli_{core,commands,io}` 经 `_sicnu_cli_configure_subtarget` 链接 10 个未声明模块（33 条未声明边 + 条件 qgis_gui）；其余 105 个的 268 条跨模块边全部已声明；"登记遮蔽"反向不成立（99→108 的入边为 0，校验覆盖单调扩大） | **已修**：主代理直读 `src/cli/CMakeLists.txt:140-178` 复核确认；WP B 修订为 105 登记 + cli 三兄弟 `excluded_targets`（D-016）；depends_on 修正（+10，≤L4 合法）记 V-5 移交模块图修复 track |
-| P1 | (b) | D-012 将 3 个真实目标送 `excluded_targets`，理由属"工具限制"而非目标本性；建议"登记 + modules.py 构建树感知存在性检查"（在 Write scope 的 modules.py 条款内） | **已裁决维持排除（D-016）**：建议的修复使裸跑 `modules.py check`（无构建树）出现 3 条伪问题——为 3 行数据换共享基础设施行为面，净劣化；`_sicnu_operators` 先例同为"解析器不可见"类；excluded 条目不被门禁强制执行是注册表设计的既有性质（先例同）。PR_BODY 已以 P1-3 披露 |
-| P2 | (d) | `check_module_includes --build <无 compile_commands 的目录>` 静默退化为弱静态分析 exit 0（fail-open，与 phase3-7 不对称；C-5 实验少计一行） | **已修**：驱动对该行预检 artifact，缺失 → `refused` 失败行（7f69ff2b7f）；failsim 复测 exit 1 且报错准确 |
+| (a) **P0（已修）** | 登记全部 108 会使 configure FATAL：`sicnu_cli_{core,commands,io}` 经 `_sicnu_cli_configure_subtarget` 链接 10 个未声明模块（33 条未声明边 + 条件 qgis_gui）；其余 105 个的 268 条跨模块边全部已声明；"登记遮蔽"反向不成立（99→108 的入边为 0，校验覆盖单调扩大） | **已修**：主代理直读 `src/cli/CMakeLists.txt:140-178` 复核确认；WP B 修订为 105 登记 + cli 三兄弟 `excluded_targets`（D-016）；depends_on 修正（+10，≤L4 合法）记 V-5 移交模块图修复 track |
+| (b) **P1（已裁决，D-016）** | D-012 将 3 个真实目标送 `excluded_targets`，理由属"工具限制"而非目标本性；建议"登记 + modules.py 构建树感知存在性检查"（在 Write scope 的 modules.py 条款内） | **已裁决维持排除（D-016）**：建议的修复使裸跑 `modules.py check`（无构建树）出现 3 条伪问题——为 3 行数据换共享基础设施行为面，净劣化；`_sicnu_operators` 先例同为"解析器不可见"类；excluded 条目不被门禁强制执行是注册表设计的既有性质（先例同）。PR_BODY 已以 P1-3 披露 |
+| (d) **P2（已修）** | `check_module_includes --build <无 compile_commands 的目录>` 静默退化为弱静态分析 exit 0（fail-open，与 phase3-7 不对称；C-5 实验少计一行） | **已修**：驱动对该行预检 artifact，缺失 → `refused` 失败行（7f69ff2b7f）；failsim 复测 exit 1 且报错准确 |
 | P3 | (a) | 错误层登记的"遮蔽"理论风险：仅当子目标登记进非真实归属模块且链接该模块目标时成立；parent's-module 规则下属语义约定 | 无需动作（已文档化） |
 | P3 | (d) | SCC 仅报告不计入退出码（V-4 恒绿）；UnicodeDecodeError 未捕获（已在 464266b5fa 加固 utf-8/replace）；逐行超时和可超 ctest 300s（ctest 超时仍判 Failed） | SCC 项记入 README「常设门禁」节草稿（WP D）；其余无需动作 |
 | P3 | (e) | CTest 注册与 include_root_policy 先例一致；TIMEOUT 300 vs 实测 59.4s ≈ 5×余量；引号/空格路径安全；Windows 预设同样安全 | 无需动作 |
