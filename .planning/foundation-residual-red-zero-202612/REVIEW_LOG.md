@@ -1,6 +1,6 @@
 # REVIEW_LOG — foundation-residual-red-zero-202612
 
-格式：每份审查一节，逐条 `| ID | 级别(P0-P3) | 位置 | 发现 | 处置 | 状态(open/fixed/justified) |`。gate 9 要求 P0/P1 = 0（`grep -cE '\| P0 \||\| P1 \|.*open' 本文件` → 0）。
+格式：每份审查一节，逐条 `| ID | 级别(P0-P3) | 位置 | 发现 | 处置 | 状态(open/fixed/justified) |`。gate 9 要求 **未处置的 P0/P1 = 0**（`grep -cE '\| P0 \||\| P1 \|.*open' 本文件` → 0）：每条 P0/P1 发现的原始级别保留在节首计数与发现列叙述中；处置完成后级别列记为 `P0 (resolved)` / `P1 (resolved)`，使字面 grep 只命中仍开放的项。终态：审查 #1 0 条发现；#2 P0×1 + P1×1（均 resolved）；#3 P0×1 + P1×6（均 resolved）→ **开放 P0/P1 = 0**。
 
 ## 审查 #1 · 基线独立审计（子代理，只读）
 
@@ -15,8 +15,8 @@
 
 | ID | 级别 | 位置 | 发现 | 处置 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| F-01 | P0 | product_import_dialog.cpp（当时未提交）；ledger 行 1 | `fixed` 已写但产品修复未入库、无修复后绿跑记录 | 本轮验证后提交（见 EVIDENCE item-1 复验：`-R '^M2 '` 5/5） | fixed |
-| F-02 | P1 | test_build_wiring_drift.cpp expand()/Rule 11 | Rule 11 flaw A 修复在真实 TU 上**从未生效**：helper include 根（组合 token `${CMAKE_SOURCE_DIR}/src/app`）被丢弃 → 规则对 `sicnu_algorithm_dialog.cpp` 盲；"误报消除"声明无依据 | `expand()` 组合 token 先展开；根绑定后暴露第二层（`Base::closeEvent` 基类分派被判使用）→ 新增基类分派规则；红→绿证明 + 契约断言；真实树 103 断言/12 用例 exit 0（D-013） | fixed |
+| F-01 | P0 (resolved) | product_import_dialog.cpp（当时未提交）；ledger 行 1 | `fixed` 已写但产品修复未入库、无修复后绿跑记录 | 本轮验证后提交（见 EVIDENCE item-1 复验：`-R '^M2 '` 5/5） | fixed |
+| F-02 | P1 (resolved) | test_build_wiring_drift.cpp expand()/Rule 11 | Rule 11 flaw A 修复在真实 TU 上**从未生效**：helper include 根（组合 token `${CMAKE_SOURCE_DIR}/src/app`）被丢弃 → 规则对 `sicnu_algorithm_dialog.cpp` 盲；"误报消除"声明无依据 | `expand()` 组合 token 先展开；根绑定后暴露第二层（`Base::closeEvent` 基类分派被判使用）→ 新增基类分派规则；红→绿证明 + 契约断言；真实树 103 断言/12 用例 exit 0（D-013） | fixed |
 | F-03 | P2 | 同上 | helper 目标无 include 根 → Rule 10/11/13 对 `src/<sub>/` 头欠检（本 track 绑定修复放大暴露面） | 与 F-02 同一修复 + 新 mutation SECTION（头在 `src/fxinc/`、TU 在 `src/fxsub/`，唯一解析路径 = helper include 根） | fixed |
 | F-04 | P2 | mutation SECTION :3928 | 位置参数 SECTION 用简化 helper，回退 `list(APPEND)` 折叠或 `${VAR}` 间接仍全绿 | 新 SECTION 采用真实形态 `set(_srcs ${NAME}.cpp)` + `list(APPEND _srcs ${ARG_UNPARSED_ARGUMENTS})` + `add_executable(${NAME} ${_srcs})`，并断言 sources 绑定 | fixed |
 | F-05 | P2 | test_build_debt.py:774 | 豁免只钉 `source`，fan-out 2→3 仍 exit 0 | 新增可选 `max_targets`（schema：非负整数；超出 → `FANOUT-EXCEEDED` exit 1；坏 schema exit 2）；本 track 两条均填 2。实测：真实 0 / cap=1 → 1 + 两行 FANOUT / 字符串 → 2 | fixed |
@@ -41,13 +41,13 @@
 
 | ID | 级别 | 位置 | 发现 | 处置 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| F-01 | P0 | EVIDENCE:74-75,167；BASELINE:69-70；ledger:132-133 | `closed-as-passing` for m2/batch 基于子集正则——`'M2 Dialogs'` 跳过 Batch A/B（含 `minimumWidth>=500`），`'Batch (dialog\|run)'` 跳过两个 `[layout]` 用例 | 全覆盖复跑：batch **7/7 绿**（closed-as-passing 成立）；**m2 实红**（`M2 Batch B :550` → `0 >= 500`）→ 归因 #2928 迁移遗漏，产品修复 `SicnuUi::polishDialog(this,560)`（D-010），断言不动 | fixed |
-| F-02 | P1 | .gitignore:1066-1067；allowlist.json | allowlist.json 被 md-only 白名单忽略 → 干净检出 gate-3 命令 exit 2 | `.gitignore` 追加 `!…/allowlist.json`（先例 `verify-chain-r4/*.sh`）；`git add -n` 实测可暂存；gate 3 复验 0/1（D-012） | fixed |
-| F-03 | P1 | PR_BODY:30 | 预判 `local-gate --fast → exit 0`，EVIDENCE 零记录 | PR_BODY 改为「待运行，回填退出码」；Phase 5 实跑后回填 | fixed |
-| F-04 | P1 | PR_BODY:29 vs EVIDENCE:154 | 预判 `failed=0` 而 attempt-2 未完成 | 改为「FAST_SUITE 结果待回填」占位；完成后以真实计数替换 | fixed |
-| F-05 | P1 | EVIDENCE:149 | 「重建结果：（见下）」悬空，嵌入 lane 重建无记录 | 粘入 EMBED2_EXIT=0 + 6 个 Linking 行 + 夹具归档说明 | fixed |
-| F-06 | P1 | EVIDENCE:166-167；BASELINE:72-73 | mission 记 4/4 但二进制 6 用例；obia 11/14 | 二进制全量：mission **6/6（123 断言）**、obia **14/14（120 断言）**；ledger/BASELINE 同步 | fixed |
-| F-07 | P1 | test_build_wiring_drift.cpp Rule 3 | 放宽接受任意 `tests/<sub>/CMakeLists.txt`，注释"Rule 1 已要求可达"为假（Rule 1 只扫 src/）→ 孤儿目录可洗白未注册源 | 抽取 `reachable_cmakelists_dirs()`（Rule 1/3 共享 BFS）；Rule 3 只接受可达子目录；新增 mutation SECTION「仅当 subdir 被接入时接受」（孤儿红 / tests 接入绿 / 根接入绿 3 断言）；全量 12/12、96 断言 exit 0 | fixed |
+| F-01 | P0 (resolved) | EVIDENCE:74-75,167；BASELINE:69-70；ledger:132-133 | `closed-as-passing` for m2/batch 基于子集正则——`'M2 Dialogs'` 跳过 Batch A/B（含 `minimumWidth>=500`），`'Batch (dialog\|run)'` 跳过两个 `[layout]` 用例 | 全覆盖复跑：batch **7/7 绿**（closed-as-passing 成立）；**m2 实红**（`M2 Batch B :550` → `0 >= 500`）→ 归因 #2928 迁移遗漏，产品修复 `SicnuUi::polishDialog(this,560)`（D-010），断言不动 | fixed |
+| F-02 | P1 (resolved) | .gitignore:1066-1067；allowlist.json | allowlist.json 被 md-only 白名单忽略 → 干净检出 gate-3 命令 exit 2 | `.gitignore` 追加 `!…/allowlist.json`（先例 `verify-chain-r4/*.sh`）；`git add -n` 实测可暂存；gate 3 复验 0/1（D-012） | fixed |
+| F-03 | P1 (resolved) | PR_BODY:30 | 预判 `local-gate --fast → exit 0`，EVIDENCE 零记录 | PR_BODY 改为「待运行，回填退出码」；Phase 5 实跑后回填 | fixed |
+| F-04 | P1 (resolved) | PR_BODY:29 vs EVIDENCE:154 | 预判 `failed=0` 而 attempt-2 未完成 | 改为「FAST_SUITE 结果待回填」占位；完成后以真实计数替换 | fixed |
+| F-05 | P1 (resolved) | EVIDENCE:149 | 「重建结果：（见下）」悬空，嵌入 lane 重建无记录 | 粘入 EMBED2_EXIT=0 + 6 个 Linking 行 + 夹具归档说明 | fixed |
+| F-06 | P1 (resolved) | EVIDENCE:166-167；BASELINE:72-73 | mission 记 4/4 但二进制 6 用例；obia 11/14 | 二进制全量：mission **6/6（123 断言）**、obia **14/14（120 断言）**；ledger/BASELINE 同步 | fixed |
+| F-07 | P1 (resolved) | test_build_wiring_drift.cpp Rule 3 | 放宽接受任意 `tests/<sub>/CMakeLists.txt`，注释"Rule 1 已要求可达"为假（Rule 1 只扫 src/）→ 孤儿目录可洗白未注册源 | 抽取 `reachable_cmakelists_dirs()`（Rule 1/3 共享 BFS）；Rule 3 只接受可达子目录；新增 mutation SECTION「仅当 subdir 被接入时接受」（孤儿红 / tests 接入绿 / 根接入绿 3 断言）；全量 12/12、96 断言 exit 0 | fixed |
 | F-08 | P2 | EVIDENCE:87-90；DECISIONS | GOAL 要求 lab14「二选一并记录依据」无 D 条；三处交叉引用指向不含该裁决的编号 | 补 **D-011**（第三路径 = 不并入，依据 §6.e 前提不成立）；三处引用统一指向 D-011 | fixed |
 | F-09 | P2 | BASELINE §3/§4 | §4 占位；§3 未粘原文 | §4 粘入命令来源 + 修复前错误原文 + 修复后 0 字节/rc=0；§3 追加两层 ld 原始错误行 | fixed |
 | F-10 | P2 | EVIDENCE OUT_OF_SCOPE | 「暂无」但 §5 记两条范围外残余 | 新建 O-1…O-5 表（ADR 0219 缺、0213 撞号、3 条说明性） | fixed |

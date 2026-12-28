@@ -244,7 +244,8 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 ### git status --porcelain（runbook 步 3，各轮提交后）
 
 - 提交 `31d6fcc820` 后：` M src/gui/CMakeLists.txt` / ` M src/plugins/host/plugin_host_process_runtime.cpp` / ` M src/plugins/host/plugin_host_proxies.cpp` / ` M src/plugins/host/plugin_host_worker_main.cpp` / ` M tests/test_plugin_host_process.cpp`（= 且仅 = #3003 写范围内的 5 个本地解锁文件；每次提交后 `git show --stat HEAD | grep -cE "gui/CMakeLists|plugins/host|test_plugin_host_process"` → 0）。
-- fetch/rebase：Phase 7 执行 `git fetch origin` 并记录 `origin/master` 是否前移（本条待 Phase 7 回填实测）。
+- fetch/rebase（Phase 7 实测）：`git fetch origin --prune` → `origin/master` = `12906c22f3`（**未前移**，`git rev-list --count 12906c22f..origin/master` = 0）；`git rebase --autostash origin/master` → `当前分支 … 是最新的`（no-op；autostash 自动储藏并恢复 #3003 的 5 个本地解锁文件，`git status` 复核 5 文件仍在、未入库）。开放 PR 重叠核查（14 个开放 PR × 本 track 26 文件）：`.gitignore` ×6（EOF 追加白名单，预案 both-hunks）、`tests/CMakeLists.txt` ×3（#3012 @:26336、#3014 @:10720——与本 track 最近 hunk :10783 相距 63 行，超出三方合并上下文；#3013 未查 hunk 位置）、`sicnu_zh_CN.ts` ×1（#3013，lupdate 产物）、`master-residuals.md` ×1（#3009，追加节）。无同 hunk 冲突；后 rebase 者按 D-002 预案处置。
+- 存在性断言 rebase 后复跑：两条均空输出。提交区间终态断言：#3003 五文件 0 / `pi/**` 0 / `.github/**` 0 / `vcpkg.json` 0；提交数 10。
 
 ## Phase 5 — 存在性断言 + local-gate（gate 8 / runbook 步 5–6）
 
