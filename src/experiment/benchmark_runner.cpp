@@ -103,7 +103,19 @@ Result<BenchmarkResult> BenchmarkResult::fromJson( const QJsonObject &json )
     result.setSplitManifestId( json.value( QStringLiteral( "split_manifest_id" ) ).toString() );
     result.setModelId( json.value( QStringLiteral( "model_id" ) ).toString() );
     result.setModelDigest( json.value( QStringLiteral( "model_digest" ) ).toString() );
-    result.setSeed( quint64( json.value( QStringLiteral( "seed" ) ).toInteger( 0 ) ) );
+    // EN-26-F14: a persisted negative seed ("seed": -1) wraps into 2^64-1
+    // on the quint64 encode — refuse the round-trip instead of fabricating
+    // an absurd seed.
+    const qint64 seedRaw = json.value( QStringLiteral( "seed" ) ).toInteger( 0 );
+    if ( seedRaw < 0 )
+    {
+        return ResultT::failure( Diagnostic{
+            QStringLiteral( "experiment.benchmark_result_invalid" ),
+            QStringLiteral( "seed must be a non-negative integer" ),
+            DiagnosticSeverity::Error,
+        } );
+    }
+    result.setSeed( quint64( seedRaw ) );
     result.setSoftwareRevision( json.value( QStringLiteral( "software_revision" ) ).toString() );
     result.setExperimentRunId( json.value( QStringLiteral( "experiment_run_id" ) ).toString() );
     result.setReproducibilityComplete(

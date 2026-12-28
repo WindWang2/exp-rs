@@ -634,9 +634,36 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
         auto addCandidate = [&]( const QString &role, const QString &rawPath ) {
             if ( rawPath.isEmpty() )
                 return;
+            // EN-27-F05: a dropped RUN ARTIFACT must be named — a portable
+            // bundle that silently omits the run's primary output looks
+            // complete on the receiving machine. (Silent param-file skips
+            // keep their quieter semantics.)
+            const bool isRunArtifact = role.startsWith( QLatin1String( "artifact:" ) );
             const QFileInfo fi( rawPath );
-            if ( !fi.exists() || !fi.isFile() || fi.isSymLink() )
+            if ( !fi.exists() )
+            {
+                if ( isRunArtifact )
+                    report.warnings.append(
+                        QStringLiteral( "portable export: run artifact %1 (%2) does not exist" )
+                            .arg( role, rawPath ) );
                 return;
+            }
+            if ( fi.isSymLink() )
+            {
+                if ( isRunArtifact )
+                    report.warnings.append(
+                        QStringLiteral( "portable export: run artifact %1 (%2) is a symlink; refused" )
+                            .arg( role, rawPath ) );
+                return;
+            }
+            if ( !fi.isFile() )
+            {
+                if ( isRunArtifact )
+                    report.warnings.append(
+                        QStringLiteral( "portable export: run artifact %1 (%2) is not a regular file" )
+                            .arg( role, rawPath ) );
+                return;
+            }
             const QString canon = fi.canonicalFilePath();
             if ( canon.isEmpty() || seenPaths.contains( canon ) )
                 return;
@@ -678,7 +705,10 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
             const QString digest = hashFileSha256( cand.path, &hashErr );
             if ( digest.isEmpty() )
             {
-                report.warnings.append( hashErr );
+                // EN-27-F05: the failure names the payload and its role.
+                report.warnings.append(
+                    QStringLiteral( "portable export: cannot hash %1 (%2): %3" )
+                        .arg( cand.role, cand.path, hashErr ) );
                 continue;
             }
             const QString suffix = fi.suffix();
@@ -947,10 +977,16 @@ ReproductionValidation ReproductionBundleExporter::validateBundle(
 
     // 3. Algorithm availability.
     const QString algorithmId = runConfig.value( QStringLiteral( "algorithm_id" ) ).toString();
+    // EN-27-F04: an unwired algorithm-availability hook is checked-nothing
+    // — it must keep the verdict out of Exact exactly like an unwired
+    // artifact hook (the header contract: unwired hooks never fabricate
+    // Exact).
+    bool algorithmChecked = algorithmId.isEmpty();
     if ( !algorithmId.isEmpty() )
     {
         if ( hooks.algorithmAvailable )
         {
+            algorithmChecked = true;
             if ( hooks.algorithmAvailable( algorithmId ) )
                 validation.reasons.append( QStringLiteral( "algorithm available" ) );
             else
@@ -1029,7 +1065,7 @@ ReproductionValidation ReproductionBundleExporter::validateBundle(
     // mean the identity is not bound to an upstream point, so byte-identical
     // replay is not actually guaranteed — the honest ceiling is Compatible.
     if ( artifactsOk && artifactsChecked && environmentIdentical && strictRun && modelChecked
-         && provenancePinned && fingerprintPinned )
+         && algorithmChecked && provenancePinned && fingerprintPinned )
         validation.level = dataset::ReproductionLevel::Exact;
     else if ( artifactsOk && modelChecked && fingerprintPinned )
         validation.level = dataset::ReproductionLevel::Compatible;
@@ -1078,6 +1114,45 @@ ReplayComparisonReport ReproductionBundleExporter::compareBundleWithRun(
     if ( !actualRun )
     {
         report.warnings.append( QStringLiteral( "actual run %1 not found in store" ).arg( actualRunId ) );
+        return report;
+    }
+
+    // EN-27-F03: identical numeric metrics on DIFFERENT inputs are not a
+    // reproduction — the identity pins come before the numbers. run B may
+    // use another dataset, algorithm, version, split, or parameters and
+    // still match every metric value; the compare used to report ok.
+    bool okConfig = false;
+    const QJsonObject bundleRunConfig =
+        loadBundleJson( bundleDir, QStringLiteral( "run_config.json" ), &okConfig );
+    if ( !okConfig )
+    {
+        report.warnings.append( QStringLiteral( "run_config.json missing in bundle" ) );
+        return report;
+    }
+    const QString redactedParamsHash =
+        runConfigHash( RunEnvironment::redactSecretKeys( actualRun->parameters() ) );
+    const bool identityMatches =
+        bundleRunConfig.value( QStringLiteral( "algorithm_id" ) ).toString()
+            == actualRun->algorithmId()
+        && bundleRunConfig.value( QStringLiteral( "algorithm_version" ) ).toString()
+            == actualRun->algorithmVersion()
+        && bundleRunConfig.value( QStringLiteral( "dataset_version_id" ) ).toString()
+            == actualRun->datasetVersionId()
+        && bundleRunConfig.value( QStringLiteral( "dataset_fingerprint" ) ).toString()
+            == actualRun->datasetFingerprint()
+        && bundleRunConfig.value( QStringLiteral( "split_manifest_id" ) ).toString()
+            == actualRun->splitManifestId()
+        && bundleRunConfig.value( QStringLiteral( "split_fingerprint" ) ).toString()
+            == actualRun->splitFingerprint()
+        && bundleRunConfig.value( QStringLiteral( "config_hash" ) ).toString()
+            == redactedParamsHash;
+    if ( !identityMatches )
+    {
+        report.warnings.append(
+            QStringLiteral( "identity pins differ between the bundle and run %1"
+                            " (algorithm/dataset/split/parameters); the metric values"
+                            " are not a reproduction" )
+                .arg( actualRunId ) );
         return report;
     }
 

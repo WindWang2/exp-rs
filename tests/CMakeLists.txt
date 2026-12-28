@@ -26613,3 +26613,29 @@ set_target_properties(test_analysis_w2_r7 PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_analysis_w2_r7 TIMEOUT 300)
+# wave-2 R8: benchmark comparability/seed/capsule guards + experiment pins.
+sicnu_add_test(test_experiment_w2_r8 TIMEOUT 300)
+target_link_libraries(test_experiment_w2_r8 PRIVATE Sicnu::experiment Sicnu::experiment_capsule Sicnu::dataset SQLite::SQLite3)
+# wave-2 R8: analysis numeric/JSON guards + source-contract pins.
+add_executable(test_analysis_w2_r8 test_analysis_w2_r8.cpp)
+target_link_libraries(test_analysis_w2_r8 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+  qgis_analysis
+  GDAL::GDAL
+  ${OpenCV_LIBS}
+)
+target_include_directories(test_analysis_w2_r8 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/analysis
+  ${CMAKE_SOURCE_DIR}/src/analysis/classification
+  ${CMAKE_SOURCE_DIR}/src/analysis/segmentation
+  ${OpenCV_INCLUDE_DIRS}
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_analysis_w2_r8 PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+set_target_properties(test_analysis_w2_r8 PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_analysis_w2_r8 TIMEOUT 300)

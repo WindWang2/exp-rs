@@ -196,6 +196,21 @@ Result<CapsuleDocument> CapsuleIO::loadCapsule( const QString &path )
             QStringLiteral( "capsule.unreadable" ),
             QStringLiteral( "cannot read %1" ).arg( path ) ) );
     }
+    // EN-26-F12: a capsule is a small structured document; anything sized
+    // like a dataset is hostile input (or a misconfigured path) and used
+    // to be slurped into memory wholesale by readAll() before any parse
+    // bound could refuse it.
+    constexpr qint64 kMaxCapsuleBytes = 256 * 1024 * 1024; // 256 MiB
+    const qint64 bytes = file.size();
+    if ( bytes > kMaxCapsuleBytes )
+    {
+        return Result<CapsuleDocument>::failure( failure(
+            QStringLiteral( "capsule.too_large" ),
+            QStringLiteral( "%1 is %2 bytes; capsules are bounded at %3 bytes" )
+                .arg( path )
+                .arg( bytes )
+                .arg( kMaxCapsuleBytes ) ) );
+    }
     return fromBytes( file.readAll() );
 }
 

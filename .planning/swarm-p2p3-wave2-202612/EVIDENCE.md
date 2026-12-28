@@ -277,3 +277,40 @@ R7 回归(本地 QT_QPA_PLATFORM=offscreen):
 - ./tests/test_gcp_transformer → 11/11;./tests/test_image_warper_errors → 2/2(直接运行,该二进制未注册 ctest)
 - ninja sicnu_geo_rs 全量 app 链接通过(GUI sidecar 改动编译+链接验证)
 - 构建事故披露:一次 `cmake -S . -B .` 重配生成出单行 /xome 路径损坏的 build.ninja(生成物一次性写坏,worktree 源码无该串,CMakeCache 干净);完整重配后消失,后续构建正常。
+
+### R8 (analysis 9 + experiment 15) — 逐条处置
+
+状态汇总:16 fixed / 7 already-fixed / 1 wontfix-with-reason。
+
+| Item | 位置 | 状态 | 证据 |
+|---|---|---|---|
+| EN-30-F23 | qgsgcptransformer.cpp updateParametersFromGcps | fixed | GCP 列表与 id 串改 std::vector<GDAL_GCP>/vector<QByteArray> RAII 所有,消除逐项 new char[20]/delete[](GDALCreate* 抛异常路径不再泄漏);source pin test_analysis_w2_r8 |
+| EN-31-F04 | rs_simple_segmenter.cpp:379 | already-fixed | 三层防护在位:kernelSize<3 直接跳过平滑;quantize 的 X-EN-02-F02 范围闸(±FLT_MAX 差溢出为 inf → scale 0 → 中位 bin);:62-66 非 finite 掩零 |
+| EN-40-F01 | rs_segment_map.cpp float fallback | fixed | 上界改为严格小于 2^32 的最大 float 4294967040.0f(旧 static_cast<float>(UINT32_MAX)-1.0f 因舍入回到 2^32,恰好 2^32 的值漏进 UB cast);test_analysis_w2_r8::EN-40-F01(2^32 与 -3.0 → label 0,1/2 保留) |
+| EN-40-F04 | rs_probability_calibration.cpp fromJson | fixed | platt a/b 与 isotonic x/y 逐元素 isDouble 闸(字符串/布尔/null 不再 toDouble→0.0 把全部概率压平成 0.5),非数值元素拒绝整模型;test_analysis_w2_r8::EN-40-F04 |
+| EN-40-F05 | rs_pixel_window.cpp | fixed | 逆变换角点 finite 且 \\|v\\|<=1e9 预检后才 int cast(极小像素/极大画布不再 wrap 成可 clamp 伪窗口),拒绝时 valid=false;test_analysis_w2_r8::EN-40-F05 |
+| X-EN-02-F02 | rs_simple_segmenter.cpp:364-379 | already-fixed | in-code 注释已引 X-EN-02-F02 的范围闸(非退化/有限 range 才计算 scale,否则全部中位 bin) |
+| X-EN-04-F17 | rs_classification_project.cpp:52-60 | already-fixed | QSaveFile 原子保存(in-code 注释已引 X-EN-04-F17;short write cancelWriting) |
+| X-EN-04-F24 | rs_feature_scaler.cpp:103-107 | already-fixed | QSaveFile 原子保存(in-code 注释已引 X-EN-04-F24) |
+| X-IO-02-F11 | rs_classification_pipeline.cpp:637 | already-fixed | 监督 KMeans remap 异常 catch 已改为拒跑(in-code 注释已引 X-IO-02-F11:"refusing to publish raw cluster IDs");无监督原始簇 ID 合法路径不受影响 |
+| EN-26-F04 | experiment/evidence.cpp:151-154 | already-fixed | hasEnvironment 以 toJson 的 fields/env_variables 内容判定(in-code 注释明确默认构造 RunEnvironment 场景) |
+| EN-26-F05 | experiment/benchmark_compare.cpp | fixed | dataset/split pin 之后补 definitionDigest 相等闸(不同定义摘要 → incomparable + 原因);test_experiment_w2_r8::EN-26-F05 |
+| EN-26-F06 | experiment/comparison_ext.cpp:330-340 | fixed | 支持度闸激活(threshold>0)时,-1(缺失族/类/类型无效)同样 insufficientSupport——有 f1 无 support 是"证据不足"而非"支持度充分";source pin |
+| EN-26-F07 | experiment/debugger/timeline_model.cpp:103 | fixed | matched_divergent 先于 matched_incomparable 判定(keep-FIRST:报告首要分歧决定条目种类,不可比较证据保留在 additional findings);source pin |
+| EN-26-F08 | experiment/bridge/lab_report_writers.cpp | fixed | 三件套重写改两阶段:全部 payload 先暂存 .tmp~ 并完整验证(write/flush/close),再逐一 rename(此前 .json 截断后 .md 失败会撕裂旧报告);test_lab_report 全套回归绿 + source pin |
+| EN-26-F09 | experiment/debugger/evidence_source.cpp:161 | fixed | uintValue >2^53 以精确十进制字符串保留(paramsHash 保持确定性且变为单射,不同参数不再塌缩为 identical);source pin |
+| EN-26-F10 | experiment/experiment_matrix.cpp:503-516 | already-fixed | Welford 在线累积(in-code 注释已引 EN-26-F10:两 1e308 不再产生 inf mean/NaN stddev/Pareto 逆转) |
+| EN-26-F11 | experiment/evaluation.cpp StableSum:847-870 | wontfix-with-reason | 饱和策略为文档化决策(注释引 R2 review P2:MSVC long double==double,t 溢出后继续 Neumaier 会以 -inf 污染补偿并产出 NaN;对真实越过 DBL_MAX 的求和,带符号 inf 即最近可表示值)。补偿"异号加权和回退"需任意精度,超 P2 范围 |
+| EN-26-F12 | experiment/capsule/capsule_io.cpp loadCapsule | fixed | readAll() 前置 256 MiB 上限(超限 typed capsule.too_large),数据集尺寸的 .capsule 不再整读进内存;test_experiment_w2_r8::EN-26-F12(稀疏 257MB 文件即时构造) |
+| EN-26-F13 | experiment/bridge/workflow_experiment_adapter.cpp enable | fixed | ensureExperiment 失败 → reset bridge + close store + 清空路径绑定(调用方换库路径重试不再被"already bound"卡死);source pin |
+| EN-26-F14 | experiment/benchmark_runner.cpp fromJson | fixed | seed<0 拒绝(experiment.benchmark_result_invalid),不再 -1 → 2^64-1;test_experiment_w2_r8::EN-26-F14 |
+| EN-26-F15 | experiment/benchmark_compare.cpp:114-118 | fixed | qFuzzyIsNull → delta.a == 0.0(头文件 a!=0 契约的精确语义;极小非零基线的相对差不再被标记 undefined);test_experiment_w2_r8::EN-26-F15 |
+| EN-27-F03 | reproduction_bundle.cpp compareBundleWithRun | fixed | 指标比较前先比对身份 pin(algorithm id/version、dataset version/fingerprint、split id/fingerprint、config_hash=redacted 参数哈希),不同输入相同数值 → 命名警告而非 ok;source pin |
+| EN-27-F04 | reproduction_bundle.cpp validateBundle | fixed | algorithmChecked 参与 Exact 判定(未接线 algorithm_available 钩子与 artifact 钩子同条款:unwired hooks never fabricate Exact);source pin |
+| EN-27-F05 | reproduction_bundle.cpp portable export | fixed | run artifact 缺失/符号链接/非常规文件逐项命名告警,哈希失败告警带角色与路径(静默省略主产物不再伪装完整);source pin |
+
+R8 回归(本地 QT_QPA_PLATFORM=offscreen):
+- ./tests/test_experiment_w2_r8 → All tests passed (33 assertions in 5 test cases)
+- ./test_analysis_w2_r8 → All tests passed (27 assertions in 4 test cases)
+- ctest -R "test_experiment_|test_d19_benchmark|test_evidence_seam|test_lab_report|test_analysis_w2_r7|test_analysis_w2_r8|test_experiment_w2_r8|test_gcp_transformer|test_r27_t05_experiment_integrity|test_mission_timeline|test_agent_ops_benchmark" → 40/40 实测全绿(仅 test_experiment_studio_{core,dock}_NOT_BUILT 占位未运行,门控目标)
+- 构建事故披露:一次 ninja 在源已改后判"no work to do"(与 /xome 同族的配置扰动,时钟/依赖图错乱),测试暂打在旧目标上(F14 假通过/假崩溃);touch 源文件 + 强制重建后恢复,已在该轮测试中修正,不涉源码。

@@ -46,6 +46,18 @@ RsPixelWindow rsMapExtentToPixelWindow( const QgsRectangle &extent,
     maxPy = std::max( maxPy, py );
   }
 
+  // EN-40-F05: a tiny pixel size or an extreme canvas zoom can push the
+  // inverted corners far outside the representable int range — the direct
+  // cast used to wrap into garbage that survived the clamp as a bogus
+  // window. Geometry that far off the grid intersects nothing: return the
+  // invalid window instead of casting.
+  constexpr double kPixelGuard = 1.0e9; // well under the 2^31 int bound
+  if ( !std::isfinite( minPx ) || !std::isfinite( maxPx )
+       || !std::isfinite( minPy ) || !std::isfinite( maxPy )
+       || std::fabs( minPx ) > kPixelGuard || std::fabs( maxPx ) > kPixelGuard
+       || std::fabs( minPy ) > kPixelGuard || std::fabs( maxPy ) > kPixelGuard )
+    return out;
+
   int x0 = static_cast<int>( std::floor( minPx ) );
   int y0 = static_cast<int>( std::floor( minPy ) );
   int x1 = static_cast<int>( std::ceil( maxPx ) );

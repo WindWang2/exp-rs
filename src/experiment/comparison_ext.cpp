@@ -327,14 +327,22 @@ PairedRunSummary pairedRunComparison( const MetricRecord &a, const MetricRecord 
             delta.delta = delta.valueB - delta.valueA;
             // Support is keyed by the exact class code: a code containing
             // "::" resolves here without any string splitting.
+            // EN-26-F06: a per-class document that carries the metric but
+            // NO usable support value (-1: absent family, absent code, or
+            // a non-integer type) cannot prove the threshold was met —
+            // that is insufficient EVIDENCE, not sufficient support. Only
+            // enforced while the support gate is active (threshold > 0).
             const qint64 familySupportA = supportA.value( family ).value( code, -1 );
             const qint64 familySupportB = supportB.value( family ).value( code, -1 );
             delta.supportA = familySupportA;
             delta.supportB = familySupportB;
-            if ( familySupportA >= 0 && familySupportA < minTestClassSupport )
-                delta.insufficientSupport = true;
-            if ( familySupportB >= 0 && familySupportB < minTestClassSupport )
-                delta.insufficientSupport = true;
+            if ( minTestClassSupport > 0 )
+            {
+                if ( familySupportA < 0 || familySupportA < minTestClassSupport )
+                    delta.insufficientSupport = true;
+                if ( familySupportB < 0 || familySupportB < minTestClassSupport )
+                    delta.insufficientSupport = true;
+            }
             summary.deltas.append( delta );
         }
     }
