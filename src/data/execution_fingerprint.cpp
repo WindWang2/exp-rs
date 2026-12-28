@@ -707,7 +707,30 @@ void ExecutionResultCache::storeExecution( const ExecutionFingerprint &fp,
       continue;
     const auto ownerIt = m_pathOwners.constFind( claimPath );
     if ( ownerIt != m_pathOwners.constEnd() && ownerIt.value() != fp.digest )
-      m_executions.remove( ownerIt.value() );
+    {
+      // EN-28-F04: evicting the previous owner must release ALL of its path
+      // claims, not only the colliding one. A claim left behind makes the
+      // stale fingerprint look like the owner of a path it no longer
+      // produces; a later claimant to that path would then evict a freshly
+      // re-stored execution under the same fingerprint that never claimed it.
+      // The digest is captured first: the claim purge below mutates
+      // m_pathOwners, and QHash removal invalidates ownerIt.
+      const QByteArray victimDigest = ownerIt.value();
+      const auto victimIt = m_executions.constFind( victimDigest );
+      if ( victimIt != m_executions.constEnd() )
+      {
+        QStringList victimClaims = victimIt->execution.producedArtifacts;
+        victimClaims << victimIt->execution.declaredOutputPath;
+        for ( const QString &victimPath : victimClaims )
+        {
+          const auto victimOwnerIt = m_pathOwners.constFind( victimPath );
+          if ( victimOwnerIt != m_pathOwners.constEnd()
+               && victimOwnerIt.value() == victimDigest )
+            m_pathOwners.remove( victimPath );
+        }
+      }
+      m_executions.remove( victimDigest );
+    }
   }
 
   const qint64 tick = ++m_clock;

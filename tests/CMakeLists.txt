@@ -26577,3 +26577,7 @@ set_tests_properties(test_catch_discovery_timeout PROPERTIES TIMEOUT 120)
 # --- swarm scripts-build-w1 (wordcount streaming regression, EN-41-F10) ---
 add_test(NAME test_p2p3_scripts_build_w1_wordcount
   COMMAND ${Python_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/test_p2p3_scripts_build_w1_wordcount.py)
+
+# OCR deep-audit P2/P3 wave-2 (swarm-p2p3-wave2-202612) regression lanes.
+sicnu_add_test(test_data_w2_r2 TIMEOUT 300)
+target_link_libraries(test_data_w2_r2 PRIVATE SQLite::SQLite3)

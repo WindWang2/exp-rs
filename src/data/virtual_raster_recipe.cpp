@@ -260,7 +260,21 @@ Result<VirtualRasterRecipe> VirtualRasterRecipe::fromJson( const QJsonObject &js
     recipe.noDataPolicy = noDataPolicy.value();
   }
 
-  recipe.noDataFillValue = json.value( kNoDataFillValue ).toDouble( 0.0 );
+  // EN-29-F10: a fill value must be a JSON number. A string/bool/null used
+  // to fold silently into 0.0 — an externally hand-edited recipe then fills
+  // NoData with a value the author never chose. Absent key keeps the struct
+  // default (0.0), mirroring the leniency for absent scalars above.
+  if ( json.contains( kNoDataFillValue ) )
+  {
+    const QJsonValue fillValue = json.value( kNoDataFillValue );
+    if ( !fillValue.isDouble() )
+    {
+      return Result<VirtualRasterRecipe>::failure(
+        { QStringLiteral( "recipe.invalid" ),
+          QStringLiteral( "noDataFillValue must be a number when present" ) } );
+    }
+    recipe.noDataFillValue = fillValue.toDouble();
+  }
   return Result<VirtualRasterRecipe>::success( recipe );
 }
 
