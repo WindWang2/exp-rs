@@ -313,3 +313,59 @@ TEST_CASE( "ui events are validated host-side before the worker round-trip",
     event["controlId"] = "bad id with spaces";
     REQUIRE_FALSE( validateUiEvent( event, limits ).ok() );
 }
+
+TEST_CASE( "EN-23-F09: every child of a failing group is validated",
+           "[plugin][uischema][EN-23-F09]" )
+{
+    // Two independently invalid children (inverted number ranges — known
+    // type, failing a later check) inside one group: the recursion must run
+    // for BOTH (error list complete), never short-circuit on the first.
+    auto invertedNumber = []( const char *id ) {
+        Json::Value number( Json::objectValue );
+        number["id"] = id;
+        number["type"] = "number";
+        number["label"] = "n";
+        number["minimum"] = 10;
+        number["maximum"] = 0;
+        return number;
+    };
+    Json::Value controls( Json::arrayValue );
+    controls.append( invertedNumber( "c.bad1" ) );
+    controls.append( invertedNumber( "c.bad2" ) );
+
+    Json::Value group( Json::objectValue );
+    group["id"] = "group.main";
+    group["type"] = "group";
+    group["label"] = "g";
+    group["controls"] = controls;
+    Json::Value page = minimalPage();
+    page["controls"] = Json::Value( Json::arrayValue );
+    page["controls"].append( group );
+
+    // Diagnostic: a group with ONE VALID child must pass outright.
+    Json::Value okGroup( Json::objectValue );
+    okGroup["id"] = "group.ok";
+    okGroup["type"] = "group";
+    okGroup["label"] = "g";
+    Json::Value okChildren( Json::arrayValue );
+    okChildren.append( textControl( "c.ok" ) );
+    okGroup["controls"] = okChildren;
+    Json::Value okPage = minimalPage();
+    okPage["controls"] = Json::Value( Json::arrayValue );
+    okPage["controls"].append( okGroup );
+    const auto okResult = validatePluginUiSchema( schemaWithPage( okPage ) );
+    REQUIRE( okResult.ok() );   // <-- diagnostic oracle
+
+    const auto result = validatePluginUiSchema( schemaWithPage( page ) );
+    REQUIRE_FALSE( result.ok() );
+    // EN-23-F09: BOTH children must appear — with the recursion short-
+    // circuited (the historic `ok = ok && validate(...)` shape) the second
+    // child's error is missing. The numeric inversion is reported per child
+    // as "minimum exceeds maximum".
+    size_t invertedReports = 0;
+    for ( const std::string &error : result.errors )
+        invertedReports += error.find( "minimum exceeds maximum" ) != std::string::npos ? 1u : 0u;
+    REQUIRE( invertedReports == 2u );
+    REQUIRE( result.errors.size() == 2u );
+}
+

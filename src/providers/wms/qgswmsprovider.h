@@ -29,6 +29,7 @@
 #include <QDomElement>
 #include <QHash>
 #include <QMap>
+#include <QMutex>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -756,11 +757,17 @@ class QgsWmsStatistics
         int cacheMisses = 0;
     };
 
-    //! Gets reference to layer's statistics - insert to map if does not exist yet
-    static Stat &statForUri( const QString &uri ) { return sData[uri]; }
+    //! EN-20-F07: reply handlers run on multiple threads, so the stat map
+    //! must not be touched through an unlocked reference. Mutations go
+    //! through the record* helpers and reads return a locked copy.
+    static void recordError( const QString &uri );
+    static void recordCacheHit( const QString &uri );
+    static void recordCacheMiss( const QString &uri );
+    static Stat statForUri( const QString &uri );
 
   protected:
     static QMap<QString, Stat> sData;
+    static QMutex sDataMutex;
 };
 
 Q_DECLARE_TYPEINFO( QgsWmsProvider::TilePosition, Q_PRIMITIVE_TYPE );

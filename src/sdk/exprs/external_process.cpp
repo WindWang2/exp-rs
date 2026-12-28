@@ -884,11 +884,10 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
     BoundedSink stdoutSink( result.stdOut, request.stdoutLimitBytes, result.truncatedStdout );
     BoundedSink stderrSink( result.stdErr, request.stderrLimitBytes, result.truncatedStderr );
 
-    const int timeoutSeconds = request.timeoutSeconds > 0
-                                   ? request.timeoutSeconds
-                                   : ( request.timeoutSeconds == 0
-                                           ? std::numeric_limits<int>::max()
-                                           : 3600 );
+    // EN-22-F08: honor the documented <=0 = 3600 contract (the ==0 arm used
+    // to hand out INT_MAX = no budget at all).
+    const int timeoutSeconds =
+      ExternalProcessRequest::effectiveTimeoutSeconds( request.timeoutSeconds );
     const auto deadline = startTime + std::chrono::seconds( timeoutSeconds );
 
     bool cancelled = false;
@@ -1459,11 +1458,10 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
     // misreported as timedOut (issue #1041, mirrors the Windows
     // kPostExitDrainGraceMs).
     std::chrono::steady_clock::time_point postExitDrainDeadline{};
-    const int timeoutSeconds = request.timeoutSeconds > 0
-                                   ? request.timeoutSeconds
-                                   : ( request.timeoutSeconds == 0
-                                           ? std::numeric_limits<int>::max()
-                                           : 3600 );
+    // EN-22-F08: honor the documented <=0 = 3600 contract (the ==0 arm used
+    // to hand out INT_MAX = no budget at all).
+    const int timeoutSeconds =
+      ExternalProcessRequest::effectiveTimeoutSeconds( request.timeoutSeconds );
     const auto deadline = startTime + std::chrono::seconds( timeoutSeconds );
 
     auto reapStatus = [&]( int status ) {

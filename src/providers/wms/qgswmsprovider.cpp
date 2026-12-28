@@ -125,6 +125,34 @@ QString QgsWmsProvider::WMS_DESCRIPTION = u"OGC Web Map Service version 1.3 data
 
 QMap<QString, QgsWmsStatistics::Stat> QgsWmsStatistics::sData;
 
+// EN-20-F07: background render threads and network reply handlers mutate the
+// per-URI statistics concurrently; every access funnels through this mutex.
+QMutex QgsWmsStatistics::sDataMutex;
+
+void QgsWmsStatistics::recordError( const QString &uri )
+{
+  QMutexLocker lock( &sDataMutex );
+  sData[uri].errors++;
+}
+
+void QgsWmsStatistics::recordCacheHit( const QString &uri )
+{
+  QMutexLocker lock( &sDataMutex );
+  sData[uri].cacheHits++;
+}
+
+void QgsWmsStatistics::recordCacheMiss( const QString &uri )
+{
+  QMutexLocker lock( &sDataMutex );
+  sData[uri].cacheMisses++;
+}
+
+QgsWmsStatistics::Stat QgsWmsStatistics::statForUri( const QString &uri )
+{
+  QMutexLocker lock( &sDataMutex );
+  return sData.value( uri );
+}
+
 //! a helper class for ordering tile requests according to the distance from view center
 struct LessThanTileRequest
 {
@@ -2054,6 +2082,11 @@ bool QgsWmsProvider::setupXyzCapabilities( const QString &uri, const QgsRectangl
     minZoom = parsedUri.param( u"zmin"_s ).toInt();
   if ( parsedUri.hasParam( u"zmax"_s ) )
     maxZoom = parsedUri.param( u"zmax"_s ).toInt();
+  // EN-20-F04: URI-supplied zoom bounds are clamped to the representable XYZ
+  // range — zmin < 0 or zmax > 30 made the `1 << zoom` matrix math below
+  // overflow (UB) and generated nonsense tile matrices for a hostile URI.
+  minZoom = std::clamp( minZoom, 0, 30 );
+  maxZoom = std::clamp( maxZoom, 0, 30 );
 
   // zoom 0 is one tile for the whole world
   for ( int zoom = minZoom; zoom <= maxZoom; ++zoom )
@@ -4994,9 +5027,9 @@ void QgsWmsImageDownloadHandler::cacheReplyFinished()
     // report any errors except for the one we have caused by canceling the request
     if ( mCacheReply->error() != QNetworkReply::OperationCanceledError )
     {
-      QgsWmsStatistics::Stat &stat = QgsWmsStatistics::statForUri( mProviderUri );
-
-      stat.errors++;
+      // EN-20-F07: locked mutation — reply handlers race on this map.
+      QgsWmsStatistics::recordError( mProviderUri );
+      const QgsWmsStatistics::Stat stat = QgsWmsStatistics::statForUri( mProviderUri );
       if ( stat.errors < 100 )
       {
         QgsMessageLog::logMessage( tr( "Map request failed [error: %1 url: %2]" ).arg( mCacheReply->errorString(), sicnu::urlredaction::redactLocatorForDisplay( mCacheReply->url().toString() ) ), tr( "WMS" ) );
@@ -5125,11 +5158,11 @@ void QgsWmsTiledImageDownloadHandler::tileReplyFinished()
 
 #if defined( QGISDEBUG )
   bool fromCache = reply->attribute( QNetworkRequest::SourceIsFromCacheAttribute ).toBool();
-  QgsWmsStatistics::Stat &stat = QgsWmsStatistics::statForUri( mProviderUri );
+  // EN-20-F07: locked mutation — reply handlers race on this map.
   if ( fromCache )
-    stat.cacheHits++;
+    QgsWmsStatistics::recordCacheHit( mProviderUri );
   else
-    stat.cacheMisses++;
+    QgsWmsStatistics::recordCacheMiss( mProviderUri );
 #endif
 #if defined( QGISDEBUG )
   QgsDebugMsgLevel( u"raw headers:"_s, 3 );
@@ -5267,7 +5300,7 @@ void QgsWmsTiledImageDownloadHandler::tileReplyFinished()
       else
       {
         QgsMessageLog::
-          logMessage( tr( "Tile request error (Status: %1; Content-Type: %2; Length: %3; URL: %4)" ).arg( status.toString(), contentType ).arg( text.size() ).arg( reply->url().toString() ), tr( "WMS" ) );
+          logMessage( tr( "Tile request error (Status: %1; Content-Type: %2; Length: %3; URL: %4)" ).arg( status.toString(), contentType ).arg( text.size() ).arg( sicnu::urlredaction::redactLocatorForDisplay( reply->url().toString() ) ), tr( "WMS" ) );
 #ifdef QGISDEBUG
         QFile file( QDir::tempPath() + "/broken-image.png" );
         if ( file.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
@@ -5328,12 +5361,12 @@ void QgsWmsTiledImageDownloadHandler::tileReplyFinished()
       }
       else
       {
-        QgsMessageLog::logMessage( tr( "Returned image is flawed [Content-Type: %1; URL: %2]" ).arg( contentType, reply->url().toString() ), tr( "WMS" ) );
+        QgsMessageLog::logMessage( tr( "Returned image is flawed [Content-Type: %1; URL: %2]" ).arg( contentType, sicnu::urlredaction::redactLocatorForDisplay( reply->url().toString() ) ), tr( "WMS" ) );
       }
     }
     else
     {
-      QgsDebugMsgLevel( u"Reply too late [%1]"_s.arg( reply->url().toString() ), 2 );
+      QgsDebugMsgLevel( u"Reply too late [%1]"_s.arg( sicnu::urlredaction::redactLocatorForDisplay( reply->url().toString() ) ), 2 );
     }
 
     mReplies.removeOne( reply );
@@ -5349,8 +5382,8 @@ void QgsWmsTiledImageDownloadHandler::tileReplyFinished()
       // report any errors except for the one we have caused by canceling the request
       if ( reply->error() != QNetworkReply::OperationCanceledError )
       {
-        QgsWmsStatistics::Stat &stat = QgsWmsStatistics::statForUri( mProviderUri );
-        stat.errors++;
+        // EN-20-F07: locked mutation — reply handlers race on this map.
+        QgsWmsStatistics::recordError( mProviderUri );
         // if we reached timeout, let's try again (e.g. in case of slow connection or slow server)
         repeatTileRequest( reply->request() );
 
@@ -5397,7 +5430,8 @@ void QgsWmsTiledImageDownloadHandler::canceled()
 
 void QgsWmsTiledImageDownloadHandler::repeatTileRequest( QNetworkRequest const &oldRequest )
 {
-  QgsWmsStatistics::Stat &stat = QgsWmsStatistics::statForUri( mProviderUri );
+  // EN-20-F07: locked read — reply handlers race on this map.
+  const QgsWmsStatistics::Stat stat = QgsWmsStatistics::statForUri( mProviderUri );
 
   if ( stat.errors == 100 )
   {

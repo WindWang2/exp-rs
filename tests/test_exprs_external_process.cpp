@@ -534,3 +534,14 @@ TEST_CASE( "a relative argv[0] resolves against the request working directory (#
     fs::remove_all( root, ec );
 }
 #endif
+
+TEST_CASE( "EN-22-F08: non-positive timeout budgets fold onto the 3600 s default",
+           "[exprs][external-process][EN-22-F08]" )
+{
+    // The request contract documents (<=0 = 3600); run() used to map ==0 to
+    // INT_MAX, so a manifest-declared "timeout_seconds": 0 ran unbounded.
+    REQUIRE( exprs::ExternalProcessRequest::effectiveTimeoutSeconds( 0 ) == 3600 );
+    REQUIRE( exprs::ExternalProcessRequest::effectiveTimeoutSeconds( -5 ) == 3600 );
+    REQUIRE( exprs::ExternalProcessRequest::effectiveTimeoutSeconds( 7 ) == 7 );
+    REQUIRE( exprs::ExternalProcessRequest::effectiveTimeoutSeconds( 3600 ) == 3600 );
+}
