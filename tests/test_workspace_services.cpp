@@ -93,8 +93,13 @@ class FinishedReportWaiter
 QCoreApplication &testApp()
 {
     static int argc = 0;
-    static QCoreApplication app( argc, nullptr );
-    return app;
+    // X-UI-07-F09: a function-local static app is destroyed by __cxa_atexit
+    // after main — ahead of the earlier-constructed Qt/QGIS globals whose
+    // teardown still assumes a live app (reverse-construction order). The
+    // app is intentionally leaked instead, matching the ensureApp() pattern
+    // in test_r22_workbench_async_runner.cpp.
+    static QCoreApplication *app = new QCoreApplication( argc, nullptr );
+    return *app;
 }
 
 QString makeRaster( const QString &name, bool withCrs = true, float fill = 3.5f )
