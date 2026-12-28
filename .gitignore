@@ -1087,3 +1087,7 @@ r6_dev.cmd
 !.planning/arch-debt-layer2-wrappers-and-direction-202612/
 .planning/arch-debt-layer2-wrappers-and-direction-202612/*
 !.planning/arch-debt-layer2-wrappers-and-direction-202612/*.md
+# outputs-mcp-http-sessions-auth-202612 track planning notes (markdown only; logs stay local).
+!.planning/outputs-mcp-http-sessions-auth-202612/
+.planning/outputs-mcp-http-sessions-auth-202612/*
+!.planning/outputs-mcp-http-sessions-auth-202612/*.md
