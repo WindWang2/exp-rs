@@ -26394,6 +26394,24 @@ add_test(
 set_tests_properties(include_root_policy PROPERTIES TIMEOUT 300 LABELS SLOW)
 sicnu_set_test_env(include_root_policy)
 
+# Standing phase-split gates (Phase 2-7 componentization + domain targets +
+# module includes): tests/test_phase_gates.py drives the seven scripts in
+# scripts/dev/ (check_phase3_assembly, check_phase4_domains,
+# check_phase5_domains, check_phase6_heavy_domains, check_phase7_display_cli,
+# check_domain_targets, check_module_includes), one static row each plus a
+# build-graph row where supported, and fails if any row fails. The build rows
+# only need the configured tree (build.ninja / compile_commands.json), not a
+# completed build. Known-red rows on master are inventoried in the track's
+# BASELINE.md "主干真实违规" table and owned by the include-direction track;
+# run a single gate via --only <script-stem>.
+add_test(
+  NAME phase_gates
+  COMMAND ${_sicnu_py_module_registry} ${CMAKE_SOURCE_DIR}/tests/test_phase_gates.py
+          --repo ${CMAKE_SOURCE_DIR} --build ${CMAKE_BINARY_DIR}
+)
+set_tests_properties(phase_gates PROPERTIES TIMEOUT 300 LABELS SLOW)
+sicnu_set_test_env(phase_gates)
+
 # CI/gate runner trustworthiness regressions (#2955/#2956/#2957/#2967/#2975):
 # fast-suite ctest index coverage, bare-add_test resume identity, POSIX scanner
 # ownership, platform-tier target parity, and local-gate fail-closed behavior.
