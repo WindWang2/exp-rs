@@ -95,8 +95,11 @@ QString makeRoiRaster( const QString &path, bool withNodataBlock )
             // dataset … will be used for all bands on re-opening"). Both
             // bands therefore mask with the same 255 sentinel and rely on
             // the masked regions being disjoint: band 1 masks rows 2..4,
-            // band 2 masks rows 5..6 (255 never collides with real data —
-            // band 1 raws are 44..169, band 2 raws are 1044..1169).
+            // band 2 masks rows 5..6. 255 never collides with real data
+            // INSIDE the ROI window (band 1 raws 44..169, band 2 raws
+            // 1044..1169); outside it band 1 does contain a raw 255 at
+            // (x=15, y=12), which bandStatsPreview never reads — it only
+            // blocks out provider->block(band, windowExtent, …).
             if ( b == 0 )
             {
                 for ( int y = 2; y <= 4; ++y )

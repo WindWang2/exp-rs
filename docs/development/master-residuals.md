@@ -140,8 +140,8 @@
 | 8 | `test_build_debt.py` 无豁免机制 | 默认 exit 1（8 条双编源） | 7 条由 `test_fixture_python_host` 夹具清偿（debt 8→2）；`--allowlist`（schema + stale/dup/坏 JSON 退出码契约）落地，未登记债务仍 exit 1 | `fixed` | `--allowlist` exit 0 / 无参 exit 1 / PARTIAL→1 / `--json` 恒 0（8 分支实测） | `sicnu_algorithm_dialog.cpp`(2) 走书面豁免（seam 属后续 track） |
 | 9 | lab14 preflight（3 required vs 1 executable） | drift（#2480 手工对齐被再生成覆盖） | 编译器侧裁决：`required_operators` 恒 = 可执行 operator 阶段，不再并入 `requiredOperatorIds`（D-011 依据）；再生成后 `--check` 0 drifted，15 artifacts 仅 lab14 变更 | `fixed` | `-R 'test_buildci_swarm_w6b_01'` → 23/23 绿（含 preflight 用例）；`-R 'Committed artifacts are drift-free'` → 绿 | 无 |
 | 10 | mission family wired 用例（#2883 行 3） | 红（同 item-4 根因） | 同 item-4（needle 更新） | `fixed`（测试侧） | 同 item-4 复验 | 无 |
-| 11 | `test_network_probe.cpp` 缺真 fetcher loopback 用例（#2991 遗留 5） | 缺用例 | 新增 `the production blocking fetcher fetches GetCapabilities over loopback`：worker 线程 `QTcpServer` 假 WMS-CAPS + `makeProductionCapabilitiesFetcher` 实抓 | `fixed` | `-R 'QgisNetworkProbe\|GetCapabilities over loopback'` → 9/9 绿 | 无 |
+| 11 | `test_network_probe.cpp` 缺真 fetcher loopback 用例（#2991 遗留 5） | 缺用例 | 新增 `the production blocking fetcher fetches GetCapabilities over loopback`：worker 线程 `QTcpServer` 假 WMS-CAPS + `makeProductionCapabilitiesFetcher` 实抓 | `fixed` | 二进制全量 12/12（40 断言） | 无 |
 | 12 | `execution_id.h` 头不自带 Qt 包含面（P2） | 线索修正 | `<QString>` 深度用于接口，GOAL 两路径均不适用；实际危害已被结构性解决（sicnu_processing PUBLIC Qt6::Core + 两测试消费者显式链） | `closed-as-passing` | 消费者编译面核查（EVIDENCE R7） | 无 |
-| 13 | `test_gdal_errors.cpp` `QDir::current()`（P2） | 线索已失效 | master 现用 `QTemporaryDir`；仅删残留未使用 `#include <QDir>` | `closed-as-passing` | `-R 'GdalErrorHandler'` ×2 → 两次 100%（6 用例） | 无 |
+| 13 | `test_gdal_errors.cpp` `QDir::current()`（P2） | 线索已失效 | master 现用 `QTemporaryDir`；仅删残留未使用 `#include <QDir>` | `closed-as-passing` | 二进制全量 8/8 ×2（15 断言） | 无 |
 
 **open = 0**。子集正则注记：首轮 `-R 'M2 Dialogs'`（3/5）与 `-R 'ObiaMainWindow'`（11/14）为**子集匹配**（审查 #3 抓出 m2 子集恰好排除了失败用例），本表「复验」列已全部改为全覆盖命令。本节补充的两个清偿性产出（非清单行）：`test_fixture_python_host`（嵌入 lane 6 目标改链夹具，链接验证见 EVIDENCE R5）、mission parity 二进制首次在本机可编译（补 QJson/object_identity 包含面）。

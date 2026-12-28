@@ -41,7 +41,13 @@ documented ``needs-source-seam`` survivors.  With ``--allowlist``, unregistered
 hits still exit 1 (new debt is never exempt just because a registry exists),
 and so do *stale* entries whose source no longer has >= min-count targets —
 an exemption that stopped matching means the registry no longer describes the
-tree and must be pruned before the alarm passes.
+tree and must be pruned before the alarm passes.  An entry may pin its granted
+fan-out with ``"max_targets": N``; a registered source compiled by more than N
+targets then trips ``FANOUT-EXCEEDED`` (exit 1) — a registry entry never
+licenses unbounded growth.  Exit codes: 0 = clean (or ``--json``/``--file``
+measurement, which bypass the allowlist), 1 = debt / unregistered / stale /
+fan-out, 2 = usage or malformed allowlist (unreadable, duplicate entry, bad
+schema).
 """
 
 from __future__ import annotations
@@ -703,6 +709,17 @@ def load_allowlist(path: Path) -> dict[str, dict[str, str]] | None:
         if fields["source"] in out:
             print(f"error: allowlist {path} lists {fields['source']} twice", file=sys.stderr)
             return None
+        # optional fan-out ceiling: pins the exemption to the target count it
+        # was granted for, so a registered source that accrues NEW compiling
+        # targets still trips the alarm
+        max_targets = entry.get("max_targets")
+        if max_targets is not None and (
+                isinstance(max_targets, bool) or not isinstance(max_targets, int)
+                or max_targets < 0):
+            print(f"error: allowlist {path} entry #{i} ({fields['source']}): "
+                  f"max_targets must be a non-negative integer", file=sys.stderr)
+            return None
+        fields["max_targets"] = "" if max_targets is None else str(max_targets)
         out[fields["source"]] = fields
     return out
 
@@ -721,8 +738,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="print only the targets compiling this source")
     parser.add_argument("--allowlist", metavar="FILE", type=Path,
                         help="JSON of registered exemptions "
-                             "({\"entries\": [{\"source\", \"reason\", \"recheck\"}]}); "
-                             "unregistered hits and stale entries still exit 1")
+                             "({\"entries\": [{\"source\", \"reason\", \"recheck\", "
+                             "optional \"max_targets\"}]}); unregistered hits, stale entries and "
+                             "fan-out beyond max_targets exit 1; a malformed allowlist exits 2")
     args = parser.parse_args(argv)
 
     if not args.cmake_file.exists():
@@ -766,6 +784,7 @@ def main(argv: list[str] | None = None) -> int:
 
     unregistered: list[tuple[str, list[str]]] = []
     stale: list[str] = []
+    fanout: list[tuple[str, int, int]] = []
     if args.allowlist:
         allow = load_allowlist(args.allowlist)
         if allow is None:
@@ -773,6 +792,10 @@ def main(argv: list[str] | None = None) -> int:
         registered = set(allow)
         unregistered = [(src, tgts) for src, tgts in hits if src not in registered]
         stale = sorted(registered - {src for src, _ in hits})
+        for src, tgts in hits:
+            cap = allow[src]["max_targets"]
+            if cap and len(tgts) > int(cap):
+                fanout.append((src, len(tgts), int(cap)))
 
     if args.top:
         hits = hits[: args.top]
@@ -787,8 +810,10 @@ def main(argv: list[str] | None = None) -> int:
     for src in stale:
         print(f"STALE-ALLOWLIST-ENTRY  {src}  (no longer >= {args.min_count} targets; "
               f"prune {args.allowlist})")
+    for src, n, cap in fanout:
+        print(f"FANOUT-EXCEEDED  {src}  ({n} targets compile it, allowlist caps at {cap})")
     if args.allowlist:
-        return 1 if (unregistered or stale) else 0
+        return 1 if (unregistered or stale or fanout) else 0
     return 1 if hits else 0
 
 

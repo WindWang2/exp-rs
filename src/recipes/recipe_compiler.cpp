@@ -472,11 +472,15 @@ CompileResult compileLabToRecipe( const LabDocument &lab, const IOperatorCatalog
       if ( step.hasOperator() )
         requiredOps.insert( step.operatorId );
     // required_operators is the executable-stage capability checklist the
-    // w6b01 preflight gate verifies (#2480): a D3 operators[].operator_id that
-    // no executable step attaches (human-only or metadata-only declarations,
-    // e.g. lab11_cartographic_mapping's temporal_index_series /
-    // threshold_raster) is teaching metadata, not a run requirement, so
-    // requiredOperatorIds is NOT unioned in here.
+    // w6b01 preflight gate verifies (#2480): it lists exactly the operators
+    // the recipe's own operator stages run. A D3 operators[].operator_id
+    // that no executable recipe stage attaches (e.g.
+    // lab11_cartographic_mapping's temporal_index_series / threshold_raster,
+    // which the lab's separate headless pipeline
+    // data/labs/pipelines/lab11_cartographic_mapping.pipeline.json runs but
+    // the recipe's lab steps do not) is therefore absent here; the field is
+    // the recipe's stage checklist, not the lab's full pipeline inventory, so
+    // requiredOperatorIds is NOT unioned in.
     Json::Value opsArr( Json::arrayValue );
     for ( const auto &o : requiredOps )
       opsArr.append( o );

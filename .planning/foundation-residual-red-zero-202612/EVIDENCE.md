@@ -77,7 +77,7 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 | test_mission_runtime_parity | 首次运行：编译面修复后 **exit 0**（needle 更新为含 `,asset` 的 12 族清单，见 D-007） | pi/** 源钉住清单随 GOAL-05 新增 asset 族 | test 侧 needle 更新（D-007） | exit 0 |
 | test_obia_main_window | 基线：**链接失败**。#3003 的 libqgis_gui 多重定义解锁后暴露第二层：`undefined reference to sicnu::app::GuiJobHandle::* / RsScanPool::*`（来自 `libqgis_app_classify.a` qgsclassificationmainwindow.cpp.o；用法由上游 `a1029d69d9` 引入） | 静态归档左到右解析：`test_fixture_dialog`（内含 gui_job_adapter.cpp + rs_scan_pool.cpp 两个定义 TU）在链接线上排在 `libqgis_app_classify.a` **之前**，扫描夹具时尚无 pending 未定义 → 成员不被拉入 | tests/CMakeLists.txt：`qgis_app_classify` 提为 test_obia_main_window 直接依赖、置于 test_fixture_dialog 之前（附注释） | 重建 OBIA_EXIT=0（0 条 undefined reference），ctest **exit 0** |
 
-- 结论：5/5 基线红目标全部绿（2 个 closed-as-passing + 3 个修复后绿）；产品源零改动（edit_roi 归因产品正确、obia 为测试链接序）。
+- 结论（**已被审查 #3 全覆盖复验修正**，见「审查 #3 回补」表）：item-2 batch 7/7 绿（closed-as-passing 成立）；item-3 edit_roi 归因产品正确；item-5 obia 为测试链接序；**item-1 m2 实红 → 产品修复一行**（`ProductImportDialog` 接入 `SicnuUi::polishDialog`，D-010）——产品源改动 = `src/app/dialogs/product_import_dialog.cpp` +6 行；item-4 mission 测试侧 needle。
 - 运行时探针证据：GDAL C 探针 `/tmp/rsz-roi-probe/probe.c`（复刻夹具调用序列）打印 GDAL 官方警告 + reopen 后 `band 1 nodata=1255.000 ok=1`（应 255）。
 
 **过程注记（假绿纠正）**：首轮 `-R '^test_<target>$'` 对 m2/batch/mission/obia 是**空匹配**（这些目标按纯 TEST_CASE 名注册、无目标名前缀，`No tests were found` 时 ctest 仍 exit 0）——首轮日志 `grep 'No tests were found'` 计 1 即识别；仅 edit_roi 首轮真实运行。纠正后以上表注册名形态重跑，全部带实测用例数与 `N% tests passed` 行（复验日志 `/tmp/rsz-ct2-*.log`，非空匹配实测 0 vacuous）。
@@ -150,7 +150,8 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 - 修复：改用同文件既有惯例 `.toStdString()`（`:48/:204` 先例）；扫 6 个嵌入 TU 无其它 `QString` 直流入 INFO 的命中。
 - 其余 5 个目标 + 夹具 `test_fixture_python_host` 的 3977 步全部编译链接通过（含 `qgis_python.cpp` 在真实 ci-full 编译面的编译——探针之外的第二重证据）。
 - 重建：`cmake --build --preset ci-full --target test_python_engine test_python_plugin_manager test_plugin_host test_python_plugin_host test_python_processing_provider test_python_script_editor` → **EMBED2_EXIT=0**（11 步：1 TU 重编 + 6 个 `Linking CXX executable`：test_python_engine / test_python_plugin_manager / test_plugin_host / test_python_processing_provider / test_python_script_editor / test_python_plugin_host）。夹具 `test_fixture_python_host` 作为 6 个链接面的 PUBLIC 依赖随之归档并链接（静态归档随消费者拉入）——**嵌入 lane 6 目标全部链接通过**。
-- 结论：`test_fixture_python_host` 链接接口完整（无符号缺失）；`qgis_python.cpp` 在 ci-full 真实编译面下编译通过（探针之外的第二重证据）。
+- 审查修复后终验（`tests/CMakeLists.txt` 变更 → ci-full re-run cmake）：同一命令 + `test_pipeline_runner test_workflow_resume_provenance` → **EMBED_FINAL_EXIT=0**（27 步，8 个目标全部 `Linking CXX executable`，0 条 multiple definition）。
+- 结论：`test_fixture_python_host` 链接接口完整（无符号缺失）；`qgis_python.cpp` 在 ci-full 真实编译面下编译通过（探针之外的第二重证据）；F-06 两目标在 ci-full 实测链接通过。
 
 ### 审查 #3 回补：全覆盖复验（子集正则纠正）
 
@@ -159,12 +160,31 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 | test_batch_processing_dialog | `ctest -R '^Batch (dialog\|run\|algorithm\|RS) '` | **7/7 passed** | 含 #2996 所记两个 `[layout]` 用例（`Batch algorithm changes keep large Boolean captions…`、`Batch RS enum rebuilds tolerate long option captions…`）→ item-2 `closed-as-passing` 成立 |
 | test_obia_main_window | `./tests/test_obia_main_window`（二进制全量） | **14/14，120 断言，exit 0** | 含 `ObiaAdapter:*` 1 例 + `OBIA/MapTools:*` 2 例 |
 | test_mission_runtime_parity | `./tests/test_mission_runtime_parity`（二进制全量） | **6/6，123 断言，exit 0** | 含 `shell hunks reference only declared ContextRules predicates`、`the harness stubs match the real object identity source` |
-| test_m2_dialog_stress | `ctest -R '^M2 '` | **4/5，exit 8** → **实红** | `M2 Batch B Dialogs Structure and Reset Verification` `:550 REQUIRE( dlg.minimumWidth() >= 500 )` → `0 >= 500`（1053/1054 断言）。归因与修复见 D-010 |
+| test_m2_dialog_stress | `ctest -R '^M2 '` | **4/5，exit 8** → **实红**（修复前） | `M2 Batch B Dialogs Structure and Reset Verification` `:550 REQUIRE( dlg.minimumWidth() >= 500 )` → `0 >= 500`（1053/1054 断言）。归因与修复见 D-010 |
+| test_m2_dialog_stress（修复后） | 同命令 `ctest -R '^M2 '`（产品修复 `SicnuUi::polishDialog(this,560)` 入库后全图重建） | **5/5 passed，exit 0**（`M2 Batch B … Passed 0.46 sec`；1054/1054 断言） | 审查 #2 P0 F-01 闭环 |
 
 ## R9 — FAST_SUITE（收尾全量，仅此一节）
 
 - **attempt-1（2026-12-28，infra-refused，未成为有效运行）**：与 ci-full 嵌入 lane 构建（-j2）并发时启动，`run_fast_suite.py` 在 `discover()` 的 `ctest -N` 枚举期退出 **2**（`SicnuCatchAddTests.cmake:132 _catch_discover_tests_impl` 发现子进程失败，点名 `test_r29_t02_virtual_warp` 与 `test_radiometric_calibration` 占位）。两二进制事后单跑 `--list-tests` 均 rc=0；本机无 OOM 记录；与 R5 两起 ld 信号 11 同类（双构建并发资源尖峰）。**未产生任何 chunk/结果 → 不计为套件运行**；处置 = 等嵌入 lane 完成后独占重跑。
-- **attempt-2**：（待回填——嵌入 lane 完成后独占运行）
+- **attempt-2（2026-12-28，独占资源，有效运行）**：`QT_QPA_PLATFORM=offscreen python3 scripts/dev/run_fast_suite.py` → **exit 1**；`TOTAL: 13120 passed / 9 failed / 40 skipped / 0 not run (0 chunk(s) killed, 5342.6 s)`；66 块（65 × 200 + 169 = 13169 条）；分类器 `{"product-baseline": 9}`（= 需人眼归因）。逐块日志 `.build/linux-dev/build-logs/fast-suite/chunk-NN.log` + `.meta.json`。
+
+**9 条未通过的归因**：
+
+| # | chunk | 用例 | 归因 | 本 track 关系 | 处置 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 29 | `M2 Batch B Dialogs Structure and Reset Verification` | **item-1**（`ProductImportDialog minimumWidth 0`，D-010）——套件跑的是修复前二进制 | 本 track 目标 | 产品修复已写；套件后重建复验 + `--chunks 29` 重跑（见下） |
+| 2 | 37 | `wiring oracle rules kill injected faults (mutation)` | 审查 #2 F-02 修复**中间态**（新 SECTION 已加、`expand()` 修复一度回退做红证明时恰被套件跑到） | 本 track（瞬态） | 修复完成后二进制全量 103 断言/12 用例 exit 0；`--chunks 37` 重跑 |
+| 3 | 59 | `test_app_swarm_w4_21::x-ag-01-p3-5: llm settings status colors come from design tokens` | 源钉住测试：`src/agent/llm_settings_dialog.cpp` 缺 `statusOk( SicnuUi::Tokens::themeIsDark`（`:987`） | 被钉文件零触碰；`src/agent/**` 属 #3002 写范围 | master 既有漂移（非清单项） |
+| 4 | 61 | `test_mixed_swarm_w4_34::expression line edits validate for real…` | 源钉住：needle `parserError() const { return true; }` 缺失（`:34`） | 被钉文件零触碰 | master 既有漂移 |
+| 5 | 64 | `test_buildci_swarm_w6b_55::minute-scale direct add_test gates carry explicit slow tier labels` | 唯一违规名 = `test_local_gate_semantics`（master 的 local-gate 自测 add_test 缺 `LABELS SLOW`） | 该 add_test 行本 track 零触碰（diff 仅 obia/network_probe 两处注释/链接） | master 既有漂移 |
+| 6 | 65 | `test_xui02_theme_scaling_bypass` | 棘轮基线：`rs_georef_flowchart_widget.cpp: stylesheet_font shrank 5 -> 2 — debt repaid! update tools/X-UI-02/baseline.json` | 被钉文件零触碰 | master 既有漂移（债务减少型） |
+| 7 | 65 | `test_local_gate_semantics` | `pass path exits 0 → got exit=1`（local-gate 自测的 pass-path 夹具） | `scripts/local-gate.sh` 零触碰 | master 既有漂移 |
+| 8 | 65 | `module_registry` | 模块登记表：`library target 'rs_analysis_classification' (src/analysis/classification/CMakeLists.txt) is not in any module` 等 ≥10 条（`rs_analysis_*`/`rs_classify_*`/`rs_georef_*`/`rs_data_*`）——#3000 库拆分新目标未登记 | 被检文件零触碰（`src/analysis/**`、`src/app/classification/**` 等） | master 既有漂移 |
+| 9 | 65 | `ci_gate_scripts` | `test_model_lifecycle_without_locked_node_modules_is_not_executed` 期望 `model-runtime-lifecycle: not-executed`，实际 `PASS (included per GOAL 05 WP C)`——脚本已演进、测试期望过时 | `scripts/local-gate.sh` 零触碰 | master 既有漂移 |
+
+- **修复后块级重跑（脚本 `--chunks` resume 语义，非第二次全量）**：`QT_QPA_PLATFORM=offscreen python3 scripts/dev/run_fast_suite.py --chunks 29,37` → `[chunk 29] passed=200 failed=0`（58.69 s；含 `M2 Batch B` 转绿）、`[chunk 37] passed=200 failed=0`（558.71 s；含 `wiring oracle rules kill injected faults (mutation)` 转绿）。聚合终态（`--aggregate-only` 口径）：**13122 passed / 7 failed / 40 skipped / 0 not run**——剩余 7 条 = 上表 #3–#9，全部 master 既有漂移。
+- 依据：`git diff origin/master --name-only` ∪ `git diff --name-only` 对上述被钉文件（`src/agent/llm_settings_dialog.cpp`、`src/app/georeferencer/rs_georef_flowchart_widget.cpp`、`scripts/local-gate.sh` 等）**零命中**；唯一交集 `tests/CMakeLists.txt` 的 w6b_55 违规项不是本 track 新增行。
+- 结论：9 条中 2 条属本 track 且已修复（#1 item-1、#2 瞬态），7 条为 GOAL 封闭清单外的 master 既有漂移 → 记入 PR_BODY「未通过」表（类别 + 复现命令 + 理由），并追加 OUT_OF_SCOPE O-8。
 
 ## R6/R7/R8 — 验证组 ctest 终局记录（全部真实注册名匹配，0 空匹配）
 
@@ -174,8 +194,8 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 | 配方漂移 | `-R 'Committed artifacts are drift-free'` | **exit 0，1/1 passed** |
 | 教学链 E2E | `-R 'teaching_foundation_e2e'` | **exit 0，4/4 passed** |
 | 布线门禁 | `-R 'build wiring drift'` | **exit 0，11/11 passed**（单节 ~90 s，全树文本解析） |
-| gdal_errors ×2 | `-R 'GdalErrorHandler'`（两遍） | **exit 0，两遍各 6/6 passed**（R7 双跑要求） |
-| network_probe | `-R 'QgisNetworkProbe\|GetCapabilities over loopback'` | **exit 0，9/9 passed**；`9/9 Test #750: the production blocking fetcher fetches GetCapabilities over loopback … Passed 0.63s`（新用例实抓 loopback 假 WMS-CAPS，仅 127.0.0.1） |
+| gdal_errors ×2 | 二进制全量 `./tests/test_gdal_errors`（**8 用例**；此前 `-R 'GdalErrorHandler'` 6/8 为子集） | **两遍各 8/8，15 断言，exit 0**（R7 双跑要求） |
+| network_probe | 二进制全量 `./tests/test_network_probe`（**12 用例**；此前 `-R 'QgisNetworkProbe\|GetCapabilities over loopback'` 9/12 为子集） | **12/12，40 断言，exit 0**；含 `the production blocking fetcher fetches GetCapabilities over loopback`（实抓 loopback 假 WMS-CAPS，仅 127.0.0.1）与 3 个 `probe …(#2842)` 用例 |
 | mission parity | 四用例名联合正则 | **exit 0，4/4 passed**（含 `the mission family is wired into every surface`） |
 | m2/batch/obia | `'M2 Dialogs'` / `'Batch (dialog\|run)'` / `'ObiaMainWindow'` | **3/3、5/5、11/11 passed** |
 
@@ -196,7 +216,7 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 
 - master 现状：路径全部来自 `QTemporaryDir`（line 35/62 两处 static）——`QDir::current()` 已不存在（#2996 之后被上游修复）。
 - 本 track 收尾：删除残留的未使用 `#include <QDir>`（line 8，rule 12 类表不含 QDir、无门禁影响）。
-- 验证：`-R 'GdalErrorHandler'` 两遍 → **两遍各 6/6 passed**（见 R6/R7/R8 终局表）。
+- 验证：二进制全量 `./tests/test_gdal_errors` 两遍 → **两遍各 8/8，15 断言，exit 0**（见 R6/R7/R8 终局表）。
 
 ## OUT_OF_SCOPE
 
@@ -208,7 +228,10 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 | O-2 | ADR `0213` 撞号仍在（`0213-run-history-record.md` 与 `0213-session-resilience.md` 并存；AGENTS.md 声称 every number is unique） | 不在 GOAL 清单；改 ADR 编号属 ADR 台账维护 | 按 AGENTS.md 流程补登记映射 |
 | O-3 | `test_plugin_lifecycle_unload_order_r4.cpp` / `test_exprs_plugin_loader.cpp` 的 `RSOperator` 不完全类型（#2994/#3000 库拆分后） | 已在本 track 修复（tests/** 在写范围内，提交 `6ec6b3bd55`）——列出以说明其不属于 11 项清单 | 已清偿 |
 | O-4 | `src/plugins/host/*` 3 文件 + `tests/test_plugin_host_process.cpp` 同型缺 include（master 红第二层） | #3003 写范围 → 本 track 零提交，本地解锁 | 随 #3003 合入根治 |
-| O-5 | `test_build_debt.py` 豁免按 `source` 键匹配，已登记源新增编译目标不会触发告警（审查 #3 F-22） | 豁免机制语义扩展，超出 GOAL「--allowlist 落地」范围 | 后续可在 entry 记录计数并对增长告警 |
+| O-5 | ~~`test_build_debt.py` 豁免按 `source` 键匹配，已登记源新增编译目标不会触发告警（审查 #3 F-22）~~ | 已清偿：`max_targets` 字段落地（审查 #2 F-05） | 已清偿 |
+| O-6 | `LabDocument::requiredOperatorIds`（`lab_document.h:114`）在编译器侧裁决后写而不读（审查 #2 F-07） | 删除字段属产品接口变更（`src/recipes` 写范围边缘、D-011 已声明字段语义） | 后续 track 评估删除或显式标注 teaching metadata |
+| O-8 | **fast-suite 7 条 master 既有漂移**（EVIDENCE FAST_SUITE 表 #3–#9：w4_21 design-token 钉、w4_34 parserError 钉、w6b_55 的 `test_local_gate_semantics` 缺 SLOW 标签、xui02 棘轮基线债务减少、`test_local_gate_semantics` pass-path、`module_registry` 新库目标未登记、`ci_gate_scripts` 期望过时） | 不在 GOAL 11 项封闭清单；被钉/被检文件本 track 零触碰；多数落在 #3002/#3000 写范围（`src/agent/**`、库拆分登记） | 记入 PR_BODY「未通过」表；由对应 track 清偿 |
+| O-7 | `qgis_python.cpp` 非 UTF-8 cookie 拒绝路径（`state.invalidChars > 0`）无单元测试（审查 #2 F-15；嵌入 lane 在 linux-dev 为 OFF） | 新增嵌入 lane 测试超出 GOAL「替换 + 编译探针验证」范围 | 建议随嵌入 lane 测试建设补 Shift-JIS/GBK 非法字节用例 |
 
 
 

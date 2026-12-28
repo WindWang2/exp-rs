@@ -25,9 +25,21 @@
 
 ## 验证（本地）
 
-- 定向（**全覆盖**，审查 #3 纠正子集正则后）：M2 5/5（修复后）、Batch 7/7、obia 14/14、mission 6/6、edit_roi 5/5；门禁 wiring 12/12（含 3+1 个人造违规 SECTION）、w6b 23/23、drift-free 1/1、teaching 4/4、gdal ×2 各 6/6、probe 9/9。注册名注记：对话框/窗口/mission/probe 族按纯 TEST_CASE 名注册，`ctest -R '<目标名>'` 会空匹配且 exit 0（假绿）——本 PR 所有证据改用全覆盖模式。
-- 收尾：`python scripts/dev/run_fast_suite.py` 单次全量快速套件 → （FAST_SUITE 结果待回填：passed / failed / skipped / Not Run / 总耗时）。
+- 定向（**全覆盖**，审查 #3 纠正子集正则后）：M2 5/5（修复后）、Batch 7/7、obia 14/14、mission 6/6、edit_roi 5/5；门禁 wiring 12/12（含 3+1 个人造违规 SECTION）、w6b 23/23、drift-free 1/1、teaching 4/4、gdal ×2 各 8/8、probe 12/12。注册名注记：对话框/窗口/mission/probe 族按纯 TEST_CASE 名注册，`ctest -R '<目标名>'` 会空匹配且 exit 0（假绿）——本 PR 所有证据改用全覆盖模式。
+- 收尾：`python scripts/dev/run_fast_suite.py` 单次全量快速套件（独占资源）→ **passed 13120 / failed 9 / skipped 40 / Not Run 0，总耗时 5342.6 s**（66 块）。9 条失败：2 条属本 PR 目标且已修复（`M2 Batch B` = item-1，套件跑的是修复前二进制；`wiring …(mutation)` = 审查修复的瞬态中间态）——修复后 `--chunks 29,37` 重跑各 200/200 passed（聚合终态 **13122 / 7 / 40 / 0**）；剩余 7 条为 master 既有漂移（下表）。
 - `bash scripts/local-gate.sh --fast` → （待运行，回填退出码）；`.github/**` 对 origin/master 零 diff（`git diff --name-only origin/master -- .github` → 无输出）。
+
+## 未通过（fast suite 剩余 7 条，均非本 PR 引入）
+
+| 用例 | 类别 | 复现命令 | 理由 |
+| --- | --- | --- | --- |
+| `test_app_swarm_w4_21::x-ag-01-p3-5: llm settings status colors come from design tokens` | master 既有漂移（源钉住） | `ctest -R 'llm settings status colors'` | `src/agent/llm_settings_dialog.cpp` 缺 `statusOk( SicnuUi::Tokens::themeIsDark`；被钉文件零触碰，`src/agent/**` 属 #3002 写范围 |
+| `test_mixed_swarm_w4_34::expression line edits validate for real…` | master 既有漂移（源钉住） | `ctest -R 'expression line edits validate'` | needle `parserError() const { return true; }` 缺失；被钉文件零触碰 |
+| `test_buildci_swarm_w6b_55::minute-scale direct add_test gates carry explicit slow tier labels` | master 既有漂移（登记表） | `ctest -R 'minute-scale direct add_test gates'` | 唯一违规名 `test_local_gate_semantics`（master 的 add_test 缺 `LABELS SLOW`）；该行零触碰 |
+| `test_xui02_theme_scaling_bypass` | master 既有漂移（棘轮基线） | `ctest -R '^test_xui02_theme_scaling_bypass$'` | `rs_georef_flowchart_widget.cpp: stylesheet_font shrank 5 -> 2 — debt repaid! update baseline.json`；债务减少型，被钉文件零触碰 |
+| `test_local_gate_semantics` | master 既有漂移（local-gate 自测） | `ctest -R '^test_local_gate_semantics$'` | pass-path 夹具 exit 1；`scripts/local-gate.sh` 零触碰 |
+| `module_registry` | master 既有漂移（#3000 库拆分登记） | `ctest -R '^module_registry$'` | `rs_analysis_*`/`rs_classify_*`/`rs_georef_*` 新库目标 not in any module；被检文件零触碰 |
+| `ci_gate_scripts` | master 既有漂移（期望过时） | `ctest -R '^ci_gate_scripts$'` | 期望 `model-runtime-lifecycle: not-executed`，脚本已演进为 `PASS (included per GOAL 05 WP C)`；零触碰 |
 
 ## 资源纪律
 

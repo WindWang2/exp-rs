@@ -204,7 +204,9 @@ TEST_CASE( "the mission family is wired into every surface", "[mission][parity]"
     // (a bare "mission" would be satisfiable by a comment). The default list
     // gained the trailing `asset` category on purpose (GOAL 05 output
     // lifecycle tools; documented in the ts file's comment), so the pin moves
-    // with it — still the full exact literal, still comment-proof.
+    // with it — still the full exact literal. (The same literal also appears
+    // in the ts file's doc comment, so the pin is an exact-literal match,
+    // not a code-only one — unchanged strength from before.)
     CHECK( fileContains( QStringLiteral( "pi/exp-rs-spatial.ts" ),
                          QStringLiteral( "\"meta,spatial,data,temporal,cartography,symbology,"
                                          "workflow,workspace,layout,harness,mission,asset\"" ) ) );

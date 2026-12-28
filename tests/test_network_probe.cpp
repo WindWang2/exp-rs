@@ -9,11 +9,13 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <atomic>
+#include <cstdlib>
 #include <memory>
 #include <optional>
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QDebug>
 #include <QElapsedTimer>
 #include <QHostAddress>
 #include <QMap>
@@ -306,8 +308,9 @@ class LoopbackCapsServer
       m_worker = new QObject;
       m_worker->moveToThread( m_thread );
       QObject::connect( m_thread, &QThread::started, m_worker, [this]() {
+        // parented to m_worker: destroyed on the worker thread via the
+        // finished → deleteLater edge below, never touched from this thread
         auto *server = new QTcpServer( m_worker );
-        m_server = server;
         QObject::connect( server, &QTcpServer::newConnection, server, [server]() {
           while ( QTcpSocket *socket = server->nextPendingConnection() )
           {
@@ -346,7 +349,14 @@ class LoopbackCapsServer
       if ( m_thread )
       {
         m_thread->quit();
-        m_thread->wait( 5000 );
+        // the slots are non-blocking by construction; a thread that fails to
+        // stop within the bound would make `delete m_thread` fatal, so treat
+        // it as a test failure rather than risking undefined behaviour
+        if ( !m_thread->wait( 5000 ) )
+        {
+          qCritical( "LoopbackCapsServer worker thread did not stop in time" );
+          std::terminate();
+        }
         delete m_thread;
       }
     }
@@ -360,7 +370,6 @@ class LoopbackCapsServer
   private:
     QThread *m_thread = nullptr;
     QObject *m_worker = nullptr;
-    QTcpServer *m_server = nullptr; // owned by m_worker on the worker thread
     std::atomic<bool> m_listening{ false };
     std::atomic<quint16> m_port{ 0 };
 };

@@ -11,13 +11,28 @@
 
 ## 审查 #2 · 对抗性代码审查（子代理，只读）
 
-- **执行**：（待 Phase 6——完成后回填本节）
-- **范围**：本 track 全部 diff（b5abf72570…HEAD）+ 未提交解锁（#3003 5 文件，核对零入库）+ .planning 证据链一致性。
-- **发现清单**：
+- **执行**：Phase 6（2026-12-28），只读；148 次工具调用；不构建、不运行测试、不读 CI/check 状态。以** faithful Python 移植**门禁逻辑 + 静态分析核对每条能力声明。产出 15 条发现（1×P0、1×P1、5×P2、8×P3）+ "Resolved in-flight" 清单（与审查 #3 去重）。
 
 | ID | 级别 | 位置 | 发现 | 处置 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| （待回填） | | | | | |
+| F-01 | P0 | product_import_dialog.cpp（当时未提交）；ledger 行 1 | `fixed` 已写但产品修复未入库、无修复后绿跑记录 | 本轮验证后提交（见 EVIDENCE item-1 复验：`-R '^M2 '` 5/5） | fixed |
+| F-02 | P1 | test_build_wiring_drift.cpp expand()/Rule 11 | Rule 11 flaw A 修复在真实 TU 上**从未生效**：helper include 根（组合 token `${CMAKE_SOURCE_DIR}/src/app`）被丢弃 → 规则对 `sicnu_algorithm_dialog.cpp` 盲；"误报消除"声明无依据 | `expand()` 组合 token 先展开；根绑定后暴露第二层（`Base::closeEvent` 基类分派被判使用）→ 新增基类分派规则；红→绿证明 + 契约断言；真实树 103 断言/12 用例 exit 0（D-013） | fixed |
+| F-03 | P2 | 同上 | helper 目标无 include 根 → Rule 10/11/13 对 `src/<sub>/` 头欠检（本 track 绑定修复放大暴露面） | 与 F-02 同一修复 + 新 mutation SECTION（头在 `src/fxinc/`、TU 在 `src/fxsub/`，唯一解析路径 = helper include 根） | fixed |
+| F-04 | P2 | mutation SECTION :3928 | 位置参数 SECTION 用简化 helper，回退 `list(APPEND)` 折叠或 `${VAR}` 间接仍全绿 | 新 SECTION 采用真实形态 `set(_srcs ${NAME}.cpp)` + `list(APPEND _srcs ${ARG_UNPARSED_ARGUMENTS})` + `add_executable(${NAME} ${_srcs})`，并断言 sources 绑定 | fixed |
+| F-05 | P2 | test_build_debt.py:774 | 豁免只钉 `source`，fan-out 2→3 仍 exit 0 | 新增可选 `max_targets`（schema：非负整数；超出 → `FANOUT-EXCEEDED` exit 1；坏 schema exit 2）；本 track 两条均填 2。实测：真实 0 / cap=1 → 1 + 两行 FANOUT / 字符串 → 2 | fixed |
+| F-06 | P2 | tests/CMakeLists.txt:9366,13196 | 两目标在 ci-full 既编译 `rs_pipeline_runner.cpp` 又链接含同一 TU 的夹具（未验证）；allowlist reason 误述 | ci-full 实测 `--target test_pipeline_runner test_workflow_resume_provenance` → **F06_EXIT=0**（GNU ld 显式对象优先，归档成员不拉入，无 multiple definition）；allowlist reason 改为准确表述；按外科原则不改源列表 | fixed |
+| F-07 | P2 | recipe_compiler.cpp:474-479 | 注释称被剔除算子"metadata-only"，但 lab 的无头管道 `lab11_cartographic_mapping.pipeline.json` 实际运行全部 3 个；`requiredOperatorIds` 写而不读 | 注释改写：`required_operators` 是**recipe 阶段**检查清单，非 lab 管道全清单；dead field 删除属产品接口（src/recipes 在写范围边缘），记 OUT_OF_SCOPE | fixed |
+| F-08 | P3 | tests/CMakeLists.txt:1216-1221 | "D-037" 指向前一 track 台账且撞号；WIN32-only 链接未标 not-executed | 限定为 `foundation-test-build-debt-202612 D-037` + 注明 WIN32-only not-executed | fixed |
+| F-09 | P3 | test_build_debt.py:36-43 | 退出码 2 未文档化；`--json`/`--file` 忽略 allowlist 未说明 | docstring + `--help` 写明 0/1/2 语义与测量模式绕过 | fixed |
+| F-10 | P3 | tests/CMakeLists.txt:9271 | `test_obia_integration` 保持修复前归档序（今日良性） | 加注释说明同型修法（不主动改：不在 GOAL 目标内） | fixed |
+| F-11 | P3 | test_network_probe.cpp:310,349,363 | `m_server` 写而不读；`wait()` 未检查；缺显式 `Qt6::Network` | 删 `m_server`；`wait()` 失败 → `qCritical` + `std::terminate()`（不冒 UB 风险）；链接 `Qt6::Network`；全量 12/12 绿 | fixed |
+| F-12 | P3 | test_mission_runtime_parity.cpp:207 | "still comment-proof" 不准确（同字面量亦见于 ts 文件注释 :24） | 措辞改为"exact-literal match, not code-only；强度不变" | fixed |
+| F-13 | P3 | test_edit_roi_semantics.cpp:93-99 | "255 不碰撞"仅 ROI 窗口内成立（band1 在 (15,12) 有原始 255） | 注释限定为"窗口内"并说明 `bandStatsPreview` 只读窗口块 | fixed |
+| F-14 | P3 | EVIDENCE:80,180；ledger 行 11/13 | "产品源零改动" 与 3/3、5/5、11/11 残留；probe 9/12、gdal 6/8 子集 | 清理残留；二进制全量 probe 12/12（40 断言）、gdal 8/8 ×2（15 断言） | fixed |
+| F-15 | P3 | qgis_python.cpp:827-831 | 注释暗示 flag 使拒绝字节精确；实际 `invalidChars` 计数与 flag 无关 | 注释改写（flag 只影响被丢弃的解码文本；拒绝键于独立计数的 `invalidChars`）；非 UTF-8 cookie 拒绝路径无测试 = 既有状态，记 OUT_OF_SCOPE | fixed |
+
+- **审查者验证通过**：#3003 五文件零入库且 4 个非 gui 文件 blob 与 #3003 逐字一致；ConvertInvalidToNull 语义（对照 Qt 6.8 源码 `qtextcodec.h`、`qgb18030codec.cpp:206`、`canEncode`）；PARSE_ARGV +2 正确性；`has_non_definition_mention` 12 种对抗形态分类正确；`$<TARGET_OBJECTS:` 偏移；fixture 遵循 12 个先例；obia 链接线 `classify` 先于夹具；edit_roi 62 条断言零改动且 GeoTIFF 警告为真；loopback 线程生命周期（QTcpServer 在工作线程创建/销毁、有界等待、仅 127.0.0.1）；mission needle 与 ts:129 逐字一致；ledger 13 行、状态集合、open=0。
+- **结论**：P0/P1 各 1 条，全部 fixed。
 
 ## 审查 #3 · Standards / gate 合规审查（子代理，只读）
 

@@ -1217,7 +1217,8 @@ if(WIN32)
   # The TU includes <json/json.h> and uses it (wiring-gate rule 10): declare
   # the dependency outright — bare `jsoncpp` resolves as the canonical target
   # where it exists and as -ljsoncpp on pkg-config-only hosts (never guarded:
-  # D-037).
+  # foundation-test-build-debt-202612 D-037). WIN32-only block: the link is
+  # not-executed on the Linux dev host (wiring-gate rule 10 verifies the text).
   target_link_libraries(sicnu_range_cache_disk_pid_guard PRIVATE Sicnu::Geospatial jsoncpp)
   add_dependencies(test_io_range_cache sicnu_range_cache_disk_pid_guard)
 endif()
@@ -9257,6 +9258,11 @@ if(SICNU_HAS_OPENCV AND TARGET qgis_app_obia)
 
 target_link_libraries(test_obia_integration PRIVATE
   test_fixture_app_shell
+  # same archive-order shape as test_obia_main_window below: this TU pulls
+  # none of the classify members that reference GuiJobHandle/RsScanPool today,
+  # so the transitive classify archive after the fixture is harmless — a
+  # future reference breaks identically; fix by linking qgis_app_classify
+  # before test_fixture_dialog, as test_obia_main_window does.
   test_fixture_dialog
 )
   # Phase 10B.5 — OBIA main window UI smoke tests
@@ -12719,6 +12725,7 @@ qt_add_executable(test_network_probe
 target_link_libraries(test_network_probe PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
+  Qt6::Network
   Sicnu::qgis_display
 )
 target_include_directories(test_network_probe PRIVATE

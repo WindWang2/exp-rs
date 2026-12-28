@@ -1,15 +1,17 @@
 {
-  "comment": "Registered needs-source-seam survivors (#2996) after the foundation-residual-red-zero-202612 fixture work. Each entry states the file, why it stays, and the condition that lets a later track prune it. Anything NOT listed here that reaches >= 2 compiling targets still fails the alarm.",
+  "comment": "Registered needs-source-seam survivors (#2996) after the foundation-residual-red-zero-202612 fixture work. Each entry states the file, why it stays, the condition that lets a later track prune it, and max_targets — the fan-out it was granted for (growth beyond it trips FANOUT-EXCEEDED). Anything NOT listed here that reaches >= 2 compiling targets still fails the alarm.",
   "entries": [
     {
       "source": "src/app/dialogs/sicnu_algorithm_dialog.cpp",
-      "reason": "needs-source-seam (#2996): its consumers (test_gui_wave8_short_help_dialog / test_m2_batch_b_dialogs) embed the TU via sicnu_add_dialog_test positional args. The TU's own SicnuAlgorithmDialog::closeEvent override false-trips Rule 11 into demanding main_window.cpp (sicnu_geo_rs_shell, EXCLUDE_FROM_ALL — 25 consumers cannot link it). The seam is a product-side edit: delete the TU's unused #include \"main_window.h\" (nm shows it references no MainWindow symbol), then the TU can join test_fixture_dialog_forms and this entry is removed.",
-      "recheck": "when src/app/dialogs/sicnu_algorithm_dialog.cpp drops its unused main_window.h include (src/app dialogs are outside this track's write scope); re-run this script without the entry to confirm count 0."
+      "reason": "needs-source-seam (#2996): its consumers (test_gui_wave8_short_help_dialog / test_m2_batch_b_dialogs) embed the TU via sicnu_add_dialog_test positional args, so the production TU is compiled by 2 test targets. The Rule 11 false trip that #2996 attributed to this TU (its own SicnuAlgorithmDialog::closeEvent override chaining to QgsProcessingAlgorithmDialogBase::closeEvent next to an unused main_window.h include) is resolved on the gate side (base-class dispatch is not a use) — this entry remains only for the duplicate compilation itself. The seam is to move the TU into test_fixture_dialog_forms once its unused #include \"main_window.h\" is dropped (nm shows it references no MainWindow symbol).",
+      "recheck": "when src/app/dialogs/sicnu_algorithm_dialog.cpp drops its unused main_window.h include and joins test_fixture_dialog_forms (src/app dialogs are outside this track's write scope); re-run this script without the entry to confirm count 0.",
+      "max_targets": 2
     },
     {
       "source": "src/cli/rs_pipeline_runner.cpp",
-      "reason": "needs-source-seam (#2996, lane-private macro): the TU has 4 SICNU_EMBED_PYTHON conditional blocks. It compiles unconditionally into test_pipeline_runner and test_workflow_resume_provenance (they exist on linux-dev where test_fixture_python_host does not), so they cannot link the embed-only fixture; the fixture carries its own copy with SICNU_EMBED_PYTHON=1 for the ci-full lane (test_python_plugin_host). Clearing the entry needs a linux-dev-available home for the TU (a production library target or a non-embed fixture) — an architecture call beyond this track.",
-      "recheck": "when rs_pipeline_runner.cpp is compiled once by a target that exists on both lanes (e.g. moved into a production lib the three consumers all link); re-run this script without the entry."
+      "reason": "needs-source-seam (#2996, lane-private macro): the TU has 4 SICNU_EMBED_PYTHON conditional blocks. It is compiled unconditionally by test_pipeline_runner and test_workflow_resume_provenance (both lanes) AND by test_fixture_python_host with SICNU_EMBED_PYTHON=1 (ci-full lane only). On ci-full the two test executables therefore both compile it themselves and link the fixture: verified to link (GNU ld honours the explicit object first, the archive member is never pulled) — benign, but the TU is still compiled by >= 2 targets. Clearing the entry needs a home for the TU that exists on both lanes (a production library all three consumers link) — an architecture call beyond this track.",
+      "recheck": "when rs_pipeline_runner.cpp is compiled once by a target that exists on both lanes (e.g. moved into a production lib the three consumers all link); re-run this script without the entry.",
+      "max_targets": 2
     }
   ]
 }

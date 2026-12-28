@@ -837,10 +837,23 @@ BoundTarget bind_helper_call( const RepoModel &m, const std::string &helper_name
         }
         if ( paths )
         {
-            const std::string rp = resolve_expanded_path( raw, root, calling_dir );
-            if ( !rp.empty() )
-                dst.push_back( rp );
-            else if ( raw.find( '$' ) != std::string::npos )
+            // A composed token (${CMAKE_SOURCE_DIR}/src/app) is not a literal
+            // path: expand its variable references against the call site
+            // first — the same emit_bound does for bound values — or every
+            // include root given this way resolves to "" and the target ends
+            // up with no include roots at all (Rule 11/13 blind spot).
+            std::vector<std::string> ex;
+            bool unk = false;
+            expand_wiring_token( raw, calling_vars, ex, unk );
+            for ( const std::string &e : ex )
+            {
+                const std::string rp = resolve_expanded_path( e, root, calling_dir );
+                if ( !rp.empty() )
+                    dst.push_back( rp );
+                else
+                    unknown = true;
+            }
+            if ( ex.empty() && unk )
                 unknown = true;
         }
         else
@@ -2597,10 +2610,65 @@ bool mentions_identifier( const std::string &code, const std::string &ident )
 // identifier without demanding its body — a TU that only defines the name
 // (sicnu_algorithm_dialog.cpp's own closeEvent next to an include of
 // main_window.h) does not use the header's declaration.
+// True when `ident` appears in the TU in at least one position that is NOT the
+// TU's own out-of-line definition of that name. A definition site is a
+// qualified `X::ident(` whose balanced parameter tail (plus word/space
+// qualifiers) closes into a `{` body. #2996: an override shares the header's
+// identifier without demanding its body — a TU that only defines the name
+// (sicnu_algorithm_dialog.cpp's own closeEvent next to an include of
+// main_window.h) does not use the header's declaration.
+//
+// A TU that overrides `ident` customarily chains to its base with
+// `Base::ident( e );` — a qualified call through a class OTHER than the one
+// the TU defines ident in. That is a base dispatch, not a use of a same-named
+// declaration in an included header (the override itself being the TU's only
+// relationship to the name), so such mentions are not use-evidence either.
+// A non-qualified call `ident(…)` or a call through the defining class stays
+// a use.
 bool has_non_definition_mention( const std::string &code, const std::string &ident )
 {
     if ( ident.empty() )
         return false;
+
+    // qualifiers Q under which the TU defines ident (Q::ident(...) {)
+    std::set<std::string> own;
+    for ( std::size_t pos = code.find( ident ); pos != std::string::npos;
+          pos = code.find( ident, pos + 1 ) )
+    {
+        const std::size_t end = pos + ident.size();
+        if ( pos != 0 && is_word_char( code[pos - 1] ) )
+            continue;
+        if ( end < code.size() && is_word_char( code[end] ) )
+            continue;
+        if ( pos < 2 || code[pos - 1] != ':' || code[pos - 2] != ':' )
+            continue;
+        std::size_t q = pos - 2;
+        const std::size_t qe = q;
+        while ( q > 0 && is_word_char( code[q - 1] ) )
+            --q;
+        if ( q == qe )
+            continue;
+        std::size_t p = end;
+        while ( p < code.size() && isspace( static_cast<unsigned char>( code[p] ) ) )
+            ++p;
+        if ( p >= code.size() || code[p] != '(' )
+            continue;
+        std::size_t depth = 0, i = p;
+        for ( ; i < code.size(); ++i )
+        {
+            if ( code[i] == '(' )
+                ++depth;
+            else if ( code[i] == ')' && --depth == 0 )
+                break;
+        }
+        std::size_t j = i + 1;
+        while ( j < code.size() &&
+                ( is_word_char( code[j] ) || isspace( static_cast<unsigned char>( code[j] ) ) ) )
+            ++j;
+        if ( j < code.size() && code[j] == '{' )
+            own.insert( code.substr( q, qe - q ) );
+    }
+
     for ( std::size_t pos = code.find( ident ); pos != std::string::npos;
           pos = code.find( ident, pos + 1 ) )
     {
@@ -2615,6 +2683,12 @@ bool has_non_definition_mention( const std::string &code, const std::string &ide
             ++p;
         if ( qualified && p < code.size() && code[p] == '(' )
         {
+            std::size_t q = pos - 2;
+            const std::size_t qe = q;
+            while ( q > 0 && is_word_char( code[q - 1] ) )
+                --q;
+            if ( q != qe && !own.empty() && !own.count( code.substr( q, qe - q ) ) )
+                continue; // base-class dispatch from the TU's own override
             std::size_t depth = 0, i = p;
             for ( ; i < code.size(); ++i )
             {
@@ -3924,6 +3998,33 @@ TEST_CASE( "wiring oracle rules kill injected faults (mutation)", "[build_wiring
                                          "int fx_a() { return FxWidget::fx_overlay_hook(); }\n" );
         REQUIRE( count_with_prefix( wiring::check_embed_companion_sources( fx3.model() ),
                                     "embedded a.cpp uses overlay.h but its body overlay.cpp" ) == 1 );
+
+        // base-class dispatch from the TU's own override — the exact
+        // sicnu_algorithm_dialog.cpp shape: `void Own::closeEvent(…) { …
+        // Base::closeEvent( e ); }` next to `#include "main_window.h"`, where
+        // the header declares an unrelated `MainWindow::closeEvent`. The
+        // qualified call goes through a DIFFERENT class than the one defining
+        // the name, so it is not a use of the header's declaration.
+        // (the class declarations live in their own header, as
+        // sicnu_algorithm_dialog.h does — only the unrelated overlay.h is the
+        // include under test)
+        const Fixture fx4 = companion_fixture( "companion_base_dispatch",
+                                               "#include \"widget.h\"\n#include \"overlay.h\"\n"
+                                               "int FxWidget::fx_overlay_hook() { return FxBase::fx_overlay_hook() + 1; }\n" );
+        fx4.append( "src/lib/widget.h",
+                    "class FxBase {\n public:\n  virtual int fx_overlay_hook();\n};\n"
+                    "class FxWidget : public FxBase {\n public:\n  int fx_overlay_hook() override;\n};\n" );
+        REQUIRE( wiring::check_embed_companion_sources( fx4.model() ).empty() );
+
+        // …but a base dispatch does not launder a real unqualified use elsewhere
+        const Fixture fx5 = companion_fixture( "companion_base_dispatch_plus_use",
+                                               "#include \"widget.h\"\n#include \"overlay.h\"\n"
+                                               "int FxWidget::fx_overlay_hook() { return FxBase::fx_overlay_hook() + fx_overlay_hook(); }\n" );
+        fx5.append( "src/lib/widget.h",
+                    "class FxBase {\n public:\n  virtual int fx_overlay_hook();\n};\n"
+                    "class FxWidget : public FxBase {\n public:\n  int fx_overlay_hook() override;\n};\n" );
+        REQUIRE( count_with_prefix( wiring::check_embed_companion_sources( fx5.model() ),
+                                    "embedded a.cpp uses overlay.h but its body overlay.cpp" ) == 1 );
     }
     SECTION( "rule 11 binds helper call-site positional args (UNPARSED_ARGUMENTS)" )
     {
@@ -3946,6 +4047,53 @@ TEST_CASE( "wiring oracle rules kill injected faults (mutation)", "[build_wiring
         f.append( "tests/test_embed.cpp", "int main(){return 0;}\n" );
         REQUIRE( count_with_prefix( wiring::check_embed_companion_sources( f.model() ),
                                     "embedded a.cpp uses util.h but its body util.cpp" ) == 1 );
+    }
+    SECTION( "rule 11 binds a helper's ${CMAKE_SOURCE_DIR}/<sub> include roots and its ${_srcs} list" )
+    {
+        // sicnu_add_dialog_test's real body shape: the source list is built by
+        // set() + list(APPEND) into ${_srcs}, and the include roots are given
+        // as composed tokens (${CMAKE_SOURCE_DIR}/src/app). If the composed
+        // token is handed to the resolver unexpanded every helper target has
+        // NO include roots, so a header living under that root is never found
+        // and its companion check silently passes (#2996 flaw A hidden).
+        Fixture f = Fixture::make( "companion_helper_includes" );
+        fs::create_directories( f.root / "src" / "fxinc" );
+        fs::create_directories( f.root / "src" / "fxsub" );
+        f.overwrite( "CMakeLists.txt",
+                     "cmake_minimum_required(VERSION 3.20)\nproject(fx CXX)\n"
+                     "add_subdirectory(src/fxinc)\nadd_subdirectory(src/fxsub)\nadd_subdirectory(tests)\n" );
+        f.overwrite( "src/fxinc/fxhdr.h", "int fx_hdr_value();\n" );
+        f.overwrite( "src/fxinc/fxhdr.cpp", "int fx_hdr_value() { return 3; }\n" );
+        f.overwrite( "src/fxinc/CMakeLists.txt", "add_library(fxinclib fxhdr.cpp)\n" );
+        f.overwrite( "src/fxsub/CMakeLists.txt", "add_library(fxsublib core.cpp)\n" );
+        f.overwrite( "tests/CMakeLists.txt",
+                     "function(fx_add_test NAME)\n"
+                     "  cmake_parse_arguments(PARSE_ARGV 1 ARG \"NO_DEFAULT_MAIN\" \"\" \"SOURCES;EXTRA_LIBS\")\n"
+                     "  set(_srcs ${NAME}.cpp)\n"
+                     "  list(APPEND _srcs ${ARG_UNPARSED_ARGUMENTS})\n"
+                     "  add_executable(${NAME} ${_srcs})\n"
+                     "  target_include_directories(${NAME} PRIVATE ${CMAKE_SOURCE_DIR}/src/fxinc)\n"
+                     "endfunction()\n"
+                     "fx_add_test(test_inc ${CMAKE_SOURCE_DIR}/src/fxsub/core.cpp)\n"
+                     "target_link_libraries(test_inc PRIVATE m)\n" );
+        // the embedded TU includes the header by bare name (resolved only via
+        // the helper-supplied include root) and calls its function
+        f.overwrite( "src/fxsub/core.cpp",
+                     "#include \"fxhdr.h\"\nint fx_core() { return fx_hdr_value() + 1; }\n" );
+        f.overwrite( "tests/test_inc.cpp", "int main(){return 0;}\n" );
+        // contract: the helper-supplied composed include root IS bound
+        {
+            const wiring::RepoModel m = f.model();
+            const auto it = m.target_info.find( "test_inc" );
+            REQUIRE( it != m.target_info.end() );
+            REQUIRE_FALSE( it->second.include_dirs.empty() );
+            REQUIRE( it->second.include_dirs.count( fs::weakly_canonical( f.root / "src" / "fxinc" ) ) == 1 );
+            // …and the ${_srcs} ← list(APPEND) ← ${ARG_UNPARSED_ARGUMENTS} chain
+            // bound the embedded production TU
+            REQUIRE( it->second.sources.count( fs::weakly_canonical( f.root / "src" / "fxsub" / "core.cpp" ) ) == 1 );
+        }
+        REQUIRE( count_with_prefix( wiring::check_embed_companion_sources( f.model() ),
+                                    "embedded core.cpp uses fxhdr.h but its body fxhdr.cpp" ) == 1 );
     }
     SECTION( "rule 13 accepts explicit qt6_wrap_cpp moc output; still kills without it" )
     {
