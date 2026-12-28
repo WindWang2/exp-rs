@@ -1087,3 +1087,8 @@ r6_dev.cmd
 !.planning/arch-debt-layer2-wrappers-and-direction-202612/
 .planning/arch-debt-layer2-wrappers-and-direction-202612/*
 !.planning/arch-debt-layer2-wrappers-and-direction-202612/*.md
+
+# module-registry-completeness-202612 track planning notes (markdown only; logs stay local).
+!.planning/module-registry-completeness-202612/
+.planning/module-registry-completeness-202612/*
+!.planning/module-registry-completeness-202612/*.md
