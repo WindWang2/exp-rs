@@ -1761,10 +1761,6 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <source>Submit %1 for this dataset through the Task Center</source>
         <translation>通过任务中心为此数据集提交 %1</translation>
     </message>
-    <message>
-        <source>Data Doctor batch incomplete</source>
-        <translation>Data Doctor 批量体检未完成</translation>
-    </message>
 </context>
 <context>
     <name>DownloadCenterWidget</name>
@@ -25264,38 +25260,6 @@ Remove anyway?</source>
         <translation>会话</translation>
     </message>
     <message>
-        <source>CircularString has an even number of points.</source>
-        <translation>CircularString 的点数为偶数。</translation>
-    </message>
-    <message>
-        <source>Tool produced more than 1 MiB of output — run aborted (output flood protection).</source>
-        <translation>工具输出超过 1 MiB——运行已中止（输出过载保护）。</translation>
-    </message>
-    <message>
-        <source>Skipping tool %1 in %2: %3</source>
-        <translation>跳过 %2 中的工具 %1：%3</translation>
-    </message>
-    <message>
-        <source>Failed to transform overlay feature %1 geometry — refusing to publish a partial clip</source>
-        <translation>无法变换叠加要素 %1 的几何——拒绝发布不完整的裁剪结果</translation>
-    </message>
-    <message>
-        <source>Clip cancelled</source>
-        <translation>裁剪已取消</translation>
-    </message>
-    <message>
-        <source>Could not stage resampled raster: %1</source>
-        <translation>无法暂存重采样栅格：%1</translation>
-    </message>
-    <message>
-        <source>Resample cancelled</source>
-        <translation>重采样已取消</translation>
-    </message>
-    <message>
-        <source>Could not publish resampled raster: %1</source>
-        <translation>无法发布重采样栅格：%1</translation>
-    </message>
-    <message>
         <source>Source and destination coordinate lists must have the same size.</source>
         <translation>源坐标列表和目标坐标列表的数量必须相同。</translation>
     </message>
@@ -28451,6 +28415,17 @@ Cancel these tasks and continue?</source>
     <message>
         <source>Join our User Mailing List</source>
         <translation>加入我们的用户邮件列表</translation>
+    </message>
+</context>
+<context>
+    <name>QgsAbstractContentCache</name>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
     </message>
 </context>
 <context>
@@ -74469,6 +74444,17 @@ enhancement</source>
     </message>
 </context>
 <context>
+    <name>QgsProjectStoredObjectManagerModel</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
+    </message>
+</context>
+<context>
     <name>QgsProjectStoredObjectManagerModelBase</name>
     <message>
         <source>Rename Layout</source>
@@ -91613,10 +91599,6 @@ Error was: %2</source>
         <source>Band %1</source>
         <translation>波段 %1</translation>
     </message>
-    <message>
-        <source>Superseded.</source>
-        <translation>已被取代。</translation>
-    </message>
 </context>
 <context>
     <name>RsAccuracyDialog</name>
@@ -94532,14 +94514,6 @@ Object labels already assigned to this class are not cleared automatically and c
         <source>Class labels updated at the classify level (L%1).</source>
         <translation>分类层级（L%1）的类别标签已更新。</translation>
     </message>
-    <message>
-        <source>Could not start object-feature extraction on the segmentation labels.</source>
-        <translation>无法在分割标签上启动对象特征提取。</translation>
-    </message>
-    <message>
-        <source>Rehydration for %1 did not start; result chain dropped.</source>
-        <translation>%1 的结果恢复未能启动；结果链已丢弃。</translation>
-    </message>
 </context>
 <context>
     <name>RsPostProcessDialog</name>
@@ -97182,10 +97156,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <source>Pixel Value</source>
         <translation>像元值</translation>
     </message>
-    <message>
-        <source>Cannot transform the clicked point into the layer CRS — no profile extracted</source>
-        <translation>无法将点击点变换到图层 CRS——未提取剖面</translation>
-    </message>
 </context>
 <context>
     <name>SpectralWorkbenchPanel</name>
@@ -97460,10 +97430,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     <message>
         <source>Failed to load COG from STAC asset.</source>
         <translation>从 STAC 资产加载 COG 失败。</translation>
-    </message>
-    <message>
-        <source>Failed to register/display STAC COG via Data Manager.</source>
-        <translation>无法通过数据管理器注册/显示 STAC COG。</translation>
     </message>
 </context>
 <context>
@@ -101249,14 +101215,6 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <source>Native model response reached its output limit.</source>
         <translation>原生模型响应已达到输出上限。</translation>
     </message>
-    <message>
-        <source>Native model response exceeded its total time limit.</source>
-        <translation>原生模型响应超出总时间限制。</translation>
-    </message>
-    <message>
-        <source>Native model response exceeded its aggregate size limit.</source>
-        <translation>原生模型响应超出累计大小限制。</translation>
-    </message>
 </context>
 <context>
     <name>sicnu::agent::runtime::PiConversationRuntime</name>
@@ -104439,28 +104397,6 @@ Recent tasks (≤%1):
 … (truncated; see the crash record file for the full content)</source>
         <translation>
 …（已截断，完整内容见崩溃记录文件）</translation>
-    </message>
-    <message>
-        <source>The autosave copy no longer exists:
-%1</source>
-        <translation>自动保存副本已不存在：
-%1</translation>
-    </message>
-    <message>
-        <source>Cannot copy the autosave copy to:
-%1
-%2</source>
-        <translation>无法复制自动保存副本到：
-%1
-%2</translation>
-    </message>
-    <message>
-        <source>unreadable notification entry</source>
-        <translation>不可读的通知条目</translation>
-    </message>
-    <message>
-        <source>unreadable task entry</source>
-        <translation>不可读的任务条目</translation>
     </message>
 </context>
 <context>

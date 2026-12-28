@@ -27,7 +27,8 @@
 
 - 定向（**全覆盖**，审查 #3 纠正子集正则后）：M2 5/5（修复后）、Batch 7/7、obia 14/14、mission 6/6、edit_roi 5/5；门禁 wiring 12/12（含 3+1 个人造违规 SECTION）、w6b 23/23、drift-free 1/1、teaching 4/4、gdal ×2 各 8/8、probe 12/12。注册名注记：对话框/窗口/mission/probe 族按纯 TEST_CASE 名注册，`ctest -R '<目标名>'` 会空匹配且 exit 0（假绿）——本 PR 所有证据改用全覆盖模式。
 - 收尾：`python scripts/dev/run_fast_suite.py` 单次全量快速套件（独占资源）→ **passed 13120 / failed 9 / skipped 40 / Not Run 0，总耗时 5342.6 s**（66 块）。9 条失败：2 条属本 PR 目标且已修复（`M2 Batch B` = item-1，套件跑的是修复前二进制；`wiring …(mutation)` = 审查修复的瞬态中间态）——修复后 `--chunks 29,37` 重跑各 200/200 passed（聚合终态 **13122 / 7 / 40 / 0**）；剩余 7 条为 master 既有漂移（下表）。
-- `bash scripts/local-gate.sh --fast` → （待运行，回填退出码）；`.github/**` 对 origin/master 零 diff（`git diff --name-only origin/master -- .github` → 无输出）。
+- `bash scripts/local-gate.sh --fast` → **exit 0**（7 步全 PASS；首轮 translations 步因 master 既有 4 条未收录的 vendored QGIS 字符串而红，本 PR 顺带补录 `.ts`——与前一 track `58a8069639` 同类维护）；`.github/**` 对 origin/master 零 diff（`git diff --name-only origin/master -- .github` → 无输出）。
+- 存在性断言两条（`docs/agents/goal-template.md`）→ 均空输出。
 
 ## 未通过（fast suite 剩余 7 条，均非本 PR 引入）
 

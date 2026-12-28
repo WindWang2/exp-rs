@@ -246,6 +246,16 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 - 提交 `31d6fcc820` 后：` M src/gui/CMakeLists.txt` / ` M src/plugins/host/plugin_host_process_runtime.cpp` / ` M src/plugins/host/plugin_host_proxies.cpp` / ` M src/plugins/host/plugin_host_worker_main.cpp` / ` M tests/test_plugin_host_process.cpp`（= 且仅 = #3003 写范围内的 5 个本地解锁文件；每次提交后 `git show --stat HEAD | grep -cE "gui/CMakeLists|plugins/host|test_plugin_host_process"` → 0）。
 - fetch/rebase：Phase 7 执行 `git fetch origin` 并记录 `origin/master` 是否前移（本条待 Phase 7 回填实测）。
 
+## Phase 5 — 存在性断言 + local-gate（gate 8 / runbook 步 5–6）
+
+- **存在性断言**（`docs/agents/goal-template.md` 两条命令，GOAL.md 为本 track GOAL）：
+  - 断言 1（`.agents/skills/*/SKILL.md` 引用）→ **空输出**（通过）。
+  - 断言 2（`docs/agents/*.md` / `review/*` / `.planning/*/[A-Z_]*.md` 引用）→ **空输出**（通过）。
+- **`bash scripts/local-gate.sh --fast` 首轮** → **exit 1**：configure/build/ctest/node/words/github 6 步 PASS，**translations FAIL**（`FRESHNESS GATE: FAIL (4 problem(s))`：`QgsAbstractContentCache` 2 条 + `QgsProjectStoredObjectManagerModel` 2 条新未翻译消息；另 WARN 20 条 stale）。归因：源文件 `src/core/qgsabstractcontentcache_p.h`、`src/core/project/qgsprojectstoredobjectmanagermodel.cpp` 本 track 零触碰、自 vendor（`6dd11772ce`）即存在，而 .ts 最近由前一 track `1c58a3250b` 更新 → **master 既有漂移**（同类先例：`58a8069639 i18n: translate the … message master gained mid-track`）。
+- **处置**：`cmake --build --preset linux-dev --target sicnu_i18n_update` → LUPDATE_EXIT=0（+4 新消息 / −20 过时条目，`-no-obsolete` 语义与门禁 WARN 一致）；4 条 lupdate 自动匹配的中文译文核对后去 `type="unfinished"`（`%3 请求失败 [错误: %1 - url: %2]`、`%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）`、`重命名布局`、`已存在名为“%1”的布局。`）；`python3 scripts/check_translation_freshness.py --repo-root .` → **exit 0**（`tracked 24715 = regenerated 24715`，`FRESHNESS GATE: PASS (unfinished=0<= 0, new messages=0)`）。
+- **`bash scripts/local-gate.sh --fast` 重跑** → **exit 0**，7 步全 PASS（`[gate] exit=0 (0 all passed / 1 failures / 2 usage)` 为脚本自身的退出码文档行，非失败）。ctest 步选中的 run-record/history/theme-selector 族 PASS；node 套件 PASS；words（不可判定词）PASS；**github（`.github/**` 对 origin/master 零 diff）PASS**。
+- `.github` 零 diff 独立复核：`git diff --name-only origin/master -- .github` → 无输出。
+
 ## 预算记录
 
 | 阶段 | 时钟 | 说明 |
