@@ -174,7 +174,9 @@ TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe 
       INFO( "powershell payload fields:" + QStringList( ps1Fields.values() ).join( QStringLiteral( "," ) ).toStdString() );
       REQUIRE_FALSE( shFields.isEmpty() );
       static const QMap<QString, QStringList> requiredKeys = {
-        { QStringLiteral( "build" ), { "build_dir", "exit_code", "mode" } },
+        { QStringLiteral( "build" ), { "build_dir", "exit_code", "mode", "budget_minutes",
+                                        "budget_base_minutes", "budget_extension_minutes",
+                                        "host_load1", "host_cpu_count", "host_mem_available_mb" } },
         { QStringLiteral( "staging" ), { "exit_code", "sha256_sidecar", "zip", "zip_bytes" } },
         { QStringLiteral( "relocation" ), { "exit_code", "path", "space_and_cjk" } },
         { QStringLiteral( "isolation" ), { "child_path", "exit_code", "system_node_found", "system_npm_found", "system_python_found" } },
@@ -255,6 +257,41 @@ TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe 
     REQUIRE( sh.contains( QLatin1String( "| deidentify >" ) ) );
     REQUIRE( sh.contains( QLatin1String( "whole model-combobox interior is masked" ) ) );
     REQUIRE( ps1.contains( QLatin1String( "build_dir = $buildDirReport" ) ) );
+    // Report path fields are evidence too: ZIP, screenshot and visible
+    // evidence-dir values must pass through the same deidentification rule.
+    REQUIRE( sh.contains( QLatin1String( "ZIP_REPORT" ) ) );
+    REQUIRE( sh.contains( QLatin1String( "VISIBLE_EVIDENCE_REPORT" ) ) );
+    REQUIRE( sh.contains( QLatin1String( "report_path(path)" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "ConvertTo-ReportPath $zipPath $repoRoot" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "ConvertTo-ReportPath (Join-Path $visibleOut $_) $repoRoot" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "evidence_dir = (ConvertTo-ReportPath $visibleOut $repoRoot)" ) ) );
+  }
+
+  SECTION( "release-build budget is host-adaptive, bounded and reported in both forms" )
+  {
+    for ( const QString &text : { sh, ps1 } )
+    {
+      for ( const char *field : { "budget_minutes", "budget_base_minutes", "budget_extension_minutes",
+                                  "host_load1", "host_cpu_count", "host_mem_available_mb" } )
+      {
+        INFO( field );
+        REQUIRE( text.contains( QString::fromLatin1( field ) ) );
+      }
+      // The base and hard cap are the acceptance contract; neither form may
+      // extend the budget indefinitely or silently keep the fixed 90-minute guard.
+      REQUIRE( text.contains( QLatin1String( "90" ) ) );
+      REQUIRE( text.contains( QLatin1String( "150" ) ) );
+      REQUIRE( !text.contains( QLatin1String( "Assert-Budget $buildStarted 90" ) ) );
+      REQUIRE( !text.contains( QLatin1String( "budget_exceeded \"$BUILD_STARTED\" 90" ) ) );
+    }
+    REQUIRE( sh.contains( QLatin1String( "compute_build_budget" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "Get-BuildBudget" ) ) );
+    // The cap is enforced while the build is running; a post-hoc elapsed-time
+    // message alone cannot satisfy the acceptance timeout contract.
+    REQUIRE( sh.contains( QLatin1String( "os.killpg" ) ) );
+    REQUIRE( sh.contains( QLatin1String( "sys.exit(124 if timed_out.is_set() else return_code)" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "Invoke-BudgetedBuild" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "taskkill.exe /PID" ) ) );
   }
 
   SECTION( "exit-code semantics are documented identically in both forms" )

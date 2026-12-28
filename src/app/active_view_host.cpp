@@ -21,6 +21,7 @@
 #include <vector/qgsvectorlayerproperties.h>
 
 #include <QMainWindow>
+#include <QPointer>
 #include <QMessageBox>
 #include <QStatusBar>
 #include <QDebug>
@@ -286,6 +287,7 @@ ActiveViewHost::displayAsset( sicnu::data::AssetId assetId, bool zoomToLayer )
         targetCanvas = m_mapCanvas;
 
     const bool hadVisibleLayers = !targetCanvas->layers().isEmpty();
+    const QPointer<QgsMapCanvas> targetCanvasGuard( targetCanvas );
     const Result<DisplayLayerId> displayed =
         m_displayManager->addLayer( activeViewId(), assetId );
     if ( !displayed )
@@ -306,8 +308,10 @@ ActiveViewHost::displayAsset( sicnu::data::AssetId assetId, bool zoomToLayer )
     placeInTreeGroup( layer, asset->kind() );
     refreshCanvasLayers();
     if ( zoomToLayer || !hadVisibleLayers )
-        setCanvasExtentReprojected( targetCanvas, layer );
+        setCanvasExtentReprojected( targetCanvasGuard.data(), layer );
 
+    if ( targetCanvasGuard )
+        targetCanvasGuard->refresh();
     return Result<DisplayLayerId>::success( displayed.value() );
 }
 

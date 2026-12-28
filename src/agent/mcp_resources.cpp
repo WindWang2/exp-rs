@@ -438,7 +438,10 @@ OutputResourceRead readOutputResourceWithLedger( const std::vector<OutputRecord>
   manifest["schema"] = "sicnu.resource-manifest/1";
   manifest["uri"] = uri;
   manifest["path"] = effective->path;
-  manifest["sizeBytes"] = static_cast<Json::Int64>( declaredSize );
+  // AG3-01-F09 residual: the manifest is the client's traversal contract —
+  // like result.sizeBytes (R2-07) it must carry the post-hash re-stat so
+  // sizeBytes and sha256 describe the same snapshot, not the pre-growth stat.
+  manifest["sizeBytes"] = static_cast<Json::Int64>( result.sizeBytes );
   manifest["sha256"] = result.sha256;
   manifest["mimeType"] = result.mimeType;
   manifest["blobLimitBytes"] = static_cast<Json::Int64>( kMaxResourceBlobBytes );

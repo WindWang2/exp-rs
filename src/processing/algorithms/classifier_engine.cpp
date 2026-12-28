@@ -68,6 +68,16 @@ namespace
     return n <= in.size() / d;
   }
 
+  /// EN-01-F13: a refused batch (short out span, dimension mismatch, short
+  /// input) used to leave the caller's buffer untouched — stale or zero ints
+  /// would then be read as class labels. Write predictOne's -1 sentinel into
+  /// every requested position so the refusal is visible in the same
+  /// vocabulary as the per-sample API.
+  void refuseBatch( std::span<int> out, size_t n )
+  {
+    std::fill_n( out.begin(), std::min( n, out.size() ), -1 );
+  }
+
   bool validLabels( std::span<const int> labels, size_t n )
   {
     if ( labels.size() < n )
@@ -203,7 +213,10 @@ namespace
       void predictBatch( std::span<const float> in, std::span<int> out, size_t n, size_t d ) const override
       {
         if ( out.size() < n || d != m_dim || !predictRowsFit( in, n, d ) )
+        {
+          refuseBatch( out, n );
           return;
+        }
         for ( size_t i = 0; i < n; ++i )
           out[i] = predictOne( in.subspan( i * d, d ) );
       }
@@ -234,7 +247,8 @@ namespace
       void fit( std::span<const float> x, std::span<const int>, size_t n, size_t d ) override
       {
         m_trained = false;
-        if ( !validMatrix( x, n, d ) )
+        // EN-01-F14: finiteMatrix like the other three model families.
+        if ( !finiteMatrix( x, n, d ) )
           return;
         Lcg rng( m_p.randomSeed );
         const int k = std::clamp( m_p.kClusters, 1, static_cast<int>( n ) );
@@ -317,7 +331,9 @@ namespace
       void fit( std::span<const float> x, std::span<const int>, size_t n, size_t d ) override
       {
         m_trained = false;
-        if ( !validMatrix( x, n, d ) )
+        // EN-01-F14: shape-only validation let NaN features poison the
+        // centers; RandomForest already gates on finiteMatrix — match it.
+        if ( !finiteMatrix( x, n, d ) )
           return;
         Lcg rng( m_p.randomSeed );
         const int k = std::clamp( m_p.kClusters, 1, static_cast<int>( n ) );
@@ -546,7 +562,10 @@ namespace
       void predictBatch( std::span<const float> in, std::span<int> out, size_t n, size_t d ) const override
       {
         if ( out.size() < n || d != m_dim || !predictRowsFit( in, n, d ) )
+        {
+          refuseBatch( out, n );
           return;
+        }
         for ( size_t i = 0; i < n; ++i )
           out[i] = predictOne( in.subspan( i * d, d ) );
       }
@@ -715,7 +734,13 @@ namespace
       void fit( std::span<const float> x, std::span<const int> labels, size_t n, size_t d ) override
       {
         m_trained = false;
-        if ( !validMatrix( x, n, d ) || !validLabels( labels, n ) )
+        // EN-01-F14: finite features AND a finite positive C/gamma — a NaN
+        // hyperparameter flows straight into the SMO updates and trains
+        // machines that vote garbage for every sample.
+        if ( !finiteMatrix( x, n, d ) || !validLabels( labels, n ) )
+          return;
+        if ( !( m_p.svmC > 0.0 && std::isfinite( m_p.svmC ) ) ||
+             !( m_p.svmGamma > 0.0 && std::isfinite( m_p.svmGamma ) ) )
           return;
         m_classes = distinctAscending( labels, n );
         m_dim = d;
@@ -754,7 +779,10 @@ namespace
       void predictBatch( std::span<const float> in, std::span<int> out, size_t n, size_t d ) const override
       {
         if ( out.size() < n || d != m_dim || !predictRowsFit( in, n, d ) )
+        {
+          refuseBatch( out, n );
           return;
+        }
         for ( size_t i = 0; i < n; ++i )
           out[i] = predictOne( in.subspan( i * d, d ) );
       }
@@ -959,7 +987,10 @@ namespace
       void fit( std::span<const float> x, std::span<const int> labels, size_t n, size_t d ) override
       {
         m_trained = false;
-        if ( !validMatrix( x, n, d ) || !validLabels( labels, n ) )
+        // EN-01-F14: NaN features poison the mean/covariance estimates and
+        // yield all-NaN likelihoods whose argmax silently collapses to the
+        // first class — gate on finiteMatrix like the other families.
+        if ( !finiteMatrix( x, n, d ) || !validLabels( labels, n ) )
           return;
         m_classes = distinctAscending( labels, n );
         m_dim = d;
@@ -1050,7 +1081,10 @@ namespace
       void predictBatch( std::span<const float> in, std::span<int> out, size_t n, size_t d ) const override
       {
         if ( out.size() < n || d != m_dim || !predictRowsFit( in, n, d ) )
+        {
+          refuseBatch( out, n );
           return;
+        }
         for ( size_t i = 0; i < n; ++i )
           out[i] = predictOne( in.subspan( i * d, d ) );
       }

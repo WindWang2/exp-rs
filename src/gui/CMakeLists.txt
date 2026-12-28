@@ -2020,6 +2020,16 @@ endif()
 # sub-targets while keeping qgis_gui 100% backward compatible (0 direct .cpp
 # sources, identical GUI_EXPORT / qgis_gui_EXPORTS, PIC ON, AUTOMOC deduped).
 # =============================================================================
+# Private companions such as qgsbrowserdockwidget_p.cpp are listed in
+# QGIS_GUI_PRIVATE_HDRS. They take the same routing as their public twin so that
+# exactly one sub-target compiles the .cpp and mocs the matching _p.h (a .cpp
+# left behind here would fall through to qgis_gui as an "orphan header" and its
+# moc would collide with the one the sub-target generates).
+foreach(_src IN LISTS QGIS_GUI_PRIVATE_HDRS)
+  if(_src MATCHES "\\.cpp$")
+    list(APPEND QGIS_GUI_SRCS "${_src}")
+  endif()
+endforeach()
 set(RS_GUI_CANVAS_MAPTOOLS_SRCS "")
 set(RS_GUI_LAYERTREE_BROWSER_SRCS "")
 set(RS_GUI_SYMBOLOGY_STYLING_SRCS "")
@@ -2100,12 +2110,24 @@ endif()
 # Compute orphan headers (QGIS_GUI_HDRS / QGIS_GUI_PRIVATE_HDRS with no matching
 # .cpp in QGIS_GUI_SRCS) so qgis_gui_autogen only mocs header-only Q_OBJECTs
 # while each rs_gui_* sub-target mocs its own .cpp/.h pairs exactly once.
+# "Matching" mirrors AUTOMOC: a source <name>.cpp pulls in <name>.h AND
+# <name>_p.h, so <name>_p.h belongs to whichever sub-target owns <name>.cpp.
 set(QGIS_GUI_ORPHAN_HDRS "")
 foreach(_hdr IN LISTS QGIS_GUI_HDRS QGIS_GUI_PRIVATE_HDRS)
-  string(REGEX REPLACE "\\.h$" ".cpp" _matching_cpp "${_hdr}")
-  if(NOT _matching_cpp IN_LIST QGIS_GUI_SRCS)
-    list(APPEND QGIS_GUI_ORPHAN_HDRS "${_hdr}")
+  if(NOT _hdr MATCHES "\\.h$")
+    continue()
   endif()
+  string(REGEX REPLACE "\\.h$" ".cpp" _matching_cpp "${_hdr}")
+  if(_matching_cpp IN_LIST QGIS_GUI_SRCS)
+    continue()
+  endif()
+  if(_hdr MATCHES "_p\\.h$")
+    string(REGEX REPLACE "_p\\.h$" ".cpp" _matching_cpp "${_hdr}")
+    if(_matching_cpp IN_LIST QGIS_GUI_SRCS)
+      continue()
+    endif()
+  endif()
+  list(APPEND QGIS_GUI_ORPHAN_HDRS "${_hdr}")
 endforeach()
 
 if (WIN32)

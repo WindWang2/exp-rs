@@ -79,8 +79,22 @@ SAMPLE_DATA_TABLE = """\
 
 def load_labs():
     """All LabSpec documents in stable (file-name) order."""
-    return [(p.stem.replace(".lab", ""), json.loads(p.read_text(encoding="utf-8")), p)
-            for p in sorted(LABS_DIR.glob("*.lab.json"), key=lambda p: p.name)]
+    # X-IO-01-F08: byte-capped read + named failure instead of a raw
+    # traceback dump for corrupt or bloated lab documents. The decode has to
+    # sit inside the try (read_text() raises UnicodeDecodeError before
+    # json.loads() ever sees the bytes) and only a bounded read caps memory.
+    documents = []
+    for p in sorted(LABS_DIR.glob("*.lab.json"), key=lambda p: p.name):
+        with open(p, "rb") as handle:
+            blob = handle.read(64 * 1024 * 1024 + 1)
+        if len(blob) > 64 * 1024 * 1024:
+            raise SystemExit(f"error: {p} exceeds the 64 MiB lab document bound")
+        try:
+            document = json.loads(blob)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise SystemExit(f"error: {p} is not valid UTF-8 JSON: {exc}")
+        documents.append((p.stem.replace(".lab", ""), document, p))
+    return documents
 
 
 def md_cell(value):

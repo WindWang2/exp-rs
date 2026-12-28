@@ -2661,7 +2661,9 @@ QgsSymbolLayer *QgsMarkerLineSymbolLayer::createFromSld( QDomElement &element )
     }
     else if ( it.key() == "rotateMarker"_L1 )
     {
-      rotateMarker = it.value() == "0"_L1;
+      // toSld writes rotateMarker="0" when markers do NOT rotate, so "0" must
+      // disable rotation, not enable it.
+      rotateMarker = it.value() != "0"_L1;
     }
   }
 

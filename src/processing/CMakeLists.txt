@@ -504,10 +504,12 @@ set_target_properties(sicnu_processing PROPERTIES
     AUTOMOC OFF
 )
 
-# Run history center (GOAL 04 WP A): Qt-free sicnu.run-record/1 model +
-# governance-DB store + terminal-hook machinery. Kept out of sicnu_task_center
-# so CLI/tests can link it without JobEngine deps; sicnu_task_center links it
-# for the terminal hook (DECISIONS D-10).
+# Run history center (GOAL 04 WP A): sicnu.run-record/1 model + governance-DB
+# store + terminal-hook machinery. The unit carries no QGIS/QObject dependency
+# so CLI/tests can link it without JobEngine deps (sicnu_task_center links it
+# for the terminal hook, DECISIONS D-10) — but it is NOT Qt-free: it links
+# Qt6::Core PUBLIC (run_record_store.cpp consumes execution_id.h's QString
+# wire form) and consumers get Qt transitively (EN-01-F22).
 add_library(sicnu_run_history_core STATIC
     framework/run_record.cpp
     framework/run_record.h
@@ -592,7 +594,8 @@ target_link_libraries(sicnu_task_center PUBLIC
     # ChunkPipeline (bounded queues, cancel/failure propagation).
     sicnu_runtime
     # GOAL 04 run history: the terminal hook (fireTaskCompletionCallbacks)
-    # writes sicnu.run-record/1 rows through this Qt-free store.
+    # writes sicnu.run-record/1 rows through this QGIS/QObject-free store
+    # (it is not Qt-free: Qt6::Core is linked for execution_id.h's QString).
     sicnu_run_history_core
 )
 set_target_properties(sicnu_task_center PROPERTIES

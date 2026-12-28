@@ -145,6 +145,8 @@ public:
     static constexpr uint64_t kMaxFileBytes = 8ull * 1024ull * 1024ull * 1024ull;
     static constexpr char kSchema[] = "sicnu.export-vault/1";
     static constexpr char kDefaultBackend[] = "openssl-enc-aes-256-ctr";
+    /// Wire schema of the `--check-backend` probe document (GOAL 05 / WP-A).
+    static constexpr char kBackendStatusSchema[] = "sicnu.crypto-backend-status/1";
 
     /// Packs @p dir (recursive walk; symlinks are skipped with a note) into a
     /// password-protected vault at @p vaultPath (parent must exist; the file
@@ -197,6 +199,37 @@ public:
 
 /// Default backend: the system `openssl` tool (DECISIONS D-1/D-2).
 std::unique_ptr<OutputCryptoBackend> makeDefaultCryptoBackend();
+
+/// Structured backend probe (GOAL 05 / WP-A): what `outputs pack
+/// --check-backend` prints and what the BackendUnavailable failure hint
+/// embeds. Never touches user data — no vault, no export tree, no secret
+/// material, no environment VALUES and no user paths in any field.
+struct CryptoBackendStatus
+{
+    /// Container header identifier (kDefaultBackend for the default probe).
+    std::string backend;
+    /// True when the backend can encrypt right now.
+    bool available = false;
+    /// Empty when available; otherwise WHAT is absent (the tool, named —
+    /// never the probe command's raw stderr, never env values or paths).
+    std::string missing;
+    /// The tool's self-reported version line when obtainable ("" otherwise);
+    /// best-effort diagnostics, truncated to one bounded line.
+    std::string version;
+    /// Always three executable next steps (install the tool / use the
+    /// unencrypted export path / the pending in-process-backend decision).
+    std::vector<std::string> nextSteps;
+};
+
+/// Probes the cipher backend WITHOUT touching any user data (GOAL 05 /
+/// WP-A). With the default @p backend (nullptr) the system `openssl` tool is
+/// probed freshly on every call — this is the DIAGNOSTIC entry point and
+/// deliberately does NOT consult (or populate) the encrypt path's process
+/// availability cache, so `--check-backend` answers honestly even after a
+/// failed pack already cached a verdict. A caller-provided backend answers
+/// through its own available() (no tool-level diagnostics exist for custom
+/// backends). Fast by construction (one version query, ≤ 2 s budget).
+CryptoBackendStatus probeCryptoBackend( OutputCryptoBackend *backend = nullptr );
 
 // ── Standard primitives (FIPS 180-4 / RFC 2104 / RFC 8018) ─────────────────
 // Exposed for published-vector tests (test_output_crypto.cpp) and reuse; the

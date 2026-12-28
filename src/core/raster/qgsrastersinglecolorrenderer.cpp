@@ -82,7 +82,9 @@ QgsRasterBlock *QgsRasterSingleColorRenderer::block( int, const QgsRectangle &ex
     // Fetch the alpha band itself; reusing the value block made the renderer
     // read colour values as opacity.
     alphaBlock = std::shared_ptr< QgsRasterBlock >( mInput->block( mAlphaBand, extent, width, height, feedback ) );
-    if ( !alphaBlock )
+    // Interfaces signal failure with a null OR an empty block; reading values
+    // from an empty block would dereference its null data buffer.
+    if ( !alphaBlock || alphaBlock->isEmpty() )
     {
       QgsDebugError( u"No alpha band data!"_s );
       return outputBlock.release();

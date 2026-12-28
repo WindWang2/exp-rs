@@ -307,3 +307,64 @@ TEST_CASE("test_gcp_manager - JSON round trip preserves every field and rejects 
     REQUIRE_FALSE(loaded.fromJson("this is not json"));
     REQUIRE_FALSE(loaded.fromJson("{\"gcps\": 42}"));
 }
+
+TEST_CASE("test_gcp_manager - CSV round trip survives a line break inside a quoted id (EN-01-F19)", "[gcp][d14]")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath("gcps-newline.csv");
+
+    GcpManager mgr;
+    REQUIRE(mgr.addPoint(makePoint(QStringLiteral("road\n2"), 1.0, 2.0, 3.0, 4.0)));
+    REQUIRE(mgr.addPoint(makePoint(QStringLiteral("plain"), 5.0, 6.0, 7.0, 8.0)));
+
+    REQUIRE(mgr.saveToCsv(path));
+    GcpManager loaded;
+    REQUIRE(loaded.loadFromCsv(path));
+    REQUIRE(loaded.size() == 2);
+    const auto pts = loaded.allPoints();
+    CHECK(pts[0].id == QStringLiteral("road\n2"));
+    CHECK(pts[1].id == QStringLiteral("plain"));
+}
+
+TEST_CASE("test_gcp_manager - CSV reader skips only the first header record (EN-01-F19)", "[gcp][d14]")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath("gcps-id-header.csv");
+    QFile file(path);
+    REQUIRE(file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+    const QByteArray bytes =
+        "id,source_x,source_y,target_x,target_y,residual_x,residual_y,residual_total,enabled\n"
+        "id,1,2,3,4,0,0,0,1\n";
+    REQUIRE(file.write(bytes) == bytes.size());
+    file.close();
+    GcpManager loaded;
+    REQUIRE(loaded.loadFromCsv(path));
+    REQUIRE(loaded.size() == 1);
+    CHECK(loaded.allPoints().front().id == QStringLiteral("id"));
+}
+
+TEST_CASE("test_gcp_manager - fromJson refuses mistyped fields instead of defaulting (EN-01-F18)", "[gcp][d14]")
+{
+    GcpManager loaded;
+    REQUIRE(loaded.fromJson(QStringLiteral(
+        "{\"gcps\":[{\"id\":\"a\",\"source_x\":1.0,\"source_y\":2.0,\"target_x\":3.0,"
+        "\"target_y\":4.0,\"residual_x\":0.0,\"residual_y\":0.0,\"residual_total\":0.0,\"enabled\":true}]}")));
+    REQUIRE(loaded.size() == 1);
+
+    // A string where a number belongs used to become 0.0 silently.
+    REQUIRE_FALSE(loaded.fromJson(QStringLiteral(
+        "{\"gcps\":[{\"id\":\"a\",\"source_x\":\"x\",\"source_y\":2.0,\"target_x\":3.0,"
+        "\"target_y\":4.0,\"residual_x\":0.0,\"residual_y\":0.0,\"residual_total\":0.0,\"enabled\":true}]}")));
+    // A number where the boolean belongs used to become enabled=true.
+    REQUIRE_FALSE(loaded.fromJson(QStringLiteral(
+        "{\"gcps\":[{\"id\":\"a\",\"source_x\":1.0,\"source_y\":2.0,\"target_x\":3.0,"
+        "\"target_y\":4.0,\"residual_x\":0.0,\"residual_y\":0.0,\"residual_total\":0.0,\"enabled\":1}]}")));
+    // A non-string id is a typed refusal, not a silent "".
+    REQUIRE_FALSE(loaded.fromJson(QStringLiteral(
+        "{\"gcps\":[{\"id\":5,\"source_x\":1.0,\"source_y\":2.0,\"target_x\":3.0,"
+        "\"target_y\":4.0,\"residual_x\":0.0,\"residual_y\":0.0,\"residual_total\":0.0,\"enabled\":true}]}")));
+    // The refusal leaves the previously loaded state untouched.
+    CHECK(loaded.size() == 1);
+}

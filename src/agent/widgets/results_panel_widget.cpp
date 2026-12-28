@@ -5,6 +5,7 @@
 #include "results_panel_model.h"
 
 #include "agent/spatial_tools/governance_tools.h"
+#include "agent/widgets/download_center_widget.h"
 #include "agent/workspace_state.h"
 #include "data/data_manager.h"
 #include "data/governance/workspace_service.h"
@@ -407,6 +408,24 @@ bool ResultsPanelWidget::launchExport( const QVector<sicnu::outputs::OutputRecor
             sicnu::outputs::ExportOptions options;
             options.shouldStop = [cancel]() { return cancel->load(); };
             options.format = format;
+            // 五期 (WP-B, D-4): the "导出并加密" entry is the single export
+            // launch seam — its restore-point hook registers every ending
+            // (running / ok / partial / failed / cancelled) as a
+            // `kind: restore-point` Download Center record. Worker-thread
+            // safe: DownloadCenterWidget::appendRestorePointRecord touches
+            // only the persisted store, and the panel's one-export gate
+            // (m_exportRunning) keeps this the single writer. Asset ids are
+            // captured BY VALUE (async rule) so the re-run input rides along.
+            QStringList assetIds;
+            for ( const sicnu::outputs::OutputRecord &record : records )
+                assetIds << QString::fromStdString( record.assetId );
+            options.onRestorePoint =
+                [dest, assetIds]( const sicnu::outputs::RestorePointEvent &event ) {
+                    DownloadCenterWidget::appendRestorePointRecord(
+                        QString::fromStdString( event.status ), dest,
+                        QString::fromStdString( event.manifestPath ), event.fileCount,
+                        event.totalBytes, QString::fromStdString( event.error ), assetIds );
+                };
             return sicnu::outputs::exportOutputsToDirectory(
                 std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ),
                 dest.toStdString(), options );

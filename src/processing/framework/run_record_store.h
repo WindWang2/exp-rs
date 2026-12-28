@@ -12,10 +12,12 @@
 // Rolling cap: 10,000 records; overflow drops the OLDEST UNPINNED records
 // first (pinned records are never evicted — GOAL autonomy default 4).
 //
-// The whole unit stays Qt-free: the terminal hook consumes a TerminalRun
-// value (plain strings / JSON), and the Qt-side conversion from the Task
-// Center's AlgorithmTaskInfo lives in the caller (task_center.cpp hook), so
-// CLI/test consumers never pull task_center.h or QGIS headers in.
+// The unit carries no QGIS/QObject dependency: the terminal hook consumes a
+// TerminalRun value (plain strings / JSON), and the Qt-side conversion from
+// the Task Center's AlgorithmTaskInfo lives in the caller (task_center.cpp
+// hook), so CLI/test consumers never pull task_center.h or QGIS headers in.
+// It is NOT strictly Qt-free — run_record_store.cpp includes execution_id.h
+// (QString wire form) and the target links Qt6::Core PUBLIC (EN-01-F22).
 #pragma once
 
 #include "processing/framework/run_record.h"

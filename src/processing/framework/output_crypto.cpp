@@ -1637,7 +1637,84 @@ private:
     }
 };
 
+/// Runs @p command capturing its first stdout line (bounded, one line).
+/// False when the command cannot be run or exits non-zero. Used ONLY by the
+/// diagnostic probe on a fixed command string — never on user input.
+bool runCommandCapturingFirstLine( const std::string &command, std::string *out )
+{
+#if defined( _WIN32 )
+    FILE *pipe = ::_popen( command.c_str(), "r" );
+#else
+    FILE *pipe = ::popen( command.c_str(), "r" );
+#endif
+    if ( pipe == nullptr )
+        return false;
+    std::string line;
+    int ch = 0;
+    while ( line.size() < 256 && ( ch = fgetc( pipe ) ) != EOF && ch != '\n' && ch != '\r' )
+        line.push_back( static_cast<char>( ch ) );
+    const int closed =
+#if defined( _WIN32 )
+        ::_pclose( pipe );
+#else
+        ::pclose( pipe );
+#endif
+    if ( closed != 0 )
+        return false;
+    *out = line;
+    return true;
+}
+
+/// The three executable next steps that ride every probe result and every
+/// BackendUnavailable failure hint (GOAL 05 / WP-A, D-6). Static text: no
+/// environment values, no user paths.
+void appendBackendNextSteps( CryptoBackendStatus &status )
+{
+    status.nextSteps = {
+        "install the system openssl tool (e.g. 'apt install openssl' on "
+        "Debian/Ubuntu, 'dnf install openssl' on Fedora, 'brew install "
+        "openssl' on macOS)",
+        "export without encryption instead: outputs export <project> "
+        "--dest=<dir> keeps the manifest verification chain",
+        "an in-process crypto backend is a pending maintainer decision — "
+        "see docs/security/export-encryption.md (backend facts table)",
+    };
+}
+
 } // namespace
+
+CryptoBackendStatus probeCryptoBackend( OutputCryptoBackend *backend )
+{
+    CryptoBackendStatus status;
+    if ( backend != nullptr )
+    {
+        // Custom backend: only its own availability answer exists.
+        status.backend = backend->name();
+        status.available = backend->available();
+        if ( !status.available )
+            status.missing = "cipher backend '" + status.backend + "' reported unavailable";
+        appendBackendNextSteps( status );
+        return status;
+    }
+
+    status.backend = OutputCrypto::kDefaultBackend;
+    // Fresh diagnostic probe (deliberately NOT the encrypt path's cached
+    // available()): the tool's own version line on stdout, stderr suppressed,
+    // is the only success signal — same rule as the encrypt path.
+    std::string version;
+    if ( runCommandCapturingFirstLine( "openssl version 2>/dev/null", &version ) )
+    {
+        status.available = true;
+        status.version = version;
+    }
+    else
+    {
+        status.missing =
+            "the system openssl tool was not found (looked for: 'openssl' on PATH)";
+    }
+    appendBackendNextSteps( status );
+    return status;
+}
 
 std::unique_ptr<OutputCryptoBackend> makeDefaultCryptoBackend()
 {

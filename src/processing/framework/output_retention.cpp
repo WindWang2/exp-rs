@@ -167,6 +167,72 @@ RetentionPlan evaluateRetention( const std::vector<OutputRecord> &records,
     return plan;
 }
 
+// ── Outputs phase-5 (WP D): structured evaluation output + since-last delta
+
+RetentionTempStats retentionTempStats( const RetentionPlan &plan )
+{
+    RetentionTempStats stats;
+    for ( const RetentionCandidate &candidate : plan.candidates )
+    {
+        if ( candidate.record.state != OutputState::Temp )
+            continue;
+        const long long bytes = candidate.record.sizeBytes > 0 ? candidate.record.sizeBytes : 0;
+        stats.tempCount++;
+        stats.tempBytes += bytes;
+        if ( candidate.action == RetentionAction::Purge )
+        {
+            stats.recoverableCount++;
+            stats.recoverableBytes += bytes;
+        }
+    }
+    return stats;
+}
+
+RetentionEvalDelta retentionEvalDelta( const std::vector<OutputRecord> &records,
+                                       const RetentionEvalState &state )
+{
+    RetentionEvalDelta delta;
+    delta.sinceMs = state.lastEvaluatedAtMs;
+    for ( const OutputRecord &record : records )
+    {
+        if ( record.state != OutputState::Temp )
+            continue;
+        // First evaluation (0) counts every temp record as new; afterwards
+        // the completedAt timestamp is the delta boundary.
+        if ( state.lastEvaluatedAtMs > 0 && record.completedAtMs <= state.lastEvaluatedAtMs )
+            continue;
+        delta.newTempCount++;
+        delta.newTempBytes += record.sizeBytes > 0 ? record.sizeBytes : 0;
+    }
+    return delta;
+}
+
+bool loadRetentionEvalState( const std::string &statePath, RetentionEvalState &out )
+{
+    out = RetentionEvalState{};
+    std::error_code ec;
+    if ( !fs::exists( sicnu::portable::pathFromUtf8( statePath ), ec ) )
+        return true; // missing = first evaluation, not malformed
+    try
+    {
+        std::string text;
+        std::string error;
+        if ( !sicnu::jsonio::readFileBounded( statePath, text, &error, 1 * 1024 * 1024 ) )
+            return false;
+        Json::Value parsed;
+        if ( !sicnu::jsonio::parseBounded( text, parsed, &error, 8, 1 * 1024 * 1024 ) )
+            return false;
+        if ( parsed["schema"].asString() != "sicnu.retention-eval-state/1" )
+            return false;
+        out.lastEvaluatedAtMs = parsed["lastEvaluatedAtMs"].asInt64();
+        return true;
+    }
+    catch ( ... )
+    {
+        return false;
+    }
+}
+
 // ── Phase-3 (WP C): archive / restore production actions ─────────────────
 
 namespace
@@ -389,6 +455,15 @@ bool saveArchiveLedger( const std::string &ledgerPath, const ArchiveLedger &ledg
 {
     std::string error;
     return writeJsonFileAtomically( ledgerPath, ledgerToJson( ledger ), &error );
+}
+
+bool saveRetentionEvalState( const std::string &statePath, const RetentionEvalState &state )
+{
+    Json::Value doc( Json::objectValue );
+    doc["schema"] = state.schema;
+    doc["lastEvaluatedAtMs"] = static_cast<Json::Int64>( state.lastEvaluatedAtMs );
+    std::string error;
+    return writeJsonFileAtomically( statePath, doc, &error );
 }
 
 namespace
