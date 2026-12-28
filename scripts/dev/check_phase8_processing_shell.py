@@ -10,10 +10,12 @@ Dependency-free Python 3 verifier for the Phase 8 componentization track:
   2. 100% source coverage (0 missing, 0 duplicated .cpp), 0 direct .cpp left on
      split parent libraries, POSITION_INDEPENDENT_CODE ON, configure-time
      isolation guards (processing stays GUI-free; shell sub-targets stay GUI),
-     no residual `target_sources(<parent> ...)` on split parents, and the
-     conditional target_sources / compile-definition migration points
-     (RV-2 P0-1/P1-1: SICNU_HAS_CLASSIFY/OBIA on the consuming sub-target;
-     SICNU_EMBED_PYTHON=1 on ALL shell sub-targets — main_window.h ODR).
+     no residual `target_sources(<parent> ...)` on split parents, and
+     TU-environment parity with the pre-split parents (compile_commands.json
+     was diffed against origin/master): the conditional target_sources, the
+     parent's CONDITIONAL links/defines looping over every shell sub-target
+     (teaching / classify / obia / SICNU_EMBED_PYTHON), and the SHARED
+     parent's `sicnu_processing_EXPORTS` define in the processing helper.
   3. cmake/SicnuDomains.cmake registration of the two new aggregate domain
      targets (domain_processing / domain_app_shell) alongside the 11 existing
      functional-domain targets.
@@ -58,6 +60,14 @@ SPLIT_SPECS: List[Dict[str, object]] = [
             "Sicnu::app",
         ],
         "configure_helper": "_sicnu_processing_configure_subtarget",
+        # TU-environment parity with the pre-split SHARED parent (verified by
+        # diffing compile_commands.json against origin/master): CMake defines
+        # <name>_EXPORTS for a SHARED library's own sources only; an OBJECT
+        # sub-target must carry it explicitly or framework/
+        # sicnu_processing_export.h compiles the API as dllimport (MSVC only).
+        "required_helper_facts": [
+            "sicnu_processing_EXPORTS",
+        ],
     },
     {
         "cmake": "src/app/CMakeLists.txt",
@@ -82,37 +92,34 @@ SPLIT_SPECS: List[Dict[str, object]] = [
             "qgis_gui",
         ],
         "configure_helper": "_sicnu_app_shell_configure_subtarget",
-        # Conditional source/define migration points (RV-2). Each needle must
-        # appear in the comment-stripped CMakeLists.
+        # Conditional source migration points: each needle must appear in the
+        # comment-stripped CMakeLists.
         "required_conditionals": [
             # unconditional anchor TU on core (durable-write authority)
-            "target_sources(rs_app_shell_core PRIVATE\n    durable_file_write.cpp",
+            "target_sources(rs_app_shell_core PRIVATE durable_file_write.cpp",
             # SICNU_EMBED_PYTHON: sources moved with the split
-            "target_sources(rs_app_shell_core PRIVATE\n        ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_console.cpp",
-            "target_sources(rs_app_shell_widgets PRIVATE\n        widgets/python_script_editor.cpp",
-            # RV-2 P1-1: main_window.h member layout macro must reach ALL 11
-            # sub-targets (ODR guard)
-            "target_compile_definitions(${_py_target} PRIVATE SICNU_EMBED_PYTHON=1)",
-            # RV-2 P0-1: classify/obia feature macros on the consuming target
-            "target_compile_definitions(rs_app_shell_core PRIVATE SICNU_HAS_CLASSIFY=1)",
-            "target_compile_definitions(rs_app_shell_core PRIVATE SICNU_HAS_OBIA=1)",
+            "target_sources(rs_app_shell_core PRIVATE ${CMAKE_SOURCE_DIR}/src/python/sicnu_python_console.cpp",
+            "target_sources(rs_app_shell_widgets PRIVATE widgets/python_script_editor.cpp",
             # classify adapters inside the guarded block
-            "target_sources(rs_app_shell_workbench PRIVATE\n        workbench/session_adapters.cpp",
+            "target_sources(rs_app_shell_workbench PRIVATE workbench/session_adapters.cpp",
         ],
-        # Sub-targets whose names must appear in the SICNU_EMBED_PYTHON
-        # foreach list (main_window.h ODR coverage).
-        "python_define_targets": [
-            "rs_app_shell_core",
-            "rs_app_shell_workbench",
-            "rs_app_shell_dialogs",
-            "rs_app_shell_maptools",
-            "rs_app_shell_widgets",
-            "rs_app_shell_shell",
-            "rs_app_shell_editing",
-            "rs_app_shell_workflow",
-            "rs_app_shell_pipeline",
-            "rs_app_shell_studio",
-            "rs_app_shell_teaching",
+        # TU-environment parity (verified by diffing compile_commands.json
+        # against origin/master): the parent's CONDITIONAL links/defines
+        # (teaching, classify, obia, SICNU_EMBED_PYTHON) reached every shell TU
+        # before the split. The helper only carries the unconditional list, so
+        # each conditional block must loop over the single sub-target list —
+        # a conditional include dir lost on the way (src/app/obia via
+        # qgis_app_obia) failed the first closing build. Every call below must
+        # sit inside a `foreach(_sub IN LISTS <list var>)` body.
+        "subtarget_list_var": "SICNU_RS_APP_SHELL_SUBTARGETS",
+        "subtarget_foreach_header": "foreach(_sub IN LISTS SICNU_RS_APP_SHELL_SUBTARGETS)",
+        "required_subtarget_calls": [
+            "target_link_libraries(${_sub} PRIVATE Sicnu::teaching)",
+            "target_compile_definitions(${_sub} PRIVATE SICNU_EMBED_PYTHON=1)",
+            "target_link_libraries(${_sub} PRIVATE qgis_app_classify)",
+            "target_compile_definitions(${_sub} PRIVATE SICNU_HAS_CLASSIFY=1)",
+            "target_link_libraries(${_sub} PRIVATE qgis_app_obia)",
+            "target_compile_definitions(${_sub} PRIVATE SICNU_HAS_OBIA=1)",
         ],
     },
 ]
@@ -276,31 +283,42 @@ def check_split_library(spec: Dict[str, object], errors: List[str]) -> Tuple[int
             f"{cmake_rel}: parent {parent} must not carry target_sources after the split"
         )
 
-    # Conditional source/define migration points (RV-2 P0-1/P1-1 regression
-    # guards): the gate only parsed add_library blocks before, which missed
-    # exactly the block class these bugs lived in.
+    # Conditional source migration points: the gate only parsed add_library
+    # blocks before, which missed exactly the block class these bugs lived in.
+    flat = " ".join(clean.split())
     for needle in spec.get("required_conditionals", []):  # type: ignore[union-attr]
-        if needle not in clean:
-            errors.append(f"{cmake_rel}: missing conditional wiring: {needle.splitlines()[0]}...")
-    py_targets = spec.get("python_define_targets")  # type: ignore[union-attr]
-    if py_targets:
-        fm = re.search(
-            r"foreach\(_py_target\s+([^)]*)\)\s*\n\s*target_compile_definitions\(\$\{_py_target\}"
-            r" PRIVATE SICNU_EMBED_PYTHON=1\)",
-            clean,
-        )
-        if fm is None:
-            errors.append(
-                f"{cmake_rel}: SICNU_EMBED_PYTHON define foreach over shell sub-targets missing"
-            )
+        if " ".join(needle.split()) not in flat:
+            errors.append(f"{cmake_rel}: missing conditional wiring: {needle[:70]}...")
+
+    # TU-environment parity with the pre-split parent (compile_commands.json
+    # diff against origin/master found every item below).
+    # (a) helper-level facts, e.g. the SHARED parent's <name>_EXPORTS define.
+    helper_name = str(spec["configure_helper"])
+    hm = re.search(rf"function\(\s*{re.escape(helper_name)}\s+(\w+)\s*\)(.*?)\nendfunction\(\)", clean, flags=re.DOTALL)
+    for fact in spec.get("required_helper_facts", []):  # type: ignore[union-attr]
+        if hm is None or fact not in hm.group(2):
+            errors.append(f"{cmake_rel}: {helper_name} must carry `{fact}` (parent TU-environment parity)")
+    # (b) the parent's CONDITIONAL links/defines must reach every sub-target
+    # through one foreach over the single sub-target list.
+    list_var = spec.get("subtarget_list_var")  # type: ignore[union-attr]
+    if list_var:
+        lm = re.search(rf"set\(\s*{re.escape(str(list_var))}\s+(.*?)\)", clean, flags=re.DOTALL)
+        if lm is None:
+            errors.append(f"{cmake_rel}: missing sub-target list set({list_var} ...)")
         else:
-            listed = fm.group(1).split()
-            for want in py_targets:  # type: ignore[union-attr]
-                if want not in listed:
-                    errors.append(
-                        f"{cmake_rel}: SICNU_EMBED_PYTHON define list misses {want} "
-                        "(main_window.h ODR guard)"
-                    )
+            listed = lm.group(1).split()
+            if sorted(listed) != sorted(subtargets):
+                errors.append(
+                    f"{cmake_rel}: set({list_var}) must list exactly the OBJECT sub-targets, got {listed}"
+                )
+        header = " ".join(str(spec["subtarget_foreach_header"]).split())  # type: ignore[union-attr]
+        segments = flat.split(header)[1:]  # text after each foreach header
+        for call in spec.get("required_subtarget_calls", []):  # type: ignore[union-attr]
+            if not any(call in seg for seg in segments):
+                errors.append(
+                    f"{cmake_rel}: `{call}` must sit inside a `{header}` body "
+                    "(conditional usage requirements reach every sub-target)"
+                )
 
     return len(subtargets), total_found
 

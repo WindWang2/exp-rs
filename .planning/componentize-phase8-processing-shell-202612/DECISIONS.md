@@ -142,3 +142,14 @@ providers 按家族拆（GOAL autonomy default 2）：四个目录即四个家�
 - 根因（读 oracle 实现，`tests/test_build_wiring_drift.cpp:2838-2849`）：规则 11 的"已链接"判定 = 内嵌目标链接闭包中某目标的 `sources` **逐字列有该 `.cpp`**。聚合父库列的是 `$<TARGET_OBJECTS:rs_processing_*>`，不含 `.cpp` 字面量，于是"链接 `sicnu_processing`"不被认可；而对象确实在父库归档中，真实链接无碍。这是 oracle 不追踪 `TARGET_OBJECTS` 的局限，master 上 Phase 5/6/7 的拆分已以同一方式挂红（基线输出里的 `rs_geospatial_foundation` 等）。
 - 备选：(a) 修 oracle 让 `source_owners` / 链接闭包识别 `$<TARGET_OBJECTS:>` 成员——正确根因修复，但 `tests/test_build_wiring_drift.cpp` 不在写入范围，且会改变既有门禁对其他阶段 offender 的判定；(b) 把 12 个内嵌目标改为链接子目标——需改 `tests/CMakeLists.txt`，超范围且大面积改动；(c) 改用 `target_link_libraries(父库 子目标)` 聚合代替 `$<TARGET_OBJECTS:>`——偏离 Phase 6/7 既定体例与门禁脚本断言，且与 GOAL gate 2 的父库形态要求冲突。**决策：维持拆分形态，按范围外发现披露**。
 - 披露承诺：PR_BODY 顶部把本项列入 pre-existing 红清单并写明"本 PR 使该 oracle 的规则 11 offender +51（假阳性类：内嵌目标链接聚合父库即可解析符号）"；在本地合入 #3003 的收尾完整构建后，显式构建这 12 个内嵌目标并记录 exit 0，作为"真实链接无碍"的证据（EVIDENCE §P7）。
+
+## D-17 拆分子目标的 TU 环境一致性（收尾完整构建暴露，编译命令系统 diff 修复）
+
+- 触发：D-14(d) 第一次收尾完整构建在打通 gui 墙后停于 `[378/8083]`——`rs_app_shell_core.dir/main_window_view.cpp.o`：`fatal error: rs_obia_main_window.h: 没有那个文件或目录`。
+- 根因：子目标 helper 只复制了父库的**无条件** `target_link_libraries`；master 上父库的**条件**链接（`if(TARGET qgis_app_obia/qgis_app_classify/Sicnu::teaching)`、`if(SICNU_EMBED_PYTHON)`）带来的 include 目录与宏对全部 shell TU 生效，拆分后没有随源迁移。RV-2 修 P0/P1 时采用"仅消费者"的最小集，是基于不完整的消费者分析——本应按"忠实恢复 master 的 TU 环境"处理。
+- 方法：不再逐个失败迭代，改为机械对比——在 origin/master 的探针 worktree configure 取 `compile_commands.json`，对父库名下的全部 508 个 TU（shell 248 + processing 260）逐个比较归一化后的 `-D / -I / -isystem / -include / -std` 集合。
+- diff 结果（修复前）：shell 全部 11 个子目标缺 `-I src/app/classification`、`src/app/obia`、`src/lab`；core 之外缺 `-D SICNU_HAS_CLASSIFY=1 / SICNU_HAS_OBIA=1`；processing 全部 10 个子目标缺 `-D sicnu_processing_EXPORTS`，OpenCV include 由 `-isystem` 退化为 `-I`。
+- **`sicnu_processing_EXPORTS` 是 Linux 上测不出的 P1**：`src/processing/framework/sicnu_processing_export.h` 以它决定 `SICNU_PROCESSING_EXPORT` 展开为 `dllexport` 还是 `dllimport`（仅 `_WIN32` 分支）。CMake 只在 SHARED 库编译自身源时定义它，OBJECT 子目标不带 → 3 个文件里的 API 声明会在 Windows 上被编译成 dllimport 后再定义（MSVC C2491）。Linux 上宏为空，`.so` 照常链接，故此前 WP B 的绿色链接并未覆盖此问题。
+- 修复：(a) `src/app/CMakeLists.txt` 新增单一事实源 `set(SICNU_RS_APP_SHELL_SUBTARGETS …)`，teaching / classify / obia 链接与 `SICNU_HAS_CLASSIFY/OBIA`、`SICNU_EMBED_PYTHON`（define + include 目录 + 链接）四个条件块全部 `foreach(_sub IN LISTS …)` 对 11 个子目标生效；(b) `_sicnu_processing_configure_subtarget` 显式 `target_compile_definitions(... sicnu_processing_EXPORTS)` 并把 OpenCV include 置为 `SYSTEM`。
+- 验证：修复后同一 diff 对 508 个 TU 的真差异为 **0**，仅剩两类良性项（各自 autogen include 目录互换——RV-B1 的设计结果；`SICNU_SOURCE_DIR` 的工作树绝对路径不同）。门禁脚本同步固化：子目标清单与规格逐一相等、四个条件块的调用必须位于 foreach 体内、helper 必须携带 `sicnu_processing_EXPORTS`。
+- 构建次数口径：D-14(d) 的收尾完整构建因本缺陷中断于 `[378/8083]`，修复后**在同一构建目录续跑**（不新增完整构建次数）。

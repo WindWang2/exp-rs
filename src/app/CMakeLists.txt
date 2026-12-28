@@ -690,9 +690,27 @@ add_library(rs_app_shell_teaching OBJECT
     teaching/status_badge.h
 )
 _sicnu_app_shell_configure_subtarget(rs_app_shell_teaching)
-if(TARGET Sicnu::teaching)
-    target_link_libraries(rs_app_shell_teaching PRIVATE Sicnu::teaching)
-endif()
+
+# Every rs_app_shell_* sub-target. The conditional blocks below (teaching /
+# classify / obia links, SICNU_EMBED_PYTHON) are applied to ALL of them: on the
+# pre-split shell those links and defines reached every shell TU, and the
+# sub-target helper only carries the parent's UNCONDITIONAL usage requirements
+# — a conditional include dir lost on the way (src/app/obia via qgis_app_obia)
+# is exactly how the first closing build failed. The list is also the gate's
+# single source of truth for "all 11 sub-targets see the same macros".
+set(SICNU_RS_APP_SHELL_SUBTARGETS
+    rs_app_shell_core
+    rs_app_shell_workbench
+    rs_app_shell_dialogs
+    rs_app_shell_maptools
+    rs_app_shell_widgets
+    rs_app_shell_shell
+    rs_app_shell_editing
+    rs_app_shell_workflow
+    rs_app_shell_pipeline
+    rs_app_shell_studio
+    rs_app_shell_teaching
+)
 
 # The desktop shell's translation units live in ONE static library
 # (sicnu_geo_rs_shell) that both the product executable and the
@@ -838,6 +856,11 @@ target_link_libraries(sicnu_geo_rs_shell PRIVATE
 )
 if(TARGET Sicnu::teaching)
     target_link_libraries(sicnu_geo_rs_shell PRIVATE Sicnu::teaching)
+    # Phase 8: Sicnu::teaching's interface include dirs (src/lab) reached
+    # every shell TU before the split — keep that for every sub-target.
+    foreach(_sub IN LISTS SICNU_RS_APP_SHELL_SUBTARGETS)
+        target_link_libraries(${_sub} PRIVATE Sicnu::teaching)
+    endforeach()
 endif()
 
 # Desktop shell embeds no QML; skip Qt's configure-time qmlimportscanner pass
@@ -939,26 +962,20 @@ if(SICNU_EMBED_PYTHON)
         widgets/python_script_editor.cpp
         widgets/python_script_editor.h
     )
-    # Phase 8 (RV-2 P1-1): SICNU_EMBED_PYTHON=1 guards five member
-    # declarations in main_window.h — every sub-target whose TUs include
-    # main_window.h must see the SAME macro value, or one static library
-    # ends up with two different QgisDesktopWindow layouts (ODR). On the
-    # pre-split shell the define reached every TU; keep that semantics by
-    # applying it to all rs_app_shell_* targets. Only core/widgets need the
-    # python include dirs / link closure (they own the console TUs).
-    foreach(_py_target rs_app_shell_core rs_app_shell_workbench rs_app_shell_dialogs
-            rs_app_shell_maptools rs_app_shell_widgets rs_app_shell_shell
-            rs_app_shell_editing rs_app_shell_workflow rs_app_shell_pipeline
-            rs_app_shell_studio rs_app_shell_teaching)
-        target_compile_definitions(${_py_target} PRIVATE SICNU_EMBED_PYTHON=1)
-    endforeach()
-    foreach(_py_target rs_app_shell_core rs_app_shell_widgets)
-        target_include_directories(${_py_target} PRIVATE
+    # Phase 8: on the pre-split shell the define, the python include dirs
+    # and the python link all reached EVERY shell TU. Keep exactly that on
+    # every sub-target: SICNU_EMBED_PYTHON=1 guards five member declarations
+    # in main_window.h (two macro values inside one static library = two
+    # QgisDesktopWindow layouts, an ODR violation — RV-2 P1-1), and any TU
+    # that includes a python header under the same ifdef needs the dirs.
+    foreach(_sub IN LISTS SICNU_RS_APP_SHELL_SUBTARGETS)
+        target_compile_definitions(${_sub} PRIVATE SICNU_EMBED_PYTHON=1)
+        target_include_directories(${_sub} PRIVATE
             ${CMAKE_SOURCE_DIR}/src/python
             ${CMAKE_SOURCE_DIR}/src/python/isolated
             ${CMAKE_SOURCE_DIR}/src/app/python
         )
-        target_link_libraries(${_py_target} PRIVATE Python::Python sicnu_python_isolated)
+        target_link_libraries(${_sub} PRIVATE Python::Python sicnu_python_isolated)
     endforeach()
 endif()
 
@@ -966,27 +983,34 @@ endif()
 # library was actually built (OpenCV ml component available).
 if(TARGET qgis_app_classify)
     target_link_libraries(sicnu_geo_rs_shell PRIVATE qgis_app_classify)
-    # Phase 8 (RV-2 P0-1): the consumers of SICNU_HAS_CLASSIFY
-    # (main_window_menus/view/workbench) compile inside rs_app_shell_core —
-    # the zero-source parent cannot carry the define anymore. The parent's
-    # inert copy stays for link-interface byte-compat.
-    target_compile_definitions(rs_app_shell_core PRIVATE SICNU_HAS_CLASSIFY=1)
     # Workbench 5.0 session adapter wraps the classification lab window.
     # Phase 8: the two TUs compile inside rs_app_shell_workbench (conditional
-    # target_sources moved with the split); the classify link stays here.
+    # target_sources moved with the split).
     target_sources(rs_app_shell_workbench PRIVATE
         workbench/session_adapters.cpp
         workbench/interactive_session.cpp
     )
-    target_link_libraries(rs_app_shell_workbench PRIVATE qgis_app_classify)
+    # Phase 8: the classify link (its src/app/classification include dir)
+    # and SICNU_HAS_CLASSIFY reached every shell TU before the split — the
+    # zero-source parent can no longer carry them, so apply both to every
+    # sub-target (RV-2 P0-1: the define must sit where the consumers compile).
+    foreach(_sub IN LISTS SICNU_RS_APP_SHELL_SUBTARGETS)
+        target_link_libraries(${_sub} PRIVATE qgis_app_classify)
+        target_compile_definitions(${_sub} PRIVATE SICNU_HAS_CLASSIFY=1)
+    endforeach()
 endif()
 
 # Phase 10B — OBIA Classification. Link only when the static library
 # was actually built (OpenCV ml component available).
 if(TARGET qgis_app_obia)
     target_link_libraries(sicnu_geo_rs_shell PRIVATE qgis_app_obia)
-    # Phase 8 (RV-2 P0-1): consumers (main_window_menus/view) are in core.
-    target_compile_definitions(rs_app_shell_core PRIVATE SICNU_HAS_OBIA=1)
+    # Phase 8: the obia link (src/app/obia — main_window_view.cpp includes
+    # rs_obia_main_window.h) and SICNU_HAS_OBIA reached every shell TU before
+    # the split; losing the include dir was the first closing-build failure.
+    foreach(_sub IN LISTS SICNU_RS_APP_SHELL_SUBTARGETS)
+        target_link_libraries(${_sub} PRIVATE qgis_app_obia)
+        target_compile_definitions(${_sub} PRIVATE SICNU_HAS_OBIA=1)
+    endforeach()
 endif()
 
 set_target_properties(sicnu_geo_rs PROPERTIES

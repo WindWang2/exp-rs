@@ -31,7 +31,20 @@ function(_sicnu_processing_configure_subtarget target_name)
     target_include_directories(${target_name} PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}
-        ${OpenCV_INCLUDE_DIRS}
+    )
+    # OpenCV arrives as a SYSTEM include on the parent (via the imported
+    # ${OpenCV_LIBRARIES} targets' interface); keep it SYSTEM here so the
+    # split does not turn OpenCV-header warnings on.
+    target_include_directories(${target_name} SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS})
+    target_compile_definitions(${target_name} PRIVATE
+        SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+        # CMake defines <name>_EXPORTS while compiling a SHARED library's own
+        # sources; an OBJECT sub-target is not SHARED, so the split must carry
+        # it explicitly. framework/sicnu_processing_export.h keys
+        # SICNU_PROCESSING_EXPORT on it: without the define the processing
+        # TUs compile their own API as dllimport (MSVC C2491 on Windows; a
+        # no-op on Linux, which is why a green Linux link cannot catch it).
+        sicnu_processing_EXPORTS
     )
     # Compile-time usage requirements mirror the parent library exactly so
     # every TU keeps the environment it was compiled with before the split.
@@ -61,9 +74,6 @@ function(_sicnu_processing_configure_subtarget target_name)
     else()
         target_link_libraries(${target_name} PRIVATE jsoncpp)
     endif()
-    target_compile_definitions(${target_name} PRIVATE
-        SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
-    )
     set_target_properties(${target_name} PROPERTIES
         POSITION_INDEPENDENT_CODE ON
     )
