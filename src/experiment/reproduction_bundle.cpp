@@ -744,10 +744,33 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
                         QStringLiteral( "cannot copy portable payload %1 into bundle" ).arg( cand.path ) );
                     continue;
                 }
+                // EN-27-F06: the source can change between the hash above
+                // and this copy (another writer), which would put bytes into
+                // the bundle that checksums.txt does not describe. Re-hash
+                // the COPY and pin the bundle to what it actually contains.
+                QString copyHashErr;
+                const QString copiedDigest = hashFileSha256( dstPath, &copyHashErr );
+                if ( copiedDigest.isEmpty() )
+                {
+                    report.warnings.append(
+                        QStringLiteral( "cannot verify copied payload %1: %2" )
+                            .arg( dstPath, copyHashErr ) );
+                    QFile::remove( dstPath );
+                    continue;
+                }
+                if ( copiedDigest != digest )
+                {
+                    report.warnings.append(
+                        QStringLiteral( "portable payload %1 changed during export;"
+                                        " the bundle pins the copied bytes" )
+                            .arg( cand.path ) );
+                }
                 copiedRelPaths.insert( relPath );
                 newlyCopiedRelPaths.append( relPath );
-                copiedBytes += sz;
-                payloadChecksums.append( digest + QStringLiteral( "  " ) + relPath );
+                // The budget and metadata pin the COPY (the source may have
+                // changed size mid-export — EN-27-F06).
+                copiedBytes += QFileInfo( dstPath ).size();
+                payloadChecksums.append( copiedDigest + QStringLiteral( "  " ) + relPath );
                 ++report.payloadFileCount;
                 ++report.fileCount;
             }
@@ -757,7 +780,11 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
             entry.insert( QStringLiteral( "original_path" ), cand.path );
             entry.insert( QStringLiteral( "bundle_path" ), relPath );
             entry.insert( QStringLiteral( "sha256" ), digest );
-            entry.insert( QStringLiteral( "size_bytes" ), sz );
+            // The metadata pins the copy's actual size (EN-27-F06).
+            entry.insert( QStringLiteral( "size_bytes" ),
+                          copiedRelPaths.contains( relPath )
+                              ? QFileInfo( dir.filePath( relPath ) ).size()
+                              : sz );
             portablePayloads.append( entry );
         }
 

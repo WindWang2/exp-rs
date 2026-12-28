@@ -314,3 +314,38 @@ R8 回归(本地 QT_QPA_PLATFORM=offscreen):
 - ./test_analysis_w2_r8 → All tests passed (27 assertions in 4 test cases)
 - ctest -R "test_experiment_|test_d19_benchmark|test_evidence_seam|test_lab_report|test_analysis_w2_r7|test_analysis_w2_r8|test_experiment_w2_r8|test_gcp_transformer|test_r27_t05_experiment_integrity|test_mission_timeline|test_agent_ops_benchmark" → 40/40 实测全绿(仅 test_experiment_studio_{core,dock}_NOT_BUILT 占位未运行,门控目标)
 - 构建事故披露:一次 ninja 在源已改后判"no work to do"(与 /xome 同族的配置扰动,时钟/依赖图错乱),测试暂打在旧目标上(F14 假通过/假崩溃);touch 源文件 + 强制重建后恢复,已在该轮测试中修正,不涉源码。
+
+### R9 (experiment 16 + study 2 + agent 6) — 逐条处置
+
+状态汇总:7 fixed / 16 already-fixed / 1 not-reproduced。
+
+| Item | 位置 | 状态 | 证据 |
+|---|---|---|---|
+| EN-27-F06 | reproduction_bundle.cpp portable copy | fixed | copy 后对**副本**重哈希(copiedDigest),checksums/元数据绑定实际复制的字节;哈希失败删副本;源在导出窗口内被改 → 命名警告;size_bytes/copiedBytes 取副本实测值 |
+| EN-27-F07 | reproduction_bundle_import.cpp:453 | fixed | twin 查找上限 10 → 1000(仅取 id 的索引扫描;>10 同指纹运行时第 11 个之后的 twin 不再漏判) |
+| EN-27-F08 | reproduction_bundle_import.cpp twin 比较 | fixed | 移除"无 result_fingerprint → twins.first() 幂等吞掉"分支:空指纹 bundle 只走指标比对面,证明相等才 already-present,否则安装为新 run(先警告说明降级) |
+| EN-27-F09 | experiment/repeat_execution.cpp:155-168 | already-fixed | 损坏/消失 twin 已区分并如实命名(#1333 item 11 注释在位),扫描上限触发时显式警告"further identity twins may exist beyond the scanned page";两类都不能背书 verdict |
+| EN-27-F10 | experiment/run_bridge.cpp handleExecutionEvent | fixed | m_experimentId 目标闸移入 QMutexLocker 之后(与 setTargetExperiment/ensureExperiment 同锁;旧顺序在并发解绑时可凭过期目标过闸) |
+| EN-27-F11 | run_bridge.cpp RunPins::fromJson legacy seed | fixed | 遗留数值 seed 须精确非负整数(floor==raw;"seed":1.5 不再截断为 1);test_experiment_w2_r9::EN-27-F11(1.5/-2 拒,7/seed_hex 正控) |
+| EN-27-F12 | replay_readiness.cpp addArtifactChecks | fixed | 未接线 artifactAvailable 钩子 → 存在性探降级为 Unknown(绝不 plain Ok;截断的产物无法凭存在性排除),BestEffort 天花板由既有 unknown 聚合保证 |
+| EN-27-F13 | run_recorder.cpp start | fixed | Running 写入失败 → Created 行按 markFailed 证据形状写 Failed墓碑(metrics.error: experiment.run_start_unpersisted + 原始消息),不遗留幽灵半记录;原始存储错误仍驱动返回值 |
+| EN-27-F15 | experiment_store.cpp promotion INSERT | fixed | 仅 SQLITE_CONSTRAINT(且非 CONSTRAINT_TRIGGER)报 promotion_conflict;IOERR/FULL/CORRUPT → experiment.store_write_failed + sqlite 消息(不再把磁盘满伪装成"内容冲突") |
+| EN-39-F02 | debugger/snapshot_builder.cpp:92-105 | already-fixed | 证据缺失(Absent)降级为快照可建+警告;其余失败(含损坏 checkpoint 的 kCodeMalformedEvidence)按 fail-closed 硬错误拒快照并携带完整 typed diagnostics——证据损失绝不静默 |
+| EN-39-F09 | capsule/capsule_diff.h 头注释 | fixed | 头文件身份段清单删去 software.revision、reported 段补 software,并注明与实现一致的 EN-39-F09 决策(平台事实=机器上下文非身份);test_experiment_w2_r9 source pin |
+| X-DATA-01-F05 | bridge/lab_report_writers.cpp:655-703 | already-fixed | R8 的 EN-26-F08 两阶段暂存+rename 即本条引用区域(全 sibling 先落盘验证后统一发布);test_lab_report 回归绿 |
+| X-DATA-01-F10 | reproduction_bundle_import.cpp:1088-1096 | already-fixed | renameReplaceQuiet 原子替换(in-code 注释已引 X-DATA-01-F10;remove-before-rename 已移除) |
+| X-DATA-01-F13 | experiment_store.cpp:165-185 | already-fixed | schema probe fail-closed(in-code 注释已引 X-DATA-01-F13;区分 fresh DB 与 probe 失败) |
+| X-DATA-01-F02 | study/bridge/study_execution_plane.cpp:153-166 | already-fixed | reservedStagedPathFor + renameReplaceQuiet(rename(2)/ReplaceFileW;旧目标在任何失败下幸存;in-code 注释描述了被替换的 remove-before-rename 危险) |
+| X-EN-02-F04 | study/study_spatial.cpp:69-75 | already-fixed | 双域比较(in-code 注释已引 X-EN-02-F04;floor 保证整性后直接 double 比较,无窄化) |
+| AG3-02-F02 | agent_ops/task_center_executor.cpp:253-264 | not-reproduced | 回退仅在上一轮询已观察到该 job 为 Succeeded 后触发;Clear Completed 只清除已完成行,job 引擎快照(Succeeded)与真值一致——回退答案与事实对齐,未发现错误路径 |
+| AG3-02-F10 | agent_ops/repair_approval.cpp:139-160 | already-fixed | OS 熵(getentropy/rand_s;in-code 注释已引 MinGW random_device 确定性 PRNG 问题) |
+| AG3-01-F05 | agent/harness/tool_shortlist.cpp:60-75 | already-fixed | 非 string tags 丢弃(in-code 注释:"an empty tag matches every tool downstream") |
+| AG3-01-F06 | agent/harness/context_checkpoint.cpp:462-476 | already-fixed | 嵌套字段类型闸(object path/string revision → stale-by-construction;in-code 注释在位) |
+| AG3-02-F03 | agent/spatial_tools/sample_tools.cpp:374-380 | already-fixed | fields[] 逐项 isString 闸 → typed INVALID_PARAMETER(in-code 注释在位) |
+| AG3-02-F07 | agent/widgets/download_center_widget.cpp:105-135 | already-fixed | 16 MiB 上限+entries 上限+QSaveFile 原子写(in-code 注释:"a corrupted/replaced/redirected file must not be slurped unbounded") |
+| AG3-02-F08 | agent/widgets/output_preview_widget.cpp:169-180 | already-fixed | 析构 drain 全部 QFutureWatcher(防退出时 libgdal 崩溃;in-code 注释引 exit-139 实例) |
+| AG3-02-F09 | agent/widgets/output_preview_widget.cpp:93-107 | already-fixed | 拉伸范围以 ±infinity 中性种子+有限值扫描(首像素 NaN/Inf 不再毒化;in-code 注释在位) |
+
+R9 回归(本地 QT_QPA_PLATFORM=offscreen):
+- ./tests/test_experiment_w2_r9 → All tests passed (27 assertions in 2 test cases)
+- ctest -R "test_experiment_|test_lab_report|test_w2_r6|test_dataset_w2_r7|test_analysis_w2_r7|test_dataset_w2_r8|test_experiment_w2_r8|test_analysis_w2_r8|test_experiment_w2_r9|test_d19|test_evidence_seam" → 43/43 实测全绿(仅 studio_core/foundry_chain/studio_dock 三个 _NOT_BUILT 门控占位)

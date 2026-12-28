@@ -26616,6 +26616,9 @@ sicnu_discover_tests(test_analysis_w2_r7 TIMEOUT 300)
 # wave-2 R8: benchmark comparability/seed/capsule guards + experiment pins.
 sicnu_add_test(test_experiment_w2_r8 TIMEOUT 300)
 target_link_libraries(test_experiment_w2_r8 PRIVATE Sicnu::experiment Sicnu::experiment_capsule Sicnu::dataset SQLite::SQLite3)
+# wave-2 R9: legacy-seed typing + export/import/replay/replay-store pins.
+sicnu_add_test(test_experiment_w2_r9 TIMEOUT 300)
+target_link_libraries(test_experiment_w2_r9 PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 # wave-2 R8: analysis numeric/JSON guards + source-contract pins.
 add_executable(test_analysis_w2_r8 test_analysis_w2_r8.cpp)
 target_link_libraries(test_analysis_w2_r8 PRIVATE
