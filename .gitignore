@@ -1069,3 +1069,7 @@ r6_dev.cmd
 !.planning/outputs-phase5-availability-and-restore-202612/
 .planning/outputs-phase5-availability-and-restore-202612/*
 !.planning/outputs-phase5-availability-and-restore-202612/*.md
+# pi-acceptance-partial-rows-202612 track planning notes (markdown only).
+!.planning/pi-acceptance-partial-rows-202612/
+.planning/pi-acceptance-partial-rows-202612/*
+!.planning/pi-acceptance-partial-rows-202612/*.md

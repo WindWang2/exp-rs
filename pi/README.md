@@ -4,7 +4,7 @@ This directory holds two integrations with the [Pi agent runtime](https://pi.dev
 (`@earendil-works/pi-coding-agent`). They are not interchangeable.
 
 1. **In-product copilot (vendored foundation).** The desktop Agent dock can
-   run a packaged Node process plus the locked Pi 1.10.0 SDK. The wrapper
+   run a packaged Node process plus the locked Pi 1.12.0 SDK. The wrapper
    lives in `product-runtime/`. Tools are admitted and executed only by the
    Qt `AgentToolHost` over the private `sicnu.pi/1` protocol. This path does
    **not** spawn `exp-rs --mcp`, does not embed the Pi terminal UI, and does
@@ -23,8 +23,8 @@ in-product runtime disables those built-ins (no Shell, arbitrary file I/O,
 arbitrary extensions, or Codemode). The external extension below still owns
 its own stdio transport so a standalone Pi CLI can drive exp-rs without
 relying on Pi's built-in MCP client — that ownership is what the drift guard
-(`test/no_drift.test.mjs`) and the per-release e2e pin (r40/r41/r42 are the
-frozen 1.7.0 / 1.8.0 / 1.10.0 records; r44 pins the current 1.11.0 CLI). Loading with an isolated
+(`test/no_drift.test.mjs`) and the per-release e2e pin (r40/r41/r42/r44 are the
+frozen 1.7.0 / 1.8.0 / 1.10.0 / 1.11.0 records; r46 pins the current 1.12.0 CLI). Loading with an isolated
 configuration directory (`PI_CODING_AGENT_DIR`, or the `--agent-dir`
 flag) keeps the CLI's settings, auth and sessions out of the user-level
 `~/.pi`; `docs/agent/pi-external-bridge.md` records the full contract. The
@@ -54,7 +54,7 @@ exp-rs --mcp (stdio JSON-RPC)   // separate process, not the GUI host
 # 1. Build exp-rs (desktop binary carries the MCP server)
 cmake --preset dev-default && cmake --build build-dev
 
-# 2. Load the extension in a standalone Pi CLI (1.10.0), isolated:
+# 2. Load the extension in a standalone Pi CLI (1.12.0), isolated:
 #    the agent dir keeps settings/auth/sessions out of the user ~/.pi
 pi --agent-dir "$PWD/.pi-exp-rs" -e pi/exp-rs-spatial.ts
 
@@ -163,13 +163,13 @@ stdio-unchanged (env unset), HTTP roundtrip + DELETE against a strict
 stand-in of the endpoint contract, the four failure semantics, and the real
 `--mcp-http 0` entry (honest skip when the binary is not built).
 
-### Compatibility with Pi 1.11.0 (GOAL 05 WP C)
+### Compatibility with Pi 1.12.0
 
 The bridge's test-time devDependency (`pi/package.json`) pins the standalone
-CLI exactly: `@earendil-works/pi-coding-agent@1.11.0` (npm registry
+CLI exactly: `@earendil-works/pi-coding-agent@1.12.0` (npm registry
 `dist-tags.latest` at track time, 2026-12-25; `dist.integrity`
-`sha512-fbrXgetaUwe5gn6rU4KUe5kzqZOzuupjmerbTNCa+0KPtkdJpVUkQEMC1WF93T1zT6qC+oOk961uUFKv24WbPA==`;
-`pi/package-lock.json` is committed so the closure cannot float). 1.11.0 is
+`sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ==`;
+`pi/package-lock.json` is committed so the closure cannot float). 1.12.0 is
 a source-compatible release for this extension:
 
 - the extension's single CLI API surface, the optional
@@ -177,9 +177,9 @@ a source-compatible release for this extension:
   chain keeps ≤1.9 CLIs skipping it silently);
 - the `--agent-dir` / `--mode json` / `-e` / `-p` CLI flags the e2e drives
   behave unchanged — `r40_c_agent_dir_isolation` and `r40_c_e2e_pi_1_7`
-  carry no version gate and run against 1.11.0 directly, green;
+  carry no version gate and run against 1.12.0 directly, green;
 - the pending-namespace lifecycle re-verifies end to end through
-  `r44_c_e2e_pi_1_11.test.mjs` (resolved + rejected outcomes) on the real
+  `r46_c_e2e_pi_1_12.test.mjs` (resolved + rejected outcomes) on the real
   CLI with an isolated `PI_CODING_AGENT_DIR`;
 - the drift guard (`no_drift.test.mjs`) and the parity/snapshot suites are
   source-pinned and stay green without changes.

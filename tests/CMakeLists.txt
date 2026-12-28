@@ -10763,6 +10763,30 @@ target_link_libraries(test_active_view_host_viewport PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
+# pi-acceptance-partial-rows-202612: direct regression for the visible-row
+# harness workaround — displayAsset itself must schedule the first render.
+qt_add_executable(test_active_view_host_refresh
+  test_active_view_host_refresh.cpp
+)
+target_link_libraries(test_active_view_host_refresh PRIVATE
+  Catch2::Catch2
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  Sicnu::qgis_display
+  GDAL::GDAL
+  test_fixture_app_shell
+  test_fixture_dialog
+)
+target_include_directories(test_active_view_host_refresh PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_active_view_host_refresh TEST_PREFIX "test_active_view_host_refresh::")
+
 qt_add_executable(test_workflow_session_controller
   test_workflow_session_controller.cpp
 )

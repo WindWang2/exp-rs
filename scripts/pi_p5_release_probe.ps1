@@ -13,7 +13,7 @@ process from docs/development/pi-product-agent/windows-packaging.md:
 
   1. Release build  — reuse -BuildDir when it already carries the packaging
      cache (Release / ENABLE_TESTS=OFF, per implementation-ledger); otherwise
-     configure+build the release-package preset once (<= 90 min budget).
+     configure+build the release-package preset once (host-adaptive 90-150 min budget).
   2. Staging        - scripts/stage_windows_application.ps1 -> PackageRoot + ZIP.
   3. Relocation     - copy ZIP to an out-of-repo path containing spaces and
      Chinese characters, expand it (<= 15 min budget).
@@ -169,6 +169,15 @@ if ($SelfTest) {
   if (-not $probeText.Contains('$script:RequiredScreenshotNames')) {
     $failures += 'delivery must enforce the exact four-way screenshot inventory'
   }
+  if (-not $probeText.Contains('function Get-BuildBudget') -or -not $probeText.Contains('BudgetMinutes = [Math]::Min(150, 90 + $extension)')) {
+    $failures += 'release build budget must be host-adaptive and hard-capped at 150 minutes'
+  }
+  if (-not $probeText.Contains('function Invoke-BudgetedBuild') -or -not $probeText.Contains('taskkill.exe /PID')) {
+    $failures += 'release build budget must be enforced by terminating the build process tree'
+  }
+  foreach ($field in @('budget_minutes', 'budget_extension_minutes', 'host_load1', 'host_mem_available_mb')) {
+    if (-not $probeText.Contains($field)) { $failures += "build budget report field missing: $field" }
+  }
   if ($failures.Count -gt 0) {
     Write-Host "P5 probe self-test FAILED:"
     foreach ($failure in $failures) { Write-Host ("  - {0}" -f $failure) }
@@ -263,6 +272,94 @@ function Assert-Budget {
   }
 }
 
+function ConvertTo-ReportPath {
+  param([string]$Path, [string]$RepoRoot)
+  $result = $Path -replace [regex]::Escape($RepoRoot), '<repo>'
+  if ($env:USERPROFILE) { $result = $result -replace [regex]::Escape($env:USERPROFILE), '<home>' }
+  return $result
+}
+
+function Invoke-BudgetedBuild {
+  param(
+    [string]$Cmake,
+    [string]$BuildDir,
+    [int]$BudgetMinutes,
+    [string]$LogPath,
+    [string]$RepoRoot
+  )
+  # Enforcement, not only reporting: cmake/msbuild run as a redirected child;
+  # at the deadline taskkill /T /F removes the process tree. Raw output stays
+  # in temporary files and only the deidentified union enters build-logs.
+  $token = [guid]::NewGuid().ToString('N')
+  $rawOut = Join-Path ([IO.Path]::GetTempPath()) ("pi-p5-build-out-{0}.log" -f $token)
+  $rawErr = Join-Path ([IO.Path]::GetTempPath()) ("pi-p5-build-err-{0}.log" -f $token)
+  $process = $null
+  try {
+    $argumentList = '--build "{0}" --target package -j 2' -f $BuildDir
+    $process = Start-Process -FilePath $Cmake -ArgumentList $argumentList -WorkingDirectory $RepoRoot `
+      -NoNewWindow -RedirectStandardOutput $rawOut -RedirectStandardError $rawErr -PassThru
+    $timeoutMs = [int]($BudgetMinutes * 60 * 1000)
+    $timedOut = -not $process.WaitForExit($timeoutMs)
+    if ($timedOut) {
+      & taskkill.exe /PID $process.Id /T /F 2>$null | Out-Null
+      $process.WaitForExit()
+    }
+    $exitCode = $process.ExitCode
+    $text = ''
+    foreach ($rawPath in @($rawOut, $rawErr)) {
+      if (Test-Path -LiteralPath $rawPath) { $text += (Get-Content -LiteralPath $rawPath -Raw) }
+    }
+    $text = $text -replace [regex]::Escape($RepoRoot), '<repo>'
+    if ($env:USERPROFILE) { $text = $text -replace [regex]::Escape($env:USERPROFILE), '<home>' }
+    if ($timedOut) {
+      $text += ("`n[probe] release build exceeded its {0} minute budget; process tree terminated`n" -f $BudgetMinutes)
+    }
+    $text | Set-Content -Encoding utf8 $LogPath
+    return [pscustomobject]@{ ExitCode = $exitCode; TimedOut = $timedOut }
+  }
+  finally {
+    foreach ($rawPath in @($rawOut, $rawErr)) { Remove-Item -LiteralPath $rawPath -Force -ErrorAction SilentlyContinue }
+    if ($process) { $process.Dispose() }
+  }
+}
+
+function Get-BuildBudget {
+  # Host-adaptive release-build budget shared in shape with the .sh form.
+  # Windows has no one-minute load-average counter, so measure total processor
+  # utilization across twelve five-second samples and express it as a load-1
+  # equivalent (cpuCount * usedFraction). The dominant constraint extends the
+  # 90-minute base budget; the result is hard-capped at 150 minutes.
+  $cpuCount = [Math]::Max(1, [Environment]::ProcessorCount)
+  $os = Get-CimInstance Win32_OperatingSystem
+  $memAvailableMb = [int][Math]::Floor($os.FreePhysicalMemory / 1024.0)
+  if ($IsWindows) {
+    $totalProcessorTime = 0.0
+    for ($sampleIndex = 0; $sampleIndex -lt 12; $sampleIndex++) {
+      $sample = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'"
+      $totalProcessorTime += [double]$sample.PercentProcessorTime
+      if ($sampleIndex -lt 11) { Start-Sleep -Seconds 5 }
+    }
+    $load1 = [math]::Round($cpuCount * ($totalProcessorTime / 12.0) / 100.0, 2)
+  }
+  elseif (Test-Path '/proc/loadavg') {
+    $load1 = [double]((Get-Content '/proc/loadavg' -TotalCount 1).Split(' ')[0])
+  }
+  else {
+    $load1 = 0.0
+  }
+  $loadExtension = [int][Math]::Min(60, [Math]::Ceiling([Math]::Max(0.0, $load1 / $cpuCount - 1.0) * 60.0))
+  $memoryExtension = [int][Math]::Min(60, [Math]::Ceiling([Math]::Max(0, 16384 - $memAvailableMb) / 1024.0 * 4.0))
+  $extension = [Math]::Max($loadExtension, $memoryExtension)
+  [pscustomobject]@{
+    BudgetMinutes = [Math]::Min(150, 90 + $extension)
+    BudgetBaseMinutes = 90
+    BudgetExtensionMinutes = $extension
+    HostLoad1 = $load1
+    HostCpuCount = $cpuCount
+    HostMemAvailableMb = $memAvailableMb
+  }
+}
+
 $report = New-Report -Status 'running' -Executed $true -Reason ''
 try {
   # ----------------------------------------------------------------- build --
@@ -272,8 +369,9 @@ try {
   $buildDirReport = $BuildDir -replace [regex]::Escape($repoRoot), '<repo>'
   $cacheFile = Join-Path $BuildDir 'CMakeCache.txt'
   $buildStarted = Get-Date
+  $buildBudget = Get-BuildBudget
   if ($SkipBuild -and (Test-Path $cacheFile)) {
-    Set-Step $Report 'build' @{ mode = 'reused'; build_dir = $buildDirReport; exit_code = 0 }
+    Set-Step $Report 'build' @{ mode = 'reused'; build_dir = $buildDirReport; budget_minutes = $buildBudget.BudgetMinutes; budget_base_minutes = $buildBudget.BudgetBaseMinutes; budget_extension_minutes = $buildBudget.BudgetExtensionMinutes; host_load1 = $buildBudget.HostLoad1; host_cpu_count = $buildBudget.HostCpuCount; host_mem_available_mb = $buildBudget.HostMemAvailableMb; exit_code = 0 }
   }
   else {
     Write-Host 'Configuring release-package preset (single full Release build of this track)...'
@@ -283,10 +381,12 @@ try {
       & $cmake --preset release-package 2>&1 | Tee-Object -FilePath (Join-Path $OutDir 'probe-build-configure.log')
     } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw "release-package configure failed with $LASTEXITCODE" }
-    & $cmake --build $BuildDir --target package -j 2 2>&1 | Tee-Object -FilePath (Join-Path $OutDir 'probe-build.log')
-    if ($LASTEXITCODE -ne 0) { throw "release-package build failed with $LASTEXITCODE" }
-    Assert-Budget $buildStarted 90 'Release build'
-    Set-Step $Report 'build' @{ mode = 'full'; build_dir = $buildDirReport; exit_code = 0 }
+    $buildResult = Invoke-BudgetedBuild -Cmake $cmake -BuildDir $BuildDir -BudgetMinutes ([int]$buildBudget.BudgetMinutes) `
+      -LogPath (Join-Path $OutDir 'probe-build.log') -RepoRoot $repoRoot
+    if ($buildResult.TimedOut) { throw "Release build exceeded its host-adaptive $($buildBudget.BudgetMinutes) minute budget; see probe-build.log" }
+    if ($buildResult.ExitCode -ne 0) { throw "release-package build failed with $($buildResult.ExitCode)" }
+    Assert-Budget $buildStarted ([int]$buildBudget.BudgetMinutes) 'Release build'
+    Set-Step $Report 'build' @{ mode = 'full'; build_dir = $buildDirReport; budget_minutes = $buildBudget.BudgetMinutes; budget_base_minutes = $buildBudget.BudgetBaseMinutes; budget_extension_minutes = $buildBudget.BudgetExtensionMinutes; host_load1 = $buildBudget.HostLoad1; host_cpu_count = $buildBudget.HostCpuCount; host_mem_available_mb = $buildBudget.HostMemAvailableMb; exit_code = 0 }
   }
   if (-not (Test-Path $cacheFile)) { throw "no CMakeCache.txt under $BuildDir; nothing to probe" }
   $cache = Get-Content $cacheFile -Raw
@@ -310,7 +410,7 @@ try {
   if (-not (Test-Path $zipPath)) { throw "expected release ZIP was not created at $zipPath" }
   Set-Step $Report 'staging' @{
     exit_code = 0
-    zip = $zipPath
+    zip = (ConvertTo-ReportPath $zipPath $repoRoot)
     sha256_sidecar = (Test-Path "$zipPath.sha256")
     zip_bytes = (Get-Item $zipPath).Length
   }
@@ -471,7 +571,7 @@ try {
   if ($produced.Count -ne $script:RequiredScreenshotNames.Count) {
     throw "delivery produced unexpected screenshots beyond the four-way inventory: $($produced -join ', ')"
   }
-  $Report.screenshots = @($script:RequiredScreenshotNames | ForEach-Object { (Join-Path $langOut $_) })
+  $Report.screenshots = @($script:RequiredScreenshotNames | ForEach-Object { ConvertTo-ReportPath (Join-Path $langOut $_) $repoRoot })
 
   # ------------------------------------------------------------ visible rows --
   # The four-way harness proves result card + asset + mask oracle and the
@@ -531,13 +631,13 @@ try {
     if ($producedVisible.Count -ne $script:VisibleScreenshotNames.Count) {
       throw "visible rows produced unexpected screenshots beyond the inventory: $($producedVisible -join ', ')"
     }
-    $Report.screenshots = @($Report.screenshots) + @($script:VisibleScreenshotNames | ForEach-Object { (Join-Path $visibleOut $_) })
+    $Report.screenshots = @($Report.screenshots) + @($script:VisibleScreenshotNames | ForEach-Object { ConvertTo-ReportPath (Join-Path $visibleOut $_) $repoRoot })
   }
   Set-Step $Report 'visible_rows' @{
     harness = $script:VisibleHarnessFullName
     exit_code = $visibleExit
     languages = @('en', 'zh_CN')
-    evidence_dir = $visibleOut
+    evidence_dir = (ConvertTo-ReportPath $visibleOut $repoRoot)
   }
 
   # --------------------------------------------------------- acceptance rows --
