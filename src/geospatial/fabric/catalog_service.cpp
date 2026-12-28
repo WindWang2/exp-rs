@@ -749,6 +749,16 @@ CatalogService openCatalogService( const std::string &root, const CatalogService
         const std::string baseDirectory = VSIDirectoryOf( document );
         for ( const std::string &href : itemLinks )
         {
+          // EN-16-F12: one catalog document can declare far more item links
+          // than localMaxFiles — the while loop only checks the cap between
+          // documents, so the single-document fan-out needs its own bound
+          // (same discipline as the plain walk's per-entry cap below).
+          if ( static_cast<int>( service.mLocal->itemFiles.size() ) >= options.localMaxFiles )
+          {
+            ++service.mLocal->skippedFiles;
+            service.mLocal->walkTruncated = true;
+            break;
+          }
           const ResourceUri resolved = ResourceUri::resolveAgainst( baseDirectory, href );
           if ( resolved.kind == ResourceKind::LocalFile )
           {
@@ -1175,6 +1185,11 @@ CatalogService::SearchAllResult CatalogService::searchAll( const CatalogQuery &q
     result.unresolvable += page.unresolvable;
     if ( page.truncatedByCap )
       result.truncatedByCap = true;
+    // EN-16-F23: page walk-health counters are cumulative service totals,
+    // so the latest page carries the honest running totals — propagate them
+    // instead of letting a partially corrupt catalog look like clean success.
+    result.skippedFiles = page.skippedFiles;
+    result.unreadableFiles = page.unreadableFiles;
     if ( maxReached || !page.next.hasMore )
       return result;
     // R15-B (B05): a remote origin whose rel=next repeats (self-loop or

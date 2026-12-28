@@ -143,6 +143,19 @@ CogPresetResult cogPresetOptions( CogPreset preset, const std::string &expectedD
 
 CogPresetResult cogPresetOptionsForJson( const Json::Value &presetSpec, const std::string &expectedDtypeName )
 {
+  // EN-37-F02: any caller/plugin can hand us object/array/number/null; a bare
+  // asString() would throw a raw Json::LogicError outside the GeoError
+  // channel, so funnel the type violation through InvalidArgument instead.
+  if ( !presetSpec.isString() )
+  {
+    Json::Value details;
+    details["expected"] = "string preset name";
+    details["received_type"] = presetSpec.isObject()   ? "object"
+                              : presetSpec.isArray()   ? "array"
+                              : presetSpec.isNumeric() ? "number"
+                                                       : "null";
+    throw GeoError( ErrorCode::InvalidArgument, "COG preset spec must be a string preset name", details );
+  }
   const std::string name = presetSpec.asString();
   if ( name == cogPresetName( CogPreset::LosslessScientific ) )
     return cogPresetOptions( CogPreset::LosslessScientific, expectedDtypeName );

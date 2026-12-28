@@ -78,6 +78,35 @@ TEST_CASE( "COG presets refuse lossy or semantically wrong combinations", "[io][
   CHECK( predictor2 );
 }
 
+TEST_CASE( "cogPresetOptionsForJson rejects non-string preset specs via GeoError", "[io][cog][presets]" )
+{
+  // EN-37-F02: object/array/number/null specs must surface as GeoError
+  // (invalid_argument), never as a raw Json::LogicError escaping the channel.
+  const char *jsonSpecs[] = { "{\"preset\": \"sar\"}", "[\"sar\"]", "42", "null" };
+  for ( const char *spec : jsonSpecs )
+  {
+    Json::Value parsed;
+    Json::Reader reader;
+    REQUIRE( reader.parse( spec, parsed ) );
+    try
+    {
+      sicnu::geo::cogPresetOptionsForJson( parsed, "Byte" );
+      FAIL( "expected GeoError for spec: " << spec );
+    }
+    catch ( const sicnu::geo::GeoError &error )
+    {
+      CHECK( error.code() == sicnu::geo::ErrorCode::InvalidArgument );
+    }
+  }
+
+  // A well-formed string spec still resolves.
+  Json::Value parsed;
+  Json::Reader reader;
+  REQUIRE( reader.parse( "\"lossless_scientific\"", parsed ) );
+  const sicnu::geo::CogPresetResult result = sicnu::geo::cogPresetOptionsForJson( parsed, "Byte" );
+  CHECK( result.creationOptions.size() >= 5 );
+}
+
 TEST_CASE( "validator accepts produced COGs and rejects untiled GeoTIFFs", "[io][cog][validator]" )
 {
   const std::string dir = scratch( "validate" );

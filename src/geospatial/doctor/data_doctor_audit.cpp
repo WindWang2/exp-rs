@@ -4,6 +4,9 @@
 
 #include "geospatial/doctor/data_doctor_audit.h"
 
+#include "geospatial/util/url_redaction.h"
+#include "platform/portable.h"
+
 #include <chrono>
 #include <fstream>
 
@@ -29,7 +32,9 @@ Json::Value doctorAuditRecordToJson( const DoctorAuditRecord &record )
   json["submittedAt"] = static_cast<Json::Int64>(
     record.submittedAtEpochMs > 0 ? record.submittedAtEpochMs : nowEpochMs() );
   json["operator"] = record.operatorId;
-  json["path"] = record.path;
+  // EN-16-F20: audit records can carry remote locators; userinfo and
+  // credential-shaped query values must not persist into the audit trail.
+  json["path"] = sicnu::url::redact( record.path );
   json["source"] = record.source;
   return json;
 }
@@ -38,7 +43,10 @@ bool appendDoctorAuditRecord( const std::string &auditFilePath, const DoctorAudi
 {
   if ( auditFilePath.empty() )
     return false;
-  std::ofstream out( auditFilePath, std::ios::app );
+  // EN-16-F02: open through the filesystem path encoding policy — a narrow
+  // std::ofstream would route a non-ASCII AppData path through the ANSI
+  // codepage on Windows and misplace the audit record.
+  std::ofstream out( sicnu::portable::pathFromUtf8( auditFilePath ), std::ios::app );
   if ( !out.is_open() )
     return false;
   const Json::Value json = doctorAuditRecordToJson( record );
