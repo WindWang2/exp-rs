@@ -254,6 +254,11 @@ bool percentileThreshold(const float *values, size_t count, float percentile, fl
     if (finite.empty())
         return false;
 
+    // EN-01-F11: std::clamp passes NaN through (both comparisons are false),
+    // and the rank below would then convert NaN to size_t — UB. A percentile
+    // outside the domain carries no threshold meaning: refuse it.
+    if (!std::isfinite(percentile))
+        return false;
     const double p = std::clamp(static_cast<double>(percentile), 0.0, 100.0);
     std::sort(finite.begin(), finite.end());
     // nearest-rank index; p == 0.0 must yield the minimum (index 0), not a
@@ -1193,6 +1198,10 @@ bool irMadChange(const float *const *beforeBands, const float *const *afterBands
 
     if ( A_final.empty() || B_final.empty() || varMad_final.empty() || meanX_final.empty() || meanY_final.empty() )
     {
+        // EN-01-F12: every other failure path fills outChiSquare with NaN
+        // before returning — leaving the caller's buffer untouched here made
+        // stale memory readable as chi-square values on a refused run.
+        std::fill_n( outChiSquare, pixels, std::numeric_limits<float>::quiet_NaN() );
         SICNU_LOG_ERROR( SicnuLogTags::Algorithms, "IR-MAD failed: degenerate weights or empty transformation matrix" );
         if ( errorMessage )
             *errorMessage = QStringLiteral( "IR-MAD failed: degenerate weights or empty transformation matrix" );

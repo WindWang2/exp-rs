@@ -316,3 +316,82 @@ TEST_CASE( "NormalBayes ridge survives a singular class covariance", "[d15][clas
   REQUIRE( nb->predictOne( atOrigin ) == 0 );
   REQUIRE( nb->predictOne( atFour ) == 1 );
 }
+
+TEST_CASE( "Non-finite features leave every model untrained (EN-01-F14)", "[d15][classifier]" )
+{
+  ClassifierHyperparameters p;
+  std::vector<float> x = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f };
+  x[3] = std::numeric_limits<float>::quiet_NaN();
+  std::vector<int> labels = { 0, 0, 1 };
+  for ( const auto algo : { ClassifierAlgorithm::RandomForest, ClassifierAlgorithm::SupportVectorMachine,
+                            ClassifierAlgorithm::KMeans, ClassifierAlgorithm::Isodata,
+                            ClassifierAlgorithm::NormalBayes } )
+  {
+    auto m = ClassifierEngine::create( algo, p );
+    m->fit( x, labels, 3, 2 );
+    INFO( "algo " << static_cast<int>( algo ) );
+    CHECK_FALSE( m->isTrained() );
+    const std::vector<float> probe = { 1.0f, 2.0f };
+    CHECK( m->predictOne( probe ) == -1 );
+  }
+}
+
+TEST_CASE( "SVM refuses non-finite or non-positive hyperparameters (EN-01-F14)", "[d15][classifier]" )
+{
+  std::vector<float> x = { 0.0f, 0.0f, 1.0f, 1.0f, 5.0f, 5.0f, 6.0f, 6.0f };
+  std::vector<int> labels = { 0, 0, 1, 1 };
+
+  ClassifierHyperparameters nanC;
+  nanC.svmC = std::numeric_limits<double>::quiet_NaN();
+  auto svmNanC = ClassifierEngine::create( ClassifierAlgorithm::SupportVectorMachine, nanC );
+  svmNanC->fit( x, labels, 4, 2 );
+  CHECK_FALSE( svmNanC->isTrained() );
+
+  ClassifierHyperparameters infGamma;
+  infGamma.svmGamma = std::numeric_limits<double>::infinity();
+  auto svmInfGamma = ClassifierEngine::create( ClassifierAlgorithm::SupportVectorMachine, infGamma );
+  svmInfGamma->fit( x, labels, 4, 2 );
+  CHECK_FALSE( svmInfGamma->isTrained() );
+
+  ClassifierHyperparameters negativeC;
+  negativeC.svmC = -1.0;
+  auto svmNegC = ClassifierEngine::create( ClassifierAlgorithm::SupportVectorMachine, negativeC );
+  svmNegC->fit( x, labels, 4, 2 );
+  CHECK_FALSE( svmNegC->isTrained() );
+}
+
+TEST_CASE( "A refused predictBatch writes the -1 sentinel everywhere (EN-01-F13)", "[d15][classifier]" )
+{
+  ClassifierHyperparameters p;
+  auto kmeans = ClassifierEngine::create( ClassifierAlgorithm::KMeans, p );
+  std::vector<float> x( 20 );
+  for ( size_t i = 0; i < 20; ++i )
+    x[i] = static_cast<float>( i );
+  kmeans->fit( x, {}, 10, 2 );
+  REQUIRE( kmeans->isTrained() );
+
+  // A well-formed batch writes real labels.
+  std::vector<int> okBatch( 10, 7 );
+  kmeans->predictBatch( x, okBatch, 10, 2 );
+  for ( int v : okBatch )
+    CHECK( v != -1 );
+
+  // Dimension mismatch: the old guard returned without writing, leaving the
+  // caller's stale values readable as class labels.
+  std::vector<int> out( 2, 7 );
+  kmeans->predictBatch( x, out, 2, 3 );
+  for ( int v : out )
+    CHECK( v == -1 );
+
+  // Short input span (n*d exceeds what the span holds).
+  std::fill( out.begin(), out.end(), 7 );
+  kmeans->predictBatch( x, out, 6, 4 ); // 6*4 = 24 > 20 available
+  for ( int v : out )
+    CHECK( v == -1 );
+
+  // Short out span (n exceeds what out holds).
+  std::fill( out.begin(), out.end(), 7 );
+  kmeans->predictBatch( x, out, 10, 2 );
+  for ( int v : out )
+    CHECK( v == -1 );
+}
