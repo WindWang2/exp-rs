@@ -257,6 +257,12 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 - **`bash scripts/local-gate.sh --fast` 重跑** → **exit 0**，7 步全 PASS（`[gate] exit=0 (0 all passed / 1 failures / 2 usage)` 为脚本自身的退出码文档行，非失败）。ctest 步选中的 run-record/history/theme-selector 族 PASS；node 套件 PASS；words（不可判定词）PASS；**github（`.github/**` 对 origin/master 零 diff）PASS**。
 - `.github` 零 diff 独立复核：`git diff --name-only origin/master -- .github` → 无输出。
 
+## Phase 7 — push + PR（runbook 步 7–8）
+
+- `git push -u origin zcode/foundation-residual-red-zero-202612` → **PUSH_EXIT=0**（`* [new branch]`，无 hook/BLOCKED 字样，无需重试）。
+- `gh pr create --repo WindWang2/exp-rs --base master --head zcode/foundation-residual-red-zero-202612 --title "test: 全量套件残余清零 —— 5 个基线红目标、3 条范围外 P1（嵌入 Python 构建线等）与 lab14 配方 preflight" --body-file .planning/…/PR_BODY.md` → **PRCREATE_EXIT=0** → **https://github.com/WindWang2/exp-rs/pull/3016**。未合并；未读取任何 PR 检查状态（No-CI 硬规则，PR 创建后亦未回头读）。
+- 终态：11 个提交（`b5abf72570` GOAL 首提交 → `73128be24c`）；#3003 的 5 个本地解锁文件留在工作区未入库（`git status` 恒为该 5 文件）；若 #3003 先合入则 `git restore` 丢弃。
+
 ## 预算记录
 
 | 阶段 | 时钟 | 说明 |
