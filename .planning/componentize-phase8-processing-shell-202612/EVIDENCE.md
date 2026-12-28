@@ -90,6 +90,46 @@
 - `docs/architecture/module-map.md`：`python3 scripts/dev/modules.py graph --format markdown > docs/architecture/module-map.md` 再生成（diff 仅 processing/app_shell 两行模块表更新，新 targets 全部入表）。
 - `docs/repo-layout.md`：Modules 节追加 Phase 8 拆分说明三句。
 
+## P4 / WP D — 裁剪配置本机验证
+
+### headless_science（display OFF；声称域 = foundation / raster_base / vector_base / preprocess / classification / spatial_analysis / extensions + 无头切片）
+
+- Configure（独立构建目录，replicate linux-dev 缓存变量 + profile，见 D-04）：
+  ```
+  cmake -S <worktree> -B /var/tmp/exp-rs-phase8-cropped-headless_science -G Ninja \
+    -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS_DEBUG=-g1 -DCMAKE_CXX_FLAGS_DEBUG=-g1 \
+    -DENABLE_TESTS=ON -DENABLE_LOCAL_BUILD_SHORTCUTS=ON \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DEXP_RS_DOMAIN_PROFILE=headless_science
+  ```
+  → **exit 0**（45.3s）。
+- 构建声称的无头域切片：`flock /tmp/exp-rs-phase8-build.lock cmake --build <dir> --target domain_foundation domain_headless_all domain_processing -j2` → **exit 0**；**2097 步**；产物（构建后新增 .o/.a/.so）= **1987** 个；关键产物 `src/processing/libsicnu_processing.so`（拆分后的 SHARED 父库在裁剪配置下链接成功）+ `src/operators/libsicnu_operators.so`。
+- Profile 产物横幅：`sicnu-feature-flags.json` → `"profile": "headless_science", "display": false`（其余 true）。
+- domain_display 未构建（display OFF 属 profile 语义 + qgis_gui 既有红墙双因）——按 D-10 记录。
+
+### raster_only（vector_base / classification / spatial_analysis / extensions OFF；display / raster_base / preprocess ON）
+
+- Configure（独立构建目录；命令同上，`-DEXP_RS_DOMAIN_PROFILE=raster_only`，目录 `/var/tmp/exp-rs-phase8-cropped-raster_only`）→ **exit 0**（58.2s）。
+- Profile 产物横幅：`sicnu-feature-flags.json` → `"profile": "raster_only"`，`vector_base=false, classification=false, spatial_analysis=false, extension=false`。
+- 四个域目标合建：`cmake --build <dir> --target domain_foundation domain_raster_base domain_preprocess domain_processing -j2` → **exit 1**，停在 `[3310/3900]`，此前已产出 2651 个 .o/.a/.so。失败原文（唯一失败步）：
+  ```
+  FAILED: src/gui/libqgis_gui.so.1.0.0
+  multiple definition of `QgsDockBrowserTreeView::qt_metacast(char const*)';
+    .../rs_gui_layertree_browser.dir/rs_gui_layertree_browser_autogen/mocs_compilation.cpp.o: .../moc_qgsbrowserdockwidget_p.cpp:408: first defined here
+  multiple definition of `QgsFeatureFilterWidget::qt_metacast(char const*)';   (rs_gui_attributetable_forms)
+  multiple definition of `QgsBrowserPropertiesWrapLabel::staticMetaObject';   (rs_gui_layertree_browser)
+  ninja: build stopped: subcommand failed.
+  ```
+  根因 = D-10 的既有红墙（Phase 7 的 qgis_gui 父库孤儿头路由，`src/gui`，本 track 未触碰）。拉入路径：`domain_preprocess` 成员 `rs_georef_core` / `rs_georef_canvas_tools` / `rs_georef_ui` / `qgis_app_georef` 的 target 级排序依赖 `libqgis_gui.so`（`ninja -t inputs` 各含 2 处引用）。
+- 拆分取证（把可建与被挡部分分开）：
+  - `--target domain_foundation domain_raster_base domain_processing` → **exit 0**；10 个 `rs_processing_*` 的 .o 计数 31/75/23/18/7/7/28/32/37/2 = **260**（与 full 配置逐一相同）；`libsicnu_processing.so` 45,402,200 B、`libsicnu_operators.so` 61,806,648 B 均在裁剪配置下链接成功。
+  - `domain_preprocess` 的无 gui 成员 `--target rs_analysis_georef rs_operators_preprocess rs_operators_sar sicnu_spectral_analysis` → **exit 0**。
+  - `domain_preprocess` 的 4 个 GUI 成员与 `domain_display`（raster_only 声称 `display=true`）被既有红墙阻断 → 标 **`pre-existing-cropped-break`（根因 = D-10 `pre-existing-full-break`）**，不归因本 track 拆分。
+- 结论：raster_only 配置下，本 track 新增的 `domain_processing` 及其 260 个 TU 全部构建通过；该 profile 声称的域中，凡不依赖 `qgis_gui` 的切片全部 exit 0；依赖 `qgis_gui` 的切片因 master 既有红墙不可建（与 full 配置同墙）。
+
+### 裁剪相关 ctest 面（gate 4 的 ctest 子句）
+
+- `QT_QPA_PLATFORM=offscreen ctest -R '^module_registry$' -j1` → **Failed（pre-existing）**：该测试即 `modules.py check --build-dir <build> --json` 的包装（tests/CMakeLists.txt:26236-26240），失败根因 = D-03 的 108 个基线未登记目标，与本 track 无关（问题集 delta=0）。同理 `include_root_policy`（check_includes.py 包装）亦基线即红。两者在 PR_BODY 顶部披露清单内。
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | 级别 | 发现 | 证据 | 处置 |

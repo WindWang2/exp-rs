@@ -101,8 +101,29 @@ providers 按家族拆（GOAL autonomy default 2）：四个目录即四个家�
 
 - 事实（基线 probe worktree 实测，证据 → EVIDENCE §P5 表）：`check_includes.py` 基线 exit **1**（`cross_module_private_includes=285`，代表违规 `src/agent/harness/tool_shortlist.cpp:6 → spatial_tool.h (processing private)`；分支违规集逐项相同，仅 coverage 归因计数微移）；`check_module_includes.py --build <dir>` 的 duplicate-compiled 项基线即为红等价（`platform/digest.cpp` 双目标 `['sicnu_processing','sicnu_platform']`，分支为 `['rs_processing_framework','sicnu_platform']`——同名重复、参与者改名，delta=0）。裸跑形态 `check_module_includes.py` 基线/分支均 exit 0。
 - 处置（与 D-03 同机制）：不修（修复涉及 platform 文件所有权 / agent 头归位，超写入范围）；PR_BODY 顶部披露扩展为三个 pre-existing 红门禁（modules.py check、check_includes.py、check_module_includes --build 的重复编译项），统一标注 `P1 (out of scope, pre-existing)`；本 track 承诺三者 problem/violation 集 delta=0 且有快照/探针证据。
+- ctest 包装面：`module_registry`（= modules.py check 包装，tests/CMakeLists.txt:26236）与 `include_root_policy`（= check_includes.py 包装）这两个 ctest 因此同样基线即红——GOAL gate 4 的 "ctest -R '^module_registry$' → 100% passed" 子句按字面在基线不可达，属同一 pre-existing 披露范畴（实测 Failed，EVIDENCE §WP-D ctest 面）。
 
 ## D-12 文档事实修正（子代理 #3 P2-3）
 
 - D-02/D-05 原表述"teaching/ 整组本来就是条件 target_sources"不准确：master 的 `target_sources(sicnu_geo_rs_shell PRIVATE teaching/…)` 为**无条件**块（src/app/CMakeLists.txt:662），仅 Sicnu::teaching 的链接行带 `if(TARGET)` 守卫；且 root CMakeLists.txt:943 无条件 `add_subdirectory(src/teaching)` → `Sicnu::teaching` 在任何 configure 下都存在。提交代码与此事实一致（`rs_app_shell_teaching` 无条件定义 + 无条件 `target_link_libraries(... Sicnu::teaching)`），PR_BODY 表述正确，仅决策文档措辞在此更正。
 
+
+## D-13 收尾时的开放 PR 复核（Phase 0 时 2 个 → 收尾时 13 个）
+
+- 复核命令：`gh pr list --state open --limit 100 --json number,title,headRefName,files` + 对写入范围的程序化比对。
+- 新增重叠：
+  - **#3005**（processing-w1 源码 bug 批次，27 文件）触及 `src/processing/CMakeLists.txt`。取 diff 核对：两个 hunk 均为**纯注释**（`sicnu_run_history_core` 的 "Qt-free" 措辞更正，位于我逐字保留的块内），与拆分正交；不覆盖 Mission（源码修复，非组件化）。处置："重叠文件让位"按 hunk 语义落地——rebase 时其注释改动在其区域内生效，我的拆分改动在其余区域保留；若产生文本冲突按 resolving-merge-conflicts skill 处理。
+  - `.gitignore`：#3014/#3013/#3009/#3002 均为各 track 在文件尾部追加白名单（append-only 约定）。先合入者占据尾部，后合入者 rebase 时为尾部平凡冲突，按"后合入的一方只做追加"解决。
+  - `cmake/modules.json`、`scripts/dev/README.md`、`docs/architecture/module-map.md`、`docs/repo-layout.md`：仅 #3002（D-01 已处置）。
+- 其余 10 个 PR（#3004/#3006–#3014）与本 track 写入范围零重叠。
+- Mission 覆盖：13 个 PR 均 <50%，继续。
+
+## D-14 收尾完整构建的取证形态（既有红墙下的证据最大化）
+
+- 事实：(a) master 现状完整构建在 `libqgis_gui.so` 链接处确定性失败（基线 + WP B/C 期间共复现 3 次，master SHA 未变）；(b) 11 个 `rs_app_shell_*` 子目标与 `sicnu_geo_rs_shell.a` 因 target 级排序依赖从未被编译/链接——这是本 track 最大的证据盲区（子代理 #2 的 P0 恰好位于该盲区）；(c) `local-gate.sh --fast` 的受影响目标（`test_run_history_dialog` / `sicnu_geo_rs_cli` / `surface_mcp_host` / `test_theme_selector_parity`）均经 GUI 链接，同样被墙挡住；(d) 开放热修 **#3003**（5 文件：`src/gui/CMakeLists.txt` 的孤儿头路由修复 + 插件宿主 3 个 .cpp + 1 个测试）正是该墙的修复，且与本 track 零文件重叠。
+- 备选：(a) 在 master 现状上原样再跑一次收尾完整构建——确定性停在同一处，零新增信息，耗 1 小时以上；(b) 在本 track 内修 `src/gui`——越出写入范围；(c) `ninja -k 0` 只拿到非 gui 部分；**(d) 本地 `--no-commit` 合入 #3003 后做收尾完整构建**。
+- 决策：**(d)**，并辅以 (a) 的廉价失败记录。理由：一次构建打通全部 12131 步，直接产出"拆分后 shell 子目标可编译、`sicnu_geo_rs_shell.a` 与产品 exe 可链接、全部链接 `sicnu_processing` 的目标构建成功"的实证，这是 gate 4 字面要求而现状下无法取得的证据。执行约束：
+  - 合入方式 `git fetch origin pull/3003/head` + `git merge --no-commit --no-ff FETCH_HEAD`，**不 commit、不 push、分支指针不动**；构建与 local-gate 完成后 `git merge --abort`，并以 `git rev-parse HEAD` 前后一致 + `git status --porcelain` 为空作为还原证据。
+  - 合入期间所有笔记写入被忽略的 `verify_notes.log`，不改动已跟踪文件（避免 `merge --abort` 丢失或误生成合并提交）。
+  - 构建次数口径：基线 1 次 + 收尾 1 次（收尾构建在合入态下进行，同一构建目录增量完成，不额外增加完整构建次数）。
+  - PR_BODY 如实表述："master 现状完整构建被既有红墙阻断（本机复现 N 次）；在本地合入开放热修 #3003（不属于本 PR）后完整构建 exit 0"。
