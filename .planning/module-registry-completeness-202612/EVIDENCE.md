@@ -113,7 +113,7 @@ Duplicate-compiled registered src/ files: 1
 | F-2 | 存在性断言 1 | goal-template「存在性断言」第 1 条（skills 路径存在性） | exit 0，输出 **0 字节**（`/tmp/assert1.txt`） |
 | F-3 | 存在性断言 2 | goal-template「存在性断言」第 2 条（docs/review/.planning 路径） | exit 0，输出 **0 字节**（`/tmp/assert2.txt`） |
 | F-4 | 范围声明 | `git diff --name-only origin/master -- .github` 与 `-- src` | 均 **0 字节输出** |
-| F-5 | gate 8 机械校验 | `grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` | **0**（exit 1 = 无匹配） |
+| F-5 | gate 8 机械校验 | `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` | **0**（exit 1 = 无匹配） |
 | F-6 | gate 9 机械校验 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc …` | **0** |
 
 ## OUT_OF_SCOPE（范围外发现）
