@@ -1106,3 +1106,6 @@ r6_dev.cmd
 !.planning/swarm-p2p3-wave2-202612/
 .planning/swarm-p2p3-wave2-202612/*
 !.planning/swarm-p2p3-wave2-202612/*.md
+!.planning/swarm-p2p3-wave2-202612/lists/
+.planning/swarm-p2p3-wave2-202612/lists/*
+!.planning/swarm-p2p3-wave2-202612/lists/*.md
