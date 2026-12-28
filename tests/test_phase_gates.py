@@ -104,10 +104,24 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     rows: list[dict] = []
+    # check_module_includes silently degrades to its weak static analysis and
+    # exits 0 when the --build dir has no compile_commands.json (unlike the
+    # phase3-7 gates, which fail closed on missing artifacts) — refuse that
+    # row up front instead of reporting a green row that verified nothing.
+    includes_refused = (
+        args.build is not None
+        and not (Path(args.build) / "compile_commands.json").is_file()
+    )
     for stem, supports_build, supports_repo, timeout in selected:
         static_extra = ["--repo", str(repo)] if supports_repo else []
         rows.append(run_row(stem, static_extra, timeout))
         if args.build is not None and supports_build:
+            if stem == "check_module_includes" and includes_refused:
+                rows.append({"name": stem, "mode": "build", "argv": "",
+                             "exit": 1, "seconds": 0.0, "ok": False,
+                             "head": f"refused: compile_commands.json missing in {args.build}",
+                             "tail": ""})
+                continue
             build_extra = ["--build", str(args.build)]
             if supports_repo:
                 build_extra = ["--repo", str(repo), *build_extra]
