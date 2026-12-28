@@ -608,7 +608,10 @@ struct FunctionCallNode : AstNode
             else if (clean == "ceil")  inst.op = OpCode::Ceil;
             else if (clean == "floor") inst.op = OpCode::Floor;
             else if (clean == "round") inst.op = OpCode::Round;
-            else return r;
+            // Unreachable: the parser only admits known 1-arg function names
+            // with exactly one argument. Fail visibly (NaN) instead of the
+            // old silent identity alias (EN-01-F09).
+            else return emitter.emitLoadConst(std::numeric_limits<float>::quiet_NaN());
             emitter.emitInstruction(inst);
             return r;
         }
@@ -626,7 +629,9 @@ struct FunctionCallNode : AstNode
             else if (clean == "min")   inst.op = OpCode::Min;
             else if (clean == "max")   inst.op = OpCode::Max;
             else if (clean == "atan2") inst.op = OpCode::Atan2;
-            else inst.op = OpCode::Min;
+            // Unreachable: the parser admits only these 2-arg names. The old
+            // fallback silently executed Min for any other name (EN-01-F09).
+            else return emitter.emitLoadConst(std::numeric_limits<float>::quiet_NaN());
             emitter.emitInstruction(inst);
             return r1;
         }
@@ -648,6 +653,10 @@ struct FunctionCallNode : AstNode
             } else if (clean == "if") {
                 inst.op = OpCode::Select;
             }
+            // Unreachable: the parser admits only clamp/if as 3-arg calls,
+            // and the default-constructed instruction would have executed
+            // LoadConst(0.0) for any other name (EN-01-F09).
+            else return emitter.emitLoadConst(std::numeric_limits<float>::quiet_NaN());
             emitter.emitInstruction(inst);
             return r1;
         }
@@ -910,6 +919,13 @@ private:
     // agent/user-supplied expression would overflow the stack (process crash).
     int m_depth = 0;
     static constexpr int kMaxDepth = 250;
+    // EN-01-F08: the per-chain cap below is not enough on its own — 250
+    // parentheses each wrapping a 250-element flat chain still build a
+    // ~62,500-node left spine, which collectRefs/emitBytecode/the destructor
+    // then recurse over. Chain elements therefore also drain this persistent
+    // whole-expression budget, bounding the total spine at 4096 nodes.
+    static constexpr int kMaxTotalChainElements = 4096;
+    int m_chainElements = 0;
     // Syntax depth alone does not bound macro lowering: ndvi(ndvi(...), b2)
     // doubles an already expanded argument at every level (#2100). Charge
     // every cloned node before allocating it, across ALL macros in this
@@ -1063,6 +1079,12 @@ private:
     {
         if (chain > kMaxDepth) {
             setError("Expression nesting too deep (limit 250)", m_current.line, m_current.column);
+            return false;
+        }
+        if (++m_chainElements > kMaxTotalChainElements) {
+            setError(QString("Expression too complex (chain element limit %1)")
+                         .arg(kMaxTotalChainElements),
+                     m_current.line, m_current.column);
             return false;
         }
         return true;

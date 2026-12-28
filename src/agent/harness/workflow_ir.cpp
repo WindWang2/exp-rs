@@ -716,6 +716,87 @@ bool readWorkflowIr( const Json::Value &doc, WorkflowIr &ir, HarnessError &error
         return false;
       }
     }
+    // AG3-01-F01: the analysis reads max_ram_mb with asInt64(), which throws
+    // Json::LogicError for a uint64 above the Int64 range or a double beyond
+    // it — legal JSON that isNumeric() accepts. Fractional budgets keep
+    // working (asInt64 truncates), so only the truly unconvertible values
+    // are typed rejections here.
+    if ( exp.isMember( "max_ram_mb" ) )
+    {
+      const Json::Value &maxRam = exp["max_ram_mb"];
+      bool convertible = true;
+      if ( maxRam.isUInt64() )
+        convertible = maxRam.asUInt64() <=
+                      static_cast<Json::UInt64>( std::numeric_limits<Json::Int64>::max() );
+      else if ( maxRam.isDouble() && !maxRam.isIntegral() )
+        convertible = maxRam.asDouble() >= 0.0 &&
+                      maxRam.asDouble() <=
+                        static_cast<double>( std::numeric_limits<Json::Int64>::max() );
+      if ( !convertible )
+      {
+        Json::Value details( Json::objectValue );
+        details["key"] = "max_ram_mb";
+        error = HarnessError::make( error_codes::kInvalidPlan,
+                                    "expectations.max_ram_mb must fit in the int64 range",
+                                    details );
+        return false;
+      }
+    }
+    // AG3-01-F01: the temporal-calendar analysis reads the nested contract
+    // fields with asString()/asBool() — an object-typed start/end or
+    // require_regular would throw there; type-check them here instead.
+    if ( exp.isMember( "temporal" ) && exp["temporal"].isObject() )
+    {
+      const Json::Value &temporal = exp["temporal"];
+      const struct
+      {
+          const char *key;
+          bool ( Json::Value::*typeCheck )() const;
+          const char *typeName;
+      } kTemporalTypes[] = {
+        { "require_regular", &Json::Value::isBool, "a boolean" },
+        { "cadence_days", &Json::Value::isNumeric, "a number" },
+      };
+      for ( const auto &spec : kTemporalTypes )
+      {
+        if ( temporal.isMember( spec.key ) && !( temporal[spec.key].*spec.typeCheck )() )
+        {
+          Json::Value details( Json::objectValue );
+          details["key"] = std::string( "temporal." ) + spec.key;
+          error = HarnessError::make( error_codes::kInvalidPlan,
+                                      std::string( "expectations.temporal." ) + spec.key +
+                                        " must be " + spec.typeName,
+                                      details );
+          return false;
+        }
+      }
+      if ( temporal.isMember( "date_range" ) )
+      {
+        if ( !temporal["date_range"].isObject() )
+        {
+          Json::Value details( Json::objectValue );
+          details["key"] = "temporal.date_range";
+          error = HarnessError::make( error_codes::kInvalidPlan,
+                                      "expectations.temporal.date_range must be an object",
+                                      details );
+          return false;
+        }
+        for ( const char *bound : { "start", "end" } )
+        {
+          if ( temporal["date_range"].isMember( bound ) &&
+               !temporal["date_range"][bound].isString() )
+          {
+            Json::Value details( Json::objectValue );
+            details["key"] = std::string( "temporal.date_range." ) + bound;
+            error = HarnessError::make( error_codes::kInvalidPlan,
+                                        std::string( "expectations.temporal.date_range." ) +
+                                          bound + " must be a string",
+                                        details );
+            return false;
+          }
+        }
+      }
+    }
     ir.expectations = exp;
   }
 

@@ -101,3 +101,38 @@ TEST_CASE( "GCP table: residual warn foreground on total residual column", "[geo
   }
   REQUIRE( sawWarnBrush );
 }
+
+// UI3-01-F13: QString::toDouble() accepts "nan"/"inf"/"-inf" — a coordinate
+// edit that parses but is not finite must be refused instead of poisoning
+// every residual and the transform fit.
+TEST_CASE( "GCP table: refuses non-finite coordinate edits", "[georef][table]" )
+{
+  ensureApp();
+  QgsGCPListWidget w;
+  RsGeoreferencingSession session;
+  session.addGcp( QgsGcpPoint( QgsPointXY( 10, 20 ), QgsPointXY( 100, 200 ),
+                               QgsCoordinateReferenceSystem(), true ) );
+  w.setGcpsSource( &session );
+
+  const int srcX = static_cast<int>( QgsGCPListModel::Column::SourceMapX );
+  const int srcY = static_cast<int>( QgsGCPListModel::Column::SourceMapY );
+  const int dstX = static_cast<int>( QgsGCPListModel::Column::DestMapX );
+  const int dstY = static_cast<int>( QgsGCPListModel::Column::DestMapY );
+
+  for ( const int col : { srcX, srcY, dstX, dstY } )
+  {
+    const QModelIndex idx = w.model()->index( 0, col );
+    REQUIRE_FALSE( w.model()->setData( idx, QStringLiteral( "nan" ), Qt::EditRole ) );
+    REQUIRE_FALSE( w.model()->setData( idx, QStringLiteral( "inf" ), Qt::EditRole ) );
+    REQUIRE_FALSE( w.model()->setData( idx, QStringLiteral( "-inf" ), Qt::EditRole ) );
+    REQUIRE_FALSE( w.model()->setData( idx, QStringLiteral( "1e999" ), Qt::EditRole ) );
+    // A finite edit still lands.
+    REQUIRE( w.model()->setData( idx, QStringLiteral( "42.5" ), Qt::EditRole ) );
+  }
+
+  const QgsGcpPoint stored = session.gcps().at( 0 );
+  REQUIRE( stored.sourcePoint().x() == 42.5 );
+  REQUIRE( stored.sourcePoint().y() == 42.5 );
+  REQUIRE( stored.destinationPoint().x() == 42.5 );
+  REQUIRE( stored.destinationPoint().y() == 42.5 );
+}

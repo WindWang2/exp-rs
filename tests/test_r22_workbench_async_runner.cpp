@@ -20,7 +20,9 @@
 #include <QThread>
 #include <QWidget>
 
+#include <atomic>
 #include <functional>
+#include <memory>
 
 #include "app/dialogs/async_algorithm_runner.h"
 #include "app/dialogs/async_gdal_runner.h"
@@ -100,9 +102,20 @@ TEST_CASE( "r22/#1695-1: runner destroyed mid-run restores the override cursor",
 
     SECTION( "AsyncGdalRunner destructor restores the wait cursor" )
     {
+        // X-UI-07-F07: the destructor only cancels/detaches the watcher, so
+        // the QtConcurrent lambda outlives the case and pinned this binary's
+        // exit-drain for the whole sleep. The task parks on a heap-shared
+        // flag the test releases after the mid-run destruction — the same
+        // ownership pattern as the X-EN-05-F11 installer state — with the
+        // original 3 s kept as the cap so a lost release still ends bounded.
+        const auto releaseTask = std::make_shared<std::atomic<bool>>( false );
         {
             AsyncGdalRunner runner( &host );
-            runner.run( [] { QThread::msleep( 3000 ); return QStringLiteral( "late" ); } );
+            runner.run( [releaseTask] {
+                for ( int i = 0; i < 600 && !releaseTask->load( std::memory_order_relaxed ); ++i )
+                    QThread::msleep( 5 );
+                return QStringLiteral( "late" );
+            } );
             QElapsedTimer started;
             started.start();
             while ( ( !runner.isRunning() || QApplication::overrideCursor() == nullptr )
@@ -112,6 +125,7 @@ TEST_CASE( "r22/#1695-1: runner destroyed mid-run restores the override cursor",
             REQUIRE( QApplication::overrideCursor() != nullptr ); // WaitCursor pushed
         } // runner destroyed while the task is still running
         REQUIRE( QApplication::overrideCursor() == nullptr );
+        releaseTask->store( true, std::memory_order_relaxed );
     }
 
     SECTION( "AsyncAlgorithmRunner destructor restores the wait cursor" )

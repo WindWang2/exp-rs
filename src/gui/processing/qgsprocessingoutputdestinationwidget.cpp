@@ -739,6 +739,14 @@ QString QgsProcessingLayerOutputDestinationWidget::mimeDataToPath( const QMimeDa
     {
       return u.uri;
     }
+    else if ( mParameter->type() == QgsProcessingParameterVectorTileDestination::typeName()
+              && u.layerType == "vector-tile"_L1 )
+    {
+      // Vector tile layers arrive with their provider-specific keys
+      // (xyzvectortiles, vtpkvectortiles, ...), so only the layer type is
+      // matched here.
+      return u.uri;
+    }
 #if 0
     else if ( ( mParameter->type() == QgsProcessingParameterMeshDestination::typeName()
                 || mParameter->type() == QgsProcessingParameterFileDestination::typeName() )

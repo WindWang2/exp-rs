@@ -25,6 +25,19 @@ QString workflowPrefix( int mode )
                    : QStringLiteral( "Georeferencer/ImageToMap/" );
 }
 
+// Reads @p key under the per-workflow prefix; when absent, falls back to the
+// flat "Georeferencer/<key>" location written by builds before the split
+// (commit a1029d69d9) so an upgrade keeps the user's saved geometry, last
+// points path, destination CRS etc. instead of silently resetting them.
+QVariant scopedSetting( const QSettings &s, int mode, const char *key )
+{
+  const QVariant scoped =
+    s.value( QStringLiteral( "%1%2" ).arg( workflowPrefix( mode ), QLatin1String( key ) ) );
+  if ( scoped.isValid() )
+    return scoped;
+  return s.value( QStringLiteral( "Georeferencer/%1" ).arg( QLatin1String( key ) ) );
+}
+
 std::shared_ptr<RsWarpTask> makeThreadSafeWarpTask( RsWarpTask *raw )
 {
   return std::shared_ptr<RsWarpTask>( raw, []( RsWarpTask *t ) {
@@ -86,7 +99,7 @@ void RsGeoreferencingSession::restoreWindow( QWidget *w, const QString &scope )
 {
   if ( !w )
     return;
-  const auto g = QSettings().value( QStringLiteral( "%1geometry" ).arg( workflowPrefix( scope == QLatin1String( "i2i" ) ? 1 : 0 ) ) ).toByteArray();
+  const auto g = scopedSetting( QSettings(), scope == QLatin1String( "i2i" ) ? 1 : 0, "geometry" ).toByteArray();
   if ( !g.isEmpty() )
     w->restoreGeometry( g );
 }
@@ -112,19 +125,19 @@ RsGeoreferencingSession::WorkflowSnapshot RsGeoreferencingSession::restoreWorkfl
 {
   QSettings s;
   WorkflowSnapshot o;
-  o.mode = s.value( QStringLiteral( "%1mode" ).arg( workflowPrefix( mode ) ), 0 ).toInt();
-  o.transformMethod = s.value( QStringLiteral( "%1transformMethod" ).arg( workflowPrefix( mode ) ), 0 ).toInt();
-  o.resamplingMethod = s.value( QStringLiteral( "%1resamplingMethod" ).arg( workflowPrefix( mode ) ), 0 ).toInt();
-  o.lastSourcePath = s.value( QStringLiteral( "%1lastSourcePath" ).arg( workflowPrefix( mode ) ) ).toString();
-  o.lastRefPath = s.value( QStringLiteral( "%1lastRefPath" ).arg( workflowPrefix( mode ) ) ).toString();
-  o.lastOutputPath = s.value( QStringLiteral( "%1lastOutputPath" ).arg( workflowPrefix( mode ) ) ).toString();
-  o.lastDemPath = s.value( QStringLiteral( "%1lastDemPath" ).arg( workflowPrefix( mode ) ) ).toString();
-  o.lastPointsPath = s.value( QStringLiteral( "%1lastPointsPath" ).arg( workflowPrefix( mode ) ) ).toString();
-  o.lastDestCrsAuthId = s.value( QStringLiteral( "%1lastDestCrs" ).arg( workflowPrefix( mode ) ) ).toString();
-  o.demZOffset = s.value( QStringLiteral( "%1demZOffset" ).arg( workflowPrefix( mode ) ), 0.0 ).toDouble();
+  o.mode = scopedSetting( s, mode, "mode" ).toInt();
+  o.transformMethod = scopedSetting( s, mode, "transformMethod" ).toInt();
+  o.resamplingMethod = scopedSetting( s, mode, "resamplingMethod" ).toInt();
+  o.lastSourcePath = scopedSetting( s, mode, "lastSourcePath" ).toString();
+  o.lastRefPath = scopedSetting( s, mode, "lastRefPath" ).toString();
+  o.lastOutputPath = scopedSetting( s, mode, "lastOutputPath" ).toString();
+  o.lastDemPath = scopedSetting( s, mode, "lastDemPath" ).toString();
+  o.lastPointsPath = scopedSetting( s, mode, "lastPointsPath" ).toString();
+  o.lastDestCrsAuthId = scopedSetting( s, mode, "lastDestCrs" ).toString();
+  o.demZOffset = scopedSetting( s, mode, "demZOffset" ).toDouble();
   // F-S-app-georeferencer-04-01 (#2164): the documented default is OFF —
   // a first run (no QSettings) must not couple zooms across CRSs.
-  o.syncZoom = s.value( QStringLiteral( "%1syncZoom" ).arg( workflowPrefix( mode ) ), false ).toBool();
+  o.syncZoom = scopedSetting( s, mode, "syncZoom" ).toBool();
   mLastPointsPath = o.lastPointsPath;
   return o;
 }

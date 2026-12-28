@@ -203,6 +203,35 @@ outputs unpack <vault.vault> --dest=<dir>
   `ctest -R cli_outputs_crypto` (the shim compiles the exact production
   command file).
 
+### `outputs pack --check-backend` (Outputs phase-5, GOAL 05 五期 / WP-A)
+
+```
+outputs pack --check-backend
+```
+
+Probes the cipher backend WITHOUT touching any user data — no source dir or
+`--out` is required (any given ones are ignored) — and prints a
+`sicnu.crypto-backend-status/1` JSON document to stdout in every mode: the
+backend name, `available`, what is `missing` (when absent), the tool's
+version line (when found) and three executable `next_steps` (install the
+system openssl tool / use the unencrypted `outputs export` path / the
+pending in-process-backend decision, see
+[docs/security/export-encryption.md](../security/export-encryption.md)
+"后端可用性与决策所需事实"). Exit 0 when available, 5 (`MISSING_DEPENDENCY`)
+when not; in text mode the standard `[E-5:MISSING_DEPENDENCY]` four-tuple
+accompanies the document on stderr. The same probe result and three next
+steps ride the `hint` of any pack/unpack failure caused by
+`BACKEND_UNAVAILABLE`. The probe never reads vaults, never prints
+environment variable values or user paths. Budget ≤ 2 s (one `openssl
+version` query).
+
+Note on `outputs verify` (the same `verifyExportedTree` chain the Download
+Center's restore-point view reuses): manifest-declared names are bare
+filenames (path traversal refused); a declared name that is a symbolic link
+verifies by hashing the link's TARGET bytes — the verdict is pass/fail only
+and no digest is disclosed, but users should know verification follows the
+link rather than refusing it.
+
 ## Tests
 
 `ctest -R cli_outputs` (subprocess e2e over the real `sicnu_geo_rs_cli`

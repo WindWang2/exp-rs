@@ -117,9 +117,11 @@ std::string RSOperationLogger::toCsv() const {
             paramsStr = paramsOss.str();
         }
 
-        // CSV escaping: wrap fields containing comma/quote in quotes
+        // CSV escaping: wrap fields containing comma/quote/newline in quotes.
+        // EN-09-F09: a bare \r (external error text) also splits a record for
+        // CR-aware readers — it must force quoting too.
         auto escape = [](const std::string& s) {
-            if (s.find_first_of(",\"\n") == std::string::npos)
+            if (s.find_first_of(",\"\n\r") == std::string::npos)
                 return s;
             std::string out = "\"";
             for (char c : s) {

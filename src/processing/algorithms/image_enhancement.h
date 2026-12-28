@@ -99,7 +99,4 @@ public:
     static void jacobiEigen(std::vector<std::vector<float>> &A, int n,
                             std::vector<float> &eigenvalues,
                             std::vector<std::vector<float>> &eigenvectors);
-
-private:
-    static void generateGaussianKernel(float *kernel, int size, float sigma);
 };

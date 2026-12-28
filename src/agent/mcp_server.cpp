@@ -1792,13 +1792,18 @@ QVariantMap McpServer::handleArtifactRead(const QVariantMap &arguments)
     // F-S-agent-04-01 (#2163): a cursor walk over an N-byte artifact used to
     // re-read and re-hash the WHOLE file for every 256 KiB page — O(N²) bytes
     // of I/O on the MCP loop. The digest is cached by (canonical path, size,
-    // mtime): a rewrite changes size or mtime, so a stale digest is never
-    // served, and a cached page read touches only [offset, offset+readable).
+    // mtime, metadata-change time): a rewrite changes size, mtime or the
+    // OS-level change stamp, so a stale digest is never served, and a cached
+    // page read touches only [offset, offset+readable). The change stamp
+    // (AG3-01-F10) closes the same-size + restored-mtime rewrite case
+    // (cp -p, atomic replace with the old timestamp): restoring an mtime
+    // always updates the change stamp, which a user cannot set back.
     struct DigestEntry
     {
         QString path;
         qint64 size = 0;
         qint64 mtimeMs = 0;
+        qint64 changeMs = 0;
         QByteArray digest;
     };
     struct DigestCache
@@ -1809,14 +1814,17 @@ QVariantMap McpServer::handleArtifactRead(const QVariantMap &arguments)
     static DigestCache sDigestCache;
     static constexpr std::size_t kDigestCacheEntries = 8;
 
-    const qint64 mtimeMs = QFileInfo( resolved ).lastModified().toMSecsSinceEpoch();
+    const QFileInfo resolvedInfo( resolved );
+    const qint64 mtimeMs = resolvedInfo.lastModified().toMSecsSinceEpoch();
+    const qint64 changeMs = resolvedInfo.metadataChangeTime().toMSecsSinceEpoch();
     QByteArray digest;
     bool digestCached = false;
     {
         std::lock_guard<std::mutex> lock( sDigestCache.mutex );
         for ( const DigestEntry &entry : sDigestCache.entries )
         {
-            if ( entry.path == resolved && entry.size == sizeBytes && entry.mtimeMs == mtimeMs )
+            if ( entry.path == resolved && entry.size == sizeBytes &&
+                 entry.mtimeMs == mtimeMs && entry.changeMs == changeMs )
             {
                 digest = entry.digest;
                 digestCached = true;
@@ -1871,7 +1879,7 @@ QVariantMap McpServer::handleArtifactRead(const QVariantMap &arguments)
             std::lock_guard<std::mutex> lock( sDigestCache.mutex );
             if ( sDigestCache.entries.size() >= kDigestCacheEntries )
                 sDigestCache.entries.pop_back();
-            sDigestCache.entries.push_front( { resolved, sizeBytes, mtimeMs, digest } );
+            sDigestCache.entries.push_front( { resolved, sizeBytes, mtimeMs, changeMs, digest } );
         }
     }
 

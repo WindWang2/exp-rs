@@ -110,10 +110,12 @@ bool QgsPointCloudExpressionNodeUnaryOperator::prepareNode( QgsPointCloudExpress
 
 QString QgsPointCloudExpressionNodeUnaryOperator::dump() const
 {
+  // dump() must stay in the QGIS point-cloud expression dialect so its output
+  // can be re-parsed; toPdal() emits the PDAL dialect (&&/||/==/!).
   if ( dynamic_cast<QgsPointCloudExpressionNodeBinaryOperator *>( mOperand.get() ) )
-    return u"%1 ( %2 )"_s.arg( UNARY_OPERATOR_TEXT[mOp], mOperand->toPdal() );
+    return u"%1 ( %2 )"_s.arg( UNARY_OPERATOR_TEXT[mOp], mOperand->dump() );
   else
-    return u"%1 %2"_s.arg( UNARY_OPERATOR_TEXT[mOp], mOperand->toPdal() );
+    return u"%1 %2"_s.arg( UNARY_OPERATOR_TEXT[mOp], mOperand->dump() );
 }
 
 QSet<QString> QgsPointCloudExpressionNodeUnaryOperator::referencedAttributes() const

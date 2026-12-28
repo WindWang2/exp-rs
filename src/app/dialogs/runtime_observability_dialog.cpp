@@ -22,6 +22,7 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
@@ -530,15 +531,24 @@ bool RuntimeObservabilityDialog::exportMetrics( const QString &filePath, const Q
                                  : Json::writeString( Json::StreamWriterBuilder(),
                                                       sicnu::runtime::observability::exportMetricsJson( recent ) );
   // QString path via QFile. ofstream(toStdString()) is the narrow ANSI open.
-  QFile out( filePath );
-  if ( !out.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+  // QSaveFile stages the bytes and commits with a rename (X-EN-04 idiom):
+  // overwriting an existing metrics file must not tear it when the write or
+  // flush fails (disk full, quota, device error).
+  QSaveFile out( filePath );
+  if ( !out.open( QIODevice::WriteOnly ) )
     return false;
   const qint64 size = static_cast<qint64>( document.size() );
   if ( out.write( document.data(), size ) != size || out.error() != QFileDevice::NoError )
+  {
+    out.cancelWriting();
     return false;
+  }
   if ( !out.flush() || out.error() != QFileDevice::NoError )
+  {
+    out.cancelWriting();
     return false;
-  return true;
+  }
+  return out.commit();
 }
 
 } // namespace sicnu::app

@@ -1765,6 +1765,26 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <source>Data Doctor batch incomplete</source>
         <translation>Data Doctor 批量体检未完成</translation>
     </message>
+    <message>
+        <source>Recoverable temp products: 0 item(s) / 0 MiB</source>
+        <translation>可回收的临时产物：0 个 / 0 MiB</translation>
+    </message>
+    <message>
+        <source>Recoverable temp products: %1 item(s) / %2 MiB</source>
+        <translation>可回收的临时产物：%1 个 / %2 MiB</translation>
+    </message>
+    <message>
+        <source> — %1 new since the last evaluation</source>
+        <translation>——自上次评估以来新增 %1 个</translation>
+    </message>
+    <message>
+        <source>Recoverable temp products: evaluation failed</source>
+        <translation>可回收的临时产物：评估失败</translation>
+    </message>
+    <message>
+        <source>Recoverable temp products: evaluation timed out</source>
+        <translation>可回收的临时产物：评估超时</translation>
+    </message>
 </context>
 <context>
     <name>DownloadCenterWidget</name>
@@ -1803,6 +1823,82 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     <message>
         <source>%1 exports recorded</source>
         <translation>已记录 %1 次导出</translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>历史</translation>
+    </message>
+    <message>
+        <source>Restore points</source>
+        <translation>恢复点</translation>
+    </message>
+    <message>
+        <source>Verify export</source>
+        <translation>校验导出</translation>
+    </message>
+    <message>
+        <source>Re-export to same destination</source>
+        <translation>重新导出到同一目标</translation>
+    </message>
+    <message>
+        <source>Clean up interrupted exports</source>
+        <translation>清理中断的导出</translation>
+    </message>
+    <message>
+        <source>%1 restore point(s) recorded</source>
+        <translation>已记录 %1 个恢复点</translation>
+    </message>
+    <message>
+        <source>No manifest recorded for this row — nothing to verify.</source>
+        <translation>此行未记录 manifest——没有可校验的内容。</translation>
+    </message>
+    <message>
+        <source>Verification passed: every file matches the manifest.</source>
+        <translation>校验通过：每个文件都与 manifest 一致。</translation>
+    </message>
+    <message>
+        <source>Verification failed: %1</source>
+        <translation>校验失败：%1</translation>
+    </message>
+    <message>
+        <source>This row has no recorded selection to re-export.</source>
+        <translation>此行没有已记录的选区可供重新导出。</translation>
+    </message>
+    <message>
+        <source>This row has no recorded destination.</source>
+        <translation>此行没有已记录的目标目录。</translation>
+    </message>
+    <message>
+        <source>Re-exporting to the same destination: %1</source>
+        <translation>正在重新导出到同一目标：%1</translation>
+    </message>
+    <message>
+        <source>Destination was not overwritten (%1); exporting to a new timestamped sibling instead.</source>
+        <translation>目标未被覆盖（%1）；已改为导出到新的时间戳同级目录。</translation>
+    </message>
+    <message>
+        <source>Re-exporting to %1</source>
+        <translation>正在重新导出到 %1</translation>
+    </message>
+    <message>
+        <source>This row has no recorded destination to clean up against.</source>
+        <translation>此行没有已记录的目标目录可供清理。</translation>
+    </message>
+    <message>
+        <source>Cleaned %1 interrupted export director(y/ies).</source>
+        <translation>已清理 %1 个中断的导出目录。</translation>
+    </message>
+    <message>
+        <source>No interrupted export directory found.</source>
+        <translation>未发现中断的导出目录。</translation>
+    </message>
+    <message>
+        <source>Manifest is missing, not a regular file, or beyond the 16 MiB bound — refusing to verify.</source>
+        <translation>manifest 缺失、不是普通文件或超过 16 MiB 上限——拒绝校验。</translation>
+    </message>
+    <message>
+        <source>the old directory could not be fully removed</source>
+        <translation>旧目录未能完全删除</translation>
     </message>
 </context>
 <context>
@@ -25298,6 +25394,54 @@ Remove anyway?</source>
     <message>
         <source>Source and destination coordinate lists must have the same size.</source>
         <translation>源坐标列表和目标坐标列表的数量必须相同。</translation>
+    </message>
+    <message>
+        <source>destination is not a directory</source>
+        <translation>目标不是目录</translation>
+    </message>
+    <message>
+        <source>destination is a symbolic link</source>
+        <translation>目标是符号链接</translation>
+    </message>
+    <message>
+        <source>no readable sicnu.output-manifest/1 manifest.json</source>
+        <translation>没有可读的 sicnu.output-manifest/1 manifest.json</translation>
+    </message>
+    <message>
+        <source>manifest records a different destination</source>
+        <translation>manifest 记录了不同的目标</translation>
+    </message>
+    <message>
+        <source>symbolic link inside the export: %1</source>
+        <translation>导出内含符号链接：%1</translation>
+    </message>
+    <message>
+        <source>file outside the manifest: %1</source>
+        <translation>manifest 之外的文件：%1</translation>
+    </message>
+    <message>
+        <source>Destination parent is not a directory — nothing was cleaned.</source>
+        <translation>目标父目录不是目录——未做任何清理。</translation>
+    </message>
+    <message>
+        <source>%1 holds files outside its export manifest (%2) — it was left untouched.</source>
+        <translation>%1 含有导出清单之外的文件（%2）——保持原样未动。</translation>
+    </message>
+    <message>
+        <source>Failed to remove %1</source>
+        <translation>删除 %1 失败</translation>
+    </message>
+    <message>
+        <source>No interrupted export directory qualified for cleanup.</source>
+        <translation>没有符合清理条件的中断导出目录。</translation>
+    </message>
+    <message>
+        <source>This directory was not created by an export — nothing was cleaned.</source>
+        <translation>该目录不是由导出创建——未做任何清理。</translation>
+    </message>
+    <message>
+        <source>%1 was modified within the last 10 minutes — it may belong to a running export and was left untouched.</source>
+        <translation>%1 在最近 10 分钟内有过改动——它可能属于正在进行的导出，保持原样未动。</translation>
     </message>
 </context>
 <context>
@@ -106240,6 +106384,28 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
     <message>
         <source>&lt;p&gt;Current value: %1&lt;/p&gt;</source>
         <translation>&lt;p&gt;当前值：%1&lt;/p&gt;</translation>
+    </message>
+</context>
+    <context>
+        <name>QgsAbstractContentCache</name>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误：%1 - url：%2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态：%1 - 原因短语：%2]，针对 %3</translation>
+    </message>
+</context>
+    <context>
+        <name>QgsProjectStoredObjectManagerModel</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
     </message>
 </context>
 </TS>

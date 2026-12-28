@@ -614,6 +614,43 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
   // they ride the same InvalidManifest path as every other contract finding.
   {
     const QJsonObject preObj = obj.value( QStringLiteral( "preprocess" ) ).toObject();
+    // EN-09-F06: a mistyped preprocess declaration used to be silently
+    // coerced to defaults — "preprocess":"mean_std" (a string) parsed as an
+    // EMPTY contract, {"normalize":123} as an unset normalize,
+    // {"resize":true} as an unset resize and {"offset":"0.1"} as offset 0.
+    // Validate the raw declarations here so each rides the same
+    // InvalidManifest path as every other contract finding.
+    const auto declaredTokenOf = []( const QJsonValue &value ) {
+      std::string token = value.toVariant().toString().toStdString();
+      return token.empty() ? std::string( "<non-scalar>" ) : token;
+    };
+    const auto checkStringField = [ &markInvalid, &declaredTokenOf ](
+                                      const QJsonObject &section, const char *key,
+                                      const std::string &field ) {
+      const QJsonValue v = section.value( QLatin1String( key ) );
+      if ( !v.isUndefined() && !v.isNull() && !v.isString() )
+        markInvalid( field + " must be a string (declared " + declaredTokenOf( v ) + ")" );
+    };
+    const auto checkNumberField = [ &markInvalid, &declaredTokenOf ](
+                                      const QJsonObject &section, const char *key,
+                                      const std::string &field ) {
+      const QJsonValue v = section.value( QLatin1String( key ) );
+      if ( !v.isUndefined() && !v.isNull() && !v.isDouble() )
+        markInvalid( field + " must be a number (declared " + declaredTokenOf( v ) + ")" );
+    };
+    const QJsonValue preVal = obj.value( QStringLiteral( "preprocess" ) );
+    if ( !preVal.isUndefined() && !preVal.isNull() )
+    {
+      if ( !preVal.isObject() )
+        markInvalid( "preprocess must be an object (declared "
+                     + declaredTokenOf( preVal ) + ")" );
+      else
+      {
+        checkStringField( preVal.toObject(), "normalize", "preprocess.normalize" );
+        checkStringField( preVal.toObject(), "resize", "preprocess.resize" );
+        checkNumberField( preVal.toObject(), "offset", "preprocess.offset" );
+      }
+    }
     const QJsonValue scaleVal = preObj.value( QStringLiteral( "scale" ) );
     // Explicit null keeps the documented "absent" semantics (typedProviderKnob
     // in this file): only a PRESENT, non-null, non-positive-or-mistyped value
@@ -667,6 +704,18 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
             const std::string prefix = "inputs[" + std::to_string( inputIndex ) + "].preprocess.";
             checkNumericArray( inputPre.toObject(), QStringLiteral( "mean" ), prefix + "mean" );
             checkNumericArray( inputPre.toObject(), QStringLiteral( "std" ), prefix + "std" );
+            checkStringField( inputPre.toObject(), "normalize", prefix + "normalize" );
+            checkStringField( inputPre.toObject(), "resize", prefix + "resize" );
+            checkNumberField( inputPre.toObject(), "offset", prefix + "offset" );
+          }
+          else if ( !inputPre.isUndefined() && !inputPre.isNull() )
+          {
+            // EN-09-F06: parseModelInputContract only honors an OBJECT
+            // per-input preprocess — a mistyped override must not silently
+            // disable the global contract.
+            markInvalid( "inputs[" + std::to_string( inputIndex )
+                         + "].preprocess must be an object (declared "
+                         + declaredTokenOf( inputPre ) + ")" );
           }
         }
         ++inputIndex;

@@ -399,3 +399,89 @@ TEST_CASE( "export format wire names round-trip", "[outputs][export_convert]" )
     CHECK( exportFormatFromString( "KMZ" ) == ExportFormat::Kmz );
     CHECK_FALSE( exportFormatFromString( "exe" ).has_value() );
 }
+
+// ── Outputs phase-5 (GOAL 05 五期 / WP-B — adjudicated add-on, the track's
+// DECISIONS D-8): the restore-point hook fires at the three time points for
+// the three endings. Qt-free so the gate-3 family stays runnable without the
+// GUI targets (the kind-mapping into the Download Center store is covered by
+// test_download_center_restore).
+
+TEST_CASE( "restore-point hook fires started + completed/failed/cancelled endings",
+           "[outputs][export_convert][restore_hook]" )
+{
+    QTemporaryDir src;
+    REQUIRE( src.isValid() );
+    const std::string payloadPath = ( fs::path( src.path().toStdString() ) / "a.bin" ).generic_string();
+    {
+        std::ofstream out( payloadPath, std::ios::binary | std::ios::trunc );
+        REQUIRE( static_cast<bool>( out ) );
+        out << std::string( 120, 'A' );
+    }
+    std::vector<OutputRecord> records;
+    OutputRecord record;
+    record.executionId = "task-1";
+    record.assetId = "asset-a";
+    record.path = payloadPath;
+    record.displayName = "a.bin";
+    record.state = OutputState::Committed;
+    record.sizeBytes = 120;
+    records.push_back( record );
+
+    SECTION( "completed export: running then ok with the published manifest" )
+    {
+        QTemporaryDir destRoot;
+        REQUIRE( destRoot.isValid() );
+        const std::string dest = ( fs::path( destRoot.path().toStdString() ) / "delivered" ).generic_string();
+        std::vector<RestorePointEvent> events;
+        ExportOptions options;
+        options.onRestorePoint = [&]( const RestorePointEvent &event ) { events.push_back( event ); };
+        const ExportResult result = exportOutputsToDirectory( records, dest, options );
+        REQUIRE( result.status == ExportStatus::Success );
+        REQUIRE( events.size() == 2 );
+        CHECK( events[0].phase == RestorePointEvent::Phase::Started );
+        CHECK( events[0].status == "running" );
+        CHECK( events[1].phase == RestorePointEvent::Phase::Completed );
+        CHECK( events[1].status == "ok" );
+        CHECK( events[1].manifestPath == result.manifestPath );
+        CHECK( events[1].fileCount == 1 );
+    }
+
+    SECTION( "failed export (destination exists): running then failed, nothing published" )
+    {
+        QTemporaryDir destRoot;
+        REQUIRE( destRoot.isValid() );
+        const std::string dest = ( fs::path( destRoot.path().toStdString() ) / "taken" ).generic_string();
+        REQUIRE( fs::create_directory( fs::path( dest ) ) );
+        std::vector<RestorePointEvent> events;
+        ExportOptions options;
+        options.onRestorePoint = [&]( const RestorePointEvent &event ) { events.push_back( event ); };
+        const ExportResult result = exportOutputsToDirectory( records, dest, options );
+        REQUIRE( result.status == ExportStatus::InvalidDestination );
+        REQUIRE( events.size() == 2 );
+        CHECK( events[1].phase == RestorePointEvent::Phase::Interrupted );
+        CHECK( events[1].status == "failed" );
+        CHECK( events[1].manifestPath.empty() );
+    }
+
+    SECTION( "cancelled split export: running then cancelled, staging retained" )
+    {
+        QTemporaryDir destRoot;
+        REQUIRE( destRoot.isValid() );
+        const std::string dest = ( fs::path( destRoot.path().toStdString() ) / "split" ).generic_string();
+        std::vector<RestorePointEvent> events;
+        ExportOptions options;
+        options.splitSizeBytes = 32;
+        int stopCalls = 0;
+        options.shouldStop = [&stopCalls]() { return ++stopCalls > 1; };
+        options.onRestorePoint = [&]( const RestorePointEvent &event ) { events.push_back( event ); };
+        const ExportResult result = exportOutputsToDirectory( records, dest, options );
+        REQUIRE( result.status == ExportStatus::Partial );
+        REQUIRE( result.error == "cancelled" );
+        REQUIRE( events.size() == 2 );
+        CHECK( events[1].phase == RestorePointEvent::Phase::Interrupted );
+        CHECK( events[1].status == "cancelled" );
+        CHECK( events[1].manifestPath.find( ".exp-rs-export-" ) != std::string::npos );
+        CHECK( fs::exists( fs::path( events[1].manifestPath ) ) );
+        CHECK_FALSE( fs::exists( fs::path( dest ) ) );
+    }
+}

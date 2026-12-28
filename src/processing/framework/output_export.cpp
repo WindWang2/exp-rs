@@ -998,9 +998,14 @@ std::optional<std::string> convertStagedCopy( const fs::path &staging,
 
 } // namespace
 
-ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
-                                       const std::string &destDirText,
-                                       const ExportOptions &options )
+namespace
+{
+
+/// The export pipeline proper (rename-only wrapper seam, GOAL 05 WP B): the
+/// public exportOutputsToDirectory fires the restore-point hook around this.
+ExportResult exportOutputsToDirectoryCore( const std::vector<OutputRecord> &records,
+                                           const std::string &destDirText,
+                                           const ExportOptions &options )
 {
   ExportResult result;
 
@@ -1598,6 +1603,71 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
 
   result.status =
       ( result.missing > 0 || result.failed > 0 ) ? ExportStatus::Partial : ExportStatus::Success;
+  return result;
+}
+
+} // namespace
+
+ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
+                                       const std::string &destDirText,
+                                       const ExportOptions &options )
+{
+  // GOAL 05 (WP B): the restore-point hook fires at the three time points —
+  // started, completed, interrupted — around the untouched pipeline above.
+  if ( options.onRestorePoint )
+  {
+    RestorePointEvent started;
+    started.phase = RestorePointEvent::Phase::Started;
+    started.status = "running";
+    started.destinationDir = destDirText;
+    started.timestampMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::system_clock::now().time_since_epoch() )
+                            .count();
+    options.onRestorePoint( started );
+  }
+
+  const ExportResult result = exportOutputsToDirectoryCore( records, destDirText, options );
+
+  if ( options.onRestorePoint )
+  {
+    RestorePointEvent ending;
+    ending.destinationDir = destDirText;
+    ending.manifestPath = result.manifestPath;
+    ending.fileCount = result.copied;
+    ending.totalBytes = result.totalBytes;
+    ending.timestampMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::system_clock::now().time_since_epoch() )
+                           .count();
+    if ( result.status == ExportStatus::Success || result.status == ExportStatus::Partial )
+    {
+      if ( result.error == "cancelled" )
+      {
+        // Split-cancel: staging (volumes + manifest) is retained for
+        // --resume and the destination was NOT published — the interrupted
+        // ending the restore-point view offers cleanup for.
+        ending.phase = RestorePointEvent::Phase::Interrupted;
+        ending.status = "cancelled";
+        ending.error = result.error;
+      }
+      else
+      {
+        // Published (Success, or Partial with missing entries / a cancelled
+        // non-split run — those delivered their manifest honestly).
+        ending.phase = RestorePointEvent::Phase::Completed;
+        ending.status =
+            ( result.status == ExportStatus::Partial ) ? "partial" : "ok";
+        ending.error = result.error;
+      }
+    }
+    else
+    {
+      // Nothing published (pre-flight refusal, mid-run failure).
+      ending.phase = RestorePointEvent::Phase::Interrupted;
+      ending.status = "failed";
+      ending.error = result.error;
+    }
+    options.onRestorePoint( ending );
+  }
   return result;
 }
 
