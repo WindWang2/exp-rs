@@ -112,6 +112,58 @@ TEST_CASE( "WorkflowIR reader is fail-closed on envelope, vocabulary and bounds"
   REQUIRE( !readWorkflowIr( many, ir, error ) );
 }
 
+TEST_CASE( "WorkflowIR reader type-checks expectations before analysis (AG3-01-F01)",
+           "[workflow_ir][regression]" )
+{
+  WorkflowIr ir;
+  HarnessError error;
+
+  // A legal JSON number above the Int64 range passes the outer isNumeric()
+  // check but makes the analysis asInt64() throw Json::LogicError — the
+  // reader must type-reject it instead.
+  Json::Value hugeBudget = minimalIr();
+  hugeBudget["expectations"]["max_ram_mb"] =
+      Json::Value( static_cast<Json::Value::LargestUInt>( 18446744073709551615ULL ) );
+  REQUIRE( !readWorkflowIr( hugeBudget, ir, error ) );
+  CHECK( error.code == "INVALID_PLAN" );
+
+  Json::Value hugeReal = minimalIr();
+  hugeReal["expectations"]["max_ram_mb"] = Json::Value( 1e300 );
+  REQUIRE( !readWorkflowIr( hugeReal, ir, error ) );
+
+  // Fractional budgets keep working: asInt64() truncates without throwing.
+  Json::Value fractional = minimalIr();
+  fractional["expectations"]["max_ram_mb"] = Json::Value( 4096.5 );
+  REQUIRE( readWorkflowIr( fractional, ir, error ) );
+
+  // The nested temporal contract is checked where the analysis reads it:
+  // date_range must be an object with string bounds, require_regular a
+  // boolean, cadence_days numeric.
+  Json::Value badDateRange = minimalIr();
+  badDateRange["expectations"]["temporal"]["date_range"] = "2024-01-01/2024-02-01";
+  REQUIRE( !readWorkflowIr( badDateRange, ir, error ) );
+  CHECK( error.code == "INVALID_PLAN" );
+
+  Json::Value badDateBound = minimalIr();
+  badDateBound["expectations"]["temporal"]["date_range"]["start"] = Json::Value( Json::objectValue );
+  REQUIRE( !readWorkflowIr( badDateBound, ir, error ) );
+
+  Json::Value badRequireRegular = minimalIr();
+  badRequireRegular["expectations"]["temporal"]["require_regular"] = "yes";
+  REQUIRE( !readWorkflowIr( badRequireRegular, ir, error ) );
+
+  Json::Value badCadence = minimalIr();
+  badCadence["expectations"]["temporal"]["cadence_days"] = Json::Value( Json::arrayValue );
+  REQUIRE( !readWorkflowIr( badCadence, ir, error ) );
+
+  Json::Value goodTemporal = minimalIr();
+  goodTemporal["expectations"]["temporal"]["require_regular"] = true;
+  goodTemporal["expectations"]["temporal"]["cadence_days"] = 5;
+  goodTemporal["expectations"]["temporal"]["date_range"]["start"] = "2024-01-01";
+  goodTemporal["expectations"]["temporal"]["date_range"]["end"] = "2024-02-01";
+  REQUIRE( readWorkflowIr( goodTemporal, ir, error ) );
+}
+
 TEST_CASE( "WorkflowIR normalize is deterministic, topological and idempotent", "[workflow_ir]" )
 {
   // Reverse-ordered document: consumer listed before its producer.
