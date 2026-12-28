@@ -85,6 +85,27 @@ returns the retention-shaped ones (newest first).
 | CLI | `outputs purge --temp [--dry-run]` (see `docs/cli/outputs.md`) |
 | Preferences | the Generated Outputs page configures the rules only — configuration is never a schedule |
 | Dock / tools | listing surfaces the state; discard stays user-confirmed and reference-guarded |
+| Data Doctor | the examination summary carries a recoverable-temp-products hint line (Outputs phase-5, see below) |
+
+## Structured evaluation output & the recoverable-space hint (Outputs phase-5, GOAL 05 五期 / WP-D)
+
+`evaluateRetention` stays a pure plan; the surfaces read two numbers it does
+not carry through pure helpers next to it:
+
+- `retentionTempStats(plan)` — the temp-state breakdown (`tempCount` /
+  `tempBytes`) plus the **recoverable** set (temp records the plan marks
+  Purge, `recoverableCount` / `recoverableBytes`). This is what the Data
+  Doctor's examination summary line reports:
+  `Recoverable temp products: N item(s) / X MiB` (评估 ≤ 5 s；超时如实显示
+  "evaluation timed out"；纯 dry-run，从不删除).
+- `retentionEvalDelta(records, state)` + `load/saveRetentionEvalState` —
+  "自上次评估以来新增的 temp 产物". The `sicnu.retention-eval-state/1`
+  sidecar (`<storePath>.retention-eval-state.json`, the same store-adjacent
+  convention as the archive ledger) carries only `lastEvaluatedAtMs`; a
+  missing file means first evaluation (every temp record counts as new).
+  The Data Doctor computes the delta with each examination and stamps the
+  new timestamp afterwards; a malformed/foreign sidecar fails closed
+  (delta skipped, nothing persisted).
 
 ## Tests
 
@@ -93,3 +114,6 @@ protection, reference protection, quota order, orphan marking, the
 temp→archived transition, the audit-record ms-precision round trip, and the
 three preference keys' persistence. Startup non-automation is enforced by
 `rg -n -i 'retention' src/app/main.cpp src/app/main_window.cpp` → 0 hits.
+Phase-5 additions: temp stats + delta + sidecar round trip
+(`test_output_retention`) and the Doctor summary hint
+(`test_data_doctor_dialog`).

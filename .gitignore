@@ -1061,6 +1061,18 @@ r6_dev.cmd
 .planning/pi-sdk-1-12-and-acceptance-closure-202612/*
 !.planning/pi-sdk-1-12-and-acceptance-closure-202612/*.md
 
+# Docs ADR ledger truth track (GOAL 04: 0213 collision, decision→ADR migration, index & runtime-doc sync) planning notes (markdown only; logs stay local).
+!.planning/docs-adr-ledger-truth-202612/
+.planning/docs-adr-ledger-truth-202612/*
+!.planning/docs-adr-ledger-truth-202612/*.md
+# outputs-phase5 track (availability & restore) planning artifacts (markdown only).
+!.planning/outputs-phase5-availability-and-restore-202612/
+.planning/outputs-phase5-availability-and-restore-202612/*
+!.planning/outputs-phase5-availability-and-restore-202612/*.md
+# pi-acceptance-partial-rows-202612 track planning notes (markdown only).
+!.planning/pi-acceptance-partial-rows-202612/
+.planning/pi-acceptance-partial-rows-202612/*
+!.planning/pi-acceptance-partial-rows-202612/*.md
 # Foundation residual red-zero track (GOAL 03: 全量套件残余清零 —— 5 个基线红目标 + 3 条范围外 P1 + 嵌入 Python 构建线) planning notes (markdown only),
 # plus the test_build_debt.py --allowlist that GOAL completion gate 3 names by path (a clean checkout must reproduce exit 0).
 !.planning/foundation-residual-red-zero-202612/

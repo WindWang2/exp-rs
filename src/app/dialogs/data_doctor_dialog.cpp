@@ -6,6 +6,9 @@
 #include "app/dialogs/data_doctor_dialog.h"
 
 #include "app/notification_store.h"  // GOAL 02 WP A
+#include "agent/spatial_tools/governance_tools.h"  // GOAL 05 五期 WP D
+#include "agent/workspace_state.h"  // AgentServices (五期 WP D)
+#include "data/governance/workspace_service.h"  // 五期 WP D: WorkspaceService::storePath() 完整定义
 #include "design_tokens.h"
 #include "app/shell/gui_job_adapter.h"
 #include "app/widgets/rs_scan_pool.h"
@@ -14,9 +17,13 @@
 #include "geospatial/doctor/data_doctor_batch.h"
 #include "geospatial/doctor/data_doctor_report_render.h"
 #include "operators/framework/rs_operator_registry.h"
+#include "processing/framework/output_retention.h"  // GOAL 05 五期 WP D
 
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileDialog>
 #include <QDir>
 #include <QMessageBox>
@@ -90,6 +97,91 @@ sicnu::jobs::JobRequest repairRequest( const QString &operatorId, const QString 
   req.title = "Data Doctor repair";
   req.source = "dialog";
   return req;
+}
+
+// ── GOAL 05 五期 (WP D): the recoverable-temp-products hint ────────────────
+
+/// GUI-thread handoff only: the pool task computes the hint off-thread and
+/// the marshalTo lambda stores it here right before deliverResult() folds it
+/// into the summary. Never touched from any other thread.
+struct RecoverableTempHint
+{
+  QString line;
+  /// True when the evaluation finished WITHIN the 5 s budget and wants its
+  /// timestamp stamped into the sidecar. The stamp is performed by
+  /// deliverResult ON THE GUI THREAD only when this summary actually lands
+  /// (a superseded generation or a timed-out evaluation persists nothing —
+  /// adversarial review 2-6).
+  bool saveState = false;
+  std::string statePath;
+  long long lastEvaluatedAtMs = 0;
+};
+RecoverableTempHint g_pendingRetentionHint;
+
+/// The "可回收的临时产物" hint line (五期 WP D): pure dry-run evaluation over
+/// the governed output records (default rule 7 days / quota off — the
+/// evaluator NEVER deletes), plus the new-since-last-evaluation delta.
+/// Budget ≤ 5 s (GOAL default 2): an evaluation over budget reports the
+/// timeout and persists NOTHING (the stamping is deliverResult's job, on the
+/// landed summary only). Runs on the examination pool thread; only
+/// AgentServices singletons are touched there (the same objects the MCP
+/// tools read from job threads).
+RecoverableTempHint computeRecoverableTempHint()
+{
+  QElapsedTimer timer;
+  timer.start();
+  RecoverableTempHint hint;
+  try
+  {
+    auto &services = sicnu::agent::AgentServices::instance();
+    if ( !services.dataManager() )
+    {
+      hint.line = DataDoctorDialog::tr( "Recoverable temp products: 0 item(s) / 0 MiB" ); // no governed store tracked in this process
+      return hint;
+    }
+    const QVector<sicnu::outputs::OutputRecord> collected =
+        sicnu::agent::spatial_tools::collectOutputRecords( services.dataManager(),
+                                                           services.workspaceService() );
+    const std::vector<sicnu::outputs::OutputRecord> records( collected.cbegin(),
+                                                             collected.cend() );
+    sicnu::outputs::RetentionRule rule; // defaults: 7 days, quota off
+    const sicnu::outputs::RetentionPlan plan = sicnu::outputs::evaluateRetention(
+        records, rule, QDateTime::currentMSecsSinceEpoch(), /*dryRun=*/true );
+    const sicnu::outputs::RetentionTempStats stats = sicnu::outputs::retentionTempStats( plan );
+    hint.line = DataDoctorDialog::tr( "Recoverable temp products: %1 item(s) / %2 MiB" )
+                    .arg( stats.recoverableCount )
+                    .arg( ( stats.recoverableBytes + ( 1024 * 1024 ) - 1 ) / ( 1024 * 1024 ) );
+    const std::string storePath =
+        services.workspaceService() ? services.workspaceService()->storePath().toStdString()
+                                    : std::string();
+    if ( !storePath.empty() )
+    {
+      hint.statePath = storePath + ".retention-eval-state.json";
+      sicnu::outputs::RetentionEvalState state;
+      if ( sicnu::outputs::loadRetentionEvalState( hint.statePath, state ) )
+      {
+        const sicnu::outputs::RetentionEvalDelta delta =
+            sicnu::outputs::retentionEvalDelta( records, state );
+        if ( delta.newTempCount > 0 )
+          hint.line += DataDoctorDialog::tr( " — %1 new since the last evaluation" ).arg( delta.newTempCount );
+        hint.saveState = true; // stamping itself happens on the landed summary
+        hint.lastEvaluatedAtMs = QDateTime::currentMSecsSinceEpoch();
+      }
+    }
+  }
+  catch ( ... )
+  {
+    hint = RecoverableTempHint{};
+    hint.line = DataDoctorDialog::tr( "Recoverable temp products: evaluation failed" );
+    return hint;
+  }
+  if ( timer.elapsed() > 5000 )
+  {
+    // Over budget: report honestly and persist NOTHING.
+    return RecoverableTempHint{ DataDoctorDialog::tr( "Recoverable temp products: evaluation timed out" ),
+                                false, std::string(), 0 };
+  }
+  return hint;
 }
 } // namespace
 
@@ -305,15 +397,24 @@ bool DataDoctorDialog::exportReport( const QString &filePath, const QString &for
                                                       sicnu::geo::renderDoctorReportJson( m_items ) );
   // QFile takes the QString path (UTF-16 on Windows). ofstream(toStdString())
   // opens through the narrow ANSI code page and drops non-ASCII paths.
-  QFile out( filePath );
-  if ( !out.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+  // QSaveFile stages the bytes and commits with a rename (X-EN-04 idiom): a
+  // write/flush failure (disk full, quota, device error) must not leave a
+  // torn report where a complete previous one existed.
+  QSaveFile out( filePath );
+  if ( !out.open( QIODevice::WriteOnly ) )
     return false;
   const qint64 size = static_cast<qint64>( document.size() );
   if ( out.write( document.data(), size ) != size || out.error() != QFileDevice::NoError )
+  {
+    out.cancelWriting();
     return false;
+  }
   if ( !out.flush() || out.error() != QFileDevice::NoError )
+  {
+    out.cancelWriting();
     return false;
-  return true;
+  }
+  return out.commit();
 }
 
 void DataDoctorDialog::startExamination()
@@ -372,12 +473,16 @@ void DataDoctorDialog::startExamination()
           return RsScanPool::instance().isStale( generation, ownerKey );
         },
         2 );
+      // GOAL 05 五期 (WP D): the recoverable-temp-products hint computes on
+      // this pool thread (pure dry-run evaluation + the singleton reads the
+      // MCP tools already do from job threads) and lands with the batch.
+      const RecoverableTempHint retentionHint = computeRecoverableTempHint();
       // R2-02: marshal to qApp instead of dereferencing the QPointer on this
       // pool thread (self.data() off the GUI thread). The queued lambda always
       // runs on the GUI thread, where its `if (!self)` guard is synchronized
       // with destruction — the discard this marshalTo target used to provide
       // happens through that guard instead.
-      marshalTo( qApp, [self, generation, items]() {
+      marshalTo( qApp, [self, generation, items, retentionHint]() {
         if ( !self )
           return;
         // A CANCELED generation's landing IS the honest final report (partial
@@ -386,6 +491,7 @@ void DataDoctorDialog::startExamination()
         // canceled generation as stale — so compare generation tokens instead.
         if ( generation != self->activeGeneration() )
           return;
+        g_pendingRetentionHint = retentionHint;
         self->deliverResult( items );
       } );
     }
@@ -479,6 +585,26 @@ void DataDoctorDialog::deliverResult( std::vector<DoctorBatchItem> items )
                 .arg( timedOut )
                 .arg( errors )
                 .arg( warnings );
+  // GOAL 05 五期 (WP D): the recoverable-temp-products hint rides the
+  // examination summary. The examination's pool task normally pre-computes
+  // it (the marshal hop sets the handoff); a direct deliverResult call
+  // (tests / programmatic refresh) computes inline — same bounded dry-run,
+  // same 5 s honesty rule. The sidecar stamp happens HERE, on the landed
+  // summary only (a timed-out or superseded evaluation persists nothing);
+  // consume-and-clear so a hint can never leak into a later summary.
+  if ( g_pendingRetentionHint.line.isEmpty() )
+    g_pendingRetentionHint = computeRecoverableTempHint();
+  m_summary += QStringLiteral( "\n" ) + g_pendingRetentionHint.line;
+  if ( g_pendingRetentionHint.saveState )
+  {
+    sicnu::outputs::RetentionEvalState state;
+    if ( sicnu::outputs::loadRetentionEvalState( g_pendingRetentionHint.statePath, state ) )
+    {
+      state.lastEvaluatedAtMs = g_pendingRetentionHint.lastEvaluatedAtMs;
+      sicnu::outputs::saveRetentionEvalState( g_pendingRetentionHint.statePath, state );
+    }
+  }
+  g_pendingRetentionHint = RecoverableTempHint{};
   m_summaryLabel->setText( m_summary );
   // GOAL 02 WP A: the batch verdict lands in the notification center
   // history — one aggregated row, worst severity wins.

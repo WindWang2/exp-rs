@@ -11,6 +11,14 @@
 凭据类变量按 presence-only 报告布尔，值与变量名永不落盘）。**先跑 preflight，缺什么按
 remedy 补什么，再跑对应行。**
 
+GOAL 的四个原 `partial` 组（矩阵中五个行 id）现在有逐子项执行入口：`python scripts/pi_p4_acceptance.py --row <name>`
+（`<name>` ∈ `default_enforcement` / `host_authority` / `approval` / `cancel_fault` / `regression`）。
+行报告写 `build-logs/pi-acceptance/rows/<name>.json`，`--preflight --json` 把同一结果并入矩阵
+`checks[]`。结果与执行输入（驱动、Node 测试/桥接源、测试二进制 stat、stage receipts）绑定：任一输入变化后旧行结果不再继承提升 verdict，
+必须重跑 `--row`；这不是防伪边界，而是防止陈旧证据误继承。visible 套件按行隔离在
+`rows/visible-suite-<row>/`，跨行复制截图不能充当新证据。每个子项登记的负向实验可单独重跑：
+`python scripts/pi_p4_acceptance.py --negative <row>:<check>`；退出码 0 只表示“变异被检查捕获”，不表示被测产品行为成功。
+
 ## 0. 宿主分级与一次性准备
 
 | 宿主 | 能跑的行 | 前置 |
@@ -43,14 +51,26 @@ RSS>70% 或 load>1.5×核数时降 `-j1`；禁 `-j$(nproc)`）。
 | SDK 与模型兼容 | `python3 -I -B scripts/pi_p4_acceptance.py --local-service --samples 3` | exit 0；报告 `status: passed`、`install_verified: true`、`pi_version` == `version.mjs` 的 PI_VERSION、五类覆盖布尔全 true | `build-logs/pi-p4-real/report-local-service.json` |
 | ├ P4-REAL（真实 StepFun，另列不混算） | `SICNU_PI_P4_ACCEPTANCE=1 SICNU_PI_P4_REAL=1 SICNU_PI_P4_LANGUAGE=en SICNU_PI_P4_EVIDENCE=… python3 -I -B scripts/pi_p4_acceptance.py --language en --runs 1 --real`（九个变量名见 `scripts/pi_p4_acceptance.py::_TEST_ENV_NAMES`；值只从环境读） | exit 0 + evidence JSON `status: passed`；缺前置时 exit 3 + `not-executed`（不是失败，如实缺） | `build-logs/pi-p4-real/report-en-real.json` |
 | 验收夹具（fixture 形态，双语各一次） | `python3 -I -B scripts/pi_p4_acceptance.py --language en --runs 1`（再 `--language zh_CN`） | exit 0；oracle 全过、`pi_version` 交叉断言通过 | `build-logs/pi-p4-real/report-<lang>.json` |
-| 默认行为收口 | staged node 跑 `pi/product-runtime/test/auth-context.test.mjs`（红侧：未补丁夹具先还原 `before_sha256` 两文件 → 期望非 0；绿侧：补丁 stage → exit 0）+ 全套件 | 红 exit≠0（ambient 授权数 ≠0）、绿 exit 0 | track EVIDENCE Phase 1 表 |
-| 宿主权威 / 审批 / NDVI | `SICNU_TEST_PYTHON_ENV_ROOT=… SICNU_TEST_PI_PRODUCT_PREFIX=… SICNU_PI_P4_SCREENSHOT_DIR=… ctest -R 'python_gui::Approved Python GUI calls deliver' -j1` | 100% passed；四图 `fourway-{en,zh_CN}-{native,pi}.png` 齐全；oracle 9/4、EPSG:32648、血缘 | `build-logs/ctest-gui-fourway.log` |
-| 取消/故障 | `QT_QPA_PLATFORM=offscreen ctest -R 'pi_process::|pi_conversation::|native_conversation' -j1` | 100% passed | `build-logs/ctest-gate4-cpp.log` |
+| 默认行为收口 | `python scripts/pi_p4_acceptance.py --row default_enforcement` | exit 0；行报告 5/5 passed（ambient provider、用户/项目 Pi 资源不加载、补丁重验、non-loopback plaintext 拒绝） | `build-logs/pi-acceptance/rows/default_enforcement.json` |
+| 宿主权威 | `python scripts/pi_p4_acceptance.py --row host_authority` | exit 0；行报告 6/6 passed（真实 RsJobPanel 两行、参数/进度、宿主取消、资产通知、无私有 `--mcp` 进程） | `build-logs/pi-acceptance/rows/host_authority.json` |
+| 审批 | `python scripts/pi_p4_acceptance.py --row approval` | exit 0；行报告 9/9 passed（单批准单执行、脚本/参数/目录/伪造授权/未知工具/越界路径/remote/schema 漂移拒绝） | `build-logs/pi-acceptance/rows/approval.json` |
+| NDVI | `SICNU_TEST_PYTHON_ENV_ROOT=… SICNU_TEST_PI_PRODUCT_PREFIX=… SICNU_PI_P4_SCREENSHOT_DIR=… ctest -R 'python_gui::Approved Python GUI calls deliver' -j1` | 100% passed；四图 `fourway-{en,zh_CN}-{native,pi}.png` 齐全；oracle 9/4、EPSG:32648、血缘 | `build-logs/ctest-gui-fourway.log` |
+| 取消/故障 | `python scripts/pi_p4_acceptance.py --row cancel_fault` | exit 0；行报告 8/8 passed（模型流/待审批/环境准备/Python 长任务/工作流取消，Node close 与终态不重放，staging 与进程孤儿 oracle） | `build-logs/pi-acceptance/rows/cancel_fault.json` |
 | 结果界面 / 双语（含可见行补齐） | `bash scripts/pi_p5_release_probe.sh --language en --out-dir build-logs/pi-p5-<sha>`（发布构建一次 + `--skip-build` 续跑） | exit ∈ {0,2}；`acceptance_rows.result_ui` 与 `bilingual` 不再因缺步骤而 partial——全过为 passed（子项明列），缺子步则 failed 并在行文本逐项列出；截图清单 12 张强制（fourway×4 + `visible-{en,zh_CN}-{job-titles,show-on-map,error-dialog,reopened}`×8） | `build-logs/pi-p5-<sha>/probe-report.json` + `delivery-visible/` |
 | 离线/搬迁 | 同上探针（搬迁/PATH 隔离/冷启动段）；Windows 形态 `pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir … -TestBuildDir …` | `.path_isolated: true`、系统 node/npm/python 未找到、搬迁路径含空格+中文 | 同上 |
 | 依赖/许可 | `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` | 25/25 OK（receipt/recipe/补丁 hash/notices 三级链） | unittest 输出 |
-| 回归 | `ctest -R 'agent_backend::' -j1` + Node 套件 + 桥接 e2e（`node --test pi/test/r46_c_e2e_pi_1_12.test.mjs`，需 `pi/node_modules` 与 `surface_mcp_host`）+ `no_drift` | backend 2/2；Node 0 fail 0 skip；e2e 2/2（resolved+rejected）；no_drift 4/4 | 各 log |
+| 回归 | `python scripts/pi_p4_acceptance.py --row regression`；桥接 e2e 仍可单独跑 `node --test pi/test/r46_c_e2e_pi_1_12.test.mjs`（需 `pi/node_modules` 与 `surface_mcp_host`） | 行报告 6/6 passed（Native runtime、surface/no-drift、wait/cancel 桥接、Python GUI 交付、双语 visible facts）；e2e 2/2（resolved+rejected） | `build-logs/pi-acceptance/rows/regression.json` 与各 Node log |
 | （跨行）默认切换判定 | 仅记录，不执行：方案 §10 要求 **Windows 发布可见交付证据 + P4 accepted** 双条件 | 满足双条件前 `default-flip: not-executed`，默认保持 Native（`agent_copilot_dock_widget.cpp` 组合框回退值不改） | EVIDENCE `default-flip` 节 |
+
+### 1.1 P4 真实云端变量与获取方式
+
+真实云端采样只从环境读取值；变量名可公开，值永远不写进报告、日志或截图。九个变量是：
+`SICNU_PI_P4_ACCEPTANCE=1`、`SICNU_PI_P4_REAL=1`、`SICNU_PI_P4_LANGUAGE=en`、`SICNU_PI_P4_EVIDENCE=<evidence.json>`、
+`SICNU_PI_P4_API_KEY`（在模型提供方控制台创建/复制 API key）、`SICNU_PI_P4_BASE_URL`（复制该提供方的
+OpenAI-compatible base URL）、`SICNU_PI_P4_MODEL`（选择获准用于验收的模型标识）、`SICNU_TEST_PI_PRODUCT_PREFIX`
+（§2 的合并安装前缀）、`SICNU_TEST_PYTHON_ENV_ROOT`（受管 Python env 根）。`--preflight` 的凭据项按 role
+presence-only 报告，并指向 `scripts/pi_p4_acceptance.py::_TEST_ENV_NAMES` 的精确键名；这样机器可读矩阵既不落
+敏感值，也能让操作者找到该 export 的名字。
 
 ## 2. 合并安装前缀装配（Pi 行的公共前置）
 
@@ -91,7 +111,7 @@ harness 子项：审批门（审批前零任务；每个工具调用一张审批
 （`python_environment` prepare → `python_run_script`，经 Tool Call Dispatcher 进入 Task Center；
 9/4 oracle）→ **真实 `RsJobPanel`** 两行任务标题（`Run Python script` / `Python environment` ↔
 `运行 Python 脚本` / `Python 环境`）→ 点击 `agentShowResult` → 画布出层并**经画布自身渲染**、
-抓图逐格对照交付掩膜（空白/陈旧图必然失败）→ 破坏文件再点击 → 双语错误弹窗（`Add to Display` /
+抓图逐格对照交付掩膜（空白/陈旧图必然失败；`displayAsset` 自己调度首次渲染，harness 不再补刷画布）→ 破坏文件再点击 → 双语错误弹窗（`Add to Display` /
 `Cannot add the data assets to the current view.` ↔ `添加到显示` / `无法将数据资产添加到当前视图。`）→
 promote + 存工程 → 新进程读工程 + GDAL 可读 + 再上图（同样逐格对照）。
 截图策略：job-titles 只截 Task Center 的任务表（标题/状态/进度列：无模型文本、无路径，不需遮蔽）；

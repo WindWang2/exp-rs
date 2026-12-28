@@ -2448,6 +2448,24 @@ target_include_directories(test_output_crypto PRIVATE
 )
 sicnu_discover_tests(test_output_crypto TEST_PREFIX "test_output_crypto::")
 
+# Outputs phase-5 (GOAL 05 / WP-A): backend availability probe + diagnostics
+# (`probeCryptoBackend`, `outputs pack --check-backend`). Qt-free, same
+# source+link recipe as test_output_crypto — the digest fixture compiles
+# output_crypto.cpp, which hosts the probe.
+add_executable(test_output_crypto_backend_probe
+  test_output_crypto_backend_probe.cpp
+)
+target_link_libraries(test_output_crypto_backend_probe PRIVATE
+  Catch2::Catch2WithMain
+  test_fixture_digest_crypto
+  jsoncpp
+)
+target_include_directories(test_output_crypto_backend_probe PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_crypto_backend_probe TEST_PREFIX "test_output_crypto_backend_probe::")
+
 # ADR 0218 digest unification: the single SHA-256 (platform/digest) against
 # FIPS 180-4 / RFC 4231 / RFC 7914 vectors, plus every legacy digest entry
 # point (faultlab/grader/lab/planner/preflight/repair/verify/outputs/
@@ -2742,6 +2760,31 @@ target_include_directories(test_download_center PRIVATE
 )
 set_target_properties(test_download_center PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_download_center TEST_PREFIX "test_download_center::" TIMEOUT 300)
+
+# Outputs phase-5 (GOAL 05 五期 / WP-B + WP-C): the restore-point contract —
+# the export core's hook endings (completed / failed / cancelled) recorded as
+# `kind: restore-point` store rows, and the view's verify / re-export /
+# cleanup actions (offscreen; store redirected via SICNU_DOWNLOAD_HISTORY).
+qt_add_executable(test_download_center_restore
+  test_download_center_restore.cpp
+)
+target_link_libraries(test_download_center_restore PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+)
+target_include_directories(test_download_center_restore PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_download_center_restore PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_download_center_restore TEST_PREFIX "test_download_center_restore::" TIMEOUT 300)
 target_link_libraries(test_theme_selector_parity PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -10735,6 +10778,30 @@ target_link_libraries(test_active_view_host_viewport PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+
+# pi-acceptance-partial-rows-202612: direct regression for the visible-row
+# harness workaround — displayAsset itself must schedule the first render.
+qt_add_executable(test_active_view_host_refresh
+  test_active_view_host_refresh.cpp
+)
+target_link_libraries(test_active_view_host_refresh PRIVATE
+  Catch2::Catch2
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  Sicnu::qgis_display
+  GDAL::GDAL
+  test_fixture_app_shell
+  test_fixture_dialog
+)
+target_include_directories(test_active_view_host_refresh PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_active_view_host_refresh TEST_PREFIX "test_active_view_host_refresh::")
+
 qt_add_executable(test_workflow_session_controller
   test_workflow_session_controller.cpp
 )
@@ -26400,3 +26467,16 @@ if(TARGET sicnu_test_modal_watchdog)
     endif()
   endforeach()
 endif()
+
+# --- swarm scripts-build-w1 ---
+# EN-33-F03: bounded Catch2 discovery probe (cmake/SicnuCatchAddTests.cmake).
+add_test(NAME test_catch_discovery_timeout
+  COMMAND ${CMAKE_COMMAND}
+    -DWRAPPER=${CMAKE_SOURCE_DIR}/cmake/SicnuCatchAddTests.cmake
+    -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/catch_discovery_timeout
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/test_p2p3_scripts_build_w1_discovery_timeout.cmake)
+set_tests_properties(test_catch_discovery_timeout PROPERTIES TIMEOUT 120)
+
+# --- swarm scripts-build-w1 (wordcount streaming regression, EN-41-F10) ---
+add_test(NAME test_p2p3_scripts_build_w1_wordcount
+  COMMAND ${Python_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/test_p2p3_scripts_build_w1_wordcount.py)

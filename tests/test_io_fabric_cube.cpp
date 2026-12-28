@@ -717,3 +717,81 @@ TEST_CASE( "grid dimensions beyond int range are a typed refusal, never a silent
   REQUIRE_THROWS_AS( grid.width(), GeoError );
   REQUIRE_THROWS_AS( grid.height(), GeoError );
 }
+
+TEST_CASE( "multidim spatial slicing refuses rotated grids and oversized selections",
+           "[io][fabric][cube][slice]" )
+{
+  MultidimCubeDescriptor base;
+  base.variable = "lst";
+  base.dtype = "Float32";
+  base.dimensionNames = { "time", "y", "x" };
+  MultidimCubeAxis timeAxis;
+  timeAxis.name = "time";
+  timeAxis.type = "TEMPORAL";
+  timeAxis.size = 4;
+  MultidimCubeAxis yAxis;
+  yAxis.name = "y";
+  yAxis.size = 64;
+  MultidimCubeAxis xAxis;
+  xAxis.name = "x";
+  xAxis.size = 64;
+  base.axes = { timeAxis, yAxis, xAxis };
+  base.hasGeoTransform = true;
+  base.geotransform = { 0.0, 1.0, 0.5, 0.0, 0.5, -1.0 };   // gt[4] != 0: rotated
+
+  // EN-16-F15: a rotated geotransform is not north-up — the axis-aligned
+  // bbox→pixel division would silently map a wrong window. Typed refusal,
+  // same policy as virtualCubeSourceWindow (F-S-geospatial-05-05).
+  CubeSlice spatial;
+  spatial.hasSpatialSlice = true;
+  spatial.minX = 0.0;
+  spatial.minY = 0.0;
+  spatial.maxX = 16.0;
+  spatial.maxY = 16.0;
+  REQUIRE_THROWS_AS( CubeChunkPlan::forMultidimDescriptor( base, {}, spatial ), GeoError );
+
+  // EN-16-F13: selections are plan metadata in RAM — a slice that would
+  // materialize more than the declared entry budget refuses (typed
+  // ResourceExhausted) instead of pinning hundreds of MB before any pixel
+  // work. Metadata-only: no descriptor file is touched.
+  MultidimCubeDescriptor huge = base;
+  huge.geotransform = { 0.0, 1.0, 0.0, 0.0, 0.0, -1.0 };   // north-up again
+  MultidimCubeAxis bandAxis;
+  bandAxis.name = "band";
+  bandAxis.size = 64ll * 1024 * 1024 + 1;
+  huge.dimensionNames = { "time", "band", "y", "x" };
+  huge.axes = { timeAxis, bandAxis, yAxis, xAxis };
+  CubeSlice wholeBand;
+  wholeBand.dimensionRanges["band"] = { 0, bandAxis.size };
+  REQUIRE_THROWS_AS( CubeChunkPlan::forMultidimDescriptor( huge, {}, wholeBand ), GeoError );
+
+  // The y/x tail carries the same budget: a spatial slice covering a
+  // 70M-pixel axis refuses rather than materializing a 70M-entry selection.
+  MultidimCubeDescriptor bigSpatial = base;
+  bigSpatial.geotransform = { 0.0, 1.0, 0.0, 0.0, 0.0, -1.0 };
+  bigSpatial.axes[1].size = 70ll * 1000 * 1000;
+  bigSpatial.axes[2].size = 70ll * 1000 * 1000;
+  CubeSlice everything;
+  everything.hasSpatialSlice = true;
+  everything.minX = 0.0;
+  everything.minY = 0.0;
+  everything.maxX = 1e18;
+  everything.maxY = 1e18;
+  REQUIRE_THROWS_AS( CubeChunkPlan::forMultidimDescriptor( bigSpatial, {}, everything ), GeoError );
+
+  // EN-16-F14: materializeChunks(1, SIZE_MAX) must not wrap begin+maxCount
+  // through u64 — it returns everything after index 1, not an empty set.
+  MultidimCubeDescriptor small = bigSpatial;
+  small.axes[1].size = 8;
+  small.axes[2].size = 8;
+  CubeChunkShape shape4;
+  shape4.y = 4;
+  shape4.x = 4;
+  const CubeChunkPlan smallPlan = CubeChunkPlan::forMultidimDescriptor( small, shape4 );
+  const std::uint64_t total = smallPlan.chunkCountTotal();   // 4 * 2 * 2 = 16
+  const std::vector<CubeChunkRequest> rest =
+    smallPlan.materializeChunks( 1, std::numeric_limits<std::size_t>::max() );
+  REQUIRE( rest.size() == total - 1 );
+  CHECK( rest.front().index == 1 );
+  CHECK( rest.back().index == total - 1 );
+}

@@ -382,6 +382,14 @@ TEST_CASE( "appendDoctorAuditRecord writes one JSON line per repair action",
   second.source = "data_doctor_dialog";
   CHECK( sicnu::geo::appendDoctorAuditRecord( auditPath, second ) ); // timestamp defaulted
 
+  // EN-16-F20: a remote locator carrying userinfo / a signed query must not
+  // persist credential material into the audit trail — it lands redacted.
+  sicnu::geo::DoctorAuditRecord signedUrl;
+  signedUrl.operatorId = "io:translate";
+  signedUrl.path = "https://user:secret@host/data.tif?X-Amz-Signature=abc123";
+  signedUrl.source = "data_doctor_dialog";
+  CHECK( sicnu::geo::appendDoctorAuditRecord( auditPath, signedUrl ) );
+
   std::ifstream in( auditPath );
   REQUIRE( in.is_open() );
   std::string line;
@@ -397,7 +405,7 @@ TEST_CASE( "appendDoctorAuditRecord writes one JSON line per repair action",
     REQUIRE( Json::parseFromStream( builder, stream, &parsed, &errors ) );
     records.push_back( parsed );
   }
-  REQUIRE( records.size() == 2 );
+  REQUIRE( records.size() == 3 );
 
   CHECK( records[0]["kind"].asString() == "doctor_audit" );
   CHECK( records[0]["schema"].asString() == "sicnu.doctor-audit/1" );
@@ -407,4 +415,11 @@ TEST_CASE( "appendDoctorAuditRecord writes one JSON line per repair action",
   CHECK( records[0]["submittedAt"].asInt64() == 1765267200000ll );
   CHECK( records[1]["operator"].asString() == "io:declare_crs" );
   CHECK( records[1]["submittedAt"].asInt64() > 1700000000000ll ); // defaulted to now
+  // Redaction contract: scheme/host/path stay readable, credential-shaped
+  // material (password, signature value) is masked.
+  CHECK( records[2]["path"].asString().find( "https://user:" ) == 0 );
+  CHECK( records[2]["path"].asString().find( "host/data.tif" ) != std::string::npos );
+  CHECK( records[2]["path"].asString().find( "secret" ) == std::string::npos );
+  CHECK( records[2]["path"].asString().find( "abc123" ) == std::string::npos );
+  CHECK( records[2]["path"].asString().find( "X-Amz-Signature=" ) != std::string::npos );
 }

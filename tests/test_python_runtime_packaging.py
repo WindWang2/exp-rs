@@ -97,6 +97,43 @@ class PythonRuntimePackagingTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "inventory"):
                 runtime.verify_inventory(prefix, entries)
 
+    def test_inventory_excludes_interpreter_bytecode_but_not_source_extras(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory)
+            package = prefix / "lib" / "encodings"
+            package.mkdir(parents=True)
+            (package / "__init__.py").write_bytes(b"source")
+            bytecode_dir = package / "__pycache__"
+            bytecode_dir.mkdir()
+            (bytecode_dir / "__init__.cpython-312.pyc").write_bytes(b"interpreter bytecode")
+            (prefix / "top-level.pyc").write_bytes(b"interpreter bytecode")
+            entries = runtime.file_inventory(prefix)
+            paths = {entry["path"] for entry in entries}
+            self.assertIn("lib/encodings/__init__.py", paths)
+            self.assertNotIn("lib/encodings/__pycache__/__init__.cpython-312.pyc", paths)
+            self.assertNotIn("top-level.pyc", paths)
+            # The receipt remains sensitive to real source/payload drift.
+            (package / "unrecorded.py").write_bytes(b"extra source")
+            with self.assertRaisesRegex(RuntimeError, "inventory"):
+                runtime.verify_inventory(prefix, entries)
+
+    def test_verify_inventory_tolerates_legacy_bytecode_receipt_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory)
+            source = prefix / "lib" / "encodings"
+            source.mkdir(parents=True)
+            (source / "__init__.py").write_bytes(b"source")
+            entries = runtime.file_inventory(prefix)
+            legacy_entries = entries + [
+                {"path": "lib/encodings/__pycache__/__init__.cpython-312.pyc", "sha256": "0" * 64, "size": 1},
+                {"path": "top-level.pyc", "sha256": "0" * 64, "size": 1},
+            ]
+            cache = source / "__pycache__"
+            cache.mkdir()
+            (cache / "__init__.cpython-312.pyc").write_bytes(b"rewritten runtime bytecode")
+            (prefix / "top-level.pyc").write_bytes(b"rewritten runtime bytecode")
+            runtime.verify_inventory(prefix, legacy_entries)
+
     def test_requirement_hashes_are_required_for_every_cached_wheel(self):
         with tempfile.TemporaryDirectory() as directory:
             wheelhouse = Path(directory)

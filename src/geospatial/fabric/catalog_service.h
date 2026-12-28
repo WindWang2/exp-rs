@@ -212,6 +212,11 @@ class CatalogService
         bool truncatedByCap = false;
         std::uint64_t clientFilteredOut = 0;
         std::uint64_t unresolvable = 0;
+        /// EN-16-F23: walk-health counters propagated from the pages (the
+        /// same cumulative totals the page contract exposes) so a searchAll
+        /// over a partially corrupt catalog cannot look like clean success.
+        std::uint64_t skippedFiles = 0;
+        std::uint64_t unreadableFiles = 0;
     };
     SearchAllResult searchAll( const CatalogQuery &query, const CancelToken &cancel = {} ) const;
 

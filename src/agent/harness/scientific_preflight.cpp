@@ -10,6 +10,7 @@
 #include "harness_actions.h"
 #include "intent_vocabulary.h"
 #include "operators/framework/model_catalog.h"
+#include "platform/jsonio.h"
 #include "spatial_tools/spatial_tool.h"
 #include "workflow_facts.h"
 
@@ -541,7 +542,10 @@ void temporalSeriesRules( const std::vector<PreflightInput> &inputs,
     return;
   }
   const Json::Value &facts = withFacts->temporalFacts;
-  const int sceneCount = facts.get( "scene_count", 0 ).asInt();
+  // Bounded reads (AG3-01-F13): a hostile scene_count/max_gap_days (object or
+  // array) degrades to 0 — the "unknown stays unknown" warning below — instead
+  // of throwing Json::LogicError out of asInt().
+  const int sceneCount = sicnu::jsonio::intOr( facts, "scene_count" );
   const Json::Value &dates = facts.get( "dates", Json::Value() );
   const bool hasDates = dates.isArray() && !dates.empty();
   // Facts that declare no usable content narrow no checks — but they must
@@ -613,7 +617,7 @@ void temporalSeriesRules( const std::vector<PreflightInput> &inputs,
     else if ( !sorted )
       addBlocker( outcome, error_codes::kTimeOrderInvalid,
                   "Collection dates are not in acquisition order", "check_collection" );
-    const int maxGapDays = facts.get( "max_gap_days", 0 ).asInt();
+    const int maxGapDays = sicnu::jsonio::intOr( facts, "max_gap_days" );
     if ( maxGapDays > 0 )
       addWarning( outcome, "TIME_ORDER_INVALID",
                   "Collection declares max gap of " + std::to_string( maxGapDays ) +
@@ -1463,9 +1467,15 @@ PreflightOutcome preflightIntent( const std::string &intent,
     for ( const auto &entry : refs )
     {
       PreflightInput input;
-      input.name = entry.get( "name", "" ).asString();
-      input.reference = entry.get( "ref", entry.get( "asset", "" ) ).asString();
-      input.supervised = entry.get( "supervised", true ).asBool();
+      // Bounded typed reads (AG3-01-F13): a hostile inputs entry (object-typed
+      // name/ref or supervised) must degrade to the empty default, never
+      // escape as Json::LogicError from asString/asBool.
+      input.name = sicnu::jsonio::stringOr( entry, "name" );
+      const Json::Value &refValue = entry.get( "ref", Json::Value() );
+      input.reference = refValue.isString()
+                          ? refValue.asString()
+                          : sicnu::jsonio::stringOr( entry, "asset" );
+      input.supervised = sicnu::jsonio::boolOr( entry, "supervised", true );
       input.temporalFacts = entry.get( "temporal_facts", Json::Value() );
       if ( entry.isMember( "model" ) && entry["model"].isString() &&
            !entry["model"].asString().empty() )

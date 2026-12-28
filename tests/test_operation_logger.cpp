@@ -10,6 +10,7 @@
 
 #include <gdal.h>
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -116,6 +117,25 @@ TEST_CASE("RSOperationLogger CSV export", "[operators][logger]") {
     CHECK(csv.find("test:op") != std::string::npos);
     CHECK(csv.find("Invalid parameter") != std::string::npos);
     CHECK(csv.find("1000") != std::string::npos);
+}
+
+TEST_CASE("RSOperationLogger CSV export quotes bare carriage returns", "[operators][logger]") {
+    auto& logger = RSOperationLogger::instance();
+    logger.clear();
+
+    Json::Value params(Json::objectValue);
+    params["input"] = "in.tif";
+    const size_t handle = logger.beginRun("test:op", params);
+    // EN-09-F09: external error text carrying a lone CR must not split the
+    // CSV record — the field has to be quoted like comma/quote/LF fields.
+    logger.failRun(handle, 1001, "boom\rdetail", 2.5);
+
+    const std::string csv = logger.toCsv();
+    // The whole message stays inside one quoted field on one record line.
+    CHECK(csv.find("\"boom\rdetail\"") != std::string::npos);
+    const size_t records =
+        static_cast<size_t>(std::count(csv.begin(), csv.end(), '\n'));
+    CHECK(records == 2); // header + the single run record
 }
 
 TEST_CASE("RSOperationLogger file export", "[operators][logger]") {
