@@ -2,15 +2,35 @@
 
 > Phase 6 的三份独立审查（3 只读子代理）记录于此。P0/P1 = 0 为收尾门槛。
 
-## RV-1 · 基线审计独立复核（子代理 #1）
+## RV-1 · 基线审计独立复核（子代理 #1）— 已完成（2026-12-29）
 
-（待 Phase 6 填写）
+审查对象：worktree（review 期间 HEAD 从 5c0cc72fdf 前进到 1097811278；代码面在 dec0e3d243..HEAD 间仅 check_domain_targets.py 1 行 + 测试/文档，基线等价）。
 
-## RV-2 · 对抗审查（子代理 #2）
+**结论：CONFIRMED with 1 discrepancy。P0 = 0，P1 = 0。**
 
-审查点：错误层的子目标登记是否让校验器接受本应被拒的链接边；`excluded_targets` 是否被滥用为"排除问题"；`--build` 依赖是否造成干净检出假失败；汇总驱动是否吞子脚本退出码。
+逐项复算全部成立：未登记 108（双向 0 差异）、全部 OBJECT、35 个文件、108 行表的文件/类型/父库/所属模块列全对（父库列 97 项机械确认 + 11 项人工确认）；`modules.py check --no-text-links` exit 1 / library_targets=211 / 108 条问题逐项相同；七脚本静态 7/7 exit 0 且输出行逐字匹配；`module_registry` ctest exit 8 / 108 条；注册表 99 目标（`git diff 535b0b2ba dec0e3d243 -- cmake/modules.json` 恰 +21）；19 个增量提交；configure 期 OBJECT 豁免（165-168 正则）属实；phase8 门禁 0 注册命中；51 modules / 683 edges；§2.1 suitability 三项事实属实。
 
-（待 Phase 6 填写）
+| 级别 | 编号 | 发现 | 处置 |
+| --- | --- | --- | --- |
+| P2 | F-1 | `include_root_policy` 私有头包含实为 **290**（+ unowned 25），4 处文档沿用 GOAL/#3015 的 285（未复测） | **已修**：BASELINE §4/§5(V-3)、EVIDENCE OOS-1、PR_BODY 表3 → 290（D-017） |
+| P2 | F-2 | review 起点提交的 BASELINE §2 散文段漏计 agentbench / 误列 suitability（两错误总数恰好抵消） | 已由 track 自行订正（88e21e9d69，D-013）；RV-1 确认订正后与其逐模块计数一致 |
+
+## RV-2 · 对抗审查（子代理 #2）— 已完成（2026-12-29）
+
+审查点：(a) 错误层登记与 configure 期链接边校验；(b) `excluded_targets` 滥用；(c) 干净检出假失败；(d) 驱动吞失败；(e) CTest 注册。
+
+**结论：P0 = 1（WP B 原方案），P1 = 1（D-012 路线），P2 = 1，P3 = 3。全部处置如下。**
+
+| 级别 | 编号 | 发现 | 处置 |
+| --- | --- | --- | --- |
+| P0 | (a) | 登记全部 108 会使 configure FATAL：`sicnu_cli_{core,commands,io}` 经 `_sicnu_cli_configure_subtarget` 链接 10 个未声明模块（33 条未声明边 + 条件 qgis_gui）；其余 105 个的 268 条跨模块边全部已声明；"登记遮蔽"反向不成立（99→108 的入边为 0，校验覆盖单调扩大） | **已修**：主代理直读 `src/cli/CMakeLists.txt:140-178` 复核确认；WP B 修订为 105 登记 + cli 三兄弟 `excluded_targets`（D-016）；depends_on 修正（+10，≤L4 合法）记 V-5 移交模块图修复 track |
+| P1 | (b) | D-012 将 3 个真实目标送 `excluded_targets`，理由属"工具限制"而非目标本性；建议"登记 + modules.py 构建树感知存在性检查"（在 Write scope 的 modules.py 条款内） | **已裁决维持排除（D-016）**：建议的修复使裸跑 `modules.py check`（无构建树）出现 3 条伪问题——为 3 行数据换共享基础设施行为面，净劣化；`_sicnu_operators` 先例同为"解析器不可见"类；excluded 条目不被门禁强制执行是注册表设计的既有性质（先例同）。PR_BODY 已以 P1-3 披露 |
+| P2 | (d) | `check_module_includes --build <无 compile_commands 的目录>` 静默退化为弱静态分析 exit 0（fail-open，与 phase3-7 不对称；C-5 实验少计一行） | **已修**：驱动对该行预检 artifact，缺失 → `refused` 失败行（7f69ff2b7f）；failsim 复测 exit 1 且报错准确 |
+| P3 | (a) | 错误层登记的"遮蔽"理论风险：仅当子目标登记进非真实归属模块且链接该模块目标时成立；parent's-module 规则下属语义约定 | 无需动作（已文档化） |
+| P3 | (d) | SCC 仅报告不计入退出码（V-4 恒绿）；UnicodeDecodeError 未捕获（已在 464266b5fa 加固 utf-8/replace）；逐行超时和可超 ctest 300s（ctest 超时仍判 Failed） | SCC 项记入 README「常设门禁」节草稿（WP D）；其余无需动作 |
+| P3 | (e) | CTest 注册与 include_root_policy 先例一致；TIMEOUT 300 vs 实测 59.4s ≈ 5×余量；引号/空格路径安全；Windows 预设同样安全 | 无需动作 |
+
+干净检出核验（(c)）：13 行的 configure 期输入全部确认（build.ninja / feature-flags manifest / generated header / compile_commands——`CMAKE_EXPORT_COMPILE_COMMANDS: ON` 在 base 预设，全预设继承；全部 preset 含 win-dev）。无假失败路径。
 
 ## RV-3 · Standards/Spec 审查（子代理 #3）— 已完成（2026-12-29）
 

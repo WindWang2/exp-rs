@@ -22,10 +22,10 @@
 | S9 | Phase 6：3 只读子代理交叉复核 → REVIEW_LOG.md | S8 | pending |
 | S10 | Phase 7：修复 + 存在性断言 + rebase + push + PR | S9 | pending |
 
-## WP B 的登记操作预案（#3002 合入后）
+## WP B 的登记操作预案（#3002 合入后；D-016 修订版）
 
-- 对 BASELINE §2 表逐行：把目标名追加到其所属模块的 `targets` 数组（JSON 文本编辑，保持字段顺序与缩进风格；模块划分 / `depends_on` / `layers` 不动）。
-- 验证链：`python3 scripts/dev/modules.py check --no-text-links`（预期 0 problems）→ `cmake --preset linux-dev`（预期 exit 0；若出现 `undeclared link edge`，按 D-005 复核归属而不是改 depends_on——登记目标之间的边只在跨模块时才校验，父库-子目标同模块边不受影响）→ `ctest -R '^module_registry$' -j1`（预期 Passed）→ `ctest -R '^phase_gates$' -j1`。
+- 对 BASELINE §2 表逐行：**105 个**目标名追加到其所属模块的 `targets` 数组（JSON 文本编辑，保持字段顺序与缩进风格；模块划分 / `depends_on` / `layers` 不动）；**6 条** `excluded_targets` 追加（`sicnu_suitability_{core,criteria,adapters}` = foreach 变量名/解析器不可见；`sicnu_cli_{core,commands,io}` = 33 条未声明边，见 D-016/V-5）。预演产物 `/tmp/modules_wpB.json`（owner=204 / excluded=11 / validate_manifest clean）。
+- 验证链：`python3 scripts/dev/modules.py check --no-text-links`（预期 0 problems）→ `cmake --preset linux-dev`（预期 exit 0；RV-2 已模拟 105 目标的 268 条跨模块边全部已声明；若仍出现 `undeclared link edge`，按 D-005/D-016 复核归属而不是改 depends_on）→ `ctest -R '^module_registry$' -j1`（预期 Passed）→ `ctest -R '^phase_gates$' -j1`（预期唯一红行 = 已登记的 module_includes 真实违规）。
 - `modules.py graph --format markdown > docs/architecture/module-map.md` 再生成 + `docs/repo-layout.md` Modules 节 + `scripts/dev/README.md`「常设门禁」节。
 
 ## 风险与预案
@@ -33,6 +33,6 @@
 | 风险 | 预案 |
 | --- | --- |
 | #3002 长期不合入 | D-011：非重叠部分照常出 PR，PR_BODY 顶部声明未完成项与阻塞 |
-| 注册后 configure 报 `undeclared link edge` | 复核归属（D-005）；确认是既有边还是登记引入；若是既有跨模块边在登记后浮出——记 BASELINE §5（主干真实违规）并保持该部分红，不在本 track 改 depends_on |
+| 注册后 configure 报 `undeclared link edge` | RV-2 已预先模拟全部 105 个目标的边集（268 条全部已声明；cli 三兄弟的 33 条未声明边已按 D-016 走排除）；若仍出现，按 D-005 复核归属；属既有边浮出的记 BASELINE §5 并保持红，不在本 track 改 depends_on |
 | `modules.py check` 的 `extra` 检查（registered-but-not-library）误报 | 108 个均为真实 `add_library` 目标，narrow_targets 能看见；若 `$<...>` 形式的条件目标出现则排除在登记外并记录 |
 | rebase 冲突（公共文件） | 加载 `.agents/skills/resolving-merge-conflicts/SKILL.md`；`cmake/modules.json` 冲突以合入后主干为底只追加登记行（Autonomy default #2 末条） |

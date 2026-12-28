@@ -57,13 +57,18 @@ bf63488d88 chore(planning): phase8 track scaffolding
 
 模块分布（按父库所在模块；勘误 D-013：首版漏计 agentbench、误列 suitability）：qgis_gui 8、operators 8、agent 8（agent 2 + autonomy 3 + agentbench 3）、verification 7（verification 4 + verify_adapters 3）、experiment 7（experiment 4 + debugger 3）、geospatial 5、data 4、help 4、science_context 4、teaching_admin 4、analysis 3、app_classify 3、app_georef 3、cli 3、contracts 3、dataset 3、experiment_studio 3、faultlab 3、grader 3、planner 3、plugins 3（framework 2 + assembly 1）、preflight 3、recipes 3、repair_planner 3、study 2、explain 2、workflow 2、app_shell 1 —— 合计 108（下表为准）。
 
-### 2.1 文本解析器不可见的库目标（WP B 预演发现，D-012）
+### 2.1 无法以 `targets` 登记的库目标（WP B 预演发现，D-012/D-016；excluded 共 6 条）
 
-| 目标 | 定义处 | 类型 | 可见性 | 处置 |
+| 目标 | 定义处 | 类型 | 不能登记的原因 | 处置 |
 | --- | --- | --- | --- | --- |
-| `sicnu_suitability_core` | `src/suitability/CMakeLists.txt:66`（`foreach` + 变量名） | OBJECT | configure 期真实（build.ninja `^build sicnu_suitability_core:` 存在）；`narrow_targets` 文本解析不可见 → 不在 108 清单 | WP B：`excluded_targets` 追加（先例 `_sicnu_operators`） |
+| `sicnu_suitability_core` | `src/suitability/CMakeLists.txt:66`（`foreach` + 变量名） | OBJECT | configure 期真实（build.ninja `^build sicnu_suitability_core:` 存在）；`narrow_targets` 文本解析不可见 → 登记会触发 `modules.py check` 的 `registered target … is not a library target under src/`（RV-2 复核其唯一注册边 Sicnu::data/Sicnu::dataset 均已在 `suitability.depends_on`，configure 侧安全） | `excluded_targets` 追加（先例 `_sicnu_operators`） |
 | `sicnu_suitability_criteria` | `:67-68` | OBJECT | 同上 | 同上 |
 | `sicnu_suitability_adapters` | `:69-70` | OBJECT | 同上 | 同上 |
+| `sicnu_cli_core` | `src/cli/CMakeLists.txt`（`_sicnu_cli_configure_subtarget`，:140-178） | OBJECT | 登记后其 `target_link_libraries` 进入 configure 期跨模块边校验：10 个模块的边未在 `cli.depends_on` 声明（scientific_state、help、dataset、geospatial、display、task_center、jobs、workflow、workflow_runtime + 条件 qgis_gui）→ 33 条未声明边 → configure FATAL_ERROR（RV-2 P0，主代理直读 CMakeLists 复核确认）；修 `depends_on` 被本 GOAL Write scope 禁止 | `excluded_targets` 追加；depends_on 修正（+10 模块，全部 ≤L4 层合法）移交模块图修复 track（BASELINE §5 V-5） |
+| `sicnu_cli_commands` | 同上 | OBJECT | 同上 | 同上 |
+| `sicnu_cli_io` | 同上 | OBJECT | 同上 | 同上 |
+
+**WP B 修订后形状**（D-016）：105 个目标登记进 27 个模块的 `targets` + 6 条 `excluded_targets`；§2 表中 108 行的归属判定不变（cli 三兄弟的"所属模块 = cli"仍记录在表，只是以排除条目落地）。其余 105 个全部可登记（RV-2 独立模拟：105 目标的 268 条跨模块边全部已声明，50 个子目标无注册目标链接）。
 
 完备性证据：`grep -rn 'add_library(\${' src --include=CMakeLists.txt` 仅 suitability 一处；configure 期覆盖校验（STATIC/SHARED/MODULE/INTERFACE）当前绿 ⇒ 不存在其他"解析器不可见的非 OBJECT 库目标"；`ninja -t targets` 对账（src 域内未对账目标 = 108 子目标 + 3 suitability + custom/工具目标如 `header_probe_*`、`sicnu_i18n`、`update_translations`；tests/ 内的 `broken_plugin` 等夹具在 src 域外）。
 
@@ -230,7 +235,7 @@ ctest -R '^module_registry$' -j1      → exit 8, Failed (2.18 s)
 
 ctest -R '^include_root_policy$' -j1  → exit 8, Failed (7.54 s)
   0% tests passed, 1 tests failed out of 1   [LABELS SLOW]
-  失败内容：285 处跨模块私有头包含（→ #3002 范围）
+  失败内容：290 处跨模块私有头包含 + 25 个 unowned 头（RV-1 复测勘误 D-017：GOAL 沿用的 285 来自 #3015 正文未复测；→ #3002 范围）
 ```
 
 注：`check_phase8_processing_shell.py`（#3015 新增）经查同样未注册进 `tests/CMakeLists.txt`（grep 0 次）。它不属于本 GOAL 点名的七个脚本；本 track 的驱动只覆盖 GOAL 点名的七个，phase8 门禁的常设化留给其归属 track（记入 EVIDENCE.md OUT_OF_SCOPE）。
@@ -241,8 +246,9 @@ ctest -R '^include_root_policy$' -j1  → exit 8, Failed (7.54 s)
 | --- | --- | --- | --- |
 | V-1 | `check_module_includes --build`：17 条向上跨层泄漏边（约 86 点位） | 本文件 §3；完整点位清单在 EVIDENCE.md | 包含方向 track（#3002 之后）；其中 app_help→app_shell 6 处、processing→task_center 1 处为 #2993 已披露的遗留 |
 | V-2 | `platform/digest.cpp` 被 `rs_processing_framework` + `sicnu_platform` 重复编译 | 同上输出 `Duplicate-compiled registered src/ files: 1` | #3002（#3015 披露 3 同项，参与者更名） |
-| V-3 | `include_root_policy`：285 处跨模块私有头包含 | `ctest -R '^include_root_policy$'` Failed（本文件 §4） | #3002 |
+| V-3 | `include_root_policy`：290 处跨模块私有头包含 + 25 个 unowned 头（RV-1 复测勘误，D-017） | `ctest -R '^include_root_policy$'` Failed（本文件 §4）；`python3 scripts/dev/check_includes.py --json` → `cross_module_private_includes=290` | #3002 |
 | V-4 | Header SCC 24 模块（`--build` 归属下） | 本文件 §3 | 包含方向 track（脚本退出码不含 SCC 项，仅报告） |
+| V-5 | `sicnu_cli_{core,commands,io}` 的链接集引用 10 个未在 `cli.depends_on` 声明的模块（33 条未声明边，含条件 qgis_gui）——登记即 configure FATAL | RV-2 P0 + 主代理直读 `src/cli/CMakeLists.txt:140-178` 复核；模拟详情见 REVIEW_LOG RV-2 | 模块图修复 track（`cli.depends_on` += 10 模块，全部 ≤L4 层合法、无环；本 GOAL Write scope 禁止改 depends_on） |
 
 ## 6. 资源与环境
 
