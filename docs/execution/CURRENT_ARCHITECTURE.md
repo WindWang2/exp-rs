@@ -43,7 +43,7 @@ RSOperator::run(params, RSOperatorContext)
 
 ## 4. "无第二 scheduler" 架构网
 
-`tests/test_execution_authority_11.cpp` 以源扫描冻结 scheduler 形态（std::thread/jthread 池、QThreadPool、QtConcurrent::、std::async）的文件 allowlist（36 个，BASELINE.md）。新增命中即测试失败。现存合法形态分三类：
+`tests/test_execution_authority_11.cpp` 以源扫描冻结 scheduler 形态（std::thread/jthread 池、QThreadPool、QtConcurrent::、std::async）的文件 allowlist（权威清单是测试内的 `schedulerAllowlist()`，基准审计记录在 `.planning/execution-runtime-convergence-11/BASELINE.md`；基准时点 master@a5b11b7f 为 36 个文件，随裁决逐年扩充，当前为 66 个——以测试内的清单为准，本节数字会过时）。新增命中即测试失败。现存合法形态分三类：
 1. **job 级**：JobEngine（唯一跨 job 调度器）；ChunkedProcessor 的 job 内 QThreadPool fan-out（在 job 预算内，注释已知）。
 2. **job 内流式 runner**：ChunkPipeline/ChunkGraph per-node 线程（生命周期=run() 调用）。
 3. **IO/辅助线程**：trace 后台写、worker/插件进程 stdin 读、GUI 预览池、governance 导入池、pipeline_run_coordinator 进度聚合——均不做 job 调度决策。

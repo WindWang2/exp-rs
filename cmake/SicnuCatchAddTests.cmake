@@ -42,6 +42,20 @@ function(catch_discover_tests_impl)
   )
 
   if(EXISTS "${_SICNU_TEST_EXECUTABLE}")
+    # A binary that wedges in static init or --list-tests would otherwise hold
+    # execute_process (and therefore the whole ctest discovery, `ctest -N`
+    # included) forever — the exact hang this wrapper exists to contain. Bound
+    # the probe; a timeout surfaces as the same non-zero result the crash path
+    # below already handles. The default is generous (listing is static
+    # registration printing, healthy binaries finish well under a second);
+    # tests shrink it via the environment instead of waiting out the default.
+    set(_SICNU_probe_timeout 30)
+    if(DEFINED ENV{SICNU_CATCH_DISCOVERY_TIMEOUT})
+      set(_SICNU_probe_timeout "$ENV{SICNU_CATCH_DISCOVERY_TIMEOUT}")
+    endif()
+    if(NOT _SICNU_probe_timeout MATCHES "^[0-9]+$")
+      set(_SICNU_probe_timeout 30)
+    endif()
     set(_probe_env "")
     if(_SICNU_TEST_DL_PATHS)
       if(WIN32)
@@ -63,6 +77,7 @@ function(catch_discover_tests_impl)
       OUTPUT_VARIABLE _probe_out
       ERROR_VARIABLE _probe_err
       RESULT_VARIABLE _probe_rc
+      TIMEOUT "${_SICNU_probe_timeout}"
       WORKING_DIRECTORY "${_SICNU_TEST_WORKING_DIR}"
     )
     if(_SICNU_TEST_DL_PATHS)
@@ -97,10 +112,15 @@ function(catch_discover_tests_impl)
       # list-joins the fragments with ';' and corrupts the emitted fragment
       # with stray semicolons (";set_tests_properties...") — a parse error
       # when CTest includes it (test_catch_forwarding).
+      # The placeholder re-runs the listing that just failed; when the failure
+      # was a wedge (probe timeout) that re-run would hang the ctest queue the
+      # same way the unbounded probe did, so bound it too (3x the probe —
+      # crash-type failures list instantly, wedge-type are killed here).
+      math(EXPR _SICNU_ph_timeout "${_SICNU_probe_timeout} * 3")
       string(CONCAT _placeholder_script
         "add_test([==[${_placeholder}]==] [==[${_SICNU_TEST_EXECUTABLE}]==] --list-tests)\n"
         "set_tests_properties([==[${_placeholder}]==] PROPERTIES WORKING_DIRECTORY "
-        "[==[${_SICNU_TEST_WORKING_DIR}]==])\n")
+        "[==[${_SICNU_TEST_WORKING_DIR}]==] TIMEOUT ${_SICNU_ph_timeout})\n")
       foreach(_p IN LISTS _SICNU_TEST_DL_PATHS)
         cmake_path(NATIVE_PATH _p _native)
         string(APPEND _placeholder_script

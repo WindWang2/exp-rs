@@ -307,6 +307,15 @@ option(ENABLE_UNITY_BUILDS "Enable CMake unity builds" OFF)
 option(WITH_INTERNAL_MESHOPTIMIZER "Use the vendored meshOptimizer library" ON)
 option(WITH_VECTORTILE "Build vector-tile support" ON)
 option(WITH_SFCGAL "Enable SFCGAL geometry backend" OFF)
+if(WITH_SFCGAL)
+    # EN-33-F01: src/core links SFCGAL::SFCGAL under this option but no
+    # find_package(SFCGAL) ever ran, so WITH_SFCGAL=ON failed late at
+    # generate time with a generic missing-imported-target error. Resolve the
+    # dependency here (cmake/FindSFCGAL.cmake: config package first, module
+    # fallback creates the SFCGAL::SFCGAL target) so a misconfigured ON fails
+    # at configure time with the real reason.
+    sicnu_require_dependency(SFCGAL)
+endif()
 option(USE_PRECOMPILED_HEADERS "Use precompiled headers where supported" ON)
 option(WITH_PDAL "Enable PDAL point-cloud support" OFF)
 option(WITH_COPC "Build COPC point-cloud support" ON)

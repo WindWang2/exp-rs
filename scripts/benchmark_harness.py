@@ -409,6 +409,12 @@ def main() -> int:
                     help="per-workload timeout in seconds")
     args = ap.parse_args()
 
+    # EN-31-F11: repeat 0 silently produced a "baseline" with zero workload
+    # repetitions (range(0) runs nothing; only the pipeline row remained).
+    if args.repeat < 1:
+        print("--repeat must be >= 1, got %d" % args.repeat, file=sys.stderr)
+        return 2
+
     if shutil.which(args.binary) is None and not os.path.isfile(args.binary):
         print("binary not found: %s" % args.binary, file=sys.stderr)
         return 2

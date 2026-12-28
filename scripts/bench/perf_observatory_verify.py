@@ -25,6 +25,7 @@ this from a developer prompt (vcvars64) with the Qt bin directory on PATH.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -243,18 +244,53 @@ def validate_schema(records: dict) -> list[str]:
     return problems
 
 
-def git_status(paths: tuple[str, ...]) -> list[str]:
+def git_status(paths: tuple[str, ...]) -> tuple[list[str], dict[str, str]]:
+    """Snapshot of dirty paths under `paths`: (porcelain lines, content digests).
+
+    The line alone cannot prove a run wrote nothing: a path that was already
+    modified/untracked before the run keeps its exact porcelain line (" M path"
+    / "?? path") even when the run rewrites its content (EN-31-F09), so each
+    dirty file also carries a sha256 of its bytes.
+    """
     try:
         proc = subprocess.run(
             ["git", "status", "--porcelain", "--"] + list(paths),
             capture_output=True, text=True, cwd=ROOT,
         )
     except OSError:
-        return []
+        return [], {}
     # Committed files (this track's own deliverables) are expected to show as
     # untracked before the commit step; that is not pollution. Only matters
     # after a run that was supposed to write nothing.
-    return [ln for ln in proc.stdout.splitlines() if ln.strip()]
+    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+    digests: dict[str, str] = {}
+    for line in lines:
+        path_part = line[3:]
+        if " -> " in path_part:  # rename: judge the destination
+            path_part = path_part.split(" -> ", 1)[1]
+        full = os.path.join(ROOT, path_part.strip('"'))
+        if os.path.isfile(full):
+            with open(full, "rb") as handle:
+                digests[path_part] = hashlib.sha256(handle.read()).hexdigest()
+    return lines, digests
+
+
+def run_pollution(
+    before: tuple[list[str], dict[str, str]],
+    after: tuple[list[str], dict[str, str]],
+) -> tuple[list[str], list[str]]:
+    """Paths the run added (new porcelain line) or mutated in place (the line
+    stayed identical but the content digest changed)."""
+    lines_before, digests_before = before
+    lines_after, digests_after = after
+    added = [ln for ln in lines_after if ln not in lines_before]
+    # In-place mutation only: a path newly added by the run is already
+    # reported by `added`, not here.
+    mutated = sorted(
+        path for path, digest in digests_after.items()
+        if path in digests_before and digests_before[path] != digest
+    )
+    return added, mutated
 
 
 # --------------------------------------------------------------------------- #
@@ -342,15 +378,18 @@ def main(argv=None) -> int:
         # ---- O6 ----------------------------------------------------------- #
         # A clean worktree has nothing to report at all; a dirty one always has
         # at least this track's own deliverables, so the check is that a RUN
-        # does not add anything beyond what the tree already contained.
+        # does not add anything beyond what the tree already contained — nor
+        # rewrite the content of an already-dirty path behind an unchanged
+        # porcelain line (EN-31-F09).
         ok_c, log_c = run_ctest(build, os.path.join(workdir, "run-c"), args.jobs)
         after = git_status(TRACK_PATHS)
-        added = [ln for ln in after if ln not in before]
+        added, mutated = run_pollution(before, after)
         problems = []
         if not ok_c:
             problems.append("cleanliness run failed: %s" % log_c)
         problems.extend(added[:4])
-        report.add(not added and ok_c,
+        problems.extend("%s: content changed by the run" % p for p in mutated[:4])
+        report.add(not added and not mutated and ok_c,
                    "O6", "a run writes nothing into the repository%s"
                    % ("" if not problems else " — " + "; ".join(problems[:4])))
     finally:
