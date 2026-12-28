@@ -122,10 +122,10 @@ Duplicate-compiled registered src/ files: 1
 - [x] WP C-1 脚本缺陷修正（commit `e342219971`）
 - [x] WP C-2 `tests/test_phase_gates.py` 驱动（同上）
 - [x] WP C-3 CTest `phase_gates` 注册（同上）
-- [ ] WP B 注册表补全（**被 #3002 阻塞**，D-011 轮询窗口）
-- [ ] WP D 文档（module-map / repo-layout / README「常设门禁」，**被 #3002 阻塞**）
-- [ ] Phase 5 `local-gate --fast`
-- [ ] Phase 6 三份审查
+- [ ] WP B 注册表补全（**被 #3002 阻塞**，D-011 轮询窗口；修订版 105+6 已预演验证）
+- [ ] WP D 文档（module-map / repo-layout / README「常设门禁」，**被 #3002 阻塞**；草稿在 /tmp/wpD_*.md）
+- [ ] Phase 5 `local-gate --fast`（首次早跑进行中，最终记录在收尾重跑）
+- [x] Phase 6 三份审查 → REVIEW_LOG.md（RV-1/RV-2/RV-3 全部完成；P0/P1 均已处置，无 open 项；gate-8 grep = 0、gate-9 grep = 0 实测通过）
 - [ ] Phase 7 rebase + PR
 
 ## WP C — 阶段门禁常设化证据（commit `e342219971`）
