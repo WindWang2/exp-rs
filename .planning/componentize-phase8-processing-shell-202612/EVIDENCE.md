@@ -130,6 +130,22 @@
 
 - `QT_QPA_PLATFORM=offscreen ctest -R '^module_registry$' -j1` → **Failed（pre-existing）**：该测试即 `modules.py check --build-dir <build> --json` 的包装（tests/CMakeLists.txt:26236-26240），失败根因 = D-03 的 108 个基线未登记目标，与本 track 无关（问题集 delta=0）。同理 `include_root_policy`（check_includes.py 包装）亦基线即红。两者在 PR_BODY 顶部披露清单内。
 
+## P7 收尾 — local-gate（分支现状，D-14(a)）
+
+- 命令：`flock /tmp/exp-rs-phase8-build.lock bash scripts/local-gate.sh --fast`（分支 `f7e45ce055`，master 基线 `12906c22f` 未变）→ **exit 1**。逐步：
+
+| 步骤 | 结果 | 说明 |
+|---|---|---|
+| configure | PASS | 已配置（`.build/linux-dev`） |
+| build | **FAIL** | `FAILED: [code=1] src/gui/libqgis_gui.so.1.0.0` / `collect2: error: ld 返回 1` —— D-10 既有红墙（第 4 次复现，同一位置） |
+| ctest | FAIL | "ctest skipped: build did not succeed"（随 build） |
+| node | PASS | `tests 153 / pass 133 / fail 0 / skipped 20`；model-runtime-lifecycle 因前提未满足跳过（如实报告） |
+| translations | **FAIL** | `FRESHNESS GATE: FAIL (4 problem(s))`——4 条"new untranslated message"全部位于 QGIS 原生类（`QgsAbstractContentCache` ×2、`QgsProjectStoredObjectManagerModel` ×2）。**基线探针坐实 pre-existing**：在 origin/master 的临时 detached worktree 上运行 `python3 scripts/check_translation_freshness.py --repo-root .` → exit 1，**同样 4 条消息逐字相同**（本 track 未改任何源码与 .ts，delta=0） |
+| words | PASS | 脚本硬编码的规划目录不属于本 track → not-executed（如实报告） |
+| github | PASS | `.github` 零 diff |
+
+- 判定：`local-gate.sh --fast → 退出码 0`（gate 8）在 master 现状下因**两个独立的 pre-existing 红**不可达——(1) gui 链接墙（D-10），(2) 翻译新鲜度（本节）。二者均非本 track 引入；合入 #3003 后 (1) 消除、(2) 仍在。→ DECISIONS D-15。
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | 级别 | 发现 | 证据 | 处置 |

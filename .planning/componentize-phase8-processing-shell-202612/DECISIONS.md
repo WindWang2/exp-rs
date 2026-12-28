@@ -127,3 +127,8 @@ providers 按家族拆（GOAL autonomy default 2）：四个目录即四个家�
   - 合入期间所有笔记写入被忽略的 `verify_notes.log`，不改动已跟踪文件（避免 `merge --abort` 丢失或误生成合并提交）。
   - 构建次数口径：基线 1 次 + 收尾 1 次（收尾构建在合入态下进行，同一构建目录增量完成，不额外增加完整构建次数）。
   - PR_BODY 如实表述："master 现状完整构建被既有红墙阻断（本机复现 N 次）；在本地合入开放热修 #3003（不属于本 PR）后完整构建 exit 0"。
+
+## D-15 local-gate 两个 pre-existing 红的披露
+
+- `local-gate.sh --fast` 在 master 现状下 exit 1，红步骤 = build（D-10 的 gui 链接墙）+ ctest（随 build）+ translations（`check_translation_freshness.py` 4 条未翻译消息，全在 QGIS 原生类，基线探针同样 exit 1 且逐字相同）。
+- 处置：与 D-03 / D-11 同机制——不修（翻译文件与 QGIS 源均不在写入范围；gui 修复属 #3003）。收尾在"本地 `--no-commit` 合入 #3003"状态下复跑 local-gate（D-14(d)）：预期 build / ctest 转绿，translations 仍红（pre-existing）。PR_BODY 顶部披露统一为四项 pre-existing：modules.py check（含 ctest `module_registry`）、check_includes.py（含 ctest `include_root_policy`）、check_module_includes --build 重复编译项、translation freshness。
