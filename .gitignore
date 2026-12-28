@@ -1079,3 +1079,7 @@ r6_dev.cmd
 .planning/foundation-residual-red-zero-202612/*
 !.planning/foundation-residual-red-zero-202612/*.md
 !.planning/foundation-residual-red-zero-202612/allowlist.json
+# componentize-phase8-processing-shell-202612 track planning notes (markdown only; logs stay local).
+!.planning/componentize-phase8-processing-shell-202612/
+.planning/componentize-phase8-processing-shell-202612/*
+!.planning/componentize-phase8-processing-shell-202612/*.md
