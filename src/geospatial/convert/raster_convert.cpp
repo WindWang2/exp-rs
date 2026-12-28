@@ -193,16 +193,18 @@ TranslateResult translateRaster( const std::string &inputPath, const std::string
   }
   std::vector<std::string> storage;
   std::vector<char *> argv = toArgv( args, storage );
+  // Reserved (not created) staging name: GDALTranslate/GDALWarp create the
+  // dataset through drivers that refuse an existing target — the
+  // O_EXCL-pre-created file of stagedPathFor would fail them up front.
+  // EN-16-P3-13: reservedStagedPathFor can throw; it runs BEFORE the GDAL
+  // options allocation so a staging-name failure cannot leak the options.
+  const std::string stagedPath = atomic_fs::reservedStagedPathFor( targetPath );
   GDALTranslateOptions *translateOptions = GDALTranslateOptionsNew( argv.data(), nullptr );
   if ( !translateOptions )
     throw GeoError( ErrorCode::InvalidArgument, "translateRaster: option construction failed" );
   ProgressCtx ctx{ progress };
   GDALTranslateOptionsSetProgress( translateOptions, &progressTrampoline, &ctx );
 
-  // Reserved (not created) staging name: GDALTranslate/GDALWarp create the
-  // dataset through drivers that refuse an existing target — the
-  // O_EXCL-pre-created file of stagedPathFor would fail them up front.
-  const std::string stagedPath = atomic_fs::reservedStagedPathFor( targetPath );
   try
   {
     int usageError = 0;
@@ -304,6 +306,11 @@ TranslateResult warpRaster( const std::string &inputPath, const std::string &tar
     std::snprintf( buffer, sizeof( buffer ), "%.17g", value );
     return std::string( buffer );
   };
+  // EN-16-P3-14: a single-axis resolution was silently dropped — refuse the
+  // half-specified pair instead of ignoring it.
+  if ( ( options.targetResolutionX > 0 ) != ( options.targetResolutionY > 0 ) )
+    throw GeoError( ErrorCode::InvalidArgument,
+                    "targetResolutionX and targetResolutionY must be given together" );
   if ( options.targetResolutionX > 0 && options.targetResolutionY > 0 )
   {
     args.emplace_back( "-tr" );
@@ -332,7 +339,7 @@ TranslateResult warpRaster( const std::string &inputPath, const std::string &tar
   {
     std::string joined;
     for ( const double nd : options.sourceNodata )
-      joined += ( joined.empty() ? std::string() : std::string( " " ) ) + std::to_string( nd );
+      joined += ( joined.empty() ? std::string() : std::string( " " ) ) + formatDouble( nd ); // EN-16-P3-14: %.17g, not 6-decimal to_string
     args.emplace_back( "-srcnodata" );
     args.push_back( joined );
   }
@@ -340,7 +347,7 @@ TranslateResult warpRaster( const std::string &inputPath, const std::string &tar
   {
     std::string joined;
     for ( const double nd : options.targetNodata )
-      joined += ( joined.empty() ? std::string() : std::string( " " ) ) + std::to_string( nd );
+      joined += ( joined.empty() ? std::string() : std::string( " " ) ) + formatDouble( nd ); // EN-16-P3-14
     args.emplace_back( "-dstnodata" );
     args.push_back( joined );
   }
@@ -351,16 +358,18 @@ TranslateResult warpRaster( const std::string &inputPath, const std::string &tar
   }
   std::vector<std::string> storage;
   std::vector<char *> argv = toArgv( args, storage );
+  // Reserved (not created) staging name: GDALTranslate/GDALWarp create the
+  // dataset through drivers that refuse an existing target — the
+  // O_EXCL-pre-created file of stagedPathFor would fail them up front.
+  // EN-16-P3-13: reservedStagedPathFor can throw; it runs BEFORE the GDAL
+  // options allocation so a staging-name failure cannot leak the options.
+  const std::string stagedPath = atomic_fs::reservedStagedPathFor( targetPath );
   GDALWarpAppOptions *warpOptions = GDALWarpAppOptionsNew( argv.data(), nullptr );
   if ( !warpOptions )
     throw GeoError( ErrorCode::InvalidArgument, "warpRaster: option construction failed" );
   ProgressCtx ctx{ progress };
   GDALWarpAppOptionsSetProgress( warpOptions, &progressTrampoline, &ctx );
 
-  // Reserved (not created) staging name: GDALTranslate/GDALWarp create the
-  // dataset through drivers that refuse an existing target — the
-  // O_EXCL-pre-created file of stagedPathFor would fail them up front.
-  const std::string stagedPath = atomic_fs::reservedStagedPathFor( targetPath );
   try
   {
     int usageError = 0;
@@ -448,16 +457,18 @@ TranslateResult cogStagedPublish( const std::string &inputPath, const std::strin
   }
   std::vector<std::string> storage;
   std::vector<char *> argv = toArgv( args, storage );
+  // Reserved (not created) staging name: GDALTranslate/GDALWarp create the
+  // dataset through drivers that refuse an existing target — the
+  // O_EXCL-pre-created file of stagedPathFor would fail them up front.
+  // EN-16-P3-13: reservedStagedPathFor can throw; it runs BEFORE the GDAL
+  // options allocation so a staging-name failure cannot leak the options.
+  const std::string stagedPath = atomic_fs::reservedStagedPathFor( targetPath );
   GDALTranslateOptions *translateOptions = GDALTranslateOptionsNew( argv.data(), nullptr );
   if ( !translateOptions )
     throw GeoError( ErrorCode::InvalidArgument, "makeCog: option construction failed" );
   ProgressCtx ctx{ progress };
   GDALTranslateOptionsSetProgress( translateOptions, &progressTrampoline, &ctx );
 
-  // Reserved (not created) staging name: GDALTranslate/GDALWarp create the
-  // dataset through drivers that refuse an existing target — the
-  // O_EXCL-pre-created file of stagedPathFor would fail them up front.
-  const std::string stagedPath = atomic_fs::reservedStagedPathFor( targetPath );
   try
   {
     int usageError = 0;
