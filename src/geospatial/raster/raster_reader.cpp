@@ -595,6 +595,12 @@ std::vector<double> RasterReader::readWindowResampled( const std::vector<int> &b
   std::vector<int> effectiveBands = bands;
   if ( effectiveBands.empty() )
   {
+    // EN-18-F02: a zero-band raster (e.g. a VRT with an empty band set) used
+    // to leave the default expansion empty and dereference front() — refuse
+    // typed instead.
+    if ( mMetadata.bandCount <= 0 )
+      throw GeoError( ErrorCode::InvalidArgument,
+                      "readWindowResampled: source carries no bands to read" );
     effectiveBands.resize( mMetadata.bandCount );
     for ( int i = 0; i < mMetadata.bandCount; ++i )
       effectiveBands[i] = i + 1;

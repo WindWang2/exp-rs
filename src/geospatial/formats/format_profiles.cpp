@@ -514,7 +514,9 @@ ResolvedCapabilities resolveDatasetCapabilities( const std::string &path )
         continue;
       int hasNoData = 0;
       GDALGetRasterNoDataValue( band, &hasNoData );
-      if ( hasNoData )
+      // EN-17-F10: the out-param is a success flag — a broken/driverless band
+      // can leave -1, which the truthiness check read as "has nodata".
+      if ( hasNoData == 1 )
         anyNoData = true;
       const int maskFlags = GDALGetMaskFlags( band );
       if ( maskFlags & ( GMF_PER_DATASET | GMF_ALPHA ) )

@@ -317,3 +317,15 @@ TEST_CASE( "doctor flags categorical bands as a resampling risk",
   for ( const sicnu::geo::DoctorRemediation &item : report.remediation )
     CHECK_FALSE( item.autoFixable );
 }
+
+TEST_CASE( "EN-16-P3-6: an empty-path report carries the shared remediation tail",
+           "[io][doctor][EN-16-P3-6]" )
+{
+  const sicnu::geo::DoctorReport report = sicnu::geo::runDoctor( "" );
+  CHECK( report.errorCount == 1 );
+  // Every other (partial) report routes through finalizeDoctorReport — the
+  // empty-path early return used to skip remediation entirely.
+  REQUIRE( report.remediation.size() == 1 );
+  CHECK( report.remediation.front().check == "readability" );
+  CHECK( !std::string( report.remediation.front().advice ).empty() );
+}

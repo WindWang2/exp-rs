@@ -16,6 +16,7 @@
 #include <ogr_spatialref.h>
 
 #include <cstdio>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -102,8 +103,13 @@ std::string probeWritable( const std::filesystem::path &dir, std::string &probed
   std::error_code ec;
   if ( !std::filesystem::create_directories( dir, ec ) && ec )
     return "cannot create directory: " + ec.message();
+  // EN-16-P3-15: pid alone is not unique — two probeWritable calls in the
+  // same process raced on one filename and each cleaned up the other's
+  // probe. A per-call serial disambiguates.
+  static std::atomic<unsigned long> probeSerial{ 0 };
   const std::filesystem::path file =
-    dir / ( "sicnu-envcheck-" + currentProcessId() + ".tmp" );
+    dir / ( "sicnu-envcheck-" + currentProcessId() + "-"
+            + std::to_string( probeSerial.fetch_add( 1, std::memory_order_relaxed ) ) + ".tmp" );
   probedPath = u8PathString( file );
   if ( std::filesystem::exists( file, ec ) )
   {

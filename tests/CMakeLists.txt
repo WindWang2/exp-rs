@@ -26581,3 +26581,5 @@ add_test(NAME test_p2p3_scripts_build_w1_wordcount
 # OCR deep-audit P2/P3 wave-2 (swarm-p2p3-wave2-202612) regression lanes.
 sicnu_add_test(test_data_w2_r2 TIMEOUT 300)
 target_link_libraries(test_data_w2_r2 PRIVATE SQLite::SQLite3)
+sicnu_add_test(test_runtime_w2_r2 TIMEOUT 300)
+target_link_libraries(test_runtime_w2_r2 PRIVATE sicnu_runtime)
