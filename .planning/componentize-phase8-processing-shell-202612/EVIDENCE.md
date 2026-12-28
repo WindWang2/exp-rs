@@ -221,6 +221,22 @@ D-17 改动了 processing 子目标的编译标志（`sicnu_processing_EXPORTS`�
 
 `/var/tmp/exp-rs-phase8-cropped-headless_science`（2.5G）与 `…-raster_only`（4.5G）已删除；基线探针 worktree 以不带 `--force` 的 `git worktree remove` 移除；临时 ref `origin/pr-3003-head` 已删除。`.build/linux-dev` 保留（worktree 内的 preset 构建目录，产物为合入态构建）。
 
+## P7 最终提交上的 local-gate（分支现状，`0c5544ab2a`，master 未动）
+
+- `flock /tmp/exp-rs-phase8-build.lock bash scripts/local-gate.sh --fast` → **exit 1**；failed steps：build · ctest · node · translations。
+  - build FAIL：`FAILED: src/gui/libqgis_gui.so.1.0.0`（既有墙 #1，第 5 次复现）与 `FAILED: src/plugins/host/…/plugin_host_process_runtime.cpp.o`（#3003 标题的后半句"插件宿主 RSOperator 不完整类型"，同为 master 既有；该 TU 不在本 PR diff）。
+  - ctest FAIL：随 build。
+  - translations FAIL：既有 4 条（D-15）。
+  - **node FAIL（5 个 e2e）——验证构建目录的残留所致，非本拆分**：`pi/` 在本分支 0 文件改动。失败全为驱动真实 MCP 宿主的 e2e，报错 `tests/surface_mcp_host: error while loading shared libraries: libqgis_gui.so.1.0.0: cannot open shared object file`。成因：`surface_mcp_host`（10:17）是 D-14(d) 合入态验证构建留下的二进制；中止合并后本次 local-gate 以 master 源重链接 `libqgis_gui.so` 撞墙，ninja 删除失败产物，残留的宿主二进制随之失去依赖（`ldd` → `libqgis_gui.so.1.0.0 => not found`）。三种状态的 node 步数据点：
+
+| 构建目录状态 | node 结果 |
+|---|---|
+| 分支现状、无合入态产物（`f7e45ce055`，§P7 首次记录） | PASS：153 / 133 通过 / 0 失败 / 20 跳过（e2e 因无宿主二进制而跳过） |
+| 本地合入 #3003（D-14(d)） | PASS：153 / 138 通过 / 0 失败 / 15 跳过（5 个 e2e 实跑通过） |
+| 分支现状、含合入态残留产物（最终提交） | FAIL：133 / 5 失败 / 15 跳过（宿主二进制存在但 .so 缺失） |
+
+- 结论：`local-gate.sh --fast → 0`（gate 8）在 master 现状下不可达，红项全部 pre-existing（墙 #1 / #2 的宿主侧、translations）或其残留效应；本 PR 在合入 #3003 后除 translations 外全部转绿。`.build/linux-dev` 保留了合入态产物，待 #3003 合入并 rebase 后的首次完整构建即恢复一致。
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | 级别 | 发现 | 证据 | 处置 |
