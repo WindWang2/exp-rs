@@ -376,7 +376,9 @@ bool QgsGDALGeorefTransform::updateParametersFromGcps( const QVector<QgsPointXY>
   SICNU_LOG_DEBUG( SicnuLogTags::Georeferencing, QString( "GDALGeorefTransform: updating with %1 GCPs (TPS=%2, order=%3)" )
       .arg( sourceCoordinates.size() ).arg( mIsTPSTransform ).arg( mPolynomialOrder ) );
 
-  assert( sourceCoordinates.size() == destinationCoordinates.size() );
+  // EN-30-F21: the length gate is authoritative and ordered FIRST — the
+  // assert above it crashed Debug builds on the very input the typed
+  // refusal exists for.
   if ( sourceCoordinates.size() != destinationCoordinates.size() )
     return false;
   const int n = sourceCoordinates.size();

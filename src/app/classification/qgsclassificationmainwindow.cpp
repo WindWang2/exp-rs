@@ -4249,16 +4249,23 @@ void QgsClassificationMainWindow::loadClassifierModel()
   m_loadedScaler = RsFeatureScaler();
   const QString metaPath = RsClassificationPipeline::sidecarPathForModel( dlg.modelPath() );
   bool scaleMissing = false;
-  if ( QFile::exists( metaPath ) )
   {
-    QString sidecarMethod;
-    RsFeatureScaler sidecarScaler;
-    QHash<int, QColor> sidecarColors;
-    QVector<int> sidecarFeatures;
-    RsAccuracyAssessment::Result sidecarAccuracy;
-    if ( !RsClassificationPipeline::loadModelSidecar(
-           dlg.modelPath(), sidecarMethod, sidecarScaler, sidecarColors,
-           sidecarFeatures, sidecarAccuracy ) )
+    // EN-30-F05: the resolved read (main -> .last-good) decides, not a
+    // QFile::exists probe on the main sidecar — a deleted main with a live
+    // .last-good used to fall through to unscaled prediction.
+    RsClassificationPipeline::SidecarData sidecarData;
+    RsClassificationPipeline::SidecarReadStatus sidecarStatus =
+      RsClassificationPipeline::SidecarReadStatus::Missing;
+    const bool sidecarLoaded =
+      RsClassificationPipeline::loadModelSidecarFull( dlg.modelPath(), sidecarData );
+    sidecarStatus = sidecarLoaded ? RsClassificationPipeline::SidecarReadStatus::Loaded
+                                  : sidecarData.readStatus;
+    QString sidecarMethod = sidecarData.methodName;
+    RsFeatureScaler sidecarScaler = sidecarData.scaler;
+    QHash<int, QColor> sidecarColors = sidecarData.classColors;
+    QVector<int> sidecarFeatures = sidecarData.bandIndices;
+    RsAccuracyAssessment::Result sidecarAccuracy = sidecarData.accuracy;
+    if ( sidecarStatus == RsClassificationPipeline::SidecarReadStatus::Corrupt )
     {
       // Corrupt sidecar is a hard error — refuse to predict silently
       // without scaling/band validation (regression of #292 hardening).
@@ -4275,7 +4282,7 @@ void QgsClassificationMainWindow::loadClassifierModel()
         statusBar()->showMessage( tr( "Model loading failed: meta.json is corrupt" ), 6000 );
       return;
     }
-    else
+    if ( sidecarStatus == RsClassificationPipeline::SidecarReadStatus::Loaded )
     {
       m_loadedScaler = sidecarScaler;
       if ( m_accuracyPanel && !sidecarAccuracy.classIds.isEmpty() )
@@ -4297,13 +4304,13 @@ void QgsClassificationMainWindow::loadClassifierModel()
                       QString( "Loaded model sidecar: %1 (method=%2)" )
                         .arg( metaPath, sidecarMethod ) );
     }
-  }
-  else
-  {
-    scaleMissing = true;
-    SICNU_LOG_INFO( SicnuLogTags::Classification,
-                    QString( "No meta.json sidecar at %1 — predicting without feature scaling" )
-                      .arg( metaPath ) );
+    else
+    {
+      scaleMissing = true;
+      SICNU_LOG_INFO( SicnuLogTags::Classification,
+                      QString( "No meta.json sidecar at %1 — predicting without feature scaling" )
+                        .arg( metaPath ) );
+    }
   }
 
   SICNU_LOG_INFO( SicnuLogTags::Classification, QString( "Classifier model loaded: %1" ).arg( dlg.modelPath() ) );

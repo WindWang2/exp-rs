@@ -22,6 +22,16 @@ constexpr const char *kAllChecks[] = {
     "same_event_crossing",     "same_temporal_group_crossing", "pre_post_pair_leakage",
 };
 
+bool isKnownLeakageCheck( const QString &name )
+{
+    for ( const char *candidate : kAllChecks )
+    {
+        if ( name == QLatin1String( candidate ) )
+            return true;
+    }
+    return false;
+}
+
 bool checkEnabled( const LeakageAuditConfig &config, const QString &name,
                    const QStringList &audited )
 {
@@ -253,6 +263,21 @@ sicnu::data::Result<LeakageReport> LeakageReport::fromJson( const QJsonObject &j
     report.m_splitManifestId = json.value( QStringLiteral( "split_manifest_id" ) ).toString();
     report.m_auditedChecks =
         json.value( QStringLiteral( "audited_checks" ) ).toVariant().toStringList();
+    // EN-25-F09: audited_checks claims which checks produced this report.
+    // A hand-built report claiming "bogus" (or any name the auditor cannot
+    // emit) used to parse and feed verdictFromLeakageReport — the verdict
+    // would rest on checks that never existed. Refuse unknown names.
+    for ( const QString &check : report.m_auditedChecks )
+    {
+        if ( !isKnownLeakageCheck( check ) )
+        {
+            return Result::failure( Diagnostic{
+                QStringLiteral( "dataset.leakage_report_invalid" ),
+                QStringLiteral( "leakage report claims unknown audited check '%1'" )
+                    .arg( check ),
+                DiagnosticSeverity::Error } );
+        }
+    }
     report.m_sampleCount = json.value( QStringLiteral( "sample_count" ) ).toInteger();
     if ( json.contains( QStringLiteral( "digest_unknown_count" ) ) )
         report.m_digestUnknownCount =

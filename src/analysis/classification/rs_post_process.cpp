@@ -218,11 +218,15 @@ bool labelSameValueComponents( const cv::Mat &labels,
 // F-S-analysis-04-01: the input raster's declared NoData sentinel is admitted
 // the same way as rs_majority_filter_operator's #700 rule — finite and in int
 // range only; NaN/out-of-range values fall back to the label-0 convention.
+// EN-30-F11: the sentinel must also be an EXACT integer — a declared NoData
+// of 1.5 truncated to 1 used to exclude the legitimate class 1 from
+// sieve/majority.
 int declaredNodataLabel( double nodataValue, bool &excludeDeclared )
 {
   excludeDeclared = std::isfinite( nodataValue )
                     && nodataValue >= static_cast<double>( std::numeric_limits<int>::min() )
-                    && nodataValue <= static_cast<double>( std::numeric_limits<int>::max() );
+                    && nodataValue <= static_cast<double>( std::numeric_limits<int>::max() )
+                    && std::floor( nodataValue ) == nodataValue;
   return excludeDeclared ? static_cast<int>( nodataValue ) : 0;
 }
 
@@ -467,9 +471,12 @@ bool RsPostProcess::majorityFilter( const cv::Mat &src, cv::Mat &dst, int kernel
   cv::Mat labels;
   if ( !toLabels32S( src, labels, err ) )
     return false;
-  if ( kernelOdd < 3 || ( kernelOdd % 2 ) == 0 )
+  // EN-30-F22: the full-image path is O(H*W*k²) — a public-API caller
+  // passing kernelOdd=65535 (the GUI spinbox caps at 7) used to hang/OOM
+  // the process with no guard at all.
+  if ( kernelOdd < 3 || ( kernelOdd % 2 ) == 0 || kernelOdd > 1024 )
   {
-    setErr( err, QStringLiteral( "majority kernel must be odd and >= 3" ) );
+    setErr( err, QStringLiteral( "majority kernel must be odd, >= 3 and <= 1024" ) );
     return false;
   }
 
@@ -665,7 +672,11 @@ bool RsPostProcess::saveLabelRaster( const QString &path, const cv::Mat &labels,
   // so a failed run (disk full, permissions, bad creation options) never
   // destroys the previous output (#285). GDAL closes the dataset before the
   // rename, so the target is only replaced by a fully written file.
-  const QString tmpPath = path + QLatin1String( ".tmp~" );
+  // EN-30-F14: the staged path is process-unique — two concurrent writers
+  // sharing one ".tmp~" would interleave into a single file and the rename
+  // could publish the other's partial write.
+  const QString tmpPath = path + QStringLiteral( ".tmp~%1" )
+                                    .arg( static_cast<qint64>( CPLGetPID() ) );
   GDALDataset *ds = drv->Create( tmpPath.toUtf8().constData(), lab.cols, lab.rows, 1, gdt, papsz );
   CSLDestroy( papsz );
   if ( !ds )
@@ -815,8 +826,11 @@ bool RsPostProcess::polygonize( const QString &labelRasterPath, const QString &v
   // Preserve extension (e.g. .tmp~.shp / .tmp~.gpkg) so OGR drivers treat
   // the path as a standard dataset file rather than creating a directory (#404).
   const QFileInfo fi( vectorPath );
+  // EN-30-F14: process-unique staged path (see saveLabelRaster).
   const QString tmpPath = fi.absolutePath() + QLatin1Char( '/' ) + fi.completeBaseName()
-                          + QStringLiteral( ".tmp~." ) + fi.suffix();
+                          + QStringLiteral( ".tmp~%1." )
+                                .arg( static_cast<qint64>( CPLGetPID() ) )
+                          + fi.suffix();
   GDALDataset *dst = drv->Create( tmpPath.toUtf8().constData(), 0, 0, 0, GDT_Unknown, nullptr );
   if ( !dst )
   {
@@ -1049,7 +1063,13 @@ bool RsPostProcess::loadClassMetaData( const QString &rasterPath, QHash<int, RsC
     if ( !val.isObject() )
       continue;
     const QJsonObject obj = val.toObject();
-    const int id = obj[QStringLiteral( "id" )].toInt();
+    // EN-30-F12: a non-numeric id ({"id":"water"}, {"id":null}, {}) used to
+    // fall through toInt() == 0 and insert a phantom class 0 per entry.
+    // Entries without a numeric id are malformed — skip them.
+    const QJsonValue idVal = obj[QStringLiteral( "id" )];
+    if ( !idVal.isDouble() )
+      continue;
+    const int id = idVal.toInt();
     const QString name = obj[QStringLiteral( "name" )].toString();
     const QColor color( obj[QStringLiteral( "color" )].toString( QStringLiteral( "#808080" ) ) );
     if ( id >= 0 )

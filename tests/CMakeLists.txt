@@ -26586,3 +26586,30 @@ target_link_libraries(test_runtime_w2_r2 PRIVATE sicnu_runtime)
 # wave-2 R6: dataset contract guards + raster read budget + source pins.
 sicnu_add_io_test(test_w2_r6 TIMEOUT 300)
 target_link_libraries(test_w2_r6 PRIVATE Sicnu::dataset SQLite::SQLite3)
+# wave-2 R7: leakage/split manifest guards + diff probe + corrupt-row naming.
+sicnu_add_test(test_dataset_w2_r7 TIMEOUT 300)
+target_link_libraries(test_dataset_w2_r7 PRIVATE Sicnu::dataset SQLite::SQLite3)
+# wave-2 R7: analysis typed guards + source-contract pins.
+add_executable(test_analysis_w2_r7 test_analysis_w2_r7.cpp)
+target_link_libraries(test_analysis_w2_r7 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+  qgis_analysis
+  GDAL::GDAL
+  ${OpenCV_LIBS}
+)
+target_include_directories(test_analysis_w2_r7 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/analysis
+  ${CMAKE_SOURCE_DIR}/src/analysis/classification
+  ${CMAKE_SOURCE_DIR}/src/analysis/segmentation
+  ${CMAKE_SOURCE_DIR}/src/analysis/georeferencing
+  ${OpenCV_INCLUDE_DIRS}
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_analysis_w2_r7 PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+set_target_properties(test_analysis_w2_r7 PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_analysis_w2_r7 TIMEOUT 300)

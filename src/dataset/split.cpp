@@ -726,6 +726,11 @@ sicnu::data::Result<SplitManifest> SplitManifest::fromJson( const QJsonObject &j
     // sample to train and test simultaneously (silent leakage) or carry
     // fold values outside the -1/0..n-1 domain. Both are malformed input,
     // not legal degenerate cases.
+    // EN-25-F10: the fold domain is also method-conditional — a fold-method
+    // manifest must name a real fold (a missing key used to default to -1
+    // and pass), and no fold may reach the config's fold count (an
+    // INT_MAX fold passed the old negative-only gate).
+    const bool foldBasedMethod = SplitEngine::methodUsesFolds( manifest.m_config.method );
     QSet<QString> seenSampleIds;
     for ( const auto &value : json.value( QStringLiteral( "assignments" ) ).toArray() )
     {
@@ -740,7 +745,11 @@ sicnu::data::Result<SplitManifest> SplitManifest::fromJson( const QJsonObject &j
         seenSampleIds.insert( assignment.sampleId );
         assignment.role = *role;
         assignment.fold = item.value( QStringLiteral( "fold" ) ).toInt( -1 );
-        if ( assignment.fold < -1 )
+        const bool foldInDomain =
+            assignment.fold >= -1 &&
+            ( !foldBasedMethod ||
+              ( assignment.fold >= 0 && assignment.fold < manifest.m_config.foldCount ) );
+        if ( !foldInDomain )
             return Result::failure( splitError( QStringLiteral( "assignment fold out of domain" ) ) );
         manifest.m_assignments.append( assignment );
     }
@@ -1226,7 +1235,9 @@ sicnu::data::Result<SplitManifest> SplitEngine::generateFolds( SplitManifest man
                         .arg( byBlock.size() )
                         .arg( config.foldCount ) ) );
             QList<QPair<qint64, qint64>> blocks = byBlock.keys();
-            std::sort( blocks.begin(), blocks.end() );
+            // EN-25-F11: QMap::keys() is already ordered by the block key —
+            // the redundant std::sort fed the shuffle nothing (dead work,
+            // old R1/096-02 residual).
             random.shuffle( blocks );
             int foldCursor = 0;
             for ( const auto &block : blocks )

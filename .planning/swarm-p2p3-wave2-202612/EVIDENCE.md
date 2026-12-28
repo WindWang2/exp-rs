@@ -238,3 +238,42 @@ R6 回归(本地 QT_QPA_PLATFORM=offscreen, ctest -j1):
 - dataset/raster 邻域:ctest -R "test_dataset_core|test_dataset_fingerprint_determinism|test_dataset_version_migration|test_dataset_e2e_examples|test_d19_dataset_foundry|test_io_raster_contract|test_io_fabric_locality_11|test_w2_r6" → 100% (32/32)
 - atomic_fs/stac/adversarial 邻域:ctest -R "test_adversarial_m2|test_adversarial_m3|test_atomic_fs_caller_contract|test_io_atomic_failures|test_io_stac" → 100% (87/87)
 - 契约变更披露:recoverDatasetGroup 返回值语义收紧(不完全回滚=false,journal/backup 保留可重试),test_adversarial_m3 B06-iteration2 断言随之更新;其余 86 个用例不动。
+
+### R7 (dataset 7 + analysis 17) — 逐条处置
+
+状态汇总:20 fixed / 4 already-fixed。
+
+| Item | 位置 | 状态 | 证据 |
+|---|---|---|---|
+| EN-25-F09 | src/dataset/leakage_audit.cpp fromJson | fixed | audited_checks 逐名对照 kAllChecks(isKnownLeakageCheck),未知名拒绝 dataset.leakage_report_invalid;test_dataset_w2_r7::EN-25-F09(bogus 拒/诚实过) |
+| EN-25-F10 | src/dataset/split.cpp fromJson | fixed | fold 域按方法条件化:fold 方法要求 0<=fold<foldCount(缺 key 的 -1 与 INT_MAX 均拒),非 fold 方法保持 -1 合法;test_dataset_w2_r7::EN-25-F10 四拒绝+域内正控 |
+| EN-25-F11 | src/dataset/split.cpp:1227 | fixed | 删除 QMap::keys() 后冗余 std::sort(死代码,R1/096-02 残留);source pin test_analysis_w2_r7 contract |
+| EN-39-F03 | src/dataset/dataset_version.cpp:108 | already-fixed | SourceAssetRef/DatasetEntry 均为 defaulted ==(含 role),现 diff 对 role-only 变更返回 sourceAssetsChanged=true;探针 test_dataset_w2_r7::EN-39-F03 在当前 master 通过,清单所述缺陷不复现 |
+| EN-39-F08 | src/dataset/dataset_store_splits.cpp leakageReportsForSplit | fixed | 损坏行计数 + qWarning dataset.leakage_report_corrupt_skipped(镜像 splitManifestsForVersion 的 corruptRows 高声子集契约);test_dataset_w2_r7::EN-39-F08(多连接 sqlite UPDATE 撕裂行 + qInstallMessageHandler 捕获警告) |
+| X-DATA-01-F04 | src/dataset/dataset_store.cpp deleteDataset | fixed | 非 draft 检查已移入 BEGIN IMMEDIATE 写事务内(in-code 注释已引 X-DATA-01-F04,:561-570;本轮补 test_dataset_w2_r7 邻域回归覆盖) |
+| X-DATA-01-F16 | src/dataset/split.cpp fromJson | fixed | 重复 sample_id 域检查原已存在(本轮用例固化);fold 域完成(见 EN-25-F10)即本条引用区域的剩余缺口 |
+| EN-30-F03 | src/analysis/segmentation/rs_object_classify.cpp | fixed | 公共 classify 增 X.type()==CV_32F 闸(拒绝消息带 type);test_analysis_w2_r7::EN-30-F03(CV_64F/CV_32S 均拒) |
+| EN-30-F04 | src/analysis/segmentation/rs_class_raster.cpp:468-495 | fixed | GDALPolygonize 前 CPLErrorReset,close 后 CPLGetLastErrorType()==CE_Failure → typed"vector flush failed on close(磁盘满/配额?)";source pin |
+| EN-30-F05 | rs_classification_pipeline.{h,cpp} + qgsclassificationmainwindow.cpp | fixed | SidecarData.readStatus(Loaded/Missing/Corrupt)+ 消费端改为按 resolved(main→.last-good)状态决策:Corrupt 拒绝、Missing 且无 backend 拒绝、Missing 有 backend 降级告警、主文件缺失但 .last-good 活着 → 正常加载(修复以 QFile::exists(主 sidecar) 预判导致的无缩放预测);source pin 双文件 |
+| EN-30-F06 | src/analysis/classification/rs_class_order.cpp fromJsonArray | already-fixed | isDouble + int↔double round-trip 相等闸:C++20 下超 int 域 cast 为模运算良定义,round-trip 必不相等 → 1e300/3e9/2147483648.0/非整数全被拒 |
+| EN-30-F07 | src/analysis/classification/rs_classifier_mlp.cpp | already-fixed | writeSoftmaxRow 逐元素 isfinite + 全非有限行退化为均匀先验;load 时全 NaN 模型 sanity probe 直接弃模型(:134-156);predict 非 finite 列 0 防护(#2738) |
+| EN-30-F08 | rs_cross_validation.cpp + rs_spatial_cross_validation.cpp | fixed | 聚类折叠计分:pVal==0(未分类,Hungarian 目标集按构造排除 class 0)不记入正确票——修前 class-0 数据可把未分类票记对;test_analysis_w2_r7::EN-30-F08/F09(修后两折 0.5/0.5,修前 1.0) |
+| EN-30-F09 | src/analysis/classification/rs_spatial_cross_validation.cpp evaluate | fixed | evaluate 为 needsLabelRemap 后端在 train 侧做 Hungarian 探测建 remap(镜像 rs_cross_validation 纪律),无 remap → 全部按未分类;同上用例 |
+| EN-30-F10 | src/analysis/classification/rs_spatial_cross_validation.cpp randomFolds | fixed | y.rows<k 直接返回空(必然空 test 折,拒绝退化配置);类样本<k 告警(合法但降级,未分层 CV 语义);test_analysis_w2_r7::EN-30-F10 |
+| EN-30-F11 | src/analysis/classification/rs_post_process.cpp declaredNodataLabel | fixed | 声明 NoData 须为精确整数(floor==v),1.5 不再截断为 1 排除合法类 1;test_analysis_w2_r7::EN-30-F11(类 1 波段存活) |
+| EN-30-F12 | rs_post_process.cpp loadClassMetaData | fixed | .class.json classes 条目 id 非数值({}、{"id":"water"}、{"id":null})跳过,不再塌缩成幻影 class 0;test_analysis_w2_r7::EN-30-F12 |
+| EN-30-F14 | rs_post_process.cpp saveLabelRaster/polygonize | fixed | 暂存路径进程唯一(CPLGetPID 后缀),并发写同一目标不再共写同一 .tmp~ 后由 rename 发布半写文件;source pin |
+| EN-30-F17 | src/analysis/segmentation/rs_roi_labeler.cpp | fixed | segMap 网格必须等于参考栅格网格(refW/refH 对照,否则 typed fail);source pin(运行时夹具重) |
+| EN-30-F18 | rs_roi_labeler.cpp | fixed | 训练多边形覆盖预算 1e8 像素(georeferenced 包围盒估算,先于 rasterize 的 QSet 物化),超限 typed fail;source pin |
+| EN-30-F19 | rs_training_data_extraction.cpp | fixed | class 值按字段声明类型读取(OFTInteger 直读;OFTReal 须精确整数;OFTString 须整串解析),非精确正整数值跳过并计数告警;几何重投影失败半失效已 fail-closed(#1461,transformFailed 告警在位);source pin |
+| EN-30-F20 | rs_pixel_rasterizer.cpp | fixed | bbox 四角 finite 且 \\|v\\|<=1e9 预检后才 int cast(近奇异/大坐标不再 wrap 成可 clamp 的伪窗口,远处几何按"零覆盖成功"返回);source pin |
+| EN-30-F21 | qgsgcptransformer.cpp updateParametersFromGcps | fixed | 长度闸先行并删除 assert(Debug 构建不再对既定拒绝输入崩溃);test_gcp_transformer 11/11 + test_image_warper_errors 2/2 全绿 |
+| EN-30-F22 | rs_post_process.cpp majorityFilter | fixed | kernelOdd 上限 1024(GUI spinbox 3..7 之外的公共 API 调用方不再能 O(H·W·k²) 挂死);test_analysis_w2_r7::EN-30-F22 |
+
+R7 回归(本地 QT_QPA_PLATFORM=offscreen):
+- ./tests/test_dataset_w2_r7 → All tests passed (21 assertions in 4 test cases)
+- ./test_analysis_w2_r7 → All tests passed (44 assertions in 7 test cases)
+- ctest -R "test_cross_validation|test_classification_pipeline|test_pixel_rasterizer|test_dataset_core|test_w2_r6|test_dataset_w2_r7|test_analysis_w2_r7|test_io_stac" → 100% (57/57)
+- ./tests/test_gcp_transformer → 11/11;./tests/test_image_warper_errors → 2/2(直接运行,该二进制未注册 ctest)
+- ninja sicnu_geo_rs 全量 app 链接通过(GUI sidecar 改动编译+链接验证)
+- 构建事故披露:一次 `cmake -S . -B .` 重配生成出单行 /xome 路径损坏的 build.ninja(生成物一次性写坏,worktree 源码无该串,CMakeCache 干净);完整重配后消失,后续构建正常。
