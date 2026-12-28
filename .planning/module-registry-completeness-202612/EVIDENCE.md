@@ -103,14 +103,61 @@ Duplicate-compiled registered src/ files: 1
 ## 工作包状态
 
 - [x] Phase 0 基线审计（本节）
-- [ ] WP A 归属判定表 → BASELINE §2（已完成落盘，commit 待首次提交）
-- [ ] WP C-1 脚本缺陷修正
-- [ ] WP C-2 `tests/test_phase_gates.py` 驱动
-- [ ] WP C-3 CTest `phase_gates` 注册（`tests/CMakeLists.txt`）
+- [x] WP A 归属判定表 → BASELINE §2（首次 commit `da8d8f3b34`）
+- [x] WP C-1 脚本缺陷修正（commit `e342219971`）
+- [x] WP C-2 `tests/test_phase_gates.py` 驱动（同上）
+- [x] WP C-3 CTest `phase_gates` 注册（同上）
 - [ ] WP B 注册表补全（**被 #3002 阻塞**，D-011 轮询窗口）
 - [ ] WP D 文档（module-map / repo-layout / README「常设门禁」，**被 #3002 阻塞**）
 - [ ] Phase 5 `local-gate --fast`
 - [ ] Phase 6 三份审查
 - [ ] Phase 7 rebase + PR
+
+## WP C — 阶段门禁常设化证据（commit `e342219971`）
+
+| # | 声明 | 命令 | 退出码 / 结果 |
+| --- | --- | --- | --- |
+| C-1 | CWD 缺陷复现（修复前） | 在 `.build/linux-dev` 内裸跑 `python3 <abs>/scripts/dev/check_domain_targets.py`（无 `--repo`） | 1 · `FileNotFoundError … src/agent/CMakeLists.txt` 未处理崩溃（CTest 的 cwd 即构建目录 → 常设检查必踩） |
+| C-2 | CWD 缺陷修复验证 | 同上命令（修复后） + repo 根裸跑 | 均 **0**；输出 `PASS: 100% source coverage … 9 domain_* targets registered.` |
+| C-3 | 驱动静态模式 | `python3 tests/test_phase_gates.py` | **0** · 7/7 行通过（汇总表见本文件下方摘录） |
+| C-4 | 驱动 `--build` 模式 | `python3 tests/test_phase_gates.py --build .build/linux-dev` | **1** · 12/13 行通过；唯一红行 `check_module_includes [build]`（17 向上泄漏 + digest.cpp 重复 = BASELINE §5 登记的主干真实违规） |
+| C-5 | 不吞失败实验（Completion gate 4） | `python3 tests/test_phase_gates.py --build /tmp/nonexistent-build-dir-xyz` | **1** · `FAILED: 8/13 rows passed`（phase3/4/5/6/7 的 build 行全部报缺 build.ninja / feature-flags；随后还原——实验仅在临时参数下进行，未改动任何文件） |
+| C-6 | CTest 注册生效 | `cmake --preset linux-dev`（增量）→ exit 0；`QT_QPA_PLATFORM=offscreen ctest -R '^phase_gates$' -j1` | 执行 59.4 s（非 Not Run），**Failed**——预期：唯一红行=登记的主干真实违规（ctest 输出含完整汇总表，除该行外 12 行全 0） |
+| C-7 | scripts/dev 单元测试无回归 | `python3 -m unittest discover -s scripts/dev/tests -t scripts/dev` | **OK** · 91 tests |
+| C-8 | 七脚本总时长预算 | C-3 + C-4 + C-6 合计 | 静态 ~2 s；`--build` 全量 ~57–60 s ≪ 10 分钟上限 ✓ |
+
+### CTest `phase_gates` 汇总表（LastTest.log 摘录，2026-12-29）
+
+```
+  script                         mode    exit   ok     sec
+  check_phase3_assembly          static     0  yes
+  check_phase3_assembly          build      0  yes
+  check_phase4_domains           static     0  yes
+  check_phase4_domains           build      0  yes   22.38
+  check_phase5_domains           static     0  yes
+  check_phase5_domains           build      0  yes    1.28
+  check_phase6_heavy_domains     static     0  yes
+  check_phase6_heavy_domains     build      0  yes    0.91
+  check_phase7_display_cli       static     0  yes
+  check_phase7_display_cli       build      0  yes   21.71
+  check_domain_targets           static     0  yes
+  check_module_includes          static     0  yes
+  check_module_includes          build      1   NO   11.37   ← BASELINE §5 V-1/V-2（主干真实违规，归包含方向 track）
+FAILED: 12/13 rows passed
+```
+
+### commit `e342219971` 的 `git status --porcelain`（提交前）
+
+```
+ M scripts/dev/check_domain_targets.py
+ M tests/CMakeLists.txt
+?? tests/test_phase_gates.py
+```
+
+### 脚本修正表（PR_BODY 表 2 的数据源）
+
+| 脚本 | 原值 | 新值 | 依据 |
+| --- | --- | --- | --- |
+| `check_domain_targets.py` | `ap.add_argument("--repo", default=".", …)` | `default=str(Path(__file__).resolve().parents[2])` | 接入常设检查暴露的 cwd 依赖（CTest cwd=构建目录；#2995 引入时以手工 cwd=repo 根运行，未暴露）；与其余六个脚本（phase4/5/7、module_includes 用 `parents[2]`，phase3/6 用模块常量）一致化 |
 
 （每个工作包 commit 后：`git status --porcelain` 完整输出粘入对应小节。）
