@@ -998,9 +998,12 @@ void QgsRasterLayerSaveAsDialog::accept()
 
   if ( QgsMapLayerUtils::isOpenStreetMapLayer( mRasterLayer ) )
   {
-    const int nbTilesWidth = ( nColumns() + 255 ) / 256;
-    const int nbTilesHeight = ( nRows() + 255 ) / 256;
-    int64_t totalTiles = static_cast<int64_t>( nbTilesWidth ) * nbTilesHeight;
+    // The validators accept column/row counts close to INT_MAX, so the tile
+    // math must be done in 64-bit: int arithmetic overflows there and the
+    // resulting negative tile count would skip the OSM usage-policy check.
+    const int64_t nbTilesWidth = ( static_cast<int64_t>( nColumns() ) + 255 ) / 256;
+    const int64_t nbTilesHeight = ( static_cast<int64_t>( nRows() ) + 255 ) / 256;
+    const int64_t totalTiles = nbTilesWidth * nbTilesHeight;
 
     if ( totalTiles > MAXIMUM_OPENSTREETMAP_TILES_FETCH )
     {

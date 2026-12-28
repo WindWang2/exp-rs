@@ -479,6 +479,21 @@ bool QgsZipUtils::extractFileFromZip( const QString &zipFilename, const QString 
 
   // ANTIGRAVITY: #1872 hardening — reject oversized declared entry sizes
   // before narrowing them to int or resizing the output buffer.
+  // extractFileFromZip() buffers the whole entry in memory before any byte is
+  // read, so a high-compression-ratio archive (e.g. a crafted .slpk metadata
+  // entry) would otherwise make the caller allocate up to INT_MAX bytes on a
+  // single stat. Callers (QgsEsriI3SDataProvider) fetch slpk metadata JSON and
+  // tile content, whose realistic sizes stay far below this bound; 512 MiB
+  // keeps multi-hundred-MB tiles working while capping zip-bomb allocations.
+  constexpr zip_uint64_t kMaxExtractFileBytes = 512ull * 1024ull * 1024ull;
+  if ( st.size > kMaxExtractFileBytes )
+  {
+    QgsMessageLog::logMessage( QObject::tr( "File '%1' in zip archive '%2' declares an invalid size (%3 bytes)." ).arg( filenameInZip, zipFilename ).arg( static_cast<qulonglong>( st.size ) ) );
+    zip_fclose( zf );
+    zip_close( z );
+    return false;
+  }
+
   if ( st.size > static_cast<zip_uint64_t>( std::numeric_limits<int>::max() ) )
   {
     QgsMessageLog::logMessage( QObject::tr( "File '%1' in zip archive '%2' declares an invalid size (%3 bytes)." ).arg( filenameInZip, zipFilename ).arg( static_cast<qulonglong>( st.size ) ) );

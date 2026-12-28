@@ -31,7 +31,9 @@
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
 #include <QDir>
+#include <QDomDocument>
 #include <QFile>
+#include <QPainter>
 #include <QTemporaryDir>
 
 #include <qgsapplication.h>
@@ -40,6 +42,19 @@
 #include <qgsmaprendererparalleljob.h>
 #include <qgsmapsettings.h>
 #include <qgsziputils.h>
+
+// swarm-review vendored shard 2026-12-27 (VD-4/F03, VD-8/F02, VD-8/F03,
+// VD-9/F01, VD-9/F02, VD-9/F03) regression guards
+#include <qgslinesymbollayer.h>
+#include <qgsmultibandcolorrenderer.h>
+#include <qgsplot.h>
+#include <qgspiechartplot.h>
+#include <qgspointcloudexpression.h>
+#include <qgsrasterblock.h>
+#include <qgsrasterinterface.h>
+#include <qgsrastersinglecolorrenderer.h>
+#include <qgsrendercontext.h>
+#include <qgsrectangle.h>
 
 #include "support/qt_lifecycle.h"
 
@@ -560,4 +575,268 @@ TEST_CASE( "swarm-review VD-4: settleExternalRenderJobs cancels and waits on eve
     // layer pointers — the #1389 race class.
     CHECK( job.cancelCalls == 1 );
     CHECK( job.waitCalls == 1 );
+}
+
+// ---------------------------------------------------------------------------
+// swarm-review vendored shard 2026-12-27
+//
+// VD-4/F03 extractFileFromZip() allocated the declared uncompressed size of an
+// entry before reading a single byte — a high-compression-ratio .slpk entry
+// declaring 1.5 GiB (below INT_MAX, so the old guard passed) made the caller
+// allocate 1.5 GiB. Entries above a 512 MiB cap are now refused before the
+// buffer is sized.
+//
+// VD-8/F02 QgsPointCloudExpressionNodeUnaryOperator::dump() was switched to
+// the PDAL dialect (==/&&/||/!), so NOT (Classification = 2) dumped to text
+// that no QGIS expression parser accepts any more.
+//
+// VD-8/F03 QgsPieChartPlot narrowed category x values with
+// static_cast<int>() before any finite/range check — NaN, infinities and
+// out-of-int-range values are undefined behavior and poison slice geometry.
+//
+// VD-9/F01 duplicate colour bands (e.g. 1,1,3) were fetched twice; the second
+// fetch overwrote the map entry and leaked the first block.
+//
+// VD-9/F02 a failed alpha-band fetch returns a non-null but EMPTY block; the
+// renderer only checked for null and then read from the block's null buffer.
+//
+// VD-9/F03 the SLD reader mapped vendor option rotateMarker="0" (written for
+// non-rotating markers) to rotateMarker=TRUE, inverting every SLD round trip.
+// ---------------------------------------------------------------------------
+
+namespace
+{
+    //! CRC-32 of an all-zero payload, computed block-wise so the sparse
+    //! fixtures never materialize the payload.
+    quint32 crc32OfZeros( quint64 length )
+    {
+        static quint32 table[256];
+        static bool ready = false;
+        if ( !ready )
+        {
+            for ( quint32 i = 0; i < 256; ++i )
+            {
+                quint32 c = i;
+                for ( int k = 0; k < 8; ++k )
+                    c = ( c & 1u ) ? 0xEDB88320u ^ ( c >> 1 ) : c >> 1;
+                table[i] = c;
+            }
+            ready = true;
+        }
+        quint32 crc = 0xFFFFFFFFu;
+        for ( quint64 r = 0; r < length; ++r )
+            crc = table[( crc ^ 0u ) & 0xFFu] ^ ( crc >> 8 );
+        return crc ^ 0xFFFFFFFFu;
+    }
+
+    //! Serves byte blocks and counts per-band fetches. Band 3 can be made to
+    //! fail with a non-null but empty block — the shape raster interfaces
+    //! return when a band cannot be produced.
+    class TestRasterInterface : public QgsRasterInterface
+    {
+      public:
+        TestRasterInterface() : QgsRasterInterface( nullptr ) {}
+
+        QgsRasterInterface *clone() const override { return nullptr; }
+        int bandCount() const override { return 3; }
+        Qgis::DataType dataType( int ) const override { return Qgis::DataType::Byte; }
+
+        QgsRasterBlock *block( int bandNo, const QgsRectangle &, int width, int height, QgsRasterBlockFeedback * = nullptr ) override
+        {
+            ++fetches[bandNo];
+            if ( bandNo == 3 && failBand3 )
+                return new QgsRasterBlock();
+
+            auto block = std::make_unique< QgsRasterBlock >( Qgis::DataType::Byte, width, height );
+            block->fill( 200 );
+            return block.release();
+        }
+
+        QMap<int, int> fetches;
+        bool failBand3 = false;
+    };
+} // namespace
+
+TEST_CASE( "swarm-review VD-4/F03: extractFileFromZip refuses entries above the unpacked-size cap",
+           "[swarm][vendored][zip]" )
+{
+    ensureQgsApplication();
+    QTemporaryDir outDir;
+    REQUIRE( outDir.isValid() );
+    const QString zipPath = QDir( outDir.path() ).absoluteFilePath( u"bomb.slpk"_s );
+
+    // Declares 600 MiB: above the 512 MiB cap, below INT_MAX so the old
+    // guard passed it. The payload is a sparse hole, so the fixture costs
+    // nothing on disk and the old code's allocation is what the cap avoids.
+    ZipEntry entry;
+    entry.name = u"metadata.json"_s;
+    entry.declaredSize = 600ull * 1024ull * 1024ull;
+    entry.data = QByteArray( "{}" );
+    entry.crc = crc32OfZeros( entry.declaredSize );
+    REQUIRE( writeStoreZip( zipPath, { entry } ) );
+
+    QByteArray bytes;
+    CHECK_FALSE( QgsZipUtils::extractFileFromZip( zipPath, u"metadata.json"_s, bytes ) );
+    CHECK( bytes.isEmpty() );
+
+    // Sanity: a normal entry still extracts.
+    const QString okPath = QDir( outDir.path() ).absoluteFilePath( u"ok.slpk"_s );
+    ZipEntry small;
+    small.name = u"metadata.json"_s;
+    small.data = QByteArray( "{\"id\":\"x\"}" );
+    small.declaredSize = static_cast<quint64>( small.data.size() );
+    small.crc = crc32Of( small.data );
+    REQUIRE( writeStoreZip( okPath, { small } ) );
+
+    QByteArray okBytes;
+    CHECK( QgsZipUtils::extractFileFromZip( okPath, u"metadata.json"_s, okBytes ) );
+    CHECK( okBytes == small.data );
+}
+
+TEST_CASE( "swarm-review VD-8/F02: unary point-cloud expression dump() re-parses",
+           "[swarm][vendored][pointcloud]" )
+{
+    const QgsPointCloudExpression expression( u"NOT (Classification = 2)"_s );
+    REQUIRE( expression.isValid() );
+
+    const QString dump = expression.dump();
+    INFO( ( std::string( "dump: " ) + dump.toStdString() ) );
+
+    // dump() must stay in the QGIS dialect: the PDAL-flavoured dump
+    // (NOT (Classification == 2)) fails to re-parse.
+    const QgsPointCloudExpression reparsed( dump );
+    CHECK( reparsed.isValid() );
+    CHECK( reparsed.dump() == dump );
+}
+
+TEST_CASE( "swarm-review VD-8/F03: pie chart skips non-finite and out-of-range category values",
+           "[swarm][vendored][plot]" )
+{
+    ensureQgsApplication();
+    QImage image( 64, 64, QImage::Format_ARGB32_Premultiplied );
+    image.fill( Qt::transparent );
+    QPainter painter( &image );
+
+    QgsRenderContext context;
+    context.setPainter( &painter );
+
+    QgsPlotData data;
+    data.setCategories( QStringList { u"a"_s, u"b"_s, u"c"_s } );
+    QgsXyPlotSeries *series = new QgsXyPlotSeries();
+    // NaN category, infinite value, out-of-int-range category, plus one
+    // renderable point so a slice is actually drawn.
+    series->setData( QList<std::pair<double, double>> {
+      { std::numeric_limits<double>::quiet_NaN(), 1.0 },
+      { 1.0, std::numeric_limits<double>::infinity() },
+      { 3.5e9, 1.0 },
+      { 2.0, 3.0 } } );
+    data.addSeries( series );
+
+    QgsPieChartPlot plot;
+    plot.setLabelType( Qgis::PieChartLabelType::Values );
+
+    // Undefined-behaviour casts and NaN slice geometry before the fix; the
+    // call must simply survive and produce a rendered image.
+    QgsPlotRenderContext plotContext;
+    plot.renderContent( context, plotContext, QRectF( 0, 0, 64, 64 ), data );
+    painter.end();
+
+    CHECK( !image.isNull() );
+}
+
+TEST_CASE( "swarm-review VD-9/F01: duplicate colour bands are fetched once",
+           "[swarm][vendored][raster]" )
+{
+    ensureQgsApplication();
+    TestRasterInterface iface;
+    QgsMultiBandColorRenderer renderer( &iface, 1, 1, 3 );
+
+    const std::unique_ptr< QgsRasterBlock > block( renderer.block( 1, QgsRectangle( 0, 0, 1, 1 ), 8, 8 ) );
+    REQUIRE( block );
+
+    // Band 1 is both red and green: before the fix it was fetched twice and
+    // the first block leaked.
+    CHECK( iface.fetches.value( 1 ) == 1 );
+    CHECK( iface.fetches.value( 3 ) == 1 );
+}
+
+TEST_CASE( "swarm-review VD-9/F02: an empty alpha block makes single-color block() fail closed",
+           "[swarm][vendored][raster]" )
+{
+    ensureQgsApplication();
+    TestRasterInterface iface;
+    iface.failBand3 = true;
+
+    QgsRasterSingleColorRenderer renderer( &iface, 1, QColor( 255, 0, 0 ) );
+    renderer.setAlphaBand( 3 );
+
+    // Reading from the empty block's null buffer crashed before the fix; the
+    // call must survive and hand back a valid (empty) output block.
+    const std::unique_ptr< QgsRasterBlock > block( renderer.block( 1, QgsRectangle( 0, 0, 1, 1 ), 8, 8 ) );
+    CHECK( block != nullptr );
+}
+
+TEST_CASE( "swarm-review VD-9/F03: SLD vendor option rotateMarker=0 disables rotation",
+           "[swarm][vendored][sld]" )
+{
+    ensureQgsApplication();
+
+    const QString sld = u"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                        "<se:LineSymbolizer xmlns:se=\"http://www.opengis.net/se\">\n"
+                        "  <se:VendorOption name=\"rotateMarker\">0</se:VendorOption>\n"
+                        "  <se:Stroke>\n"
+                        "    <se:GraphicStroke>\n"
+                        "      <se:Graphic>\n"
+                        "        <se:Mark>\n"
+                        "          <se:WellKnownName>circle</se:WellKnownName>\n"
+                        "          <se:Fill>\n"
+                        "            <se:CssParameter name=\"fill\">#ff0000</se:CssParameter>\n"
+                        "          </se:Fill>\n"
+                        "        </se:Mark>\n"
+                        "      </se:Graphic>\n"
+                        "    </se:GraphicStroke>\n"
+                        "  </se:Stroke>\n"
+                        "</se:LineSymbolizer>\n"_s;
+
+    QDomDocument doc;
+    REQUIRE( doc.setContent( sld, true ) );
+    QDomElement symbolizerElem = doc.documentElement();
+    REQUIRE( symbolizerElem.tagName() == u"LineSymbolizer"_s );
+
+    std::unique_ptr< QgsSymbolLayer > parsed( QgsMarkerLineSymbolLayer::createFromSld( symbolizerElem ) );
+    REQUIRE( parsed );
+    REQUIRE( parsed->type() == Qgis::SymbolType::Line );
+    const auto *markerLine = qgis::down_cast< const QgsMarkerLineSymbolLayer * >( parsed.get() );
+
+    // rotateMarker="0" means the markers do NOT rotate; the old reader mapped
+    // "0" to rotateMarker=TRUE, inverting every SLD round trip.
+    CHECK_FALSE( markerLine->rotateSymbols() );
+}
+
+TEST_CASE( "swarm-review VD-9/F03: SLD without rotateMarker keeps default rotation",
+           "[swarm][vendored][sld]" )
+{
+    ensureQgsApplication();
+
+    const QString sld = u"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                        "<se:LineSymbolizer xmlns:se=\"http://www.opengis.net/se\">\n"
+                        "  <se:Stroke>\n"
+                        "    <se:GraphicStroke>\n"
+                        "      <se:Graphic>\n"
+                        "        <se:Mark>\n"
+                        "          <se:WellKnownName>circle</se:WellKnownName>\n"
+                        "        </se:Mark>\n"
+                        "      </se:Graphic>\n"
+                        "    </se:GraphicStroke>\n"
+                        "  </se:Stroke>\n"
+                        "</se:LineSymbolizer>\n"_s;
+
+    QDomDocument doc;
+    REQUIRE( doc.setContent( sld, true ) );
+    QDomElement symbolizerElem = doc.documentElement();
+
+    std::unique_ptr< QgsSymbolLayer > parsed( QgsMarkerLineSymbolLayer::createFromSld( symbolizerElem ) );
+    REQUIRE( parsed );
+    const auto *markerLine = qgis::down_cast< const QgsMarkerLineSymbolLayer * >( parsed.get() );
+    CHECK( markerLine->rotateSymbols() );
 }
