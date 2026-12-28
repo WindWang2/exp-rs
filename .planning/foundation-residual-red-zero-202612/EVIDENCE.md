@@ -141,11 +141,17 @@ note: 候选来自 /usr/include/qt6/QtCore5Compat/qtextcodec.h:59:
 - debt 解析器实测：命中 8 → **2**（sicnu_algorithm_dialog.cpp=2、rs_pipeline_runner.cpp=2——两者均有书面豁免）；84 源 / 86 次。
 - allowlist：`.planning/foundation-residual-red-zero-202612/allowlist.json`（2 条，各含 source/reason/recheck）；`--allowlist` → exit **0**；无参 → exit **1**；PARTIAL（1/8 临时文件）→ 1 + 7 条 UNREGISTERED；stale/schema/坏 JSON → 1/2/2；`--json` 恒 0。
 
-### 待办（下一轮）
+### 嵌入 lane 链接验证（ci-full，3988 步全图）
 
-- ci-full 构建 6 个嵌入 lane 目标（链接验证）+ 跑门禁 ctest（linux-dev）。
-- rule 10/11/12 的 3 个真实漂移修复（range_cache jsoncpp 链接、rs_operators provider 链接、swarm includes）。
-- A 组 5 目标复现（构建已在后台恢复，等 libqgis_gui 修复后重链）。
+- 首轮 `cmake --build --preset ci-full --target <6 目标>` → 到 **[3977/3987]** 失败，唯一真失败 TU = `tests/test_python_plugin_host.cpp`：`:460 INFO( "leaked /dev/shm entries: " << ownShm << ", " << ownSem )` → `no match for 'operator<<' (std::ostream, const QString)`（随后 cc1plus 段错误为级联）。该行在 master 原样存在（`cbf57f61fd` 引入），本 track 零触碰该文件 → **嵌入 lane 从未在本机构建过而暴露的基线红**（与 `qgis_python.cpp:827` 同性质）。
+- 修复：改用同文件既有惯例 `.toStdString()`（`:48/:204` 先例）；扫 6 个嵌入 TU 无其它 `QString` 直流入 INFO 的命中。
+- 其余 5 个目标 + 夹具 `test_fixture_python_host` 的 3977 步全部编译链接通过（含 `qgis_python.cpp` 在真实 ci-full 编译面的编译——探针之外的第二重证据）。
+- 重建结果：（见下）
+
+## R9 — FAST_SUITE（收尾全量，仅此一节）
+
+- **attempt-1（2026-12-28，infra-refused，未成为有效运行）**：与 ci-full 嵌入 lane 构建（-j2）并发时启动，`run_fast_suite.py` 在 `discover()` 的 `ctest -N` 枚举期退出 **2**（`SicnuCatchAddTests.cmake:132 _catch_discover_tests_impl` 发现子进程失败，点名 `test_r29_t02_virtual_warp` 与 `test_radiometric_calibration` 占位）。两二进制事后单跑 `--list-tests` 均 rc=0；本机无 OOM 记录；与 R5 两起 ld 信号 11 同类（双构建并发资源尖峰）。**未产生任何 chunk/结果 → 不计为套件运行**；处置 = 等嵌入 lane 完成后独占重跑。
+- **attempt-2**：（待回填——嵌入 lane 完成后独占运行）
 
 ## R6/R7/R8 — 验证组 ctest 终局记录（全部真实注册名匹配，0 空匹配）
 
