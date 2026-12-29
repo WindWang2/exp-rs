@@ -19,7 +19,7 @@
   },
   "src/app/georeferencer/rs_georef_flowchart_widget.cpp": {
    "fixed_font": 0,
-   "stylesheet_font": 5
+   "stylesheet_font": 2
   },
   "src/app/qgspointrotationitem.cpp": {
    "fixed_font": 1,
