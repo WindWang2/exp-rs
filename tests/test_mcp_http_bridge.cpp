@@ -9,6 +9,7 @@
 
 #include "agent/mcp_http_bridge.h"
 #include "agent/mcp_server.h"
+#include "app/diagnostics_bundle.h"
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
@@ -712,41 +713,175 @@ TEST_CASE( "non-loopback binding unlocks only with a token source; loopback clie
     const QByteArray initializeBody = QByteArrayLiteral(
         R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" );
 
-    // without a token source the historical typed refusal stands
+    // The guard is exercised on TEST-NET addresses (RFC 5737 / RFC 3849:
+    // guaranteed non-local and non-routable), so no test ever binds a
+    // reachable non-loopback interface — "the guard let it through" and
+    // "the OS refused the address" are distinguishable by message.
+    const QHostAddress testNet( QStringLiteral( "203.0.113.10" ) );
+    const QHostAddress testNet6( QStringLiteral( "2001:db8::10" ) );
+    REQUIRE( ( !testNet.isNull() && !testNet.isLoopback() ) );
+    REQUIRE( ( !testNet6.isNull() && !testNet6.isLoopback() ) );
+
+    // without a token source the historical typed refusal stands, for both
+    // families and for the wildcard enums
     McpHttpBridge refused;
     QString bindError;
+    REQUIRE( !refused.listen( testNet, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "token source" ) );
+    REQUIRE( !refused.listen( testNet6, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "token source" ) );
     REQUIRE( !refused.listen( QHostAddress::AnyIPv4, 0, &bindError ) );
-    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "token" ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "token source" ) );
+    REQUIRE( refused.port() == 0 );
 
-    // with a token source the wildcard binding is accepted and a loopback
-    // client (this test only ever connects 127.0.0.1) works end to end
+    // with a token source the guard lets a non-loopback address THROUGH to
+    // the bind (which the OS then refuses: the address is not local) — the
+    // error is the bind's, never the guard's
+    McpHttpBridge unlocked;
+    McpHttpBridge::Options options;
+    options.tokenSource = tokenPath;
+    unlocked.setOptions( options );
+    REQUIRE( !unlocked.listen( testNet, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "listen failed" ) );
+    REQUIRE( !bindError.contains( "token source" ) );
+    REQUIRE( unlocked.port() == 0 );
+
+    // the same token source on loopback serves a loopback client end to end
+    // (this test only ever connects 127.0.0.1)
+    McpHttpBridge bridge;
+    bridge.setOptions( options );
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0, &bindError ) );
+    const HttpReply good = httpRequest(
+        bridge.port(), postRequest( "/mcp", initializeBody, { { "Authorization", "Bearer " + token } } ) );
+    REQUIRE( good.status == 200 );
+    REQUIRE( !good.header( "Mcp-Session-Id" ).isEmpty() );
+    REQUIRE( !good.body.contains( token ) );
+}
+
+TEST_CASE( "the diagnostic bundle's redaction masks the bearer line and the env assignment "
+           "(gate 2, bundle clause)",
+           "[mcp_http_bridge][auth]" )
+{
+    // Gate 2 names logs AND diagnostic bundles. Neither the bridge nor the
+    // auth core ever writes the token, so the only way a canary could reach
+    // the bundle is through a captured text line — which is exactly what
+    // sicnu::app::bundle::redactText scrubs before anything is archived.
+    const QByteArray token = QByteArrayLiteral(
+        "5a1c9e7b3f2d48069ec41a75b0d8f23e91ac57bd6042ef8913d7c6a0b9e4f528" );
+    const std::string canary( token.constData(), token.size() );
+    const std::string bearerLine = "Authorization: Bearer " + canary;
+    const std::string envLine = "SICNU_MCP_HTTP_TOKEN=" + canary;
+    const std::string scrubbedBearer = sicnu::app::bundle::redactText( bearerLine );
+    const std::string scrubbedEnv = sicnu::app::bundle::redactText( envLine );
+    REQUIRE( scrubbedBearer != bearerLine );
+    REQUIRE( scrubbedBearer.find( canary ) == std::string::npos );
+    REQUIRE( scrubbedBearer.find( canary.substr( 0, 16 ) ) == std::string::npos );
+    REQUIRE( scrubbedEnv != envLine );
+    REQUIRE( scrubbedEnv.find( canary ) == std::string::npos );
+    REQUIRE( scrubbedEnv.find( canary.substr( 0, 16 ) ) == std::string::npos );
+}
+
+TEST_CASE( "a second listen() never reloads or clears the token (no hot reload)",
+           "[mcp_http_bridge][auth]" )
+{
+    // Review #2 F1: a re-listen on a live listener used to reset m_auth
+    // before refusing — a rotated/removed token file would have turned a
+    // live listener unauthenticated. Nothing may change on a refusal.
+    ensureApp();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QByteArray token = QByteArrayLiteral(
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
+    const QString tokenPath = writeTokenFile( dir, token );
+    const QByteArray initializeBody = QByteArrayLiteral(
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" );
+
     McpHttpBridge bridge;
     McpHttpBridge::Options options;
     options.tokenSource = tokenPath;
     bridge.setOptions( options );
-    REQUIRE( bridge.listen( QHostAddress::AnyIPv4, 0 ) );
-    const HttpReply wildcard = httpRequest(
-        bridge.port(), postRequest( "/mcp", initializeBody, { { "Authorization", "Bearer " + token } } ) );
-    REQUIRE( wildcard.status == 200 );
-    REQUIRE( !wildcard.header( "Mcp-Session-Id" ).isEmpty() );
+    QString error;
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0, &error ) );
+    REQUIRE( error.isEmpty() );
 
-    // IPv6 wildcard (skipped when the host lacks IPv6 — environment fact)
-    McpHttpBridge v6;
-    v6.setOptions( options );
-    if ( !v6.listen( QHostAddress::AnyIPv6, 0 ) )
-        SKIP( "IPv6 is not available on this host" );
-    QTcpSocket v6Client;
-    v6Client.connectToHost( QHostAddress::LocalHostIPv6, v6.port() );
-    REQUIRE( waitUntil( [&] { return v6Client.state() == QAbstractSocket::ConnectedState; }, 2000 ) );
-    const QByteArray request = postRequest( "/mcp", initializeBody,
-                                            { { "Authorization", "Bearer " + token } } );
-    v6Client.write( request );
-    v6Client.flush();
-    QByteArray received;
-    REQUIRE( waitUntil( [&] {
-        received += v6Client.readAll();
-        return received.contains( "200 OK" ) || received.contains( "401" );
-    } ) );
-    REQUIRE( received.contains( "200 OK" ) );
-    REQUIRE( !received.contains( token ) );
+    // the operator rotates the file out from under the live listener …
+    REQUIRE( QFile::remove( tokenPath ) );
+    REQUIRE( !bridge.listen( QHostAddress::LocalHost, 0, &error ) );
+    REQUIRE_THAT( error.toStdString(), ContainsSubstring( "already listening" ) );
+    // … and the loaded token is still the one enforcing the gate
+    const HttpReply anonymous = httpRequest( bridge.port(), postRequest( "/mcp", initializeBody ), 5000, true );
+    REQUIRE( anonymous.status == 401 );
+    const HttpReply good = httpRequest( bridge.port(),
+                                        postRequest( "/mcp", initializeBody, { { "Authorization", "Bearer " + token } } ) );
+    REQUIRE( good.status == 200 );
+}
+
+TEST_CASE( "Options::token (in-memory source) gates like the file; both sources is a typed refusal",
+           "[mcp_http_bridge][auth]" )
+{
+    ensureApp();
+    const QByteArray token = QByteArrayLiteral(
+        "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" );
+    const QByteArray initializeBody = QByteArrayLiteral(
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" );
+
+    McpHttpBridge bridge;
+    McpHttpBridge::Options options;
+    options.token = QString::fromLatin1( token );
+    bridge.setOptions( options );
+    QString error;
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0, &error ) );
+    REQUIRE( httpRequest( bridge.port(), postRequest( "/mcp", initializeBody ), 5000, true ).status == 401 );
+    REQUIRE( httpRequest( bridge.port(),
+                          postRequest( "/mcp", initializeBody, { { "Authorization", "Bearer " + token } } ) )
+             .status == 200 );
+
+    // both sources → refused before anything is bound; a short in-memory
+    // token → refused with the contract reason and no token bytes
+    McpHttpBridge conflicting;
+    McpHttpBridge::Options both;
+    both.token = QString::fromLatin1( token );
+    both.tokenSource = QStringLiteral( "/nonexistent/token" );
+    conflicting.setOptions( both );
+    REQUIRE( !conflicting.listen( QHostAddress::LocalHost, 0, &error ) );
+    REQUIRE_THAT( error.toStdString(), ContainsSubstring( "conflicting token sources" ) );
+    REQUIRE( conflicting.port() == 0 );
+
+    McpHttpBridge shortToken;
+    McpHttpBridge::Options shortOptions;
+    shortOptions.token = QStringLiteral( "tooshort" );
+    shortToken.setOptions( shortOptions );
+    REQUIRE( !shortToken.listen( QHostAddress::LocalHost, 0, &error ) );
+    REQUIRE_THAT( error.toStdString(), ContainsSubstring( "minimum token length" ) );
+    REQUIRE( !error.contains( "tooshort" ) );
+    REQUIRE( shortToken.port() == 0 );
+}
+
+TEST_CASE( "Options::host drives the convenience listen(); a hostname is refused without resolution",
+           "[mcp_http_bridge]" )
+{
+    ensureApp();
+    QString reason;
+    const auto capture = [&]( const QString &rejected ) { reason = rejected; };
+
+    McpHttpBridge bridge;
+    QObject::connect( &bridge, &McpHttpBridge::transportRejected, &bridge, capture );
+    // the default host is the historical loopback
+    REQUIRE( bridge.listen( 0 ) );
+    REQUIRE( bridge.port() > 0 );
+    reason.clear();
+    REQUIRE( bridge.listen( 0 ) == false );
+    REQUIRE_THAT( reason.toStdString(), ContainsSubstring( "already listening" ) );
+    bridge.close();
+
+    McpHttpBridge named;
+    QObject::connect( &named, &McpHttpBridge::transportRejected, &named, capture );
+    McpHttpBridge::Options options;
+    options.host = QStringLiteral( "localhost" );
+    named.setOptions( options );
+    reason.clear();
+    REQUIRE( !named.listen( 0 ) );
+    REQUIRE_THAT( reason.toStdString(), ContainsSubstring( "literal IPv4/IPv6 only" ) );
+    REQUIRE_THAT( reason.toStdString(), ContainsSubstring( "localhost" ) );
+    REQUIRE( named.port() == 0 );
 }

@@ -47,6 +47,8 @@ import {
   HTTP_TOKEN_FILE_ENV,
   HTTP_TRANSPORT_ENV,
   McpBridge,
+  parseHttpEndpoint,
+  tokenContractViolation,
 } from "../mcp_bridge.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -200,6 +202,59 @@ test("a missing token file is a typed config error naming the env var, before an
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the client applies the server's byte contract; a bad token file never reaches fetch (F2)", async () => {
+  // The server refuses a token with an interior CR/LF/NUL/non-ASCII byte
+  // (McpHttpAuth). The client must refuse it TOO and for its own sake:
+  // handing such a value to fetch() throws a TypeError whose message embeds
+  // the full `Bearer <secret>`, which would flow into tool errors and
+  // stderr. Refusal happens at construction, typed, naming the path only.
+  const secret = "f3a9c2e71b4d4e6f8a0b1c2d3e4f5061728394a5b6c7d8e9f0a1b2c3d4e5f60";
+  const direct = tokenContractViolation(secret);
+  assert.equal(direct, null);
+  assert.match(tokenContractViolation("short"), /minimum token length/);
+  assert.match(tokenContractViolation(`${secret}\n${secret}`), /non-visible-ASCII/);
+  assert.match(tokenContractViolation(`${secret} `), /non-visible-ASCII/);
+  assert.match(tokenContractViolation(`${secret.slice(0, 32)}\t${secret.slice(32)}`), /non-visible-ASCII/);
+  assert.match(tokenContractViolation(`${secret.slice(0, 32)}\u0000${secret.slice(32)}`), /non-visible-ASCII/);
+  assert.match(tokenContractViolation(`${secret.slice(0, 32)}\u00e9${secret.slice(32)}`), /non-visible-ASCII/);
+
+  const dir = mkdtempSync(join(tmpdir(), "r47-badtoken-"));
+  const tokenPath = join(dir, "token.hex");
+  // a two-line token file: a stray comment line under the secret
+  writeFileSync(tokenPath, `${secret}\n# pasted\n`);
+  const captured = [];
+  const originalError = console.error;
+  console.error = (...args) => captured.push(args.map(String).join(" "));
+  try {
+    await withHttpEnvs({ http: "http://127.0.0.1:9", token: tokenPath }, async () => {
+      const bridge = new McpBridge("no-binary-needed", []);
+      await assert.rejects(
+        bridge.start(),
+        (err) =>
+          err?.bridgeError === BRIDGE_ERRORS.HTTP_ENDPOINT_INVALID &&
+          /non-visible-ASCII/.test(err?.message ?? "") &&
+          !err.message.includes(secret) &&
+          !err.message.includes(secret.slice(0, 16)),
+      );
+      bridge.stop();
+      const thrown = [];
+      try {
+        await bridge.request("tools/list", {});
+      } catch (err) {
+        thrown.push(err);
+      }
+      assert.equal(thrown.length, 1);
+      assert.ok(!String(thrown[0]?.message ?? "").includes(secret));
+      assert.ok(!String(thrown[0]?.message ?? "").includes(secret.slice(0, 16)));
+    });
+  } finally {
+    console.error = originalError;
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(captured.length, 0, "no stderr line on a refused token file");
+  for (const line of captured) assert.ok(!line.includes(secret));
 });
 
 test("the Authorization header rides initialize, requests and DELETE (exact wire bytes)", async () => {

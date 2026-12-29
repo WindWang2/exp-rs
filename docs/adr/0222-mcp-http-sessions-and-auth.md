@@ -31,7 +31,8 @@ configurations (address + credential).
 
 1. **Default posture is byte-identical (mission invariant).** No
    `--mcp-http-host` / `--mcp-http-token-file` / `--mcp-http-max-sessions`
-   given → bind `127.0.0.1`, no authentication, `maxSessions = 1`, no
+   given and no `SICNU_MCP_HTTP_TOKEN` exported → bind `127.0.0.1`, no
+   authentication, `maxSessions = 1`, no
    session reaping (zombie recovery stays the header-less-initialize
    replace). The existing bridge/entry tests pass unmodified.
 
@@ -59,6 +60,10 @@ configurations (address + credential).
    creates. Process-level authorities (Task Center, AgentServices,
    governance store, DataManager) stay shared ON PURPOSE: that is the "one
    execution authority" the multi-session transport exists to provide.
+   `setServerSetup()` re-runs the primary instance's transport activation
+   after wiring it: the constructor activates before any DataManager
+   exists, so without that re-run the FIRST session would lack the
+   DataManager-driven output notifications every later instance gets.
 
 3. **Session table with capacity and idle reaping.** `Mcp-Session-Id` →
    session (server instance + SSE channel + last-activity) in a table
@@ -74,26 +79,43 @@ configurations (address + credential).
    never reaped. Reaping is **off in the default posture**
    so today's never-reaped lone session is unchanged. Each session owns
    at most one SSE stream; notifications route per session (spec: never
-   broadcast one message across streams).
+   broadcast one message across streams). Dispatches are serialized on the
+   bridge thread, and a tool handler may pump events in a nested loop
+   (`tool_call_dispatcher`'s await loop), so a request from ANOTHER
+   session can arrive while one is dispatching: such requests are
+   **deferred** — left buffered on their connection and flushed once the
+   dispatch is over — never dropped (the pre-existing reentrancy guard
+   aborted them, which under multi-session would have starved the other
+   client).
 
 4. **Bearer authentication, opt-in, uniform failure.**
-   `--mcp-http-token-file <path>` loads the token ONCE at `listen()`
-   (`McpHttpAuth`, Qt-free): a regular file ≤ 4096 bytes with
-   **owner-only permissions** on POSIX (any group/other bit set is
-   refused — a default-umask 0644 file is rejected; Windows checks
-   existence/size only, ACL audit not-executed), at least 16 bytes after
-   trimming one trailing newline, no interior whitespace. Every request
-   (POST/GET/DELETE) must then carry `Authorization: Bearer <token>`;
-   failures answer **one uniform 401** (`WWW-Authenticate: Bearer`,
-   JSON-RPC -32000 `unauthorized`, `Connection: close`) before any other
-   routing decision — missing header, duplicate `Authorization` header
-   (request-smuggling shape), wrong scheme and wrong token are
-   indistinguishable, and no session state is ever touched. The compare
-   is constant-time by construction: a single XOR-accumulate loop over
-   the longer operand with the length difference folded in — no early
-   exit on content. Tokens never reach logs, error responses, or
-   diagnostics; command-line plaintext is not accepted; there is no hot
-   reload (restart to rotate; clients re-read at construction too).
+   Exactly one of two sources: `--mcp-http-token-file <path>` or the
+   `SICNU_MCP_HTTP_TOKEN` environment variable. Both apply the same byte
+   contract: at least 16 bytes, every byte visible ASCII (`0x21..0x7E`) —
+   whitespace, CR/LF/NUL and non-ASCII are refused, so a token can never
+   forge or break a header value. The file additionally must be a regular
+   file ≤ 4096 bytes with **owner-only permissions** on POSIX (any
+   group/other bit set is refused — a default-umask 0644 file is rejected;
+   Windows checks existence/size only, ACL audit not-executed) and may
+   carry one trailing newline. The environment source is the weaker one
+   (`/proc/<pid>/environ` is same-user readable) and exists for
+   deployments that cannot provision a 0600 file; giving both sources, a
+   set-but-empty variable or an empty path are startup usage errors —
+   never a silent "auth off". Every request (POST/GET/DELETE) must then
+   carry `Authorization: Bearer <token>`; failures answer **one uniform
+   401** (`WWW-Authenticate: Bearer`, JSON-RPC -32000 `unauthorized`,
+   `Connection: close`) before any other routing decision — missing
+   header, duplicate `Authorization` header (request-smuggling shape),
+   wrong scheme and wrong token are indistinguishable, and no session
+   state is ever touched. The compare is constant-time by construction: a
+   single XOR-accumulate loop over the longer operand with the length
+   difference folded in — no early exit on content. Tokens never reach
+   logs, error responses, or diagnostics (the bundle's `bearer-token` and
+   `secret-assignment` redaction rules cover a captured line); there is
+   no hot reload: the token is loaded ONCE per successful `listen()`, and
+   a second `listen()` on a live listener is refused before anything is
+   read or cleared (rotation is a restart; clients re-read at
+   construction too).
 
 5. **Binding guard: non-loopback ⇔ token source.** `listen()` refuses a
    non-loopback address unless a token source loaded successfully —
@@ -107,11 +129,15 @@ configurations (address + credential).
    are gated by the token instead.
 
 6. **Client side.** The Pi bridge reads `EXP_RS_MCP_HTTP_TOKEN_FILE`
-   (same file contract) once at construction and sends the header on
-   every HTTP call including the stop-time DELETE; a missing or empty
-   file is a typed `HTTP_ENDPOINT_INVALID` configuration error. stdio
-   ignores the variable — the default path is untouched. The transport
-   stays ONE implementation (`pi/test/no_drift.test.mjs`).
+   once at construction, trims one trailing newline and applies the same
+   byte contract (visible ASCII, ≥ 16 bytes) before anything leaves the
+   process — a violating file is a typed `HTTP_ENDPOINT_INVALID`
+   configuration error naming the path only, because handing such a value
+   to `fetch()` would throw a `TypeError` whose message embeds the full
+   `Bearer <secret>`. With a valid token it sends the header on every
+   HTTP call including the stop-time DELETE. stdio ignores the variable —
+   the default path is untouched. The transport stays ONE implementation
+   (`pi/test/no_drift.test.mjs`).
 
 7. **No TLS in this boundary.** The transport is plaintext HTTP; the
    bearer token is a credential visible on the wire between client and
@@ -137,9 +163,13 @@ configurations (address + credential).
   CONCURRENT sessions (KB-scale per instance, bounded at 64), never with
   the number of sessions ever created; the per-initialize cost is one
   `McpServer` construction (a few singleton signal connections).
-- Tests: `test_mcp_http_auth` (unit contract incl. timing-distribution
-  bound), `test_mcp_http_sessions` (isolation/capacity/reaping/DELETE),
-  `test_mcp_http_bridge` +`[auth]` cases (401 envelope, canary
-  non-disclosure, wildcard binds unlocked by token), `test_mcp_http_entry`
-  (startup guard e2e), `pi/test/r47_http_auth.test.mjs` (client wire
-  shape + real entry e2e), r45/no_drift unchanged.
+- Tests: `test_mcp_http_auth` (unit contract incl. the byte contract and a
+  timing-distribution bound), `test_mcp_http_sessions` (isolation,
+  capacity, reaping, DELETE isolation, cross-session deferral),
+  `test_mcp_http_bridge` `[auth]` cases (401 envelope, canary
+  non-disclosure, bundle redaction, no-reload re-listen, in-memory token,
+  TEST-NET binding guard), `test_mcp_http_entry` (startup guard and both
+  token sources e2e), `pi/test/r47_http_auth.test.mjs` (client contract +
+  real entry e2e), r45/no_drift unchanged. No test ever binds a reachable
+  non-loopback address (the guard is exercised on RFC 5737/3849
+  documentation addresses).

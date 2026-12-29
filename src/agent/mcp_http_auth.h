@@ -1,10 +1,11 @@
 // mcp_http_auth.h — Qt-free bearer-token core for the MCP HTTP transport
 // (GOAL 04 WP-A; ADR 0222). Token sources: a runtime-specified file — the
-// server entry's only source (`--mcp-http-token-file`, DECISIONS D-2) —
-// loaded via loadFromFile, or a direct setToken for in-process callers.
-// The comparison walks a single straight-line path regardless of where
-// the first differing byte sits; error strings name the file and the
-// reason and never echo token bytes.
+// server entry's file source (`--mcp-http-token-file`, DECISIONS D-2) —
+// loaded via loadFromFile, or an in-memory token (the entry's
+// SICNU_MCP_HTTP_TOKEN source) installed via installToken. Both apply the
+// same byte contract. The comparison walks a single straight-line path
+// regardless of where the first differing byte sits; error strings name
+// the source and the reason and never echo token bytes.
 #pragma once
 
 #include <cstddef>
@@ -19,7 +20,7 @@ public:
     struct LoadResult
     {
         bool ok = false;
-        std::string error; // path + reason; never contains token bytes
+        std::string error; // source + reason; never contains token bytes
     };
 
     /// Token file contract (DECISIONS D-2): a regular file of at most
@@ -27,13 +28,18 @@ public:
     /// group/other bit set is refused — a 0644 default-umask file is
     /// deliberately rejected; Windows checks existence/size only, ACL
     /// audit not-executed), exactly one trailing "\n" or "\r\n"
-    /// tolerated, no whitespace anywhere inside, at least kMinTokenBytes
-    /// after the trim. No hot reload: the file is read at listen() time.
+    /// tolerated, then the byte contract of installToken. No hot reload:
+    /// the file is read at listen() time.
     LoadResult loadFromFile( const std::string &path );
 
-    /// Direct injection (in-process callers / tests). An empty token
-    /// disables auth — same meaning as an empty Options::tokenSource.
-    void setToken( std::string token );
+    /// Installs an in-memory token after applying the byte contract: at
+    /// least kMinTokenBytes, every byte visible ASCII (0x21..0x7E — the
+    /// same alphabet the MCP spec reserves for session ids; whitespace,
+    /// CR/LF/NUL and non-ASCII are refused, so a token can never forge or
+    /// break an HTTP header). @p origin names the source in the error
+    /// (a path, an environment variable name); it is echoed, the token is
+    /// not.
+    LoadResult installToken( const std::string &token, const std::string &origin );
 
     /// True when a usable token is loaded.
     bool enabled() const;

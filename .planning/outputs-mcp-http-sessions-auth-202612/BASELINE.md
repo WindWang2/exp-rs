@@ -3,6 +3,8 @@
 Captured 2026-12-29 in worktree `../exp-rs-outputs-mcp-http-sessions-auth-202612`.
 GOAL 基线声明 `origin/master = 535b0b2ba`（2026-12-28）；Phase 0 实测已前进。
 
+> **更新（Phase 7 rebase 前，2026-12-29）**：`origin/master` 再前进到 `82513709457e01dbb54cbabab9c365244f2dc5fe`（#3002 合入，开放 PR 集合为空）。本 track 三个提交已 rebase 到其上（唯一冲突 `.gitignore` 尾部白名单 append-append，两块均保留）。§1 的 OWNED_BY_OPEN_PR 表自此仅作历史记录。
+
 ## 0. Origin / PR 状态（Phase 0 实测）
 
 - `git fetch origin --prune` → `origin/master = dec0e3d243a055e074787a19a3b53e8682bbc58d`（"Merge pull request #3015"）。

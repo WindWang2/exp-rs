@@ -242,20 +242,27 @@ sicnu_geo_rs --mcp-http 8765 \
   IP count) is refused at startup **unless** a token file loaded; hostname
   arguments are refused outright (never resolved), so a name that would
   resolve to loopback cannot silently widen the binding.
-- **Bearer auth (opt-in)**: with `--mcp-http-token-file`, EVERY request
-  (POST/GET/DELETE) must carry `Authorization: Bearer <token>`; failures
-  answer one uniform 401 (`WWW-Authenticate: Bearer`) before any session
-  or endpoint routing — missing/duplicate/wrong-shape/wrong-token are
-  indistinguishable, and the comparison is constant-time. The token file
-  must be a regular file with owner-only permissions (`chmod 600`; a
-  0644 default-umask file is REFUSED), ≤ 4 KiB, ≥ 16 bytes after trimming
-  one trailing newline. No hot reload — restart to rotate. Tokens never
-  appear in logs or error responses.
+- **Bearer auth (opt-in)**: with `--mcp-http-token-file` — or the
+  `SICNU_MCP_HTTP_TOKEN` environment variable, exactly one of the two —
+  EVERY request (POST/GET/DELETE) must carry `Authorization: Bearer
+  <token>`; failures answer one uniform 401 (`WWW-Authenticate: Bearer`)
+  before any session or endpoint routing — missing/duplicate/wrong-shape/
+  wrong-token are indistinguishable, and the comparison is constant-time.
+  The token file must be a regular file with owner-only permissions
+  (`chmod 600`; a 0644 default-umask file is REFUSED), ≤ 4 KiB, ≥ 16
+  bytes after trimming one trailing newline, visible ASCII only (both
+  sources). An empty path, a set-but-empty variable or both sources at
+  once are startup usage errors — never a silent "auth off". No hot
+  reload — restart to rotate. Tokens never appear in logs or error
+  responses.
 - **Multiple sessions (opt-in)**: with `--mcp-http-max-sessions > 1`,
   each `Mcp-Session-Id` addresses its own server instance and SSE
   channel; an initialize at capacity answers 503; sessions idle longer
   than 30 minutes are reaped through the DELETE path (reaping never runs
-  in the default single-session posture).
+  in the default single-session posture). Requests are dispatched one at
+  a time; a request that arrives while another is dispatching (a tool
+  handler may wait on a task with a nested event loop) is buffered and
+  answered afterwards — never dropped.
 
 - Single MCP endpoint (`/mcp`): `POST` carries one JSON-RPC message and
   answers `application/json` (or 202 for notifications/responses); `GET`

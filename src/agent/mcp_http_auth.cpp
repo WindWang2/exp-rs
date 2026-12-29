@@ -7,11 +7,10 @@
 
 #include <cstdio>
 
-#if defined( _WIN32 )
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
+#if !defined( _WIN32 )
 #include <sys/stat.h>
+#else
+#include <windows.h>
 #endif
 
 namespace mcphttp
@@ -19,51 +18,62 @@ namespace mcphttp
 namespace
 {
 
-bool isAllowedTokenByte( char byte )
-{
-    return byte != ' ' && byte != '\t' && byte != '\n' && byte != '\r' && byte != '\v' && byte != '\f';
-}
-
-McpHttpAuth::LoadResult refuse( const std::string &path, const char *reason )
+McpHttpAuth::LoadResult refuse( const std::string &kind, const std::string &origin, const char *reason )
 {
     McpHttpAuth::LoadResult result;
-    result.error = std::string( "token file rejected: " ) + reason + ": " + path;
+    result.error = kind + " rejected: " + reason + ": " + origin;
     return result;
+}
+
+/// The byte contract shared by both sources. Returns nullptr when the
+/// token is acceptable, otherwise the refusal reason (never the bytes).
+const char *tokenContractViolation( const std::string &token )
+{
+    if ( token.size() < kMinTokenBytes )
+        return "shorter than the minimum token length";
+    for ( const char byte : token )
+    {
+        const unsigned char value = static_cast<unsigned char>( byte );
+        // visible ASCII only: whitespace, CR/LF/NUL and non-ASCII can never
+        // ride an HTTP header value safely
+        if ( value < 0x21 || value > 0x7E )
+            return "contains whitespace or non-visible-ASCII bytes";
+    }
+    return nullptr;
 }
 
 } // namespace
 
 McpHttpAuth::LoadResult McpHttpAuth::loadFromFile( const std::string &path )
 {
-    LoadResult result;
     long long fileSize = 0;
 #if defined( _WIN32 )
     WIN32_FILE_ATTRIBUTE_DATA attributes{};
     if ( GetFileAttributesExA( path.c_str(), GetFileExInfoStandard, &attributes ) == 0 )
-        return refuse( path, "not accessible" );
+        return refuse( "token file", path, "not accessible" );
     if ( ( attributes.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ) != 0 )
-        return refuse( path, "not a regular file" );
+        return refuse( "token file", path, "not a regular file" );
     const long long size =
         ( static_cast<long long>( attributes.nFileSizeHigh ) << 32 ) | attributes.nFileSizeLow;
     if ( size > kMaxTokenFileBytes )
-        return refuse( path, "exceeds the token-file byte ceiling" );
+        return refuse( "token file", path, "exceeds the token-file byte ceiling" );
     fileSize = size;
 #else
     struct stat info {};
     if ( ::stat( path.c_str(), &info ) != 0 )
-        return refuse( path, "not accessible" );
+        return refuse( "token file", path, "not accessible" );
     if ( !S_ISREG( info.st_mode ) )
-        return refuse( path, "not a regular file" );
+        return refuse( "token file", path, "not a regular file" );
     if ( info.st_size > kMaxTokenFileBytes )
-        return refuse( path, "exceeds the token-file byte ceiling" );
+        return refuse( "token file", path, "exceeds the token-file byte ceiling" );
     if ( ( info.st_mode & 077 ) != 0 )
-        return refuse( path, "permissions too open (owner-only required; chmod 600)" );
+        return refuse( "token file", path, "permissions too open (owner-only required; chmod 600)" );
     fileSize = static_cast<long long>( info.st_size );
 #endif
 
     FILE *file = std::fopen( path.c_str(), "rb" );
     if ( file == nullptr )
-        return refuse( path, "not readable" );
+        return refuse( "token file", path, "not readable" );
     std::string content;
     if ( fileSize > 0 )
     {
@@ -75,30 +85,26 @@ McpHttpAuth::LoadResult McpHttpAuth::loadFromFile( const std::string &path )
     }
     std::fclose( file );
     if ( content.size() > static_cast<std::size_t>( kMaxTokenFileBytes ) )
-        return refuse( path, "exceeds the token-file byte ceiling" );
+        return refuse( "token file", path, "exceeds the token-file byte ceiling" );
     if ( content.empty() )
-        return refuse( path, "empty" );
+        return refuse( "token file", path, "empty" );
     // Exactly one trailing newline is tolerated ("token\n", "token\r\n");
     // a second one becomes interior whitespace and is refused below.
     if ( content.back() == '\n' )
         content.pop_back();
     if ( !content.empty() && content.back() == '\r' )
         content.pop_back();
-    if ( content.size() < kMinTokenBytes )
-        return refuse( path, "shorter than the minimum token length" );
-    for ( const char byte : content )
-    {
-        if ( !isAllowedTokenByte( byte ) )
-            return refuse( path, "contains whitespace" );
-    }
-    m_token = content;
-    result.ok = true;
-    return result;
+    return installToken( content, path );
 }
 
-void McpHttpAuth::setToken( std::string token )
+McpHttpAuth::LoadResult McpHttpAuth::installToken( const std::string &token, const std::string &origin )
 {
-    m_token = std::move( token );
+    LoadResult result;
+    if ( const char *reason = tokenContractViolation( token ) )
+        return refuse( "token", origin, reason );
+    m_token = token;
+    result.ok = true;
+    return result;
 }
 
 bool McpHttpAuth::enabled() const

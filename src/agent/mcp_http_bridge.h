@@ -29,6 +29,7 @@
 #include "mcp_http_auth.h"
 #include "mcp_http_limits.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QHostAddress>
 #include <QObject>
@@ -56,12 +57,15 @@ public:
         /// loopback-only posture.
         QString host = QStringLiteral( "127.0.0.1" );
         /// Path to a bearer-token file (McpHttpAuth::loadFromFile
-        /// contract). Empty = no authentication — the historical loopback
-        /// single-user posture. When set, EVERY request must carry
+        /// contract), OR `token` for an in-memory token — exactly one of
+        /// the two; both set is a typed listen() refusal. Neither = no
+        /// authentication, the historical loopback single-user posture.
+        /// When a source is set, EVERY request must carry
         /// "Authorization: Bearer <token>" and non-loopback binding
-        /// becomes possible (a non-loopback address WITHOUT this is
+        /// becomes possible (a non-loopback address WITHOUT a source is
         /// still refused in listen()).
         QString tokenSource;
+        QString token;
         /// Session capacity (1..mcphttp::kMaxSessionsCeiling). 1 = the
         /// historical single session; past the capacity a new initialize
         /// answers 503 (DECISIONS D-7).
@@ -101,7 +105,6 @@ public:
     /// later session creates. Without it, instances beyond the first run
     /// unwired — fail-closed, like an un-wired stdio server.
     void setServerSetup( const std::function<void( McpServer * )> &setup );
-
     /// The transport-adapted server of the FIRST session (a McpServer
     /// subclass capturing frames in-process). It stays alive after that
     /// session ends so the pointer never dangles; later sessions own their
@@ -111,14 +114,16 @@ public:
     /// Starts listening. A loopback address always binds; any other address
     /// binds ONLY when a token source loaded (ADR 0222 binding guard) —
     /// otherwise false with a typed message naming the missing item, and
-    /// nothing is ever bound (gate 4).
+    /// nothing is ever bound (gate 4). Nothing about the bridge changes
+    /// unless the call succeeds: a second listen() on a live listener is
+    /// refused outright and never reloads or clears the token (no hot
+    /// reload, DECISIONS D-2).
     bool listen( const QHostAddress &address, quint16 port, QString *error = nullptr );
-    /// Literal-IP form: @p host is PARSED, never resolved — a hostname is
-    /// a typed refusal (a name that would resolve to loopback must not
-    /// silently widen the binding, DECISIONS D-4). Delegates to the
-    /// QHostAddress overload.
-    bool listen( const QString &host, quint16 port, QString *error = nullptr );
-    /// Convenience: Options::host, random or @p port.
+    /// Convenience: Options::host — PARSED, never resolved (a hostname is
+    /// a typed refusal; a name that would resolve to loopback must not
+    /// silently widen the binding, DECISIONS D-4) — then delegated to the
+    /// QHostAddress overload. Random port when @p port is 0. The refusal
+    /// reason rides transportRejected().
     bool listen( quint16 port = 0 );
 
     /// The bound port (after listen; random port resolved).
@@ -170,6 +175,12 @@ private:
     void reapIdleSessions();
     /// Detaches @p connection from whichever session's SSE slot it holds.
     void releaseSseChannel( Connection *connection );
+    /// Requests whose bytes arrived while another request was dispatching
+    /// (a tool handler may pump events in a nested loop) wait in their
+    /// connection buffer; they are flushed through processBuffer once the
+    /// dispatch is over — deferred, never dropped (ADR 0222 §3).
+    void scheduleDeferredFlush();
+    void flushDeferred();
     void writeSseEvent( const QString &sessionId, const QByteArray &frame );
     void finishResponse( Connection *connection, int statusCode, const QByteArray &reason,
                          const QByteArray &contentType, const QByteArray &body, bool keepAlive,
@@ -179,13 +190,18 @@ private:
     HttpServer *m_server = nullptr; // first-session instance (server())
     bool m_primaryTaken = false;
     std::function<void( McpServer * )> m_serverSetup;
-    /// Loaded from Options::tokenSource in listen(); empty = auth off.
+    /// Loaded from Options::tokenSource / Options::token in listen(); empty
+    /// = auth off. Only ever written by a SUCCESSFUL listen().
     mcphttp::McpHttpAuth m_auth;
     Options m_options;
     QHash<QString, Session *> m_sessions;
     QTimer *m_reaper = nullptr;
+    /// Monotonic clock for idle accounting (started by a successful
+    /// listen(); wall-clock jumps must not reap or pin sessions).
+    QElapsedTimer m_clock;
     QList<Connection *> m_connections;
     bool m_dispatching = false;
+    bool m_flushScheduled = false;
     HttpServer *m_dispatchingServer = nullptr;
     QList<QByteArray> m_capturedResponses;
     QList<QByteArray> m_capturedNotifications;

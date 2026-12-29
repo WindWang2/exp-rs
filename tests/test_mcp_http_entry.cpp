@@ -152,7 +152,8 @@ void isolateHome( const std::filesystem::path &home )
 /// random free port); @p extraArgs are appended after it (ADR 0222 flags).
 void launchHttpEntry( const ScratchDir &scratch, ChildGuard &child, int *port,
                       std::chrono::seconds deadline, const std::string &portArg = "0",
-                      const std::vector<std::string> &extraArgs = {} )
+                      const std::vector<std::string> &extraArgs = {},
+                      const std::vector<std::string> &env = {} )
 {
     const std::filesystem::path workspace = scratch.path();
     const std::filesystem::path stderrPath = workspace / "entry.stderr";
@@ -174,6 +175,14 @@ void launchHttpEntry( const ScratchDir &scratch, ChildGuard &child, int *port,
         isolateHome( workspace / "home" );
         ::setenv( "QT_QPA_PLATFORM", "offscreen", 1 );
         ::setenv( "SICNU_MCP_WORKSPACE", workspace.c_str(), 1 );
+        ::unsetenv( "SICNU_MCP_HTTP_TOKEN" );
+        for ( const std::string &assignment : env )
+        {
+            const size_t equals = assignment.find( '=' );
+            if ( equals == std::string::npos )
+                std::_Exit( 126 ); // malformed test input, not a child outcome
+            ::setenv( assignment.substr( 0, equals ).c_str(), assignment.c_str() + equals + 1, 1 );
+        }
         std::vector<char *> argv;
         argv.push_back( const_cast<char *>( SICNU_TEST_APP ) );
         argv.push_back( const_cast<char *>( "--mcp-http" ) );
@@ -337,7 +346,8 @@ struct RefusalRun
 };
 
 RefusalRun runEntry( const ScratchDir &scratch, const std::vector<std::string> &args,
-                     std::chrono::seconds naturalLimit )
+                     std::chrono::seconds naturalLimit,
+                     const std::vector<std::string> &env = {} )
 {
     const std::filesystem::path stderrPath = scratch.path() / "refusal.stderr";
     const int stderrFd = ::open( stderrPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600 );
@@ -353,6 +363,14 @@ RefusalRun runEntry( const ScratchDir &scratch, const std::vector<std::string> &
         isolateHome( scratch.path() / "home" );
         ::setenv( "QT_QPA_PLATFORM", "offscreen", 1 );
         ::setenv( "SICNU_MCP_WORKSPACE", scratch.path().c_str(), 1 );
+        ::unsetenv( "SICNU_MCP_HTTP_TOKEN" );
+        for ( const std::string &assignment : env )
+        {
+            const size_t equals = assignment.find( '=' );
+            if ( equals == std::string::npos )
+                std::_Exit( 126 ); // malformed test input, not a child outcome
+            ::setenv( assignment.substr( 0, equals ).c_str(), assignment.c_str() + equals + 1, 1 );
+        }
         std::vector<char *> argv;
         argv.push_back( const_cast<char *>( SICNU_TEST_APP ) );
         for ( const std::string &arg : args )
@@ -728,4 +746,64 @@ TEST_CASE( "program entry --mcp-http-max-sessions 2 serves two sessions on separ
     REQUIRE( httpRequest( port, postRequest( toolsBody, first.sessionId ) ).status == 200 );
     REQUIRE( httpRequest( port, postRequest( toolsBody, second.sessionId ) ).status == 200 );
     REQUIRE( child.reap( std::chrono::seconds( 0 ), std::chrono::seconds( 30 ) ) != -1 );
+}
+
+TEST_CASE( "program entry --mcp-http-token-file with an empty path refuses to start (never a silent no-auth)",
+           "[mcp][http][entry][auth]" )
+{
+    // `--mcp-http-token-file "$unsetVar"` is a usage error, pre-QGIS, like a
+    // malformed port — not an unauthenticated server (review #2 F4).
+    ScratchDir scratch( "mcp-http-entry-emptytoken" );
+    const std::vector<std::string> args = { "--mcp-http", "0", "--mcp-http-token-file", "" };
+    const RefusalRun run = runEntry( scratch, args, std::chrono::seconds( 10 ) );
+    requireRefusal( run, joinArgs( args ), "non-empty path" );
+}
+
+TEST_CASE( "program entry SICNU_MCP_HTTP_TOKEN is the second token source; two sources or an "
+           "empty variable refuse to start",
+           "[mcp][http][entry][auth]" )
+{
+    ScratchDir scratch( "mcp-http-entry-envtoken" );
+    const std::string tokenAssignment = std::string( "SICNU_MCP_HTTP_TOKEN=" ) + kEntryToken;
+
+    // (a) env alone: every request gated behind the bearer token
+    ChildGuard child;
+    int port = 0;
+    launchHttpEntry( scratch, child, &port, std::chrono::seconds( 60 ), "0", {},
+                     { tokenAssignment } );
+    REQUIRE( port > 0 );
+    REQUIRE( httpRequest( port, postRequest( kEntryInitialize ) ).status == 401 );
+    const HttpReply initReply = httpRequest( port, postRequest(
+        kEntryInitialize, {}, std::string( "Bearer " ) + kEntryToken ) );
+    REQUIRE( initReply.status == 200 );
+    REQUIRE( initReply.sessionId.size() >= 32 );
+    REQUIRE( httpRequest( port, postRequest(
+        R"({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})", initReply.sessionId ) ).status == 401 );
+    REQUIRE( httpRequest( port, postRequest(
+        R"({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})", initReply.sessionId,
+        std::string( "Bearer " ) + kEntryToken ) ).status == 200 );
+    REQUIRE( child.reap( std::chrono::seconds( 0 ), std::chrono::seconds( 30 ) ) != -1 );
+    std::ifstream errFile( scratch.path() / "entry.stderr", std::ios::binary );
+    const std::string errText( ( std::istreambuf_iterator<char>( errFile ) ),
+                               std::istreambuf_iterator<char>() );
+    REQUIRE( errText.find( kEntryToken ) == std::string::npos );
+
+    // (b) both sources → pre-QGIS refusal naming the rule
+    const std::filesystem::path tokenPath = scratch.path() / "mcp.token";
+    writeFileMode( tokenPath, std::string( kEntryToken ) + "\n", 0600 );
+    std::vector<std::string> args = { "--mcp-http", "0", "--mcp-http-token-file", tokenPath.string() };
+    RefusalRun run = runEntry( scratch, args, std::chrono::seconds( 10 ), { tokenAssignment } );
+    requireRefusal( run, joinArgs( args ), "not both" );
+    REQUIRE( run.stderrText.find( kEntryToken ) == std::string::npos );
+
+    // (c) set but empty → refusal, never a silent no-auth
+    args = { "--mcp-http", "0" };
+    run = runEntry( scratch, args, std::chrono::seconds( 10 ), { "SICNU_MCP_HTTP_TOKEN=" } );
+    requireRefusal( run, joinArgs( args ) + " SICNU_MCP_HTTP_TOKEN=<empty>", "is set but empty" );
+
+    // (d) a too-short env token is refused at listen time (post-QGIS), with
+    // the contract reason and without the bytes
+    run = runEntry( scratch, args, std::chrono::seconds( 120 ), { "SICNU_MCP_HTTP_TOKEN=tooshort" } );
+    requireRefusal( run, joinArgs( args ), "minimum token length" );
+    REQUIRE( run.stderrText.find( "tooshort" ) == std::string::npos );
 }

@@ -4560,6 +4560,9 @@ target_link_libraries(test_mcp_http_bridge PRIVATE
   Sicnu::experiment_bridge
   GDAL::GDAL
   Sicnu::agent_ops
+  # redactText (diagnostics bundle) for the gate-2 bundle clause of the
+  # bearer-auth cases
+  Sicnu::notification_core
 )
 if(TARGET sicnu_operators)
   target_link_libraries(test_mcp_http_bridge PRIVATE sicnu_operators)

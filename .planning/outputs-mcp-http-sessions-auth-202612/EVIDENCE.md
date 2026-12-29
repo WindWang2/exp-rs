@@ -29,19 +29,60 @@
 - 主开发 preset 名以 `cmake --list-presets` 实测为准：**`linux-dev`**（GOAL 文本写 `build-dev`——该 preset 不存在；AGENTS.md 与 CMakePresets.json 一致为 `linux-dev`，按 AGENTS.md 执行并记录此偏差）。`cmake --preset linux-dev` → **exit 0**（ Generating done，47.5s）。
 - **ccache 脏条目事件（Phase 1）**：全量首建在 `qgscopcpointcloudindex.cpp` 失败：`error: 'if0'在此作用域中尚未声明`（行 321 源码为正常 `if ( !mStatistics )`）。二分定位：`touch` 后 `CCACHE_DISABLE=1 ninja <同TU>` → **干净通过** → 是跨 worktree 共享 ccache 缓存（`cmake/raise-compiler-stack.sh` 内建 CCACHE_BASEDIR 重写）中的脏/陈旧对象，**非 master 代码缺陷**（该 TU 属 vendored QGIS core，本 track 零接触）。处置：本 worktree 剩余构建统一 `CCACHE_DISABLE=1`（正确性优先，不 `ccache -C` 清公共缓存以免伤及其他 worktree）；首次 configure 退出码已记录（0），续跑构建退出码在 Phase 5 节如实记录。
 
-## Phase 1 — WP A（待填）
+## Phase 1 — WP A（鉴权核心）
 
-## Phase 2 — WP B（待填）
+| 声明 | 命令 | 结果 |
+| --- | --- | --- |
+| 鉴权单元契约 | `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R test_mcp_http_auth -j1` | **100% tests passed (8/8)，exit 0**（`CTEST-EXIT:0`；总 265 s，其中全树 PRETEST 发现占绝大部分；计时分布用例 13.79 s） |
+| 同一二进制直跑 | `timeout 60 ./tests/test_mcp_http_auth` | `All tests passed (186 assertions in 8 test cases)` |
+| 门禁 1 子句 (a) 等长不同内容 = false | 用例 "tokenMatches: equal length different content is false at any mismatch position" | 首字节/中位/末字节单字节差异、64-hex 异文、前缀、扩展、空串均 false |
+| 门禁 1 子句 (b) 耗时与首个不同字节位置无关 | 用例 "comparison timing does not depend on the mismatch position"（min-of-5 × 5 轮 × 300k 次，断言 max/min < 8）**+ 源码事实**：`tokenMatches` 单一循环、循环次数只由两操作数长度决定、无内容相关早退 | passed |
+| 门禁 2 静态部分 | `grep -n -iE 'qDebug\|qWarning\|qCritical\|fprintf\|printf' src/agent/mcp_http_bridge.cpp src/agent/mcp_http_auth.cpp` | **0 命中**（两文件无任何日志/打印调用；`transportRejected` 仅携带固定措辞） |
 
-## Phase 3 — WP C（待填）
+构建事实：首次全量构建经 4 次修正后 `BUILD-EXIT:0`（4699/4699）——(1) `McpHttpAuth` 命名空间未限定（moc 编译期暴露）；(2) 匿名 ns 助手 `refuse` 的 `LoadResult` 需类作用域限定；(3) 新用例把 `QString` 直接喂给 Catch2 匹配器（改 `.toStdString()`）；(4) 上述 ccache 脏条目（环境事实节）。每轮 `-j2`，负载 4–6/16 核、构建 RSS 640–1536 MB，未触发降档。
 
-## Phase 4 — WP D（待填）
+## Phase 2 — WP B（多会话）
 
-## Phase 5 — 收口（待填）
+| 声明 | 命令 | 结果 |
+| --- | --- | --- |
+| 多会话契约 | `QT_QPA_PLATFORM=offscreen timeout 120 ./tests/test_mcp_http_sessions` | **All tests passed (62 assertions in 5 test cases)，exit 0**：两会话隔离（订阅/通知按会话路由，A 的通知不到 B 的流）、满员 503 + DELETE 后可建、多会话空闲回收 + 单会话默认不回收、鉴权失败不占容量、每会话一条 SSE（同会话第二条 503） |
+| 默认姿态回归（门禁 5） | `QT_QPA_PLATFORM=offscreen timeout 180 ./tests/test_mcp_http_bridge` | **All tests passed (132 assertions in 12 test cases)，exit 0**——10 个既有用例零改动 + 2 个新 `[auth]` 用例 |
+
+设计修订（见 DECISIONS D-1）：实测 `mcp_server.cpp:1471/1497/880-881` 的取消表生命周期后放弃"实例回收池"，改为每会话全新实例。一次测试笔误修正（把用作"泵事件循环"的 `waitUntil([]{return false;})` 误包进 `REQUIRE`）。ctest 官方数字见 Phase 5（rebase 后统一跑）。
+
+## Phase 3 — WP C（绑定守卫与入口）
+
+| 声明 | 命令 | 结果 |
+| --- | --- | --- |
+| 入口 e2e（门禁 4） | `QT_QPA_PLATFORM=offscreen SICNU_TEST_APP=$PWD/sicnu_geo_rs timeout 500 ./tests/test_mcp_http_entry` | **All tests passed (301 assertions in 9 test cases)，exit 0**；冷启动→端口公告 1206 ms。新 7 用例：max-sessions 越界 9 种记号（pre-QGIS 快速拒绝）；`10.0.0.5` / `0.0.0.0` / `::` / `192.168.1.2` 无令牌 → 拒绝且 stderr 含 "token source"；`localhost` / `example.invalid` / 空 → "literal IPv4/IPv6 only"（不解析）；令牌文件 0644 / 过短 / 缺失三种拒绝且 stderr 不含令牌及其 16 字节前缀；显式 `127.0.0.1` 无令牌照常服务；令牌门：无头 401 + `WWW-Authenticate: Bearer`、错令牌同 body、带令牌 200、后续请求仍需令牌、进程 stderr 不含令牌；`--mcp-http-max-sessions 2`：两个会话各自在独立接线实例上 tools/list 200、第三个 503、既有会话不被驱逐 |
+| 默认参数行为不变 | 既有 2 用例（仅端口：公告→initialize→initialized→tools/list→SIGTERM→端口释放→同端口重启；8 种非法端口记号） | 零改动通过 |
+
+## Phase 4 — WP D（桥接客户端、文档、ADR）
+
+| 声明 | 命令 | 结果 |
+| --- | --- | --- |
+| 门禁 6 | `node --test pi/test/r47_http_auth.test.mjs` | **5/5 pass，exit 0**（缺令牌文件 typed 报错；Authorization 精确字节随 initialize/请求/DELETE；错令牌 → `RESTART_FAILED` + "HTTP 401"；stdio 忽略令牌环境变量；**真入口 e2e 实跑未跳过**：`--mcp-http 0 --mcp-http-token-file` + 无令牌探测 401 + 带令牌 tools/list + 无令牌 401） |
+| 门禁 5 | `node --test pi/test/r45_c_http_transport.test.mjs` | **9/9 pass，exit 0**（含真入口） |
+| 门禁 5 | `node --test pi/test/no_drift.test.mjs` | **4/4 pass，exit 0** |
+| 门禁 7 | `test -s docs/adr/0222-mcp-http-sessions-and-auth.md` | Phase 5 统一记录（文件已提交于 8bbb3a6450） |
+| 门禁 10 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | 0 |
+
+## Rebase #1（runbook 第 4 步，2026-12-29）
+
+- `git fetch origin --prune` → `origin/master = 82513709457e01dbb54cbabab9c365244f2dc5fe`（**#3002 已合入**，`gh pr view 3002 --json state,mergedAt` → `MERGED 2026-12-29T02:28:39Z`；开放 PR 集合清空）。
+- 提交分组：WP A/B/C 的改动在 `mcp_http_bridge.{h,cpp}` 内交错（鉴权门与会话表触及同一批函数），非交互式环境无法按 hunk 拆分 → 以**可构建单元**分组：`c5e19aad9d`（C++ 全量 A/B/C + 测试）、`8bbb3a6450`（WP D：pi 桥接 + r47 + 文档 + ADR + 规划文件）。偏离 GOAL "每工作包一次 commit"的字面要求，记录于此（DECISIONS D-9）。
+- `git rebase origin/master`：首个提交在 `.gitignore` 冲突（#3002 同样在文件尾追加白名单块，纯 append-append）。加载 `resolving-merge-conflicts` 技能；双方意图相容 → 两块都保留（#3002 块在前、本 track 块在后），`git add` 后 `--continue` → "成功变基"（3/3）。冲突前后两块均经 `git check-ignore -q` 语义验证（HEAD 块为 #3002 既有内容；本 track 块见 Phase 0 验证）。
+- Rebase 后基线变更 → 全部验证在 Phase 5 重跑（本节以上数字为 rebase 前的首次验证）。
+
+## Phase 5 — 收口（rebase 后统一跑，待填）
 
 ## Phase 6 — 复核（待填）
 
 ## Phase 7 — Rebase/PR（待填）
+
+## 预算行（GOAL Operating envelope）
+
+token 用量本宿主不向代理暴露（不可测 → `not-executed`）；以时钟时间与命令数代替记录：Phase 0 ≈ 45 min（含子代理 #1 审计 4 min）；Phase 1–4 的实现与首轮验证 ≈ 3 h 40 min，其中全量冷构建 ≈ 1 h 50 min（worktree 首建 4089 步 + 续跑，`-j2`）。按工作包计：WP A 构建/修正 5 轮、WP B 2 轮、WP C 2 轮；触及文件见两次 commit 的 `--stat`。
 
 ## OUT_OF_SCOPE（Autonomy default #6）
 

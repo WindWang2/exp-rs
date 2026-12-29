@@ -59,3 +59,53 @@
 
 - Phase 0 复核：worktree（= origin/master `dec0e3d243`）`ls docs/adr` 最高 `0221-atomic-journal-graceful-recovery.md` → 本 track ADR = **`docs/adr/0222-mcp-http-sessions-and-auth.md`**（与 GOAL 预写编号一致，无需改号）。
 - 依据：GOAL Phase 0 第 7 步 / Autonomy default #3。
+
+## D-9 提交分组与 D-6 的终结
+
+- **D-6 终结**：#3002 于 2026-12-29T02:28:39Z 合入（本 track WP C 落笔之后、rebase 之前）。`main.cpp` 不再被开放 PR 持有；D-6 预置的"不相交 → 直接落笔 + PR_BODY 声明偏离"已无需启用偏离条款——落笔时 #3002 仍开放但 hunk 零相交（已核验），最终以 rebase 吸收。PR_BODY 不再需要"偏离声明"，改为如实记录时序。
+- **提交分组**：GOAL runbook 第 3 步要求"每个工作包完成后 commit 一次"。WP A（鉴权门）与 WP B（会话表）在 `mcp_http_bridge.{h,cpp}` 的同一批函数内交错，`tests/CMakeLists.txt` 同时承载 A 与 B 的注册块；非交互式环境无法按 hunk 暂存（`git add -p` 不可用），按文件拆分会产生不可构建的中间提交。**取舍：以可构建单元分组**——`c5e19aad9d`（WP A/B/C 的 C++ 与测试）、`8bbb3a6450`（WP D）。每个提交独立可构建、测试全绿。
+- 依据：GOAL runbook 第 3 步的字面偏离，记录于 EVIDENCE "Rebase #1"。
+
+## Phase 6 审查修复裁定（子代理 #2 对抗审查、#3 Standards/Spec 审查；全文见 REVIEW_LOG）
+
+## D-10 服务端第二个令牌来源：`SICNU_MCP_HTTP_TOKEN`（审查 #3 Spec-1，P2）
+
+- **问题**：Mission "令牌来自运行时指定文件或环境变量"、Autonomy #2 "与环境变量两种来源"、#5 "从文件或环境变量读取"三处明文；首版只有文件来源。
+- **裁定**：入口读 `SICNU_MCP_HTTP_TOKEN`，经 `McpHttpBridge::Options::token`（内存令牌）注入；桥在 `listen()` 用 `McpHttpAuth::installToken` 施加**与文件相同的字节契约**（≥ 16 字节、全部为可见 ASCII `0x21..0x7E`——空白/CR/LF/NUL/非 ASCII 一律拒绝，令牌因此永远无法伪造或破坏头部）。文件与 env **互斥**：两者同给、变量设置了但为空、`--mcp-http-token-file ""` 均为 pre-QGIS 用法错误（绝不悄悄变成"无鉴权"——与审查 #2 F4 同一原则）。env 来源更弱（`/proc/<pid>/environ` 同用户可读），为无法配置 0600 文件的部署保留，ADR §4 与 network-boundaries 章节写明。
+- **字节契约收紧的附带理由**：审查 #2 F2 证明 Pi 桥把含内部换行的令牌交给 `fetch()` 会抛出带完整 `Bearer <secret>` 的 `TypeError`；服务端与客户端同时收紧为可见 ASCII 后该路径在源头关闭。`McpHttpAuth::setToken` 随之私有化（审查 #3 S4：无生产调用者的公开 API），公开面只剩 `loadFromFile` / `installToken` / `enabled` / `tokenMatches` / `parseBearer`。
+- **诊断包核对**：`src/app/diagnostics_bundle.cpp` 不转储环境变量；其 `redactText` 的 `bearer-token` 与 `secret-assignment` 规则覆盖 `Authorization: Bearer …` 与 `…TOKEN=` 两种形状——`test_mcp_http_bridge` 新增用例以金丝雀实证（门禁 2 的"诊断包"子句）。
+
+## D-11 跨会话重叠请求：延迟处理，不再中止连接（审查 #3 Spec-2，P2）
+
+- **事实**：`src/processing/framework/tool_call_dispatcher.cpp:545` 在等待任务时 `QCoreApplication::processEvents( ExcludeUserInputEvents, 50 )`——A 会话的长工具调用期间，B 会话的 readyRead 会被投递进 `processBuffer`；基线的重入守卫直接 `abort()` B 的连接（B 得不到任何 HTTP 响应）。多会话下这是真实的跨会话干扰。
+- **裁定**：`m_dispatching` 为真时把连接标记为 `deferred`（字节留在其缓冲区），dispatch 结束后经**排队**的 `flushDeferred()`（`QueuedConnection`，`m_flushScheduled` 去重）逐个再走 `processBuffer`。要点：(a) 刷新不在 dispatch 的栈帧内进行；(b) `flushDeferred` 若在嵌套 dispatch 内被重入则直接返回，由该 dispatch 结束时重新调度；(c) 遍历连接快照并在每个元素前复核成员资格（响应可能同步删连接）；(d) 异常退出路径同样调度。既有测试无一依赖中止行为（grep "reentrant" 零命中）。基线单会话姿态下同一连接的流水线字节也走此路径——由"中止"变为"随后应答"，属修正。
+- **测试**：`test_mcp_http_sessions` 新增用例以字符串式 `SIGNAL(responseFrame(QByteArray))` 连接桥内私有实例，在 A 的 dispatch **内部**写入 B 的请求并泵事件，断言 B 的连接未被断开且随后收到完整 200。
+
+## D-12 `listen()` 的不变性与 API 收敛（审查 #2 F1 P2、#3 Spec-3 P3、S4、S5）
+
+- **F1**：基线顺序在 "already listening" 拒绝之前就重置并重载 `m_auth`——活跃的非回环监听器在被再次 `listen()` 时可能失去令牌（文件被轮换脚本删/chmod）或被热替换。**新顺序**：容量校验 → `isListening` 拒绝 → 令牌载入**局部变量** → 非回环守卫 → bind → **成功后才**提交 `m_auth` 并启动单调时钟与回收器。任何拒绝路径零副作用。测试：删除令牌文件后再次 `listen()` → "already listening" 且门仍以原令牌强制。
+- **S4**：删除 `listen(const QString&)` 重载；`listen( quint16 port = 0, QString *error = nullptr )` 解析 `Options::host`——绑定地址只剩一种表示，入口设置 `httpOptions.host`。
+- **S5**：空闲记账改用 `QElapsedTimer`（墙钟跳变不会提前回收或永不回收）。
+
+## D-13 首个会话实例的输出中继（审查 #2 F3，P2）
+
+- **事实**：`McpHttpBridge` 构造期即 `activateTransport()`，而 `wireOutputNotifications()` 在没有 DataManager 时早退（`mcp_server.cpp:2237-2238`）——**基线就从未给 HTTP 传输接上 DataManager 驱动的输出通知**（既有 SSE 测试直接调 `notifyOutputEvent`，绕过了中继）。多会话下这变成会话 1 与会话 2..N 的能力不对称。
+- **裁定**：`setServerSetup` 末尾对主实例重跑 `activateTransport()`（`wireOutputNotifications` 为纯 `UniqueConnection`，幂等）。这是对基线既有缺陷的修正，也是默认姿态在 wire 层面**唯一**的可观察变化：首个会话现在会收到本应存在的 `notifications/resources/updated`。门禁 5 的既有测试全部零改动通过。
+
+## D-14 保留项：GET/DELETE 携带过期 id 且无活跃会话 → 400（审查 #3 Spec-4，P3）
+
+- 基线判定 `m_sessionId.isEmpty() || !pendingHasSession → 400`；POST 路径对同样的请求答 404。为满足 Mission "默认配置下行为逐字一致"原样保留（含多会话下同一过期 id 因其他会话是否存在而答 400/404 的不一致）。规范 MUST 的 404 针对"已终结的 id"——该判定属既有偏差，改动会破坏逐字一致；记为 justified，后续如需对齐规范应在单独的 track 里三处同改。
+
+## D-15 新文件的真实注册位置（审查 #3 S1，P3）
+
+- GOAL 预设新文件注册到 `src/agent/CMakeLists.txt`，实测桥 TU 并不在那里编译：宿主是 `src/app/CMakeLists.txt:327-329`（`rs_app_shell_core` OBJECT 目标，`mcp_server.cpp` 同列），测试侧经 `test_fixture_app_shell`（`tests/CMakeLists.txt`）内联。三处均只追加本 track 的行。GOAL 基于此偏差在 Write scope 之外，但属同一"注册行"性质的改动，如实声明于 PR_BODY。
+
+## D-16 记为 justified、不改动的审查项
+
+- **S2 Windows 不注册 `test_mcp_http_auth`**：权限矩阵是套件核心且 POSIX-only；Windows 分支（存在/大小）本就标 `not-executed`（D-2），盲开未编译验证的平台测试风险大于收益。
+- **S6 重复代码**：`writeTokenFile` 与 HTTP 辅助在两个测试文件各一份（仓库测试文件自包含的既有惯例；`tests/support/` 不在 Write scope）；TS 里 `Authorization` 展开两处（DELETE 不带 Content-Type/Accept 是 r45 桩断言的既有 wire 形状，共用 `httpJsonHeaders` 会改变它）。
+- **S5 Windows ANSI 路径 API**：非 ASCII 路径在 Windows 失败属 `not-executed` 平台的已知限制，记录不改（Qt-free 核心不做无法验证的平台重写）；预处理器缩进已改为列首。
+- **Spec-8 `server()` 直接注入的宿主在孤儿替换后得到未接线实例**：入口已改用钩子；该路径只有桥自身测试使用且头文件写明 fail-closed。
+- **F5 无每客户端会话上限**：N 个崩溃的已鉴权客户端会占满表直至回收（≤ idleTimeout）；D-7 的设计后果，多会话需显式开启，记入 PR 后续项。
+- **F6 非回环加固项**（pre-auth 连接槽 DoS、401 无节流）：属"开启网络访问"姿态的加固，记入 PR 后续项与 network-boundaries 章节。
+- **测试面变化**：原"非回环 + 令牌可绑"用例真实绑定 `0.0.0.0`——在共享宿主上短暂暴露监听面，违背 GOAL "测试只在回环上活动"的精神；改为 RFC 5737/3849 文档地址（守卫放行后 bind 因地址非本机失败，消息可区分），全程不绑定任何可达地址。

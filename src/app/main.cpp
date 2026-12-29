@@ -220,12 +220,18 @@ int main(int argc, char *argv[])
         else if (strcmp(argv[i], "--mcp-http-token-file") == 0) {
             // Opt-in bearer auth (ADR 0222): the token is read from an
             // owner-only file at listen time, never from argv (argv is
-            // readable by the same user through /proc).
+            // readable by the same user through /proc). An empty value is
+            // a usage error, not "auth off": `--mcp-http-token-file
+            // "$unsetVar"` must not silently start an unauthenticated server.
             if (i + 1 >= argc) {
                 std::fputs("usage: sicnu_geo_rs --mcp-http-token-file <path>\n", stderr);
                 return EXIT_FAILURE;
             }
             mcpHttpTokenFile = QString::fromLatin1(argv[++i]);
+            if (mcpHttpTokenFile.isEmpty()) {
+                std::fputs("sicnu_geo_rs: --mcp-http-token-file expects a non-empty path\n", stderr);
+                return EXIT_FAILURE;
+            }
         }
         else if (strcmp(argv[i], "--mcp-http-max-sessions") == 0) {
             // Session capacity (ADR 0222): 1 = the historical single session.
@@ -254,6 +260,27 @@ int main(int argc, char *argv[])
                  || strcmp(argv[i], "--export-openai-tools") == 0
                  || strcmp(argv[i], "--list-tools") == 0) {
             toolQueryMode = true;
+        }
+    }
+
+    // Second token source (ADR 0222 §4): SICNU_MCP_HTTP_TOKEN carries the
+    // token itself under the same byte contract the file enforces. Weaker
+    // than the owner-only file (/proc/<pid>/environ is same-user readable),
+    // kept for deployments that cannot provision a 0600 file. Exactly one
+    // source may be given, and a set-but-empty variable is a usage error
+    // rather than a silent "auth off" — both are pre-QGIS refusals.
+    QString mcpHttpToken;
+    if (mcpHttpMode) {
+        mcpHttpToken = qEnvironmentVariable("SICNU_MCP_HTTP_TOKEN");
+        const bool envSet = qEnvironmentVariableIsSet("SICNU_MCP_HTTP_TOKEN");
+        if (envSet && mcpHttpToken.isEmpty()) {
+            std::fputs("sicnu_geo_rs: SICNU_MCP_HTTP_TOKEN is set but empty\n", stderr);
+            return EXIT_FAILURE;
+        }
+        if (!mcpHttpTokenFile.isEmpty() && !mcpHttpToken.isEmpty()) {
+            std::fputs("sicnu_geo_rs: give either --mcp-http-token-file or SICNU_MCP_HTTP_TOKEN, "
+                       "not both\n", stderr);
+            return EXIT_FAILURE;
         }
     }
 
@@ -506,7 +533,9 @@ int main(int argc, char *argv[])
                 server->setAgentOpsDriver( sicnu::agent::productionAgentOpsDriver() );
             } );
             McpHttpBridge::Options httpOptions;
+            httpOptions.host = mcpHttpHost;
             httpOptions.tokenSource = mcpHttpTokenFile;
+            httpOptions.token = mcpHttpToken;
             httpOptions.maxSessions = mcpHttpMaxSessions;
             bridge.setOptions( httpOptions );
             ProcessingJobAdapter::registerProcessingJobExecutor();
@@ -524,9 +553,10 @@ int main(int argc, char *argv[])
             // Loopback by default (ADR 0222). A non-loopback literal binds only
             // with a token source and a hostname is refused without resolution
             // — both enforced inside the bridge's listen(), the single binding
-            // path; every refusal names the missing item on stderr.
-            if ( !bridge.listen( mcpHttpHost,
-                                 static_cast<quint16>( mcpHttpPort ), &bindError ) ) {
+            // path; every refusal names the missing item (transportRejected).
+            QObject::connect( &bridge, &McpHttpBridge::transportRejected, &bridge,
+                              [&bindError]( const QString &reason ) { bindError = reason; } );
+            if ( !bridge.listen( static_cast<quint16>( mcpHttpPort ) ) ) {
                 std::fputs( "sicnu_geo_rs: --mcp-http could not start: ", stderr );
                 std::fputs( bindError.toUtf8().constData(), stderr );
                 std::fputs( "\n", stderr );

@@ -136,7 +136,8 @@ TEST_CASE( "loadFromFile refuses non-regular, oversized, short, empty and whites
     error = loadExpect( scratch.file( "empty" ), false, auth );
     REQUIRE_THAT( error, ContainsSubstring( "empty" ) );
 
-    // whitespace anywhere inside (tab, space, a second trailing newline)
+    // whitespace or any other non-visible-ASCII byte anywhere inside (tab,
+    // space, a second trailing newline, a NUL)
     writeFile( scratch.file( "space" ), "abcdef ghijkl mnop\n", 0600 );
     error = loadExpect( scratch.file( "space" ), false, auth );
     REQUIRE_THAT( error, ContainsSubstring( "whitespace" ) );
@@ -145,6 +146,12 @@ TEST_CASE( "loadFromFile refuses non-regular, oversized, short, empty and whites
     REQUIRE_THAT( error, ContainsSubstring( "whitespace" ) );
     writeFile( scratch.file( "two.nl" ), std::string( kCanaryToken ) + "\n\n", 0600 );
     error = loadExpect( scratch.file( "two.nl" ), false, auth );
+    REQUIRE_THAT( error, ContainsSubstring( "whitespace" ) );
+    writeFile( scratch.file( "nul" ),
+               std::string( kCanaryToken ).substr( 0, 32 ) + std::string( 1, '\0' )
+                   + std::string( kCanaryToken ).substr( 32 ),
+               0600 );
+    error = loadExpect( scratch.file( "nul" ), false, auth );
     REQUIRE_THAT( error, ContainsSubstring( "whitespace" ) );
 }
 
@@ -166,7 +173,7 @@ TEST_CASE( "tokenMatches: equal length different content is false at any mismatc
            "[mcp_http_auth]" )
 {
     mcphttp::McpHttpAuth auth;
-    auth.setToken( kCanaryToken );
+    REQUIRE( auth.installToken( kCanaryToken, "test" ).ok );
 
     // same length, single differing byte, at first / middle / last position
     std::string first = kCanaryToken;
@@ -186,13 +193,13 @@ TEST_CASE( "tokenMatches: equal length different content is false at any mismatc
     REQUIRE( auth.tokenMatches( std::string( kCanaryToken ) + "7" ) == false );
     REQUIRE( auth.tokenMatches( "" ) == false );
 
-    // a disabled auth never matches anything
+    // a disabled auth never matches anything (the default-constructed
+    // state; installToken refuses an empty token, so nothing can "disable")
     mcphttp::McpHttpAuth disabled;
     REQUIRE( !disabled.enabled() );
     REQUIRE( disabled.tokenMatches( kCanaryToken ) == false );
-    disabled.setToken( "" );
+    REQUIRE( !disabled.installToken( "", "test" ).ok );
     REQUIRE( !disabled.enabled() );
-    REQUIRE( disabled.tokenMatches( kCanaryToken ) == false );
 }
 
 TEST_CASE( "comparison timing does not depend on the mismatch position (distribution bound)",
@@ -203,7 +210,7 @@ TEST_CASE( "comparison timing does not depend on the mismatch position (distribu
     // cost must be position-independent within a generous noise bound.
     // min-of-5 is the robust statistic on a possibly loaded host.
     mcphttp::McpHttpAuth auth;
-    auth.setToken( kCanaryToken );
+    REQUIRE( auth.installToken( kCanaryToken, "test" ).ok );
 
     const std::string atFirst = [] {
         std::string s = kCanaryToken;
@@ -250,6 +257,59 @@ TEST_CASE( "comparison timing does not depend on the mismatch position (distribu
     const double fastest = std::min( { equalMin, firstMin, middleMin, lastMin } );
     const double slowest = std::max( { equalMin, firstMin, middleMin, lastMin } );
     REQUIRE( slowest < fastest * 8.0 );
+}
+
+TEST_CASE( "installToken applies the byte contract: minimum length, visible ASCII only, "
+           "origin echoed and bytes never",
+           "[mcp_http_auth]" )
+{
+    // The in-memory source (the entry's SICNU_MCP_HTTP_TOKEN): a token that
+    // could forge or break an HTTP header value must be refused here, so a
+    // client-side header error can never come to carry the secret.
+    mcphttp::McpHttpAuth auth;
+    REQUIRE( auth.installToken( kCanaryToken, "SICNU_MCP_HTTP_TOKEN" ).ok );
+    REQUIRE( auth.enabled() );
+    REQUIRE( auth.tokenMatches( kCanaryToken ) );
+
+    struct RefusalCase
+    {
+        const char *name;
+        std::string token;
+        const char *expectedSubstring;
+    };
+    const std::string canaryWithInterior = std::string( kCanaryToken ) + "\n" + kCanaryToken;
+    const RefusalCase cases[] = {
+        { "empty", "", "minimum token length" },
+        { "fifteen", "fifteen bytes!!", "minimum token length" },
+        { "interior-space", std::string( kCanaryToken ).substr( 0, 32 ) + " "
+                                 + std::string( kCanaryToken ).substr( 32 ), "whitespace" },
+        { "interior-tab", std::string( kCanaryToken ).substr( 0, 32 ) + "\t"
+                                + std::string( kCanaryToken ).substr( 32 ), "whitespace" },
+        { "interior-newline", canaryWithInterior, "whitespace" },
+        { "trailing-space", std::string( kCanaryToken ) + " ", "whitespace" },
+        { "nul", std::string( kCanaryToken ).substr( 0, 32 ) + std::string( 1, '\0' )
+                      + std::string( kCanaryToken ).substr( 32 ), "whitespace" },
+        { "non-ascii", std::string( kCanaryToken ).substr( 0, 32 ) + "\xC3\xA9"
+                            + std::string( kCanaryToken ).substr( 32 ), "whitespace" },
+    };
+    for ( const RefusalCase &testCase : cases )
+    {
+        INFO( "case: " << testCase.name );
+        mcphttp::McpHttpAuth fresh;
+        const auto result = fresh.installToken( testCase.token, "SICNU_MCP_HTTP_TOKEN" );
+        REQUIRE( !result.ok );
+        REQUIRE_THAT( result.error, ContainsSubstring( testCase.expectedSubstring ) );
+        REQUIRE_THAT( result.error, ContainsSubstring( "SICNU_MCP_HTTP_TOKEN" ) );
+        // the refused bytes never appear in the error — not whole, not as a
+        // 16-byte prefix
+        REQUIRE( result.error.find( kCanaryToken ) == std::string::npos );
+        REQUIRE( result.error.find( std::string( kCanaryToken ).substr( 0, 16 ) ) == std::string::npos );
+        REQUIRE( !fresh.enabled() );
+    }
+    // a failed install leaves a previously loaded token untouched
+    REQUIRE( !auth.installToken( "bad token with a space", "SICNU_MCP_HTTP_TOKEN" ).ok );
+    REQUIRE( auth.enabled() );
+    REQUIRE( auth.tokenMatches( kCanaryToken ) );
 }
 
 TEST_CASE( "parseBearer accepts RFC 7235 bearer shapes and rejects everything else",

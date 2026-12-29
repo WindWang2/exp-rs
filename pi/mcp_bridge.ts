@@ -111,6 +111,20 @@ export const HTTP_TRANSPORT_ENV = "EXP_RS_MCP_HTTP";
  * byte-for-byte unchanged. */
 export const HTTP_TOKEN_FILE_ENV = "EXP_RS_MCP_HTTP_TOKEN_FILE";
 
+/** Minimum token length and the byte contract check shared with the
+ * server's McpHttpAuth (ADR 0222 §4): every byte visible ASCII. Returns the
+ * reason string for a violating token, null for an acceptable one — the
+ * reason never contains the bytes. */
+const HTTP_TOKEN_MIN_BYTES = 16;
+export function tokenContractViolation(token: string): string | null {
+  if (token.length < HTTP_TOKEN_MIN_BYTES) return "shorter than the minimum token length";
+  for (let index = 0; index < token.length; index++) {
+    const code = token.charCodeAt(index);
+    if (code < 0x21 || code > 0x7e) return "contains whitespace or non-visible-ASCII bytes";
+  }
+  return null;
+}
+
 const HTTP_LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 
 /** WHATWG URL normalization drops a default port (`:80` for http), so the
@@ -434,7 +448,12 @@ export class McpBridge {
     // reload (the server re-reads only on restart either side). A failure
     // is a typed configuration error on the same channel as a bad endpoint:
     // every request fails before leaving the process. Only the HTTP
-    // transport reads it; with stdio the env var is ignored.
+    // transport reads it; with stdio the env var is ignored. The byte
+    // contract mirrors the server's McpHttpAuth (≥ 16 bytes, visible ASCII
+    // 0x21..0x7E after trimming ONE trailing newline): a token with an
+    // interior CR/LF/NUL would otherwise make fetch() throw a TypeError
+    // whose message embeds the full `Bearer <secret>` (review #2 F2) —
+    // refused here, and the error names the path, never the bytes.
     if (this.httpEndpoint !== null) {
       const tokenPath = process.env[HTTP_TOKEN_FILE_ENV];
       if (tokenPath !== undefined && tokenPath !== "") {
@@ -442,12 +461,13 @@ export class McpBridge {
           let token = readFileSync(tokenPath, "utf8");
           if (token.endsWith("\n")) token = token.slice(0, -1);
           if (token.endsWith("\r")) token = token.slice(0, -1);
-          if (token === "") throw new Error("empty file");
+          const contractError = tokenContractViolation(token);
+          if (contractError) throw new Error(contractError);
           this.httpToken = token;
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);
           this.httpConfigError =
-            `${HTTP_TOKEN_FILE_ENV} must name a readable non-empty token file ` +
+            `${HTTP_TOKEN_FILE_ENV} must name a token file meeting the byte contract ` +
             `(got ${tokenPath}): ${reason}`;
           this.startError = this.httpConfigError;
         }

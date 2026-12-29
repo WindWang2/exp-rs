@@ -5,7 +5,6 @@
 #include "mcp_server.h"
 
 #include <QByteArray>
-#include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
@@ -193,6 +192,9 @@ struct McpHttpBridge::Connection
     QTimer *idleTimer = nullptr;
     /// Session whose SSE stream this connection carries ("" = not a stream).
     QString ownerSession;
+    /// Bytes arrived while another request was dispatching; the buffer is
+    /// kept and flushed once that dispatch is over.
+    bool deferred = false;
 };
 
 /// One MCP session (ADR 0222 §2): its own McpServer instance, its own SSE
@@ -257,6 +259,14 @@ void McpHttpBridge::setServerSetup( const std::function<void( McpServer * )> &se
     m_serverSetup = setup;
     if ( m_serverSetup )
         m_serverSetup( m_server );
+    // The constructor activated the primary transport BEFORE any DataManager
+    // existed, so its output relays (wireOutputNotifications early-returns
+    // without one) were never connected. Re-run it now that the hook has
+    // wired the instance — the connections are UniqueConnection, so this is
+    // idempotent — otherwise the first session would lack the DataManager
+    // driven output notifications that every later session's fresh instance
+    // gets (review #2 F3).
+    m_server->activateTransport();
 }
 
 void McpHttpBridge::setOptions( const Options &options )
@@ -266,28 +276,18 @@ void McpHttpBridge::setOptions( const Options &options )
 
 bool McpHttpBridge::listen( quint16 port )
 {
-    // The convenience overload binds Options::host through the literal-only
-    // overload below.
-    return listen( m_options.host, port );
-}
-
-bool McpHttpBridge::listen( const QString &host, quint16 port, QString *error )
-{
-    // Literal IPs only — a hostname is refused here, never resolved: a name
-    // that would resolve to loopback must not silently widen the binding
-    // (DECISIONS D-4).
-    const QHostAddress address( host );
+    // Options::host is PARSED here, never resolved — a hostname is refused
+    // outright: a name that would resolve to loopback must not silently
+    // widen the binding (DECISIONS D-4).
+    const QHostAddress address( m_options.host );
     if ( address.isNull() )
     {
-        const QString reason = QStringLiteral(
+        emit transportRejected( QStringLiteral(
             "invalid bind address \"%1\": literal IPv4/IPv6 only, hostnames are not resolved" )
-                                    .arg( host );
-        if ( error != nullptr )
-            *error = reason;
-        emit transportRejected( reason );
+                                    .arg( m_options.host ) );
         return false;
     }
-    return listen( address, port, error );
+    return listen( address, port );
 }
 
 bool McpHttpBridge::listen( const QHostAddress &address, quint16 port, QString *error )
@@ -298,33 +298,48 @@ bool McpHttpBridge::listen( const QHostAddress &address, quint16 port, QString *
         emit transportRejected( reason );
         return false;
     };
+    // Nothing below mutates the bridge until the bind succeeds (review #2
+    // F1): a refusal on a live listener leaves its token exactly as loaded.
     if ( m_options.maxSessions < mcphttp::kMaxSessionsDefault
          || m_options.maxSessions > mcphttp::kMaxSessionsCeiling )
         return reject( QStringLiteral( "invalid session capacity: %1 (allowed 1..%2)" )
                            .arg( m_options.maxSessions )
                            .arg( mcphttp::kMaxSessionsCeiling ) );
-    // Token loading happens exactly once, at listen time — no hot reload
-    // (DECISIONS D-2). A malformed source refuses the listen outright.
-    m_auth = mcphttp::McpHttpAuth{};
+    if ( m_listener->isListening() )
+        return reject( QStringLiteral( "already listening" ) );
+    // Token loading happens exactly once per successful listen — no hot
+    // reload (DECISIONS D-2). A malformed source refuses the listen outright.
+    mcphttp::McpHttpAuth loaded;
+    if ( !m_options.tokenSource.isEmpty() && !m_options.token.isEmpty() )
+        return reject( QStringLiteral(
+            "conflicting token sources: give a token file or an in-memory token, not both" ) );
     if ( !m_options.tokenSource.isEmpty() )
     {
-        const mcphttp::McpHttpAuth::LoadResult loaded =
-            m_auth.loadFromFile( m_options.tokenSource.toStdString() );
-        if ( !loaded.ok )
+        const mcphttp::McpHttpAuth::LoadResult result =
+            loaded.loadFromFile( m_options.tokenSource.toStdString() );
+        if ( !result.ok )
             return reject( QStringLiteral( "invalid token source: %1" )
-                               .arg( QString::fromStdString( loaded.error ) ) );
+                               .arg( QString::fromStdString( result.error ) ) );
+    }
+    else if ( !m_options.token.isEmpty() )
+    {
+        const mcphttp::McpHttpAuth::LoadResult result =
+            loaded.installToken( m_options.token.toStdString(), "configured token" );
+        if ( !result.ok )
+            return reject( QStringLiteral( "invalid token: %1" )
+                               .arg( QString::fromStdString( result.error ) ) );
     }
     // Binding guard (ADR 0222): non-loopback is only possible WITH a
     // token source; the default posture stays loopback-only.
-    if ( !address.isLoopback() && !m_auth.enabled() )
+    if ( !address.isLoopback() && !loaded.enabled() )
         return reject( QStringLiteral(
             "MCP HTTP transport refuses non-loopback binding: %1 without a token source "
             "(configure a token file; loopback is the default posture)" )
                            .arg( address.toString() ) );
-    if ( m_listener->isListening() )
-        return reject( QStringLiteral( "already listening" ) );
     if ( !m_listener->listen( address, port ) )
         return reject( QStringLiteral( "listen failed: %1" ).arg( m_listener->errorString() ) );
+    m_auth = loaded;
+    m_clock.start();
     // Idle reaping only exists in the multi-session posture (DECISIONS D-4):
     // the default single session is never reaped — the historical
     // header-less-initialize zombie recovery owns that case. Sweep at a
@@ -416,7 +431,7 @@ McpHttpBridge::Session *McpHttpBridge::createSession( const QString &sessionId )
     auto *session = new Session();
     session->id = sessionId;
     session->server = instance;
-    session->lastActivityMs = QDateTime::currentMSecsSinceEpoch();
+    session->lastActivityMs = m_clock.elapsed();
     m_sessions.insert( sessionId, session );
     emit sessionStarted( sessionId );
     return session;
@@ -450,7 +465,7 @@ void McpHttpBridge::endSession( Session *session )
 
 void McpHttpBridge::reapIdleSessions()
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock.elapsed();
     const QStringList ids = m_sessions.keys();
     for ( const QString &id : ids )
     {
@@ -474,6 +489,43 @@ void McpHttpBridge::releaseSseChannel( Connection *connection )
             session->sseChannel = nullptr;
     }
     connection->ownerSession.clear();
+}
+
+void McpHttpBridge::scheduleDeferredFlush()
+{
+    if ( m_dispatching || m_flushScheduled )
+        return;
+    for ( const Connection *connection : m_connections )
+    {
+        if ( connection->deferred )
+        {
+            m_flushScheduled = true;
+            QMetaObject::invokeMethod(
+                this, [this] { flushDeferred(); }, Qt::QueuedConnection );
+            return;
+        }
+    }
+}
+
+void McpHttpBridge::flushDeferred()
+{
+    m_flushScheduled = false;
+    // Re-entrant inside a nested dispatch loop (a queued invocation can be
+    // delivered there): nothing can be processed until that dispatch ends,
+    // and its own end-of-dispatch scheduling covers the deferred set.
+    if ( m_dispatching )
+        return;
+    // processBuffer may finish a response and delete its connection
+    // synchronously (disconnectFromHost → onSocketDisconnected), so walk a
+    // snapshot and re-check membership before each visit.
+    const QList<Connection *> pending = m_connections;
+    for ( Connection *connection : pending )
+    {
+        if ( !connection->deferred || !m_connections.contains( connection ) )
+            continue;
+        connection->deferred = false;
+        processBuffer( connection );
+    }
 }
 
 void McpHttpBridge::writeSseEvent( const QString &sessionId, const QByteArray &frame )
@@ -609,13 +661,16 @@ void McpHttpBridge::processBuffer( Connection *connection )
 {
     if ( connection->isSse )
         return; // SSE channels only write; further client bytes are ignored
-    // Dispatch is fully synchronous today; a read reentering mid-dispatch
-    // would corrupt the captured-frame buffers. Refuse loudly rather than
-    // smear frames across two dispatches if that ever changes.
+    // Dispatches are serialized: a tool handler may pump events in a nested
+    // loop (tool_call_dispatcher's await loop), so ANOTHER connection's
+    // bytes can arrive while a dispatch is live. Processing them inside the
+    // dispatch would smear frames across two captures — so keep the bytes
+    // buffered and flush them once the dispatch is over. Deferred, never
+    // dropped (review #3 P2: the former abort starved the other session).
     if ( m_dispatching )
     {
-        emit transportRejected( QStringLiteral( "reentrant read during dispatch; connection dropped" ) );
-        connection->socket->abort();
+        connection->deferred = true;
+        scheduleDeferredFlush();
         return;
     }
 
@@ -776,7 +831,7 @@ void McpHttpBridge::processBuffer( Connection *connection )
             if ( !sessionHeader.isEmpty() )
             {
                 if ( Session *live = findSession( sessionHeader ) )
-                    live->lastActivityMs = QDateTime::currentMSecsSinceEpoch();
+                    live->lastActivityMs = m_clock.elapsed();
             }
 
             if ( !transferEncoding.isEmpty() )
@@ -1034,6 +1089,7 @@ void McpHttpBridge::dispatchJson( Connection *connection, const QByteArray &body
         m_dispatchingServer = nullptr;
         if ( Session *live = findSession( sessionId ) )
             live->dispatching = false;
+        scheduleDeferredFlush();
         QJsonObject object5;
         object5[QStringLiteral( "jsonrpc" )] = QStringLiteral( "2.0" );
         object5[QStringLiteral( "id" )] = QJsonValue( QJsonValue::Null );
@@ -1049,6 +1105,10 @@ void McpHttpBridge::dispatchJson( Connection *connection, const QByteArray &body
     m_dispatchingServer = nullptr;
     if ( Session *live = findSession( sessionId ) )
         live->dispatching = false;
+    // Requests that arrived during this dispatch are buffered on their
+    // connections; hand them to the event loop now that the capture is
+    // closed (one queued flush per round, never inside this stack frame).
+    scheduleDeferredFlush();
 
     for ( const QByteArray &notification : m_capturedNotifications )
         writeSseEvent( sessionId, notification );

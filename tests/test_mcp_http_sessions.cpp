@@ -21,6 +21,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <functional>
 #include <vector>
 
 using Catch::Matchers::ContainsSubstring;
@@ -340,13 +341,13 @@ TEST_CASE( "session capacity: a full table answers 503 and frees up on DELETE",
     REQUIRE( !sessionA.isEmpty() );
     REQUIRE( !sessionB.isEmpty() );
 
-    // full table → 503 with a typed body (DECISIONS D-7)
+    // full table → 503 with a typed body (DECISIONS D-7); the request is
+    // header-less, i.e. the zombie-recovery shape, and STILL evicts nobody
     const HttpReply overflow = httpRequest( bridge.port(), postRequest( "/mcp", kInitializeBody ) );
     REQUIRE( overflow.status == 503 );
     REQUIRE( overflow.body.contains( "session capacity" ) );
-
-    // a header-less initialize at capacity must NOT evict a victim either
-    REQUIRE( overflow.status == 503 );
+    REQUIRE( httpRequest( bridge.port(), simplePost( kToolsListBody, sessionA ) ).status == 200 );
+    REQUIRE( httpRequest( bridge.port(), simplePost( kToolsListBody, sessionB ) ).status == 200 );
 
     // DELETE one → capacity frees up
     const HttpReply deleteA = httpRequest( bridge.port(),
@@ -463,3 +464,84 @@ TEST_CASE( "each session opens exactly one SSE stream; a second on the same sess
     streamB.disconnectFromHost();
     bridge.close();
 }
+
+/// String-connected spy on the bridge's private transport instance: its
+/// responseFrame signal fires synchronously INSIDE a dispatch — exactly
+/// where a tool handler's nested event loop (tool_call_dispatcher's await
+/// loop) would sit. The test uses it to act "during" session A's dispatch.
+class DispatchSpy : public QObject
+{
+    Q_OBJECT
+public:
+    int frames = 0;
+    std::function<void()> onFrame;
+public Q_SLOTS:
+    void frame( const QByteArray & )
+    {
+        ++frames;
+        if ( onFrame )
+            onFrame();
+    }
+};
+
+TEST_CASE( "a request arriving while another session's request is dispatching is deferred, "
+           "never dropped",
+           "[mcp_http_sessions]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    McpHttpBridge::Options options;
+    options.maxSessions = 2;
+    bridge.setOptions( options );
+    REQUIRE( bridge.listen( 0 ) );
+    const QString sessionA = initializeSession( bridge.port() );
+    const QString sessionB = initializeSession( bridge.port() );
+    REQUIRE( !sessionA.isEmpty() );
+    REQUIRE( !sessionB.isEmpty() );
+
+    // B's socket is connected but its request is only WRITTEN from inside
+    // A's dispatch (see the spy below), so its bytes reach the bridge while
+    // A's capture is open.
+    QTcpSocket late;
+    late.connectToHost( QHostAddress::LocalHost, bridge.port() );
+    REQUIRE( waitUntil( [&] { return late.state() == QAbstractSocket::ConnectedState; }, 2000 ) );
+
+    DispatchSpy spy;
+    // bridge.server() is the first session's transport instance; the old-
+    // style string connection reaches its signal without naming the
+    // private class.
+    const bool connected =
+        QObject::connect( bridge.server(), SIGNAL( responseFrame( QByteArray ) ), &spy,
+                          SLOT( frame( QByteArray ) ) );
+    REQUIRE( connected );
+    bool lateStayedConnected = false;
+    spy.onFrame = [&] {
+        if ( spy.frames != 1 )
+            return;
+        // Simulated nested loop of an awaiting tool handler: B's request
+        // arrives now, then the event loop is pumped — the bridge's read
+        // notification for B fires while A's dispatch is still live.
+        late.write( simplePost( kToolsListBody, sessionB ) );
+        late.flush();
+        for ( int round = 0; round < 10; ++round )
+            QCoreApplication::processEvents( QEventLoop::AllEvents, 5 );
+        // the former reentrancy guard aborted B's connection here
+        lateStayedConnected = late.state() == QTcpSocket::ConnectedState;
+    };
+
+    const HttpReply replyA = httpRequest( bridge.port(), simplePost( kToolsListBody, sessionA ) );
+    REQUIRE( spy.frames >= 1 );
+    REQUIRE( replyA.status == 200 );
+    REQUIRE( lateStayedConnected );
+
+    // B's request was buffered during A's dispatch and flushed afterwards
+    QByteArray dataB;
+    REQUIRE( waitUntil( [&] {
+        dataB += late.readAll();
+        return dataB.contains( "200 OK" ) && dataB.contains( "\"tools\"" );
+    } ) );
+    late.disconnectFromHost();
+    bridge.close();
+}
+
+#include "test_mcp_http_sessions.moc"

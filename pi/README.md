@@ -143,18 +143,22 @@ session id minted at `initialize` and required afterwards, `DELETE` on
 
 When the server was started with `--mcp-http-token-file` (ADR 0222 bearer
 auth), export `EXP_RS_MCP_HTTP_TOKEN_FILE` pointing at the same token file
-(owner-only `chmod 600`, ≥ 16 bytes; one trailing newline is tolerated):
+(owner-only `chmod 600`, ≥ 16 bytes, visible ASCII only; one trailing
+newline is tolerated):
 
 ```bash
 export EXP_RS_MCP_HTTP=http://127.0.0.1:53291
 export EXP_RS_MCP_HTTP_TOKEN_FILE=~/.exp-rs/mcp.token
 ```
 
-The client reads the file ONCE at construction and sends `Authorization:
+The client reads the file ONCE at construction, applies the server's byte
+contract (≥ 16 bytes, visible ASCII `0x21..0x7E`) and sends `Authorization:
 Bearer <token>` on every HTTP request — initialize, requests, and the
-stop-time DELETE. A missing or empty file is a typed
-`HTTP_ENDPOINT_INVALID` configuration error before any request leaves the
-process; a wrong token surfaces the server's `401` as a retryable
+stop-time DELETE. A missing, empty or contract-violating file is a typed
+`HTTP_ENDPOINT_INVALID` configuration error naming the path only (the
+bytes never reach an error message — a CR/LF inside the token would
+otherwise make `fetch()` throw with the full `Bearer <secret>` in its
+message); a wrong token surfaces the server's `401` as a retryable
 `RESTART_FAILED` (the error message carries `HTTP 401`, never the token
 bytes). The variable is ignored on the stdio path — the default behavior
 is unchanged. Without the variable the bridge sends no `Authorization`
