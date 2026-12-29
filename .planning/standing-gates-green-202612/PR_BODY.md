@@ -15,10 +15,10 @@ build: 常设门禁转绿 —— Phase 8 门禁入汇总、模块图补全（cli
 | --- | --- | --- |
 | R1a `phase_gates` 唯一红行：向上跨层包含 2 边 / 7 点位（`app_help → app_shell` 6、`processing → task_center` 1） | 6 处 app_help 站点：命令面接缝（`src/app/help/command_surface_seam.h`，`CommandRegistry` 实现之，shell 调用点零改动）+ 快照/规则声明下沉（`src/help/selection_snapshot.h`）+ 枚举下沉（`src/help/mission_task_status.h`）；1 处 task_center 站点：`task_resource_budget2.h` 的残留 include 删除（对被包含头零符号引用，编译验证）；登记 cli 暴露的第 8 站点 `main_cli.cpp → app_paths.h`：前缀归一化助手下沉 `operators/framework/runtime_paths.h`（照 app_paths.h 自身的倒置依赖先例） | `python3 scripts/dev/check_module_includes.py --build .build/linux-dev` → exit 0，向上边 = 0 |
 | R1b `platform/digest.cpp` 被 9 个已登记目标重复编译 | 新 STATIC 目标 `sicnu_digest`（`src/platform/CMakeLists.txt`，零 Qt、PIC、随 sdk 组件导出）；`sicnu_platform` 与 8 个消费方聚合库改 PRIVATE 链接；`test_fixture_digest_crypto` 夹具同步改链接 | 同上门禁 → 重复编译项 = 0 |
-| R2 Phase 8 门禁未入汇总且在主干上失败（期望值漂移） | 期望常量同步（不止 GOAL 所记 2 个）：processing 31→**29**、260→**258**（`0ea2d21528` 移出 scientific_contracts.cpp 后本 track 又移出 `platform/digest.cpp`，各 −1）；app_shell_core 19→20、245→246（`c5e19aad9d`，#3018 P1-2 摘录不全）；`GATES` 表追加一行；另同步 phase4/phase5 门禁的 7 个同源 TU 期望（digest.cpp 移出 *_core/*_model/*_engine，各 −1） | `ctest -R '^phase_gates$' -j1` → 15 行全绿、exit 0 |
+| R2 Phase 8 门禁未入汇总且在主干上失败（期望值漂移） | 期望常量同步（不止 GOAL 所记 2 个）：processing 31→**29**、260→**258**（`0ea2d21528` 移出 scientific_contracts.cpp 后本 track 又移出 `platform/digest.cpp`，各 −1）；app_shell_core 19→20、245→246（`c5e19aad9d`，#3018 P1-2 摘录不全）；`GATES` 表追加一行；另同步 phase4/phase5 门禁的 7 个同源 TU 期望（digest.cpp 移出 *_core/*_model/*_engine，各 −1；此两脚本超出 gate 8 的 scripts/dev 允许清单，系 D-018 记账的必要同步） | `ctest -R '^phase_gates$' -j1` → 15 行全绿、exit 0 |
 | R3 `sicnu_cli_{core,commands,io}` 无法登记 | `cli.depends_on` 补 10 个模块（dataset, display, geospatial, help, jobs, qgis_gui, scientific_state, task_center, workflow, workflow_runtime——层 ≤4、无环）；三目标登记进 `cli.targets`；登记暴露一条被 excluded 掩盖的真实上行边（`main_cli.cpp → app_paths.h`）并按 R1a 同款下沉修复 | configure exit 0（SicnuModules 对 33 条链接边的校验通过） |
 | R4 `sicnu_suitability_{core,criteria,adapters}` 无法登记 | `foreach` 改三条显式 `add_library`（源清单/属性/链接逐字保留，解析器不动）；三目标登记进 `suitability.targets` | `modules.py check` → exit 0，library_targets=214 |
-| R5 三份摘要包装头仍在 + `digest.h:19` 注释 | 三头删除；src 9 个 TU + tests 9 个文件改直呼 `sicnu::digest`（指纹形态 = `sha256Hex(x).substr(0,16)`，逐字节等价）；`digest.h` 注释重写（不再提已删除的 `lab/sha256.h`）；ADR 0218"后续"段追加一行；新钉 `tests/test_digest_wrappers_removed.cpp` | `test ! -e`×3 → exit 0；`git grep` 三路径 → 无匹配 |
+| R5 三份摘要包装头仍在 + `digest.h:19` 注释 | 三头删除；src 9 个 TU + tests 9 个文件改直呼 `sicnu::digest`（指纹形态 = `sha256Hex(x).substr(0,16)`，逐字节等价）；`digest.h` 注释重写（不再提已删除的 `lab/sha256.h`）；ADR 0218"后续"段追加一行；新钉 `tests/test_digest_wrappers_removed.cpp` | `test ! -e`×3 → exit 0；src 下三路径 grep → 无匹配（tests 唯一命中 = test_digest_wrappers_removed.cpp 的 `__has_include` 负钉——写 scope 自己要求的钉与 gate 5 字面在最终树上不可兼得，取实质：src 零残留） |
 | R6 `modules.py includes` 3 对闭包缺失（faultlab/grader/repair_planner → platform） | 三个 L0 模块的 `depends_on` 补 `platform`（它们本就 include `platform/digest.h`）；另四个链接 `sicnu_digest` 的模块（planner/preflight/science_context/verification）经 configure 校验同样补声明 | `modules.py includes` → violating_directives=0 / violating_pairs=0 |
 
 ## 被补入的 10 个模块 × 引用它的 cli 目标 × 具体 `target_link_libraries` 行
@@ -50,4 +50,6 @@ build: 常设门禁转绿 —— Phase 8 门禁入汇总、模块图补全（cli
 
 **验收（逐条对应 Completion gate）**：见 PR 顶部声明与 `.planning/standing-gates-green-202612/EVIDENCE.md`（每条 = 本地命令 + 退出码）。关键数字：`phase_gates` 15/15 行绿 exit 0；`check_module_includes --build` exit 0（向上 0 / 重复 0）；`module_registry` exit 0（library_targets=214）；三份包装头不存在、三路径 grep 无匹配；`test_task_center_seam` / `test_digest_wrappers_removed` / `test_digest_unification` / `test_command_surface_seam` 全绿；`test_build_wiring_drift` 0 失败（基线同为 0）；全量构建 `-j2` exit 0；`git diff --name-only origin/master -- .github` 空。
 
-（WP E 复核后如有修订，在此追加。）
+tests/CMakeLists.txt 除追加三个测试注册行外，还把 `test_fixture_digest_crypto` 夹具的内置 digest.cpp 改为链接共享目标（D-014；保证全图单编译点，超出"只追加注册行"的 letter，已记账）。
+
+**验收数字于 WP E 收口时按实际命令退出码填入**；全量构建因共享卷满（ENV-1…ENV-5）在重试窗口内收口。

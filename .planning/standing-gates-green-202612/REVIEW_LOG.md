@@ -31,6 +31,18 @@
 | 2 | ✅ | 攻击面 3 重载解析/substr 语义逐字节等价（12 处调用点无一误选；64 字符 hex 上 substr(0,16) 恒安全；repair 三处原 `resize(16)` 等价未动） | — | — |
 | 2 | ✅ | 攻击面 4（接缝）非假等价：help TUs 零 workbench include；链接拓扑与基线同构（STATIC 未解析符号仍由最终链接/test fixture 解析，与基线逐字节同路径）；moc 兼容（QObject 第一基类、信号保留）；5 个纯虚签名全等；快照/枚举下沉逐字段一致、metatype 单处 | — | — |
 
-## 审查 #3 · Standards/Spec 审查（子代理 3）
+## 审查 #3 · Standards/Spec 审查（子代理 3，Explore 只读）
 
-（待全量构建 + 目标化测试完成后执行；核验 `.agents/AGENTS.md` 四准则、Completion gate 1–10 逐条、证据正则匹配数。）
+四准则逐条 + Completion gate 1–10 静态核验 + 证据正则匹配数复跑。**P0 = 0，P1 = 1（表述先行），P2 = 2，P3 = 4。** 总评："diff 质量高——三份下沉头逐字搬运、接缝最小、suitability 展开逐字节等价、modules.json 编辑全部有记账、零无关 churn"；全部运行类验收 PENDING-BUILD（与构建重试对齐）。
+
+| 审查# | 级别 | 发现 | 处置 | 状态 |
+| --- | --- | --- | --- | --- |
+| 3 | P1 | PR_BODY 验收段先于证据断言 WP E 结果（phase_gates 15/15、全量构建 exit 0、drift 0 失败），EVIDENCE 无 Phase 5 节 | push 前以实际命令退出码重写验收段；ENV 阻塞期间明确标注 PENDING/重试中 | fixed (WP E) |
+| 3 | P2 | gate 5 的 grep 在提交树上有 3 处命中 = test_digest_wrappers_removed.cpp 的 `__has_include` 负钉——GOAL 写 scope（要求钉）与 gate 5 字面（要求零命中）自相矛盾；EVIDENCE BCD-5/PR_BODY 表述过时 | 取实质（src 零残留）：EVIDENCE 补注、PR_BODY 措辞改为"src 下无匹配 + tests 唯一命中为 GOAL 要求的负钉" | fixed |
+| 3 | P2 | D-018 记账失实：声称 phase4/5 脚本有归因注释，实际无（注释插入锚点 `SPLIT_SPECS` 与两脚本的 `SPLITS` 不符，静默无效） | 注释补齐（锚点改为 SPLITS）；D-018 记账恢复为真 | fixed |
+| 3 | P3 | README phase8 行写 "259 TU" 与同段 29/258 矛盾 | 改 258 TU | fixed |
+| 3 | P3 | tests/CMakeLists.txt 的 fixture 编辑不符"只追加注册行"letter（内容已披露，缺定性） | PR_BODY 补一句定性（D-014） | fixed |
+| 3 | P3 | gate 8 scripts/dev 允许清单偏差（phase4/5）未在 PR_BODY 点名 | PR_BODY R2 行补点名（D-018） | fixed |
+| 3 | P3 | test_task_center_seam 第二用例超严格最小钉面 | D-016 已记，justified | justified |
+| 3 | ✅ | 四准则 3.1/3.3/3.2 合规；gate 3/9/10 与两条存在性断言静态全绿；证据正则复跑除 gate 5 letter 外全部一致（214/996、0/0、0 泄漏 0 重复、`__has_include` 钉 -N=2、`test_task_center_seam` -N=1） | — | — |
+

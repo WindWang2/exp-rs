@@ -19,6 +19,10 @@ import re
 import sys
 from pathlib import Path
 
+# TU expectations reflect the tree after the digest-unification follow-up
+# (standing-gates-green-202612): src/platform/digest.cpp no longer compiles
+# into the *_core/*_model/*_engine sub-targets — every consumer links the
+# shared sicnu_digest target instead (one count lower than the split baselines).
 SPLITS = [
     {
         "cmake": "src/verification/CMakeLists.txt",
