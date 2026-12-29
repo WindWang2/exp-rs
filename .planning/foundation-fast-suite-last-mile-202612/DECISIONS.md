@@ -78,3 +78,12 @@
 - **取 (b)**：`deferred-owned-by-<track>` 正是 GOAL 为"在清单内但归他人"预留的状态（`module_registry` 为先例）。owner 取被钉源 / 引入提交所在子系统；**当前无活跃 track 拥有它们**，PR_BODY「未通过」表明确列为待分诊——不以状态词掩盖"未修复"的事实。`r23_e_merge_registration_integrity` 复验为绿 → `closed-as-passing`。
 - 状态词归一：BASELINE 曾写 `fixed-baseline`（不在集合内）→ 台账与 BASELINE 统一为 `fixed-test`（棘轮基线是测试侧 oracle 数据，产品零触碰）。
 - 精度修正（审查 #1）：source-pin #2 的 needle `parserError() const { return true; }` 随测试文件创建于 `80ee411448`（2026-12-09），`0aa7f5f425`（12-24）只替换了相邻的 `isExpressionValid` 针、该行为上下文；源侧 #2908（12-27）晚于 needle **18 天**（原记"3 天"有误，结论不变）。
+
+## D-14 收尾全量后 master 再次前进（#3017 + #3018）→ 第二次 rebase；`module_registry` 转 closed-as-passing
+
+- 事实：收尾全量（`8251370945` + 本 PR，12:10–13:36）期间 origin/master 前进到 `8ef6a2daab`：#3017（outputs-mcp-http-sessions-auth）与 **#3018（module-registry-completeness = track 01）** 合入。对本 track 写范围的触碰仅 `.gitignore`（追加式）与 `tests/CMakeLists.txt`（4 个 hunk 均不在本 track 注册行附近）。
+- 选项：(a) 停在 `8251370945` 出 PR（与 master 有 40 文件漂移，`r23_e` 伪红、`module_registry` 仍红）；(b) 再次 rebase 并定向复验，**不**第三次跑全量（GOAL：全量只跑两次）。
+- **取 (b)**。定向复验（`8ef6a2daab` + 本 PR）：`module_registry` **Passed**（#3018 根治 → 清单 #6 状态由 `deferred-owned-by-…` 改记 `closed-as-passing`，与 GOAL 03 对 item-5 "由 #3003 合入根治"的记法同款）；`r23_e` **Passed**（证实为活引用伪红）；本 track gates 1–3 合计 19/19、自测直跑 20/20；9 条范围外红仍红。
+- 收尾全量的 12 条分解：9 范围外 + `module_registry`（已由 #3018 关闭）+ `r23_e`（伪红）+ `ObiaMainWindow: busy admission…`（**flaky**：隔离 3/3 Passed、整二进制 11/11、基线通过；`deferred-owned-by-obia`）。Completion gate 5 的字面公式"failed ≤ 基线 − fixed = 17 − 6 = 11"对原始 12 **不成立**；对归因后的有效集（最终基点 9 条，全部范围外）成立。PR_BODY 同时给出原始计数与归因，不以归因替换原始计数。
+- **过程错误与恢复（如实）**：第一次解析 `.gitignore` 冲突时，冲突区含两条 `>>>>>>>`（git 真实 marker + 上次 rebase 遗留在被重放提交内容里的杂散文本）。本 track 的解析脚本正确地断言失败、未写文件，**但同一 shell 命令链里的 `git add .gitignore && git rebase --continue` 仍被执行**，把带 4 行 marker 的文件提交为 `b3cbb1eb61`，下一个提交（原 fix-forward）随即冲突。处置：`git rebase --abort` 回到已知良好态 `62e8210e3b`，重做 rebase，解析时以 `&&` 链守卫（marker 计数 = 0 才 add/continue）。结果：原 fix-forward 提交被 git 作为空提交丢弃，**历史中不再有任何含 marker 的提交**（10 commits；对 `origin/master..HEAD` 逐提交核验）。`resolving-merge-conflicts` 技能的"never --abort"在此处的读法：禁止以 abort 放弃冲突解析；本次 abort 是对"提交了未解析文件"这一过程错误的回滚，紧接着以同一 rebase 完成解析。
+- 重建：一次 `ld 以信号 11` 链接崩溃（`tests/test_run_rerun`，1891/2758；#3016 EVIDENCE R5 记录的同类瞬态），续建 872/872 exit 0；注册表 13289 ×2 稳定。

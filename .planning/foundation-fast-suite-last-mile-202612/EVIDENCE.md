@@ -57,6 +57,48 @@
 - **采信前核验**（本 track 自写脚本，对全部 67 块）：meta 名单 vs 日志实名 **13258 条、0 错位、0 缺失**；never-ran = **0**；label-leak = **0**；状态计数 Passed 13200 / Skipped 40 / Failed 17（按名去重后 13257，重名 = `Stage vocabulary is closed` ×2）。**审查 #1 独立复算全部一致**（含 14/48/34 与 00–41 拼接口径）。注：`summary.json` 的 `test_name_coverage`/`ctest_index_coverage` 标志**不构成有效性证据**（attempt-2 的两标志同样为 True——脚本比的是发现名单 vs meta，不比日志），有效性仅由上述 meta-vs-log 核验建立。
 - 17 条失败清单、断言原文与分流 → BASELINE §2。
 
+### R8 收尾全量（第 2 次全量，`8251370945` + 本 PR 至 `62e8210e3b`）
+
+- 启动前核验（硬约束逐条）：`git fetch` → origin/master = `8251370945` = merge-base（无漂移）；`pgrep -af "ctest|run_fast_suite|ninja|cmake --build"` → 无；预热 `ctest -N -LE …` ×2 → **13259 / 13259**；stale tests.cmake = 0；load 0.86、RSS 20%。
+- 运行：12:10:39 → 13:36:26（85.8 min），`QT_QPA_PLATFORM=offscreen python3 scripts/dev/run_fast_suite.py` → exit 1；**`TOTAL: 13259 / 13207 passed / 12 failed / 40 skipped / 0 not run`**（0 chunk killed，5146.9 s）。
+- 采信前核验：meta 名单 vs 日志实名 **13259 条、0 错位、0 缺失、无坏块**；never-ran = **0**；label-leak = **0**；状态计数 Passed 13206 / Skipped 40 / Failed 12（按名去重 13258）。
+- **12 条失败分解**：
+
+| 用例 | chunk | 归因 |
+| --- | --- | --- |
+| `wave5 #2725` / `Dynamic estimates` / `re-export` / `cleanup` / `D8 drift` / `Exit path` / `perf observatory O6` / `W4-42 geometric` / `test_i18n_string_audit` | 0/5/8/8/40/51/58/61/66 | 9 条范围外红（基线即红，本 track 写范围外）→ 新基点 `8ef6a2daab` 定向复验 **9/9 仍红** |
+| `module_registry` | 66 | 清单 #6，归 01 → #3018 于套件期间合入 → rebase 后 **Passed** |
+| `r23_e_merge_registration_integrity` | 66 | 套件期间 #3017/#3018 合入 → 活引用伪红 → rebase 后 **Passed**（与基线时 #3002 同款） |
+| `ObiaMainWindow: busy admission covers an in-flight rehydration (_ocr_p1_2818)` | 22 | **flaky**：基线通过；隔离重跑 **3/3 Passed**（1.17/1.18/1.16 s）、整二进制 `^ObiaMainWindow` **11/11**；失败原文 `CHECK( startSegmentationTask(opts) == -1 )` → `1 == -1` + `[test error modal] Segmentation output is unreadable` |
+
+- 与基线对比：failed **17 → 12**（原始）。本 track 判 fixed 的 6 条（清单 #1–#5、#7）**全部转绿**；`r23_e` 伪红关闭；`test_local_gate_semantics` 改标签后退出 fast 人口（定向 1/1 + 直跑 20/20）。Gate 5 字面公式（≤ 17 − 6 = 11）对原始 12 不成立——差 2 条 = `r23_e` 伪红 + `ObiaMainWindow` flaky，均非本 track 引入；最终基点 `8ef6a2daab` 定向复验后有效失败集 = **9（全部范围外）**。
+
+### R9 第二次 rebase（`8ef6a2daab`）与最终定向复验（D-14）
+
+- `git rebase origin/master`：`.gitignore` 冲突（追加式）；首次解析的 shell 链在断言失败后仍 `git add && continue` → 提交了带 marker 的文件 → `git rebase --abort` 回到 `62e8210e3b` → 重做，`&&` 守卫（marker = 0 才继续）→ **成功**；历史 10 commits，**逐提交核验 `.gitignore` 零 marker**；原 fix-forward 提交作为空提交被丢弃；`git diff origin/master HEAD -- .gitignore` = +5/−0（1 空行分隔 + 4 行白名单）。
+- 被钉文件核对：`git diff --name-only 8251370945 8ef6a2daab -- <本 track 清单文件>` → 仅 `.gitignore`、`tests/CMakeLists.txt`（4 hunk 不在注册行附近）。
+- 重建：`cmake --build --preset linux-dev` → 首次 exit 1（`collect2: ld 以信号 11` 链接 `tests/test_run_rerun`，1891/2758，瞬态）→ 续建 **exit 0，872/872**；注册表 **13289 ×2**，stale = 0。
+- **最终定向复验（`8ef6a2daab` + 本 PR）**：`-R '^module_registry$'` → **1/1 Passed**；`-R '^r23_e_merge_registration_integrity$'` → **1/1 Passed**；gates 1–3 合并正则（selftest + `^test_buildci_swarm_w6b_55::` + 两条 source-pin + `theme_selector_parity` + xui02 + ci_gate_scripts）→ **19/19**；`bash tests/test_local_gate_semantics.sh` → **20 passed / 0 failed**；9 条范围外红 → 9/9 仍红（`ctest -N` 匹配 9）。
+
+### R10 存在性断言与 local-gate（gate 7）
+
+- 存在性断言 ×2（`docs/agents/goal-template.md` 两条命令，GOAL.md + docs/agents/*.md + .agents/AGENTS.md + CLAUDE.md）：**两条输出均为空**（`MISSING:` 零行）。
+- Gate 9：`grep -E "尽量|适当|必要时|合理|充分|酌情" GOAL.md | grep -vc "grep -E"` → **0**（PLAN/BASELINE/DECISIONS/EVIDENCE/REVIEW_LOG/PR_BODY 亦均 0）。
+- `bash scripts/local-gate.sh --fast`：`bash scripts/local-gate.sh --fast` → **exit 0**；摘要原文：
+```
+[gate] ── summary ──
+[gate] configure      PASS
+[gate] build          PASS
+[gate] ctest          PASS
+[gate] node           PASS
+[gate] translations   PASS
+[gate] words          PASS
+[gate] github         PASS
+[gate] exit=0 (0 all passed / 1 failures / 2 usage)
+```
+（ctest 匹配 59、node 主套件 144 pass / 0 fail / 15 skipped、lifecycle prerequisite 未满足 → skipped）。
+
+
 ### 对 R8（收尾全量）的硬约束（由本节取证导出）
 
 0. **套件运行期间不得 `git fetch` 后以新 origin/master 评估任何"对比 origin/master"的门禁**——#15 `r23_e_merge_registration_integrity` 以 `--base origin/master` 活引用比对，基线期间 #3002 合入使其报伪红；R8 前先 rebase 到当日 master。
@@ -116,3 +158,5 @@
 | R5 | 清单 #7 | 期望对齐 skip 契约 | `ctest -R '^ci_gate_scripts$' -j1` → 1/1 Passed；`python3 -m unittest tests.test_ci_gate_scripts` → **Ran 13 tests, OK** | `b9514c22f8` |
 | R6 | 基线余 12 条定向复验（新基点） | 只读复验 | 正则见下 → **10 failed / 4 passed**：9 条范围外新红 + `module_registry` 仍红；`r23_e_merge_registration_integrity` **Passed**（base-drift 伪影关闭） | — |
 | R7 | Phase 6/7 审查修复 | 封对抗缺口（#2 P2×2、P3×4）+ 夹具加固 | 重建 2 目标 exit 0；source-pin 2/2；整二进制 120/120；**自测 20/20**（+`github: PASS`）；ci_gate_scripts 13/13；find_lupdate 裸名 → 0 / dangling → 2 / selftest PASS；**突变测试**：M1 极性对调 → FAIL(9/10)、M2 仅改 `Dark::ok` → FAIL 点名(27/28)、M3 对照改 `accentHover` → PASS、M4 回退常真桩 → FAIL(7/8)，还原后全绿、树干净 | `e5829166bd` |
+| R8 | 收尾全量 | 第 2 次全量，独占 | **13259 / 13207 passed / 12 failed / 40 skipped / 0 not run**；核验 0 错位 / 0 漏跑 / 0 泄漏；12 = 9 OOS + module_registry（#3018 关闭）+ r23_e（伪红）+ ObiaMainWindow（flaky，隔离 3/3） | — |
+| R9 | 第二次 rebase | `8ef6a2daab`；重建；定向复验 | rebase 成功（历史零 marker）；重建 exit 0；module_registry 1/1、r23_e 1/1、gates 19/19、自测 20/20、OOS 9/9 仍红 | 本提交 |
