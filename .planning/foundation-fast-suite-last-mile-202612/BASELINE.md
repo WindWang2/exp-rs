@@ -43,10 +43,35 @@
 
 外加（GOAL 写范围内、复现触发才修）：`scripts/check_translation_freshness.py` 的 `find_lupdate()` 缺陷（见 §4）。
 
-## 2. 基线全量（第 1 次，Phase 0.5）
+## 2. 基线全量（Phase 0.5；基点 `dec0e3d243`）
 
-- 命令：`QT_QPA_PLATFORM=offscreen python3 scripts/dev/run_fast_suite.py`（linux-dev 构建树，冷配置 + 全图构建后）。
-- 结果：**待套件跑完后粘入 summary.json 失败清单全文**。
+- 有效运行 = **attempt-2[chunk 00–41] ⊕ attempt-3[chunk 42–66]**（注册表一致；attempt-1/2 的无效原因与取证链全文见 EVIDENCE `FAST_SUITE` 节）。核验：meta 名单 vs 日志实名 **13258 条 0 错位**；never-ran = 0；label-leak = 0；`test_name_coverage` / `ctest_index_coverage` 均 True。
+- **TOTAL: 13258 / 13201 passed / 17 failed / 40 skipped / 0 not run**（chunk 墙钟合计 6541.6 s）。
+- `summary.json` 失败清单（17 条）与分流：
+
+| # | chunk | 用例（注册名） | 失败断言（摘） | 清单 | 分流 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 00 | `test_app_wave5_review2739_pins::wave5 #2725: data doctor export warns on failure and writes via QFile` | `:99 CHECK( text.contains("QFile out( filePath );") )` → false | 新红 | OUT_OF_SCOPE：source-pin 漂移；被钉 `src/app/dialogs/data_doctor_dialog.cpp` 由 `3cd71d0665`（2026-12-28 outputs-phase5 审查修复）改为 QSaveFile |
+| 2 | 05 | `test_preflight::Dynamic estimates reflect actual working sets (QUAC / mosaic)` | `:258 REQUIRE( est["basis"].asString() == "dynamic" )` → `"" == "dynamic"` | 新红 | OUT_OF_SCOPE：环境/夹具型（无动态估计来源），`tests/test_preflight.cpp` 最后改于 `5df691737a` |
+| 3 | 08 | `test_download_center_restore::re-export never overwrites foreign files…` | `:391 REQUIRE_FALSE( QFileInfo::exists( dir ) )` → `!true` | 新红 | OUT_OF_SCOPE：outputs-phase5 `3cd71d0665` 同 PR 改了产品与测试 |
+| 4 | 08 | `test_download_center_restore::cleanup removes only product-marked staging directories` | `:444 REQUIRE_FALSE( QFileInfo::exists( staging ) )` → `!true` | 新红 | 同 #3 |
+| 5 | 40 | `D8 drift: derived sidecar fields match live descriptors`（`test_capability_knowledge`） | `:206 REQUIRE( committed["capability"] == derived )` | 新红 | OUT_OF_SCOPE：`data/processing/algorithm_meta/*.json` 与活描述符漂移，`scripts/dev/check_derived_freshness.py` 归属 |
+| 6 | 51 | `Exit path: GUI and MCP tails share the shutdown pair`（`test_exit_path_contracts_r4`） | `:80 REQUIRE( countOf( je ) >= 2 )` → `0 >= 2` | 新红 | OUT_OF_SCOPE：source-pin 钉 `src/app/main.cpp` |
+| 7 | 58 | `perf observatory verify: O6 baselines before all runs [F-O-scripts-02-03]`（`test_buildci_swarm_w2b_18`） | `:38 CHECK( script.contains("report.add(not added and ok_c,") )` → false | 新红 | OUT_OF_SCOPE：source-pin 钉 `scripts/bench/perf_observatory_verify.py`，脚本由 `bfcdd5cb2a`（2026-12-27 EN-31 批）改写 |
+| 8 | 60 | `test_app_swarm_w4_21::x-ag-01-p3-5: llm settings status colors come from design tokens` | `:987` needle 缺失 | **清单 #1** | fixed-test（R2，D-4） |
+| 9 | 61 | `test_mixed_swarm_w4_34::expression line edits validate for real…` | `:34` needle 缺失 | **清单 #2** | fixed-test（R3，D-5） |
+| 10 | 61 | `test_processing_swarm_w4_42::W4-42 geometric transforms expose real conditioning` | `:28` needle 缺失 | 新红 | OUT_OF_SCOPE：source-pin 钉 `src/processing/algorithms/geometric_transform.cpp`，`1bc4588754`（2026-12-27 EN-01-F21）改写了 "lambdaMax / lambdaMin" |
+| 11 | 65 | `test_buildci_swarm_w6b_55::minute-scale direct add_test gates carry explicit slow tier labels` | `:301 CHECK( nonSlowLabels.isEmpty() )` | **清单 #3** | fixed-registration（R1） |
+| 12 | 66 | `test_i18n_string_audit` | `GATE FAIL: nonui_zh[src/processing/algorithms/band_tools.cpp]=23 > file cap 20` | 新红 | OUT_OF_SCOPE：`band_tools.cpp` 由 `73b8b3657d`（2026-12-27 EN-01-F10）增至 23 条非 UI 中文串，超文件上限 |
+| 13 | 66 | `test_xui02_theme_scaling_bypass` | `stylesheet_font shrank 5 -> 2 — debt repaid!` | **清单 #4** | fixed-baseline（R4） |
+| 14 | 66 | `test_local_gate_semantics` | `BAD pass path exits 0 (got 1)` | **清单 #5** | fixed-fixture（R1，D-6） |
+| 15 | 66 | `r23_e_merge_registration_integrity` | `registration lost vs origin/master: target 'test_verify_forwarding_removed' … not at HEAD` | 新红（伪影） | **base-drift 伪影**：套件运行期间 #3002 合入（`2941ef0cf2` 删除该目标），测试以 `--base origin/master` 活引用比对 → rebase 后复验，预期 closed-as-passing |
+| 16 | 66 | `module_registry` | `library target 'rs_analysis_classification' … is not in any module` | **清单 #6** | deferred-owned-by-01（`zcode/module-registry-completeness-202612`） |
+| 17 | 66 | `ci_gate_scripts` | `test_model_lifecycle_without_locked_node_modules_is_not_executed` 期望 `not-executed`，实际 `PASS (included per GOAL 05 WP C)` | **清单 #7** | fixed-test（R5，D-3） |
+
+- **清单覆盖**：#3016 的 7 条在有效基线中**全部复现为红**（attempt-2 漏跑的 xui02 / module_registry / ci_gate_scripts 由 attempt-3 补齐）。
+- **新红 10 条**：9 条为其他已合入 PR 的 source-pin / 夹具 / 棘轮漂移（文件均在本 track 写范围之外）→ OUT_OF_SCOPE；1 条（#15）为 base-drift 伪影。
+- **基线后事件**：套件结束后 `git fetch` 发现 **#3002 已合入**（`origin/master` = `8251370945`，较基点 873 文件变更；与本 track 写范围重叠仅 `.gitignore`、`tests/CMakeLists.txt`，未触碰任何被钉文件）→ 按 runbook 第 3 步在修复轮前 rebase，重建后对 17 条做**定向**复验（不再跑全量）。
 
 ## 3. 逐条定向复现（Phase 0.6/0.7，套件前完成）
 

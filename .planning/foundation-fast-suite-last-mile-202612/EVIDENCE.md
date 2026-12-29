@@ -17,9 +17,50 @@
 ## 构建（Build resources 硬约束执行记录）
 
 - 配置：`cmake --preset linux-dev` → **exit 0**（`/tmp/fsm-configure.log`）。
-- 构建：`cmake --build --preset linux-dev`（预设 -j2 上限）后台运行；60s RSS/LOAD 采样 `/tmp/fsm-build-monitor.log`；结果与退出码待补（本节收口时更新）。
-- 开工资源时点：`uptime` load 1.53（16 核，阈值 24）；`free -m` RSS 10.8G/64G（17%，阈值 70%）→ 未触发 -j1 降速。
+- 构建：`cmake --build --preset linux-dev`（预设 -j2 上限）→ **exit 0，12185/12185 步**（`/tmp/fsm-build.log`；末步 `Linking CXX executable tests/components/test_phase8_assembly`）。
+- 60s RSS/LOAD 采样（105 个样本，`/tmp/fsm-build-monitor.log`）：**MAX_RSS% = 21**（阈值 70）；LOAD 峰值 4.12（16 核，阈值 24）→ 全程未触发 -j1 降速。
+- 开工资源时点：`uptime` load 1.53；`free -m` RSS 10.8G/64G（17%）。
 - 触发器可测性：Linux 宿主 `/proc/meminfo`、`/proc/loadavg` 均可读 → 两个降速触发器**可测**，非 "not-executed" 情形。
+
+## FAST_SUITE — 基线全量（本 track 的唯一一次有效基线）
+
+### attempt-1（01:34，infra-refused，未成为运行）
+
+`discover()` 的 `ctest -N` 在解析 `tests/test_execution_plane_7-b12d07c_tests.cmake:31` 时报 "Function missing ending ')' … unterminated bracket" → exit 2。根因 = **本 track 自致的并发写竞态**：构建后 673+ 个 `*_tests.cmake` 旧于二进制，ctest 首次枚举时惰性重跑 `catch_discover_tests_impl` 并重写（`SicnuCatchAddTests.cmake` 机制）；同一时刻本 track 的夹具预验证实验（/tmp 镜像，其 `.build` 为指向真实构建树的符号链接）正并发运行 `ctest -N`，写中被读。
+
+### attempt-2（01:43–03:34，运行完成但**部分无效**）
+
+`QT_QPA_PLATFORM=offscreen python3 scripts/dev/run_fast_suite.py` → exit 1，脚本自报 `13180 passed / 14 failed / 50 skipped`，6631.5 s。**事后核验证明该自报数不可采信为基线**：
+
+- **核验方法**：逐块比对 `chunk-NN.meta.json` 的发现名单（`numbers`/`names`）与 `chunk-NN.log` 中 ctest 实际执行的 `Test #N: <name>`。
+- **结果**：chunk 00–41 共 0 条错位；**chunk 42 自 #8609 起、chunk 43–66 全部**按错位索引执行——发现名单与实际执行名 **4667 条不一致**。
+- **根因**（取证链）：
+  1. 当前注册表比 attempt-2 发现名单多 **14 条**：`test_guided_workflow_sync` 的 6 条（lab02/LabSpec 卡片，new-index 8609–8614）+ `test_classification_postprocess` 的 8 条（new-index 8676–8683）。发现名单中**既无这 14 条、也无 `_NOT_BUILT`/`_DISCOVERY_FAILED` 占位**——这两个二进制在发现时贡献了 0 条。
+  2. 这两个二进制的 `*_tests.cmake` mtime = **01:43:39 / 01:43:43**，恰在 attempt-2 启动的头几秒；分块执行期间（01:47–03:35）构建树只被写了 8 个无害数据文件，**零** `*_tests.cmake` / `CTestTestfile.cmake` 重写。
+  3. 推论：attempt-2 的发现 ctest 在 include 这两个文件时读到了**截断/空内容**（0 条 add_test），随后文件被另一写者写完整。并发写者 = attempt-1 期间启动的镜像实验 ctest（PID 2750899，`ctest --preset linux-dev -N -R …`，cwd `/tmp/fsm-fixture2`，经符号链接爬真实树）。**本 track 在 attempt-1 失败后执行的 `pkill -f fsm-fixture2` 匹配的是命令行，而该进程命令行不含此字样——它从未被杀死**（当时的 `pgrep` 输出已显示其仍存活，但本 track 误判为"已清"）。
+  4. 注册表现在稳定：连续两次 `ctest -N -LE "SLOW|LONG_RUN|tier=platform"` 均为 **13258** 条，`binaries newer than their tests.cmake: 0`。
+- **后果**（以稳定注册表为准，`executed unique 13243` vs 人口 13258）：
+  - **48 条从未运行**（人口内）：#11303、#11339–11340、#11504–11515（索引置换造成的空洞）；#13270–13384 尾部 33 条（超出套件 max-index 13370 的位移尾部）——**含 #3016 清单的 `test_xui02_theme_scaling_bypass`（#13336）、`module_registry`（#13376）、`ci_gate_scripts`（#13378）**。
+  - **34 条标签泄漏**（人口外、按错位索引被执行）：`test_r28_t02_closed_loop`、`test_r29_t02_chains`、`test_python_agent_mvp`×10、`python_gui`×2、`visible_rows`、`test_whittaker_smooth` 等 7 条、`test_challenger_m3_*_harness`×2、`test_edit_roi_semantics`/`test_edit_index`、`launcher_parity_conformance`、`test_r29_t01_evaluation_bench`、`test_pi_p4_real_model`、`platform_tier_*`×6。
+  - 对 attempt-2 自报 14 条失败的影响：**`launcher_parity_conformance` 是泄漏测试**（人口外，标签属 SLOW），其失败不属 fast suite；其余 13 条均在人口内、在错位索引上真实运行并真实失败（日志名为实跑名），**结果有效**。
+  - chunk 42–55 虽错位，但该区间（new-index < 11303）人口内每条恰好执行一次、零泄漏 → 结果有效。
+
+### attempt-3（10:28 起，块级重跑 `--chunks 42-66`，非第二次全量）
+
+- 依据 #3016 先例（"块级重跑（脚本 `--chunks` resume 语义，非第二次全量）"）。新分块（13258 → 67 块）下 chunk 00–41 ↔ idx 8258 之前 ↔ 旧/新注册表逐条相同（位移起点 #8609 在其后）→ 保留 attempt-2 的 0–41 结果；**chunk 42–66 按稳定注册表重跑**，meta/log 覆盖。
+- 启动前核验：`pgrep -af "ctest|run_fast_suite|ninja|cmake --build"` → 无（exit 1）；load 1.80 / 16 核；RSS 21%。
+- **基线 = attempt-2[chunk 00–41] ⊕ attempt-3[chunk 42–66]**，两者注册表一致。
+- **结果**：`--chunks 42-66` → exit 1；聚合 **`TOTAL: 13258 / 13201 passed / 17 failed / 40 skipped / 0 not run`**（6541.6 s）；`categories: {"product-baseline": 17}`；`test_name_coverage` / `ctest_index_coverage` = True/True。
+- **采信前核验**（本 track 自写脚本，对全部 67 块）：meta 名单 vs 日志实名 **13258 条、0 错位、0 缺失**；never-ran = **0**；label-leak = **0**；状态计数 Passed 13200 / Skipped 40 / Failed 17（按名去重后 13257，注册表内有一个重名）。
+- 17 条失败清单、断言原文与分流 → BASELINE §2。
+
+### 对 R8（收尾全量）的硬约束（由本节取证导出）
+
+0. **套件运行期间不得 `git fetch` 后以新 origin/master 评估任何"对比 origin/master"的门禁**——#15 `r23_e_merge_registration_integrity` 以 `--base origin/master` 活引用比对，基线期间 #3002 合入使其报伪红；R8 前先 rebase 到当日 master。
+1. 启动前 `pgrep -af ctest` 必须为空，并**逐条核对 pid 的命令行**而非按名字猜测；
+2. 启动前先独占跑一次 `ctest -N -LE …` 作为预热，再跑第二次比对总数一致（证明注册表已稳定、无惰性重生成残余）；
+3. 运行期间零触碰：不跑任何 ctest、不改任何 `tests/`、`src/`、`scripts/`、`tools/` 文件（大量 source-pin 测试直接读源文件）；规划档案改动走 /tmp 中转；
+4. 结束后必须重做本节"核验方法"（meta 名单 vs 日志实名逐块比对 + never-ran/leak 两集为空）才采信自报数。
 
 ## 逐条复现（详见 BASELINE §3）
 
@@ -38,10 +79,19 @@
 
 | 级别 | 发现 | 归属 |
 | --- | --- | --- |
-| — | （Phase 0 暂无；基线全量后补录新红） | — |
+| P3 | `test_app_wave5_review2739_pins::wave5 #2725`：`data_doctor_dialog.cpp` 的 `QFile out( filePath );` 被 outputs-phase5 `3cd71d0665` 以 QSaveFile 替换，needle 过期 | outputs-phase5 owner |
+| P3 | `test_download_center_restore` ×2：`REQUIRE_FALSE( QFileInfo::exists(...) )` 在 `3cd71d0665` 后为真（产品与测试同 PR 改动） | outputs-phase5 owner |
+| P3 | `test_preflight::Dynamic estimates reflect actual working sets`：`est["basis"]` 为空串（本机无动态估计来源） | preflight owner（`5df691737a`） |
+| P3 | `D8 drift: derived sidecar fields match live descriptors`：`committed["capability"] != derived` | derived-data owner（`scripts/dev/check_derived_freshness.py`） |
+| P3 | `Exit path: GUI and MCP tails share the shutdown pair`：`countOf( je ) = 0`（钉 `src/app/main.cpp`） | app owner（`82e6254aaa`） |
+| P3 | `perf observatory verify: O6 baselines`：`scripts/bench/perf_observatory_verify.py` 被 `bfcdd5cb2a` 改写，needle 过期 | scripts owner |
+| P3 | `test_processing_swarm_w4_42::W4-42 geometric transforms`：`geometric_transform.cpp` 被 `1bc4588754` 改写，needle 过期 | processing owner |
+| P3 | `test_i18n_string_audit`：`band_tools.cpp` 23 条非 UI 中文串 > 文件上限 20（`73b8b3657d`） | processing/i18n owner |
+| 信息 | 基线套件运行在源码树留下未跟踪产物 `data/spectral/tools/__pycache__/`（某测试在 `data/` 下执行 Python；未被 .gitignore 覆盖）— 本 track 不入库 | 测试卫生 owner |
+| 信息 | `r23_e_merge_registration_integrity` 以活引用 `origin/master` 为基，基线期间 #3002 合入 → 伪红（HEAD 未变）；rebase 后复验 | — |
 
 ## 轮次表
 
 | 轮 | 条目 | 动作 | 验证 | 结果 |
 | --- | --- | --- | --- | --- |
-| P0 | — | 基线审计 + 复现 + 规划落盘 | 本表各命令 | 构建中 |
+| P0 | — | 基线审计 + 复现 + 规划落盘 + 基线全量（attempt-2⊕3） | 本表各命令 + FAST_SUITE 节 | 基线 17 failed（清单 7 条全在） |
