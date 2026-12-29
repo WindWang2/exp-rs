@@ -247,7 +247,12 @@ class PosixScannerOwnership(unittest.TestCase):
 
 
 class LocalGateAssertions(unittest.TestCase):
-    def test_model_lifecycle_without_locked_node_modules_is_not_executed(self):
+    def test_model_lifecycle_without_locked_node_modules_is_skipped_not_failed(self):
+        # Since the local-gate-green review round the gate RUNS the lifecycle
+        # test whenever the file exists; an unmet prerequisite is reported by
+        # the test's own "# SKIP reason=prerequisite-unmet" marker and the gate
+        # summarises it as "skipped" — never "not-executed" (that word is now
+        # reserved for the file-missing case) and never a failure.
         if not shutil.which("bash"):
             self.skipTest("bash unavailable")
         with tempfile.TemporaryDirectory() as tmp:
@@ -260,9 +265,13 @@ class LocalGateAssertions(unittest.TestCase):
             (root / "pi/test/basic.test.mjs").write_text("// fixture\n", encoding="utf-8")
             (root / "pi/product-runtime/test/model-runtime-lifecycle.test.mjs").write_text(
                 "// fixture\n", encoding="utf-8")
+            # Mirrors the shipped lifecycle test's unmet-prerequisite contract:
+            # marker line + exit 0.
             fake_node = root / "bin/node"
-            fake_node.write_text("#!/bin/sh\necho 'ℹ tests 1'\nexit 0\n",
-                                 encoding="utf-8")
+            fake_node.write_text(
+                "#!/bin/sh\n"
+                "echo '# SKIP reason=prerequisite-unmet var=SICNU_TEST_PI_NODE_MODULES'\n"
+                "echo 'ℹ tests 1'\nexit 0\n", encoding="utf-8")
             fake_node.chmod(0o755)
             env = dict(os.environ)
             env["PATH"] = str(root / "bin") + os.pathsep + env.get("PATH", "")
@@ -272,7 +281,11 @@ class LocalGateAssertions(unittest.TestCase):
                  "--skip", "configure,build,ctest,translations,words,github"],
                 cwd=root, env=env, capture_output=True, text=True, timeout=30)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            self.assertIn("model-runtime-lifecycle: not-executed", proc.stdout)
+            self.assertIn("model-runtime-lifecycle: skipped", proc.stdout)
+            # Not the file-missing wording, not a failure — both are the gate's
+            # current strings (scripts/local-gate.sh step 4).
+            self.assertNotIn("not-executed: model-runtime-lifecycle", proc.stdout)
+            self.assertNotIn("model-runtime-lifecycle: FAIL", proc.stdout)
 
     def test_github_zero_diff_fails_closed_without_origin_master(self):
         if not shutil.which("git") or not shutil.which("bash"):

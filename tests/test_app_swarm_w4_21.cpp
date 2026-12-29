@@ -978,13 +978,52 @@ TEST_CASE( "x-ag-01-p3-5: llm settings status colors come from design tokens", "
 {
     const QByteArray raw = sourceFile( "src/agent/llm_settings_dialog.cpp" );
     const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    const QByteArray tokensRaw = sourceFile( "src/app/design_tokens.h" );
+    const std::string tokens( tokensRaw.constData(), static_cast<size_t>( tokensRaw.size() ) );
     // Hardcoded hex status colors bypass the token system (no dark-theme
     // tracking), and the in-progress probe must not re-match translated text.
     REQUIRE( source.find( "#0284c7" ) == std::string::npos );
     REQUIRE( source.find( "#16a34a" ) == std::string::npos );
     REQUIRE( source.find( "#dc2626" ) == std::string::npos );
     REQUIRE( source.find( "#d97706" ) == std::string::npos );
-    REQUIRE( source.find( "statusOk( SicnuUi::Tokens::themeIsDark" ) != std::string::npos );
+    // #2993 moved the token lookup into file-local helpers to break the
+    // agent(L4) -> app_shell(L5) upward include. The contract survives as a
+    // two-sided pin: every helper's FULL dark/light ternary is pinned (a
+    // polarity swap or any recolor on the dialog side turns red), and every
+    // status token is pinned on its own NAMED line in design_tokens.h (a
+    // recolor on the token side turns red even when another token shares the
+    // same RGB — Dark::ok and Dark::accentHover do).
+    REQUIRE( source.find( "pal.color( QPalette::Window ).lightness() < 128" ) != std::string::npos );
+    requireSourceContains( "src/agent/llm_settings_dialog.cpp", {
+        "llmDialogThemeIsDark( w ) ? QColor( 0x4D, 0xA3, 0xE0 ) : QColor( 0x09, 0x69, 0xDA )",
+        "llmDialogThemeIsDark( w ) ? QColor( 0x3D, 0xCF, 0x6A ) : QColor( 0x1A, 0x7F, 0x37 )",
+        "llmDialogThemeIsDark( w ) ? QColor( 0xF0, 0x71, 0x67 ) : QColor( 0xC9, 0x37, 0x2C )",
+        "llmDialogThemeIsDark( w ) ? QColor( 0xE0, 0xA4, 0x58 ) : QColor( 0x8C, 0x5B, 0x00 )",
+        "llmStatusRunning( this )",
+        "llmStatusOk( this )",
+        "llmStatusError( this )",
+        "llmStatusWarn( this )",
+    } );
+    // Locate `QColor <name>` declared after `namespace <ns> {` and require the
+    // RGB on that same line (alignment-agnostic).
+    const auto tokenLineHas = [&]( const char *ns, const char *name, const char *rgb ) {
+        const std::string::size_type nsPos = tokens.find( std::string( "namespace " ) + ns + " {" );
+        REQUIRE( nsPos != std::string::npos );
+        const std::string::size_type declPos = tokens.find( std::string( "QColor " ) + name, nsPos );
+        REQUIRE( declPos != std::string::npos );
+        const std::string::size_type lineEnd = tokens.find( '\n', declPos );
+        const std::string line = tokens.substr( declPos, lineEnd - declPos );
+        INFO( ns << "::" << name );
+        REQUIRE( line.find( rgb ) != std::string::npos );
+    };
+    tokenLineHas( "Light", "ok", "0x1A, 0x7F, 0x37" );
+    tokenLineHas( "Light", "err", "0xC9, 0x37, 0x2C" );
+    tokenLineHas( "Light", "warn", "0x8C, 0x5B, 0x00" );
+    tokenLineHas( "Dark", "ok", "0x3D, 0xCF, 0x6A" );
+    tokenLineHas( "Dark", "err", "0xF0, 0x71, 0x67" );
+    tokenLineHas( "Dark", "warn", "0xE0, 0xA4, 0x58" );
+    tokenLineHas( "Dark", "mapSelect", "0x4D, 0xA3, 0xE0" );
+    REQUIRE( tokens.find( "dark ? Dark::mapSelect : QColor( 0x09, 0x69, 0xDA )" ) != std::string::npos );
     REQUIRE( source.find( "contains(tr(\"Testing\"))" ) == std::string::npos );
     REQUIRE( source.find( "m_testInFlight" ) != std::string::npos );
 }

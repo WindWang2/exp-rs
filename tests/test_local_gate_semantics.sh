@@ -48,6 +48,20 @@ trap 'rm -rf "$SBX"' EXIT
 mkdir -p "$SBX/scripts" "$SBX/.planning/run-history-cross-project-and-bridge-sync-202612"
 cp "$GATE" "$SBX/scripts/local-gate.sh"
 : > "$SBX/.planning/run-history-cross-project-and-bridge-sync-202612/clean.md"
+
+# The github step fail-closes when origin/master cannot be resolved (#2975,
+# since #2990): give the sandbox its own tiny git history whose origin/master
+# ref points at its HEAD, so the zero-diff assertion has something true to
+# compare. Hook and signing isolation keeps the fixture independent of host
+# git configuration (a global commit.gpgsign would otherwise fail the commit).
+mkdir -p "$SBX/.githooks"
+git -C "$SBX" init -q -b master
+git -C "$SBX" -c core.hooksPath="$SBX/.githooks" -c commit.gpgsign=false \
+    -c user.email=gate-fixture@example.invalid -c user.name="gate fixture" add -A
+git -C "$SBX" -c core.hooksPath="$SBX/.githooks" -c commit.gpgsign=false \
+    -c user.email=gate-fixture@example.invalid -c user.name="gate fixture" \
+    commit -qm "sandbox baseline"
+git -C "$SBX" update-ref refs/remotes/origin/master HEAD
 FULL_PATH="$(command -v node | sed "s|/node$||"):/usr/bin:/bin"
 STRIPPED_PATH="/usr/bin:/bin"
 
@@ -58,6 +72,8 @@ RC=$?
 check_exit "pass path exits 0" 0 eq "$RC"
 printf '%s\n' "$OUT" | grep -q "words: PASS" \
   && ok "pass path: words PASS" || bad "pass path: words not PASS"
+printf '%s\n' "$OUT" | grep -q "github: PASS" \
+  && ok "pass path: github PASS" || bad "pass path: github not PASS"
 
 # ═ 2. failure path: words hit → exit 1 ════════════════════════════════════
 printf '尽量 hit fixture\n' > "$SBX/.planning/run-history-cross-project-and-bridge-sync-202612/dirty.md"
@@ -84,12 +100,12 @@ RC=$?
 check_exit "--strict exits 1 on not-executed" 1 eq "$RC"
 
 # ═ 3c. translations: checker environment error (exit 2) → not-executed ════
-# find_lupdate honors $LUPDATE without an existence check, so the faithful
-# way to manufacture the checker's documented environment error is the
+# The checker's documented environment error is manufactured with the
 # "broken $LUPDATE wrapper" case its own run_lupdate callout names (#2179):
 # an executable that fails without writing the output .ts -> RuntimeError ->
-# exit 2. (A nonexistent $LUPDATE path instead escapes as FileNotFoundError
-# with exit 1 — an upstream checker defect, recorded out of scope.)
+# exit 2. (A nonexistent $LUPDATE path maps to the same exit 2 since the
+# checker gained an existence check; the wrapper stays to cover the
+# run-time failure path.)
 cat > "$SBX/broken-lupdate" <<'LUFIX'
 #!/bin/sh
 echo "broken wrapper" >&2
