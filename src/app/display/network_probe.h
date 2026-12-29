@@ -6,7 +6,7 @@
 #include <QMap>
 #include <QString>
 
-#include "data/internal/network_probe.h"
+#include "data/providers/data_source_probe.h"
 #include "remote_map_capabilities_parser.h"
 
 namespace sicnu::display

@@ -1083,3 +1083,7 @@ r6_dev.cmd
 !.planning/componentize-phase8-processing-shell-202612/
 .planning/componentize-phase8-processing-shell-202612/*
 !.planning/componentize-phase8-processing-shell-202612/*.md
+# arch-debt-layer2 track planning notes (markdown only; logs stay local).
+!.planning/arch-debt-layer2-wrappers-and-direction-202612/
+.planning/arch-debt-layer2-wrappers-and-direction-202612/*
+!.planning/arch-debt-layer2-wrappers-and-direction-202612/*.md

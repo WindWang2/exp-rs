@@ -1,7 +1,7 @@
 // sar_terrain_geometry.cpp — see sar_terrain_geometry.h for the geometry
 // contract and the documented full-range-Doppler refusal.
 
-#include "sar_terrain_geometry.h"
+#include "operators/algorithms/sar/sar_terrain_geometry.h"
 
 #include <algorithm>
 #include <cmath>

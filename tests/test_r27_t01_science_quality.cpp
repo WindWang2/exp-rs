@@ -26,16 +26,16 @@
 #include <string>
 #include <vector>
 
-#include "processing/algorithms/atmospheric_correction.h"
-#include "processing/algorithms/change_detection.h"
+#include "operators/algorithms/atmospheric_correction.h"
+#include "operators/algorithms/change_detection.h"
 #include "processing/algorithms/glcm_texture.h"
-#include "processing/algorithms/image_enhancement_streaming.h"
-#include "processing/algorithms/image_fusion.h"
-#include "processing/algorithms/radiometric_calibration.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/algorithms/satellite_products.h"
-#include "processing/algorithms/terrain_analysis.h"
-#include "processing/algorithms/terrain_flow.h"
+#include "operators/algorithms/image_enhancement_streaming.h"
+#include "operators/algorithms/image_fusion.h"
+#include "operators/algorithms/radiometric_calibration.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/satellite_products.h"
+#include "operators/algorithms/terrain_analysis.h"
+#include "operators/algorithms/terrain_flow.h"
 
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator.h"

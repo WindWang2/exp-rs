@@ -1,7 +1,7 @@
 // src/app/widgets/band_role_combo.cpp — shared semantic band-role selector
 #include "band_role_combo.h"
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QDebug>
 #include <QString>

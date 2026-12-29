@@ -3,10 +3,10 @@
 
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/temporal/temporal_irregular.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/temporal/temporal_irregular.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "operators/framework/rs_operator_context.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 
 #include <algorithm>
 #include "operators/framework/rs_operator_error.h"

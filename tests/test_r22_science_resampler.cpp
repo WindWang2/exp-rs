@@ -7,7 +7,7 @@
 // RED provenance: the upsample/edge cases below failed on master@911e0b17
 // (see .planning/r22-science/RED_GREEN.md).
 
-#include "processing/algorithms/resampler.h"
+#include "operators/algorithms/resampler.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

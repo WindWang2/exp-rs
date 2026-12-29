@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "processing/algorithms/band_math.h"
+#include "operators/algorithms/band_math.h"
 
 #include <vector>
 #define _USE_MATH_DEFINES
@@ -481,7 +481,7 @@ TEST_CASE("BandMath evaluates complex threshold mask", "[bandmath][cond]")
 
 // --- File-level processing (dialog async pipeline) ---
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include <QTemporaryDir>
 #include <QFile>
 #include <gdal.h>

@@ -1,6 +1,6 @@
 // src/processing/algorithms/solar_geometry.cpp — see solar_geometry.h for the
 // formula set, accuracy notes and the fail-closed contract.
-#include "solar_geometry.h"
+#include "operators/algorithms/solar_geometry.h"
 
 #include <QDate>
 

@@ -25,7 +25,7 @@
 #include "jobs/job_engine.h"
 #include "operators/framework/rs_operator_context.h"
 #include "processing/framework/task_center.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "workflow/workflow_definition.h"
 
 using namespace sicnu::cli;

@@ -1,7 +1,7 @@
 // tests/test_post_classification_kernel.cpp — TDD for the transition matrix
 #include <catch2/catch_test_macros.hpp>
 
-#include "processing/algorithms/post_classification.h"
+#include "operators/algorithms/post_classification.h"
 
 #include <vector>
 

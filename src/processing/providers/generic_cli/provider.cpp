@@ -12,7 +12,7 @@
 #include <QIcon>
 #include <qgsmessagelog.h>
 
-#include "framework/runtime_paths.h"
+#include "operators/framework/runtime_paths.h"
 
 GenericCliProvider::GenericCliProvider(const QString &configDir)
     : m_configDir(configDir)

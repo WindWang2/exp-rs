@@ -9,10 +9,10 @@
 #include "operators/framework/rs_schema.h"
 #include "data/raster_grid_compat.h"
 #include "geospatial/util/atomic_fs.h"
-#include "processing/features/feature_cube.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/features/feature_cube.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "geospatial/util/atomic_fs.h"
-#include "processing/gdal/gdal_window_read.h"
+#include "data/raster/gdal_window_read.h"
 
 #include <gdal.h>
 

@@ -4,13 +4,13 @@
 #include "rs_apply_mask_operator.h"
 
 #include "data/raster_grid_compat.h"
-#include "processing/algorithms/satellite_products.h"
+#include "operators/algorithms/satellite_products.h"
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_grid_compat.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_grid_compat.h"
 #include "rs_partial_output_guard.h"
 
 #include <QString>

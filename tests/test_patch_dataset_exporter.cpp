@@ -3,7 +3,7 @@
 
 #include "dataset/patch_generator.h"
 #include "processing/algorithms/patch_dataset_exporter.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QDir>
 #include <QFile>

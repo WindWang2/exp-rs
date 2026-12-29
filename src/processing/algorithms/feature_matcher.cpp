@@ -1,7 +1,7 @@
 // feature_matcher.cpp — D14 Package D implementation (ADR 0159).
 #include "processing/algorithms/feature_matcher.h"
 
-#include "processing/algorithms/portable_random.h"
+#include "platform/portable_random.h"
 
 #include "processing/algorithms/detail/linalg.hpp"
 

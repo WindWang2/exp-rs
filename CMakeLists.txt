@@ -876,10 +876,10 @@ add_subdirectory(src/teaching_admin)
 add_subdirectory(src/experiment/debugger)
 # Unified Scientific Verifier Slice A (#1191, ADR 0172): the one verification
 # truth — status lattice, versioned spec/report serde, sha256. Qt-free leaf;
-# the verifier authority: the ADR 0172 provider adapters in src/verify_adapters
-# (below) compile against these headers, while the parallel core in
-# src/verification is included by no production TU (split notice there).
-add_subdirectory(src/verify)
+# since arch-debt-layer2 the single verification core is src/verification
+# (below) and the former src/verify forwarding layer + sicnu_verifier compat
+# alias are gone: the ADR 0172 provider adapters in src/verify_adapters
+# (below) compile and link against sicnu_verification directly.
 # RS14-03 Scientific Repair Planner (ADR 0174): explicit, auditable,
 # rejectable repair candidate plans over preflight findings. Qt-free leaf.
 add_subdirectory(src/repair_planner)
@@ -993,14 +993,14 @@ add_subdirectory(src/agentbench)
 # Agent Operations & Recovery Control Center (compose authorities only).
 add_subdirectory(src/agent_ops)
 # RS14-10 parallel verifier core (#1601): ADR 0172's decision text names this
-# directory, but the verifier authority is src/verify above — the hardening
-# recon records src/verify as the master authority and this as the old
-# parallel implementation. Three-valued verification of declared expectations.
+# directory; since arch-debt-layer2 removed the src/verify forwarding layer
+# and its compat alias, this is the single compiled verification core (the
+# former split notice is retired). Three-valued verification of declared
+# expectations.
 # Qt-free and QGIS-free by design, so it stays usable headless; must follow
 # src/contracts (packs_builtin reads the registry) and src/geospatial (the
-# module compiles in the repo's single sha256 TU). No production includer —
-# the only linkers are the test_verifier_* lanes in tests/CMakeLists.txt — so
-# it is wired for that suite alone.
+# module compiles in the repo's single sha256 TU). Production consumers reach
+# it through sicnu_verify_adapters (below).
 add_subdirectory(src/verification)
 # Read-only operator registry adapter for the help layer (CLI/GUI/tests).
 # Must follow src/operators: the adapters link the sicnu_operators target.

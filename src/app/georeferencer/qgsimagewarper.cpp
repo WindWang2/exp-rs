@@ -16,7 +16,7 @@
 #include "qgsimagewarper.h"
 
 #include "core/sicnu_logging.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <cmath>
 #include <limits>

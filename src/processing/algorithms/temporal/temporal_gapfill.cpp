@@ -1,5 +1,5 @@
 // temporal_gapfill.cpp — see temporal_gapfill.h
-#include "temporal_gapfill.h"
+#include "operators/algorithms/temporal/temporal_gapfill.h"
 
 #include <cmath>
 #include <limits>

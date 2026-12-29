@@ -7,12 +7,12 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/nodata_utils.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/algorithms/sar/sar_terrain.h"
-#include "processing/algorithms/sar/sar_terrain_geometry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "data/raster/nodata_utils.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/sar/sar_terrain.h"
+#include "operators/algorithms/sar/sar_terrain_geometry.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <QString>
 

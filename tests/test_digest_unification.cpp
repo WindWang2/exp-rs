@@ -19,15 +19,12 @@
 #include "platform/digest.h"
 
 // Legacy entry points (inline wrappers or direct sicnu::digest call sites).
-#include "faultlab/util/sha256.h"
-#include "grader/grader_sha256.h"
-#include "lab/sha256.h"
 #include "operators/framework/artifact_digest.h"
 #include "planner/sha256_util.h"
 #include "preflight/sha256.h"
 #include "processing/framework/output_crypto.h"
 #include "repair_planner/repair_sha256.h"
-#include "verify/verify_sha256.h"
+#include "verification/verify_sha256.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -155,10 +152,6 @@ TEST_CASE( "digest: every legacy entry point agrees with the authority", "[diges
     const std::string input = bytesOfLength( n );
     const std::string expected = sicnu::digest::sha256Hex( input );
     CAPTURE( n, expected );
-    REQUIRE( sicnu::faultlab::sha256Hex( input ) == expected );
-    REQUIRE( sicnu::faultlab::sha256Hex( input.data(), input.size() ) == expected );
-    REQUIRE( sicnu::grader::sha256Hex( input ) == expected );
-    REQUIRE( sicnu::lab::sha256Hex( std::string_view{ input } ) == expected );
     REQUIRE( sicnu::planner::sha256Hex( input ) == expected );
     REQUIRE( sicnu::preflight::sha256Hex( input ) == expected );
     REQUIRE( sicnu::repair::sha256Hex( input ) == expected );

@@ -385,8 +385,8 @@ TEST_CASE( "fault matrix: checkpoint publish (rename) failure keeps the old "
 // instead of reporting success with a truncated file (#617/#703 contract).
 // ---------------------------------------------------------------------------
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/algorithms/atmospheric_correction.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "operators/algorithms/atmospheric_correction.h"
 
 namespace
 {

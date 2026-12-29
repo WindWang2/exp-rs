@@ -1,8 +1,8 @@
 // spectral_tcimf.cpp — see spectral_tcimf.h for contracts.
 
-#include "spectral_tcimf.h"
+#include "operators/algorithms/spectral_tcimf.h"
 
-#include "processing/algorithms/primitives/dense_linalg.h"
+#include "operators/algorithms/primitives/dense_linalg.h"
 
 #include <algorithm>
 #include <cmath>

@@ -3,7 +3,7 @@
 #include "processing/framework/algorithm_engine.h"
 #include "processing/framework/python_processing_provider_adapter.h"
 #include "processing/framework/atomic_algorithm_registry.h"
-#include "processing/tools/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 
 #include <QTemporaryDir>
 #include <QSettings>

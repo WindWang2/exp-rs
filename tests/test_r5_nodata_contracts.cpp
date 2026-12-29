@@ -44,11 +44,11 @@
 #include <complex>
 #include <vector>
 
-#include "processing/algorithms/image_enhancement_streaming.h"
+#include "operators/algorithms/image_enhancement_streaming.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 using namespace r4fixtures;
 

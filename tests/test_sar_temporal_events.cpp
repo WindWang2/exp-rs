@@ -14,8 +14,8 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/sar/sar_temporal.h"
-#include "processing/algorithms/sar/sar_temporal_events.h"
+#include "operators/algorithms/sar/sar_temporal.h"
+#include "operators/algorithms/sar/sar_temporal_events.h"
 
 using namespace sicnu::sar;
 using Catch::Approx;

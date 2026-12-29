@@ -1,5 +1,5 @@
 // src/processing/algorithms/spectral_table.cpp — typed spectral table artifact
-#include "spectral_table.h"
+#include "operators/algorithms/spectral_table.h"
 
 #include <QCryptographicHash>
 #include <QFile>

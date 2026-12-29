@@ -1,9 +1,9 @@
 // src/processing/algorithms/brdf_normalization.cpp — see
 // brdf_normalization.h for the kernel forms, weight contract and validity
 // conditions; formulas per Lucht et al. 2000 (MODIS BRDF/Albedo ATBD).
-#include "brdf_normalization.h"
+#include "operators/algorithms/brdf_normalization.h"
 
-#include "solar_geometry.h"
+#include "operators/algorithms/solar_geometry.h"
 
 #include <algorithm>
 #include <cmath>

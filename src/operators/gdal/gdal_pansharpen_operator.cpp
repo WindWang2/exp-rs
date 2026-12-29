@@ -6,7 +6,7 @@
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
-#include "processing/tools/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 
 #include "geospatial/util/atomic_fs.h"
 

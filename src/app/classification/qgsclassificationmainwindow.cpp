@@ -1,7 +1,7 @@
 #include "qgsclassificationmainwindow.h"
 #include "dialogs/dialog_help_catalog.h"
 
-#include "processing/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "processing/framework/task_center.h"
 #include "core/sicnu_logging.h"
 #include "rs_accuracy_dialog.h"
@@ -132,7 +132,7 @@
 
 #include <opencv2/ml.hpp>
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal_priv.h>
 

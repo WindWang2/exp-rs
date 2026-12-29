@@ -3,7 +3,7 @@
 #include "../asset_types.h"
 #include "../data_asset.h"
 #include "../data_result.h"
-#include "../internal/network_probe.h"
+#include "data_source_probe.h"
 #include "../internal/source_provider.h"
 #include "../source_descriptor.h"
 

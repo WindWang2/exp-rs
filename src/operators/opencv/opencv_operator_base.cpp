@@ -7,7 +7,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include "geospatial/util/atomic_fs.h"
 

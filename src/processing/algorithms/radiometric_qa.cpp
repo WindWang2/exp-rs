@@ -1,6 +1,6 @@
 // src/processing/algorithms/radiometric_qa.cpp — see radiometric_qa.h for
 // the flag-word contract and propagation semantics.
-#include "radiometric_qa.h"
+#include "operators/algorithms/radiometric_qa.h"
 
 #include <bit>
 #include <cmath>

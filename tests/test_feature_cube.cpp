@@ -18,8 +18,8 @@
 #include <string>
 #include <vector>
 
-#include "processing/features/feature_cube.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/features/feature_cube.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using Catch::Approx;
 using namespace sicnu::features;

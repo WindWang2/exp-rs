@@ -25,8 +25,8 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/sar/sar_geocoding.h"
-#include "processing/algorithms/sar/sar_orbit.h"
+#include "operators/algorithms/sar/sar_geocoding.h"
+#include "operators/algorithms/sar/sar_orbit.h"
 
 using namespace sicnu::sar;
 using Catch::Approx;

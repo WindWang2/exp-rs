@@ -18,8 +18,8 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-#include "processing/algorithms/radiometric_calibration.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/radiometric_calibration.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 RadiometricCalibrationDialog::RadiometricCalibrationDialog( QWidget *parent )
   : RasterProcessingDialogBase( parent )

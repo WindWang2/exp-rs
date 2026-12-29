@@ -1,7 +1,7 @@
 // src/processing/algorithms/endmember_extraction.cpp — PPI endmember extraction
-#include "endmember_extraction.h"
+#include "operators/algorithms/endmember_extraction.h"
 
-#include "processing/algorithms/portable_random.h"
+#include "platform/portable_random.h"
 
 #include <algorithm>
 #include <cmath>

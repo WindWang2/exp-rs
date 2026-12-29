@@ -34,7 +34,7 @@
 #include "processing/framework/provider_algorithm_adapter.h"
 #include "processing/framework/output_committer.h"
 #include "processing/framework/task_center.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "operators/framework/rs_operator_registry.h"
 #include "agent/interaction_tool_registry.h"
 #include <qgsapplication.h>

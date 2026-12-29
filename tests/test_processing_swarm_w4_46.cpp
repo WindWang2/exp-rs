@@ -3,7 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "processing/framework/execution_id.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "processing/framework/schema_validator.h"
 
 #include <QFile>

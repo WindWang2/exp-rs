@@ -5,14 +5,14 @@
 // Every expectation below is hand-derivable from the contract comments in
 // the corresponding primitive header (see derivation notes per case).
 
-#include "processing/algorithms/change_detection.h"
-#include "processing/algorithms/primitives/dense_linalg.h"
-#include "processing/algorithms/primitives/connected_components.h"
-#include "processing/algorithms/primitives/distance_transform.h"
-#include "processing/algorithms/primitives/morphology.h"
+#include "operators/algorithms/change_detection.h"
+#include "operators/algorithms/primitives/dense_linalg.h"
+#include "operators/algorithms/primitives/connected_components.h"
+#include "operators/algorithms/primitives/distance_transform.h"
+#include "operators/algorithms/primitives/morphology.h"
 #include "processing/algorithms/primitives/percentile.h"
 #include "processing/algorithms/primitives/raster_histogram.h"
-#include "processing/algorithms/primitives/window.h"
+#include "operators/algorithms/primitives/window.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

@@ -2,9 +2,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/change_detection.h"
-#include "processing/algorithms/math_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/change_detection.h"
+#include "data/raster/math_utils.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "operators/rs/rs_spectral_index_operator.h"
 #include "operators/rs/rs_change_primitives.h"
 #include "operators/rs/rs_change_detection_operator.h"

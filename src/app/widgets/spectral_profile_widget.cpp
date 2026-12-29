@@ -1,7 +1,7 @@
 // src/app/widgets/spectral_profile_widget.cpp
 #include "spectral_profile_widget.h"
 #include "core/sicnu_logging.h"
-#include "processing/algorithms/spectral_classification.h"
+#include "operators/algorithms/spectral_classification.h"
 
 #include <raster/qgsrasterlayer.h>
 #include <raster/qgsrasterdataprovider.h>

@@ -8,7 +8,7 @@
 # engine's exclusive role) and they must never become a second verifier.
 # Two libraries so consumers that need no GDAL can stay light:
 #
-#   sicnu_verify_adapters       — pure C++20 + jsoncpp + sicnu_verifier
+#   sicnu_verify_adapters       — pure C++20 + jsoncpp + sicnu_verification
 #   sicnu_verify_adapters_gdal  — adds the grid probe over Sicnu::Geospatial
 #
 # Phase 7 split: partitions the 6 TUs into 3 OBJECT sub-targets
@@ -25,17 +25,16 @@ function(_sicnu_verify_adapters_configure_base target_name)
         # libsicnu_agent.so (SHARED) — PIC like the verifier leaf.
         POSITION_INDEPENDENT_CODE ON
     )
-    # jsoncpp arrives transitively through sicnu_verifier's PUBLIC link (the
-    # compat target forwards to sicnu_verification); the adapter layer links the
-    # core, never around it.
-    target_link_libraries( ${target_name} PUBLIC sicnu_verifier )
+    # jsoncpp arrives transitively through sicnu_verification's PUBLIC link; the
+    # adapter layer links the core, never around it.
+    target_link_libraries( ${target_name} PUBLIC sicnu_verification )
 
     get_target_property( SICNU_VERIFY_ADAPTERS_LINK_LIBRARIES ${target_name} LINK_LIBRARIES )
-    set( SICNU_VERIFY_ADAPTERS_ALLOWED_LINKS jsoncpp jsoncpp_lib sicnu_verifier )
+    set( SICNU_VERIFY_ADAPTERS_ALLOWED_LINKS jsoncpp jsoncpp_lib sicnu_verification )
     foreach( SICNU_VERIFY_ADAPTERS_LINK IN LISTS SICNU_VERIFY_ADAPTERS_LINK_LIBRARIES )
         if ( NOT SICNU_VERIFY_ADAPTERS_LINK IN_LIST SICNU_VERIFY_ADAPTERS_ALLOWED_LINKS )
             message( FATAL_ERROR
-                "${target_name} must link jsoncpp + sicnu_verifier only — found '${SICNU_VERIFY_ADAPTERS_LINK}'" )
+                "${target_name} must link jsoncpp + sicnu_verification only — found '${SICNU_VERIFY_ADAPTERS_LINK}'" )
         endif()
     endforeach()
 endfunction()

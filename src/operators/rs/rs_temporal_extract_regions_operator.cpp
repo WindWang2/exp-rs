@@ -7,9 +7,9 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "operators/rs/rs_temporal_collection_input.h"
-#include "processing/algorithms/temporal/temporal_region_table.h"
-#include "processing/algorithms/temporal/temporal_stream.h"
-#include "processing/framework/resource_estimation.h"
+#include "operators/algorithms/temporal/temporal_region_table.h"
+#include "operators/algorithms/temporal/temporal_stream.h"
+#include "operators/framework/resource_estimation.h"
 
 #include <QFile>
 #include <QTextStream>

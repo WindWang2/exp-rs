@@ -9,10 +9,10 @@
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/rs/rs_spectral_index_operator.h"
 #include "operators/rs/rs_change_streaming.h"
-#include "processing/algorithms/math_utils.h"
-#include "processing/algorithms/spectral_indices.h"
+#include "data/raster/math_utils.h"
+#include "operators/algorithms/spectral_indices.h"
 #include "processing/framework/output_committer.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "data/data_manager.h"
 #include "raster_bit_compare.h"
 

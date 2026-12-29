@@ -1,12 +1,12 @@
 // src/processing/algorithms/sar/sar_complex.cpp — complex raster contract
 // implementation. See sar_complex.h for the domain/identity contract.
-#include "sar_complex.h"
+#include "operators/algorithms/sar/sar_complex.h"
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 
-#include "processing/gdal/gdal_multiband_block_stream.h" // GdalStreamingOutput
+#include "data/raster/gdal_multiband_block_stream.h" // GdalStreamingOutput
 
 #include <gdal.h>
 

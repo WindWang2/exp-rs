@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "app/widgets/spectral_workbench_panel.h"
-#include "processing/algorithms/spectral_table.h"
+#include "operators/algorithms/spectral_table.h"
 
 using Catch::Approx;
 

@@ -8,10 +8,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "processing/algorithms/registration/multimodal_matcher.h"
+#include "operators/algorithms/registration/multimodal_matcher.h"
 #include "processing/algorithms/registration/model_selector.h"
-#include "processing/algorithms/registration/registration_quality.h"
-#include "processing/algorithms/geometric_transform.h"
+#include "operators/algorithms/registration/registration_quality.h"
+#include "operators/algorithms/geometric_transform.h"
 #include "registration_test_helpers.h"
 
 #include <QFile>

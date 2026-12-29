@@ -16,8 +16,8 @@
 #include <QFileInfo>
 #include <QMap>
 
-#include "processing/algorithms/radiometric_calibration.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/radiometric_calibration.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 AtmosphericDialog::AtmosphericDialog( QWidget *parent )
   : RasterProcessingDialogBase( parent )

@@ -2,7 +2,7 @@
 #include "canonical_json.h"
 #include <atomic>
 
-#include "sha256.h"
+#include "platform/digest.h"
 
 #include <cmath>
 #include <cstdio>
@@ -73,7 +73,7 @@ void appendEscaped( std::string &out, const std::string &text )
 
 /// Per-thread numeric-locale pin held for the duration of one canonical
 /// walk. Mirrors the verifier's guard (src/verification/verify_locale.cpp):
-/// faultlab is a jsoncpp-only leaf and must not grow a sicnu_verifier link
+/// faultlab is a jsoncpp-only leaf and must not grow a sicnu_verification link
 /// for the guard, so the pattern is kept here. Without the pin,
 /// appendDouble's snprintf("%.17g") follows the calling thread's
 /// LC_NUMERIC — a comma-decimal locale would emit "0,5" and digests would
@@ -344,7 +344,7 @@ bool trySha256HexOf( const Json::Value &value, std::string &out, std::string &er
     {
         return false;
     }
-    out = sha256Hex( canonicalText );
+    out = sicnu::digest::sha256Hex( canonicalText );
     return true;
 }
 

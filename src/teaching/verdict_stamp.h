@@ -9,7 +9,7 @@
 //
 // The stamp is a content fingerprint of the artifact, taken by the
 // session save authority when a verdict is recorded, and re-derived on
-// load. It is NOT a trust root (same discipline as lab/sha256.h): it
+// load. It is NOT a trust root (same discipline as platform/digest.h): it
 // detects drift and tampering against a file the student controls, where
 // the alternative is detecting nothing at all. Two bounds to know:
 // (1) an attacker who can EDIT BOTH the session file and the artifact can

@@ -39,7 +39,7 @@
 
 #include "app/dialogs/orthorectification_dialog.h"
 #include "app/widgets/rs_scan_pool.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 namespace
 {

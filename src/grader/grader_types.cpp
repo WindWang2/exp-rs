@@ -3,7 +3,7 @@
 #include "grader/grader_types.h"
 
 #include "grader/grader_json.h"
-#include "grader/grader_sha256.h"
+#include "platform/digest.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1733,7 +1733,7 @@ Json::Value GradeReport::toJson() const
         // numbers) gets NO digest — an unverifiable report must not
         // masquerade as digest-sealed with a sha256 of the empty string.
         // verifyDigest() and fromJson() consumers refuse empty digests.
-        doc["digest"] = body.has_value() ? sha256Hex( *body ) : std::string{};
+        doc["digest"] = body.has_value() ? sicnu::digest::sha256Hex( *body ) : std::string{};
     }
     return doc;
 }
@@ -2005,7 +2005,7 @@ bool GradeReport::verifyDigest( GraderError &error ) const
         error = makeError( GraderErrorCode::SchemaShapeInvalid, "report body cannot be canonicalized", "digest" );
         return false;
     }
-    const std::string computed = sha256Hex( *body );
+    const std::string computed = sicnu::digest::sha256Hex( *body );
     if ( computed != digest ) {
         error = makeError( GraderErrorCode::SchemaShapeInvalid,
                            "report digest mismatch: body was modified after grading (expected " + digest + ", computed " +

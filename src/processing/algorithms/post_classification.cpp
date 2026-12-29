@@ -1,5 +1,5 @@
 // src/processing/algorithms/post_classification.cpp — thematic transition matrix
-#include "post_classification.h"
+#include "operators/algorithms/post_classification.h"
 
 namespace TransitionMatrix
 {

@@ -9,8 +9,8 @@
 #include "processing/framework/python_processing_provider_adapter.h"
 #include "processing/framework/algorithm_engine.h"
 #include "processing/framework/atomic_algorithm_registry.h"
-#include "processing/framework/json_params_converter.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/framework/json_params_converter.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 

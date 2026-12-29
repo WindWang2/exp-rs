@@ -3,10 +3,10 @@
 
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_error.h"
-#include "processing/algorithms/spectral_library.h"
-#include "processing/algorithms/spectral_resampling.h"
-#include "processing/algorithms/spectral_table.h"
-#include "processing/algorithms/spectral_wavelength.h"
+#include "operators/algorithms/spectral_library.h"
+#include "operators/algorithms/spectral_resampling.h"
+#include "operators/algorithms/spectral_table.h"
+#include "operators/algorithms/spectral_wavelength.h"
 
 #include <QFile>
 #include <QJsonDocument>

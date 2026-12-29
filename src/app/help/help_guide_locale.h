@@ -17,7 +17,7 @@
 #pragma once
 
 #include "application_language.h"
-#include "processing/framework/runtime_paths.h"
+#include "operators/framework/runtime_paths.h"
 
 #include <QCoreApplication>
 #include <QDir>

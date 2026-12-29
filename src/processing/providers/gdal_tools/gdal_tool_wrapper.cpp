@@ -1,7 +1,7 @@
 // src/processing/providers/gdal_tools/gdal_tool_wrapper.cpp
 #include "core/sicnu_url_redaction.h"
 #include "gdal_tool_wrapper.h"
-#include "tools/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 
 #include "core/sicnu_logging.h"
 #include "geospatial/util/atomic_fs.h"

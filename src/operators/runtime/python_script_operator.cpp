@@ -3,7 +3,7 @@
 #include "python_managed_site_path.h"
 #include "exprs/external_process.h"
 #include "exprs/path_policy.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QCryptographicHash>
 #include <QDir>

@@ -85,9 +85,10 @@ if ( _SICNU_CONTRACTS_JSONCPP_INCLUDE_DIRS )
 endif()
 target_link_libraries( sicnu_contracts PUBLIC ${_SICNU_CONTRACTS_JSONCPP_TARGET} )
 
-# Standalone inventory generator CLI (kept unchanged)
-add_executable( contract_inventory tool/contract_inventory_main.cpp )
-target_link_libraries( contract_inventory PRIVATE
-    sicnu_contracts
-    sicnu_operators
-)
+# The contract snapshot tool (contract_inventory) moved to the cli module in
+# arch-debt-layer2: it composes the contracts graph with the live operator
+# registry, an upward include contracts must not carry (see
+# src/cli/contract_inventory_main.cpp).
+# scientific_contracts.{h,cpp} (Qt-typed numeric-domain vocabulary) likewise
+# did NOT move here: this module is deliberately Qt-free; the vocabulary
+# landed in src/data (see D-011 amendments).

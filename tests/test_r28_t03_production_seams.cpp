@@ -32,7 +32,7 @@
 #include "operators/framework/rs_operator_registry.h"
 
 #include "jobs/job_engine.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "workflow/workflow_run_coordinator.h"
 
 #if defined( __GLIBC__ )

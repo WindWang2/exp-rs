@@ -27,9 +27,9 @@
 #include "agent/data_platform_tools.h"
 #include "agent/harness/capability_knowledge.h"
 #include "data/data_manager.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
-#include "processing/algorithms/temporal/temporal_time.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_time.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 
 #include <algorithm>
 #include <optional>

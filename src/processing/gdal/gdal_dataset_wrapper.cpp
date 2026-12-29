@@ -1,5 +1,5 @@
 // src/processing/gdal/gdal_dataset_wrapper.cpp — GDAL C API wrapper
-#include "gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 #include <cpl_error.h>

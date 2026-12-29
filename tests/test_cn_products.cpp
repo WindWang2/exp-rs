@@ -29,8 +29,8 @@
 #include "operators/rs/rs_hj_import_operator.h"
 #include "operators/rs/rs_zy3_import_operator.h"
 #include "data/band_role.h"
-#include "processing/algorithms/satellite_products.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/satellite_products.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #ifdef SICNU_HAS_OPENCV
 #include "operators/rs/rs_supervised_classification_operator.h"

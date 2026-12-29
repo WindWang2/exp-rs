@@ -17,9 +17,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
-#include "processing/algorithms/fusion_quality_report.h"
-#include "processing/algorithms/satellite_products.h"
-#include "processing/algorithms/terrain_landform.h"
+#include "operators/algorithms/fusion_quality_report.h"
+#include "operators/algorithms/satellite_products.h"
+#include "operators/algorithms/terrain_landform.h"
 
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"

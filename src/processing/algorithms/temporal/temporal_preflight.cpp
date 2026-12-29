@@ -1,12 +1,12 @@
 // src/processing/algorithms/temporal/temporal_preflight.cpp
-#include "temporal_preflight.h"
+#include "operators/algorithms/temporal/temporal_preflight.h"
 
 #include "data/raster_grid_compat.h"
-#include "processing/algorithms/satellite_products.h"
+#include "operators/algorithms/satellite_products.h"
 #include "processing/algorithms/temporal/spatiotemporal_contracts.h"
-#include "processing/algorithms/temporal/temporal_band_roles.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_grid_compat.h"
+#include "operators/algorithms/temporal/temporal_band_roles.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_grid_compat.h"
 
 #include <gdal.h>
 

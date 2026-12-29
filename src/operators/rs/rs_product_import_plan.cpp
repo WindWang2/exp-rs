@@ -6,7 +6,7 @@
 
 #include "rs_cn_import_operator.h"
 #include "platform/digest.h"
-#include "processing/algorithms/satellite_products.h"
+#include "operators/algorithms/satellite_products.h"
 
 #include <QDir>
 #include <QFile>

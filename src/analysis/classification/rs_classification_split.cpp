@@ -2,7 +2,7 @@
 
 #include "rs_classification_split.h"
 
-#include "processing/algorithms/portable_random.h"
+#include "platform/portable_random.h"
 
 #include <algorithm>
 #include <map>

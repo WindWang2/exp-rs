@@ -1,10 +1,10 @@
 // src/processing/algorithms/band_math.cpp — Band math expression engine
-#include "band_math.h"
-#include "band_math_ast.h"
-#include "band_math_simd.h"
+#include "operators/algorithms/band_math.h"
+#include "operators/algorithms/band_math_ast.h"
+#include "operators/algorithms/band_math_simd.h"
 #include "core/sicnu_logging.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 #include "processing/gdal/staged_raster_output.h"
 
 #include <algorithm>

@@ -11,11 +11,11 @@
 // added in the GREEN step together with the fix; this file's legacy-API
 // cases alone constitute the runtime RED evidence.
 
-#include "processing/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

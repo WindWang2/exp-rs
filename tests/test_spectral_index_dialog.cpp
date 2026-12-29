@@ -19,7 +19,7 @@
 #include <gdal.h>
 
 #include "app/dialogs/spectral_index_dialog.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 namespace
 {

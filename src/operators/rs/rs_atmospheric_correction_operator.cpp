@@ -7,10 +7,11 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/atmospheric_correction.h"
-#include "processing/algorithms/radiometric_calibration.h"
-#include "processing/algorithms/satellite_products.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/atmospheric_correction.h"
+#include "operators/algorithms/radiometric_calibration.h"
+#include "operators/algorithms/satellite_products.h"
+#include "operators/framework/resource_estimation.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QString>
 #include <QMap>

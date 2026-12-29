@@ -364,3 +364,12 @@ set_target_properties(sicnu_worker PROPERTIES
 install(TARGETS sicnu_worker
     RUNTIME DESTINATION bin
 )
+
+# Contract snapshot regeneration/verification tool (moved from src/contracts
+# in arch-debt-layer2: it composes the contracts graph with the live operator
+# registry — a composition the L0 contracts leaf must not include upward).
+add_executable( contract_inventory contract_inventory_main.cpp )
+target_link_libraries( contract_inventory PRIVATE
+    sicnu_contracts
+    sicnu_operators
+)

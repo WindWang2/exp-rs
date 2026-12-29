@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/terrain_analysis.h"
+#include "operators/algorithms/terrain_analysis.h"
 
 #include <cmath>
 #include <vector>

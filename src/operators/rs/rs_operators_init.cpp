@@ -109,7 +109,7 @@
 #include "rs_register_images_operator.h"
 #include "rs_stack_register_operator.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/framework/atomic_algorithm_registry.h"
+#include "operators/framework/rs_atomic_provider.h"
 
 #ifdef SICNU_HAS_OPENCV
 #include "rs_kmeans_operator.h"
@@ -489,19 +489,21 @@ void installRsOperatorProvider() {
   // instance() call it simply RUNS the call_once chain (constructing the
   // registry); what must never happen is calling instance() from INSIDE
   // that chain, which would re-enter the same call_once and deadlock
-  // (#707). Capture the registry by reference: the provider callback runs
-  // from AtomicAlgorithmRegistry::initialize()/reset().
+  // (#707). arch-debt-layer2: the provider now enumerates RSOperators and
+  // the processing-side registry does the adapter wrapping — the operator
+  // layer no longer names processing types here. Storage only: the
+  // registry pulls the enumerator at initialize()/reset().
   auto *rsRegistry = &RSOperatorRegistry::instance();
-  sicnu::processing::AtomicAlgorithmRegistry::setRsOperatorProvider([rsRegistry](sicnu::processing::AtomicAlgorithmRegistry &registry) {
+  sicnu::operators::setAtomicAlgorithmProvider( [rsRegistry]() {
+    std::vector<std::unique_ptr<RSOperator>> ops;
     auto names = rsRegistry->operatorNames();
+    ops.reserve( names.size() );
     for ( const auto &name : names ) {
       auto op = rsRegistry->create( name );
-      if ( op ) {
-        auto adapter = std::make_shared<sicnu::processing::RsOperatorAdapter>( std::move( op ) );
-        registry.registerAdapter( adapter );
-      }
+      if ( op ) ops.push_back( std::move( op ) );
     }
-  });
+    return ops;
+  } );
 }
 
 } // namespace sicnu::operators::rs

@@ -16,7 +16,7 @@
 #include "processing/framework/run_record_store.h"  // GOAL 04: store open + warning sink
 #include "data/data_asset.h"
 #include "data/data_manager.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "processing/framework/task_center.h"
 #include "shell/processing_job_adapter.h"
 #include "shell/ribbon_controller.h"

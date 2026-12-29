@@ -1,6 +1,6 @@
 // sar_dualpol.cpp — see sar_dualpol.h for the feature contracts.
 
-#include "sar_dualpol.h"
+#include "operators/algorithms/sar/sar_dualpol.h"
 
 #include <cmath>
 #include <limits>

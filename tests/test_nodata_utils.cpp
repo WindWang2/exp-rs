@@ -5,8 +5,8 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 
-#include "processing/algorithms/nodata_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/nodata_utils.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 

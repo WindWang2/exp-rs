@@ -6,7 +6,7 @@
 // MultimodalMatchOptions::minValidFraction are skipped; otherwise NaN
 // samples are replaced by the window's valid mean before FFT/MI/NCC so
 // spectral leakage stays bounded (documented approximation, see docs).
-#include "multimodal_matcher.h"
+#include "operators/algorithms/registration/multimodal_matcher.h"
 
 #include "algorithms/feature_matcher.h"
 #include "fft2d.h"

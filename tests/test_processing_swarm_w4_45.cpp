@@ -2,10 +2,10 @@
 // processing-cluster sweep findings. Keep feature_cube.h first: one anchored
 // defect was that the header depended on a transitive <limits> include, so
 // this translation unit also checks that the public header is self-contained.
-#include "processing/features/feature_cube.h"
+#include "operators/features/feature_cube.h"
 
-#include "processing/contracts/scientific_contracts.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/scientific_contracts.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -22,8 +22,8 @@
 
 using sicnu::features::FeatureBand;
 using sicnu::features::FeatureCubeContract;
-using sicnu::processing::contracts::NumericScaleRegime;
-using sicnu::processing::contracts::domainFromDeclaredScale;
+using sicnu::contracts::NumericScaleRegime;
+using sicnu::contracts::domainFromDeclaredScale;
 
 namespace
 {

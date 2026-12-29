@@ -7,8 +7,8 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/band_math.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/band_math.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QString>
 

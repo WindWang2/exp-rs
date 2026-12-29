@@ -19,7 +19,7 @@
 #include "processing/providers/qgis_algorithms/algorithms/raster/raster_merge_bands.h"
 #include "processing/providers/qgis_algorithms/algorithms/raster/raster_ndvi.h"
 #include "processing/providers/qgis_algorithms/algorithms/remote_sensing/spectral_index_algorithm.h"
-#include "processing/algorithms/spectral_indices.h"
+#include "operators/algorithms/spectral_indices.h"
 
 #include <cmath>
 #include <vector>

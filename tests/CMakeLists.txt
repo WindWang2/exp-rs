@@ -14078,71 +14078,82 @@ endif()
 add_executable(test_verifier_schema test_verifier_schema.cpp)
 target_link_libraries(test_verifier_schema PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 sicnu_discover_tests(test_verifier_schema TEST_PREFIX "test_verifier_schema::")
 
 # ADR 0218 verification-core merge pin: one lattice behind three spellings,
 # fail-closed engine verdicts, pack rejection and digest refusals, exercised
-# THROUGH the src/verify forwarding headers. Light target like the other
-# verifier lanes: the sicnu_verifier compat target + Catch2 only.
+# through the authority headers (src/verification) since the forwarding
+# layer was removed. Light target like the other verifier lanes:
+# sicnu_verification + Catch2 only.
 add_executable(test_verify_core_unification test_verify_core_unification.cpp)
 target_link_libraries(test_verify_core_unification PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 sicnu_discover_tests(test_verify_core_unification TEST_PREFIX "test_verify_core_unification::")
 
+# arch-debt-layer2 forwarding-removal pin: the src/verify forwarding headers
+# must not resolve again; the authority surface is the only include path.
+add_executable(test_verify_forwarding_removed test_verify_forwarding_removed.cpp)
+target_link_libraries(test_verify_forwarding_removed PRIVATE
+  Catch2::Catch2WithMain
+  sicnu_verification
+)
+sicnu_discover_tests(test_verify_forwarding_removed TEST_PREFIX "test_verify_forwarding_removed::")
+
+
 # Unified Scientific Verifier engine completion (#1191 slices B..G): check
 # dispatch, packs, two-level rollup, renders, projections and the
-# adversarial battery. All light targets: sicnu_verifier + Catch2 + jsoncpp
+# adversarial battery. All light targets: sicnu_verification + Catch2 + jsoncpp
 # only — no Qt, no GDAL, no QGIS link.
 add_executable(test_verifier_engine test_verifier_engine.cpp)
 target_link_libraries(test_verifier_engine PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 sicnu_discover_tests(test_verifier_engine TEST_PREFIX "test_verifier_engine::")
 
 add_executable(test_verifier_numeric test_verifier_numeric.cpp)
 target_link_libraries(test_verifier_numeric PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 sicnu_discover_tests(test_verifier_numeric TEST_PREFIX "test_verifier_numeric::")
 
 add_executable(test_verifier_provenance test_verifier_provenance.cpp)
 target_link_libraries(test_verifier_provenance PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 sicnu_discover_tests(test_verifier_provenance TEST_PREFIX "test_verifier_provenance::")
 
 add_executable(test_verifier_packs test_verifier_packs.cpp)
 target_link_libraries(test_verifier_packs PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 sicnu_discover_tests(test_verifier_packs TEST_PREFIX "test_verifier_packs::")
 
 add_executable(test_verifier_levels test_verifier_levels.cpp)
 target_link_libraries(test_verifier_levels PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 sicnu_discover_tests(test_verifier_levels TEST_PREFIX "test_verifier_levels::")
 
 add_executable(test_verifier_render test_verifier_render.cpp)
 target_link_libraries(test_verifier_render PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 sicnu_discover_tests(test_verifier_render TEST_PREFIX "test_verifier_render::")
 
 add_executable(test_verifier_adversarial test_verifier_adversarial.cpp)
 target_link_libraries(test_verifier_adversarial PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 sicnu_discover_tests(test_verifier_adversarial TEST_PREFIX "test_verifier_adversarial::")
 
@@ -14153,7 +14164,7 @@ sicnu_discover_tests(test_verifier_adversarial TEST_PREFIX "test_verifier_advers
 add_executable(test_verify_adapters test_verify_adapters.cpp)
 target_link_libraries(test_verify_adapters PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
   sicnu_verify_adapters
   sicnu_teaching
 )
@@ -18752,7 +18763,7 @@ sicnu_discover_tests(test_processing_error_paths)
 
 # Evidence-semantics seam (hardening/verifier-grader-explain-evidence):
 # composes the verifier and grader leaves ABOVE themselves — a real
-# sicnu_verifier report projected into a grader verifier_verdict evidence
+# verifier report projected into a grader verifier_verdict evidence
 # item. The leaf libraries stay unlinked from each other (layer guards in
 # src/grader + src/explain); this is the only place they meet. Test-lane
 # registration for the three schema files arrives via PR #1246.
@@ -18760,7 +18771,7 @@ add_executable(test_evidence_seam test_evidence_seam.cpp)
 target_link_libraries(test_evidence_seam PRIVATE
   Catch2::Catch2WithMain
   sicnu_grader
-  sicnu_verifier
+  sicnu_verification
 )
 sicnu_link_jsoncpp(test_evidence_seam)
 target_include_directories(test_evidence_seam PRIVATE
@@ -20034,7 +20045,7 @@ sicnu_discover_tests(test_parity_map_gate_r4 TEST_PREFIX test_parity_map_gate_r4
 add_executable(test_verify_chain_locale_matrix test_verify_chain_locale_matrix.cpp)
 target_link_libraries(test_verify_chain_locale_matrix PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
   sicnu_grader
   sicnu_preflight
   sicnu_faultlab
@@ -22655,7 +22666,7 @@ sicnu_add_test(test_r33_t04_experiment_admission TEST_PREFIX "test_r33_t04_exper
 target_link_libraries(test_r33_t04_experiment_admission PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 
 # R33-T04: verify canonical evidence round-trip (WP07/#2115) — mirrors the
-# test_verifier_engine registration (direct sicnu_verifier link).
+# test_verifier_engine registration (direct sicnu_verification link).
 # R33-T04: workflow document typing across schema + engine (#2110/WP06)
 add_executable(test_r33_t04_workflow_typing test_r33_t04_workflow_typing.cpp)
 target_link_libraries(test_r33_t04_workflow_typing PRIVATE
@@ -22676,7 +22687,7 @@ sicnu_discover_tests(test_r33_t04_workflow_typing TEST_PREFIX "test_r33_t04_work
 add_executable(test_r33_t04_verify_roundtrip test_r33_t04_verify_roundtrip.cpp)
 target_link_libraries(test_r33_t04_verify_roundtrip PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 target_include_directories(test_r33_t04_verify_roundtrip PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -22693,7 +22704,7 @@ sicnu_discover_tests(test_r33_t04_verify_roundtrip TEST_PREFIX "test_r33_t04_ver
 add_executable(test_r35_t04_verifier_evidence test_r35_t04_verifier_evidence.cpp)
 target_link_libraries(test_r35_t04_verifier_evidence PRIVATE
   Catch2::Catch2WithMain
-  sicnu_verifier
+  sicnu_verification
 )
 target_include_directories(test_r35_t04_verifier_evidence PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -26393,6 +26404,16 @@ add_test(
 set_tests_properties(ci_gate_scripts PROPERTIES TIMEOUT 120 LABELS FAST)
 sicnu_set_test_env(ci_gate_scripts)
 
+# Include-direction lane (arch-debt-layer2): reads the live module include
+# report and fails when any operators -> processing/task_center include
+# exists (the leaf operator layer must not reach up into the processing
+# framework). Standalone: python3 -I -B tests/test_operators_processing_direction.py
+add_test(
+  NAME operators_processing_direction
+  COMMAND ${_sicnu_py_module_registry} -I -B ${CMAKE_SOURCE_DIR}/tests/test_operators_processing_direction.py
+)
+set_tests_properties(operators_processing_direction PROPERTIES TIMEOUT 180 LABELS FAST)
+sicnu_set_test_env(operators_processing_direction)
 # GOAL 01 WP B (wiring follow-up): `history export|prune` routed through the
 # REAL sicnu_geo_rs_cli dispatch; the store is seeded through the real store
 # API via cli_history_export_fixture. POSIX-only (popen), like the r4 family.

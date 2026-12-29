@@ -1,7 +1,7 @@
 // gdal_multiband_block_stream.cpp — multi-band out-of-core streaming iterator
 // + streaming output writer.
-#include "gdal_multiband_block_stream.h"
-#include "gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QColor>
 #include <QDebug>

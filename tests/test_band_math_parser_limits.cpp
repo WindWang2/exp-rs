@@ -1,6 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include "processing/algorithms/band_math_ast.h"
+#include "operators/algorithms/band_math_ast.h"
 
 #include <array>
 #include <string>

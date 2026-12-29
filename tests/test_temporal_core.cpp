@@ -17,12 +17,12 @@
 #include <limits>
 
 #include "operators/framework/rs_operator_context.h"
-#include "processing/algorithms/temporal/temporal_band_roles.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
-#include "processing/algorithms/temporal/temporal_preflight.h"
-#include "processing/algorithms/temporal/temporal_stats.h"
-#include "processing/algorithms/temporal/temporal_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/temporal/temporal_band_roles.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_preflight.h"
+#include "operators/algorithms/temporal/temporal_stats.h"
+#include "operators/algorithms/temporal/temporal_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using Catch::Approx;
 using namespace sicnu::temporal;

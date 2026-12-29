@@ -18,7 +18,7 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/terrain_landform.h"
+#include "operators/algorithms/terrain_landform.h"
 
 using Catch::Approx;
 

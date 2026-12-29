@@ -19,8 +19,8 @@
 #include "lab/checkpoint_verify.h"
 #include "lab/session_state.h"
 #include "lab/session_store.h"
-#include "lab/sha256.h"
 #include "lab/spec_runtime.h"
+#include "platform/digest.h"
 #include "platform/portable.h"
 #include "recipes/lab_document.h"
 #include "recipes/lab_source.h"
@@ -257,7 +257,7 @@ TEST_CASE( "E2E: pack, grading and pipeline references resolve for every shipped
     REQUIRE( rel.rfind( "tests/fixtures/lab/", 0 ) == 0 );
     const fs::path fixture = fs::path( root ) / rel;
     REQUIRE( fs::is_regular_file( fixture ) );
-    const std::string digest = sha256Hex( readFileBytes( fixture ) );
+    const std::string digest = sicnu::digest::sha256Hex( readFileBytes( fixture ) );
     INFO( "fixture: " << rel );
     REQUIRE( digest == input[ "sha256" ].asString() );
   }
@@ -282,7 +282,7 @@ TEST_CASE( "E2E: a v3 runtime session gates on a foundry artifact and completes"
 
   const std::string artifactBytes =
     readFileBytes( fs::path( options.out_dir ) / "landsat_sample.tif" );
-  const std::string artifactDigest = sha256Hex( artifactBytes );
+  const std::string artifactDigest = sicnu::digest::sha256Hex( artifactBytes );
 
   // 2. A v3 lab document whose gate checkpoint consumes that artifact.
   const std::string docJson = R"JSON({

@@ -1,15 +1,15 @@
 // image_fusion.cpp — Phase 11.1
-#include "image_fusion.h"
+#include "operators/algorithms/image_fusion.h"
 #include <array>
-#include "fusion_quality_report.h"
-#include "image_enhancement.h"
-#include "math_utils.h"
-#include "nodata_utils.h"
+#include "operators/algorithms/fusion_quality_report.h"
+#include "operators/algorithms/image_enhancement.h"
+#include "data/raster/math_utils.h"
+#include "data/raster/nodata_utils.h"
 #include "platform/radiometric_vocabulary.h"
 #include "core/sicnu_logging.h"
 #include "data/raster_grid_compat.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_grid_compat.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_grid_compat.h"
 #include "processing/gdal/staged_raster_output.h"
 #include <QFile>
 #include <gdal.h>

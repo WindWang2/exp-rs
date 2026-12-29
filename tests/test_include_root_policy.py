@@ -20,6 +20,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts" / "dev"))
@@ -256,6 +257,114 @@ class SameDirectoryIncludes(_ScanCase):
         self.assertEqual(res["sites"], [])
 
 
+class ClaimedHeadersWithoutOwner(_ScanCase):
+    """A header that no target compiles but exactly one module claims is that
+    module's header for the direction check (arch-debt-layer2 review F-1: a
+    same-layer pair formed through such headers was invisible before)."""
+
+    REGISTRY = {"modules": [
+        {"name": "analysis", "directory": "src/analysis", "layer": 2,
+         "public_headers": ["*.h", "classification/a.h"]},
+        {"name": "operators", "directory": "src/operators", "layer": 2,
+         "public_headers": ["*.h", "algorithms/*.h"]},
+    ]}
+    FILE_MOD = {"src/analysis/classification/a.cpp": "analysis",
+                "src/analysis/classification/a.h": "analysis",
+                "src/operators/rs/o.cpp": "operators"}
+    FILES = {"src/operators/algorithms/math_utils.h": "#pragma once\n",
+             "src/analysis/classification/a.h": "#pragma once\n",
+             "src/analysis/classification/a.cpp":
+                 '#include "operators/algorithms/math_utils.h"\n',
+             "src/operators/rs/o.cpp": '#include "analysis/classification/a.h"\n'}
+
+    def test_a_single_claimant_is_attributed(self):
+        res = ci.scan(self.tree(self.FILES), self.header({}), self.FILE_MOD)
+        self.assertEqual(res["sites"], [])
+        self.assertEqual(res["claimed_target_includes"], 1)
+        self.assertIn(("analysis", "operators"), res["pair_counts"])
+        self.assertIn(("operators", "analysis"), res["pair_counts"])
+
+    def test_the_pair_through_a_claimed_header_is_bidirectional(self):
+        res = ci.scan(self.tree(self.FILES), self.header({}), self.FILE_MOD)
+        records = [dict(r, reverse_exists=(r["to_module"], r["from_module"]) in res["pair_counts"])
+                   for r in res["cross_records"]]
+        direction = ci.direction_check(self.REGISTRY, records)
+        self.assertFalse(direction["ok"])
+        self.assertEqual(
+            sorted((d["from_module"], d["header"]) for d in direction["bidirectional"]),
+            [("analysis", "src/operators/algorithms/math_utils.h"),
+             ("operators", "src/analysis/classification/a.h")])
+
+    def test_two_claimants_stay_unattributed(self):
+        registry = self.header({"analysis": ["src/operators/algorithms/*.h"]})
+        res = ci.scan(self.tree(self.FILES), registry, self.FILE_MOD)
+        self.assertEqual(res["claimed_target_includes"], 0)
+        self.assertNotIn(("analysis", "operators"), res["pair_counts"])
+
+
+class ObjectSubTargetComposition(unittest.TestCase):
+    """A registered aggregate owns the sources of the OBJECT sub-targets it
+    composes (`$<TARGET_OBJECTS:…>`, inline or through a set/list(APPEND)
+    variable): since the domain splits an aggregate lists no .cpp itself, and
+    ownership by source list would otherwise be lost for the whole library."""
+
+    SCRIPT = (
+        "set(_LIBS $<TARGET_OBJECTS:m_core>)\n"
+        "list(APPEND _LIBS $<TARGET_OBJECTS:m_extra>)\n"
+        "add_library(m_core OBJECT ../shared/a.cpp)\n"
+        "add_library(m_extra OBJECT b.cpp)\n"
+        "add_library(m_aggregate STATIC ${_LIBS} logo.qrc)\n"
+    )
+
+    def tree(self, modules: list[dict]) -> tuple[Path, SimpleNamespace]:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "src" / "m").mkdir(parents=True)
+        (root / "src" / "shared").mkdir()
+        script = root / "src" / "m" / "CMakeLists.txt"
+        script.write_text(self.SCRIPT, encoding="utf-8")
+        for name, source in (("m_core", "src/shared/a.cpp"), ("m_extra", "src/m/b.cpp"),
+                             ("m_aggregate", None)):
+            if name == "m_aggregate":
+                (root / "src" / "m" / "logo.qrc").write_text("", encoding="utf-8")
+            else:
+                (root / source).write_text("", encoding="utf-8")
+                (root / source.replace(".cpp", ".h")).write_text("", encoding="utf-8")
+        wiring = SimpleNamespace(targets={
+            "m_core": {"script": script, "sources": ["src/shared/a.cpp"]},
+            "m_extra": {"script": script, "sources": ["src/m/b.cpp"]},
+            "m_aggregate": {"script": script, "sources": ["src/m/logo.qrc"]},
+        })
+        registry = {"modules": modules}
+        return root, SimpleNamespace(wiring=wiring, registry=registry)
+
+    def test_composition_is_read_from_the_command_text(self):
+        root, env = self.tree([{"name": "m", "directory": "src/m", "targets": ["m_aggregate"]}])
+        self.assertEqual(ci.composed_objects(env.wiring, "m_aggregate"), {"m_core", "m_extra"})
+        self.assertEqual(ci.composed_objects(env.wiring, "m_core"), set())
+
+    def test_aggregate_owns_the_composed_sources(self):
+        root, env = self.tree([{"name": "m", "directory": "src/m", "targets": ["m_aggregate"]}])
+        file_mod, unmapped = ci.build_file_module_map(root, env.registry, env.wiring)
+        self.assertEqual(file_mod.get("src/shared/a.cpp"), "m")
+        self.assertEqual(file_mod.get("src/shared/a.h"), "m")  # paired with a.cpp
+        self.assertEqual(file_mod.get("src/m/b.h"), "m")
+        self.assertEqual(unmapped, 0)
+
+    def test_a_file_two_modules_compose_stays_unmapped(self):
+        root, env = self.tree([
+            {"name": "m", "directory": "src/m", "targets": ["m_aggregate"]},
+            {"name": "n", "directory": "src/n", "targets": ["m_core"]},
+        ])
+        file_mod, unmapped = ci.build_file_module_map(root, env.registry, env.wiring)
+        # compiled by both m and n: not guessed, not paired
+        self.assertNotIn("src/shared/a.cpp", file_mod)
+        self.assertNotIn("src/shared/a.h", file_mod)
+        self.assertEqual(unmapped, 2)
+        self.assertEqual(file_mod.get("src/m/b.cpp"), "m")
+
+
 class AngleIncludes(_ScanCase):
     """`#include <x.h>` is judged like a quoted one, through the src/ root."""
 
@@ -282,9 +391,14 @@ class AngleIncludes(_ScanCase):
         self.assertEqual(res["sites"], [])
 
 
+DEFERRED = REPO / "cmake" / "include-deferred.json"
+
+
 def run_repository_gate() -> int:
-    proc = subprocess.run([sys.executable, str(CHECKER), "--json"],
-                          capture_output=True, text=True, timeout=300)
+    cmd = [sys.executable, str(CHECKER), "--json"]
+    if DEFERRED.is_file():
+        cmd += ["--deferred", str(DEFERRED)]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     try:
         data = json.loads(proc.stdout)
     except json.JSONDecodeError:
@@ -301,6 +415,15 @@ def run_repository_gate() -> int:
         return 1
     if data.get("stale_waivers"):
         print(f"FAIL: {data['stale_waivers']} stale waiver(s): {data.get('stale')}")
+        return 1
+    direction = data.get("direction") or {}
+    if not direction.get("ok", True):
+        print(f"FAIL: include-direction violations remain "
+              f"(upward {direction.get('upward_includes')}, "
+              f"bidirectional {direction.get('bidirectional_includes')})")
+        for site in (direction.get("upward") or []) + (direction.get("bidirectional") or [])[:25]:
+            print(f"  {site['file']}:{site['line']} {site['from_module']} -> "
+                  f"{site['to_module']} via {site['header']}")
         return 1
     print(f"OK: cross_module_private_includes=0 waived={data.get('waived_sites')} "
           f"(cross_module_includes={data.get('cross_module_includes')}, "

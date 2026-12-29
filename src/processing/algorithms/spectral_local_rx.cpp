@@ -1,8 +1,8 @@
 // src/processing/algorithms/spectral_local_rx.cpp — dual-window RX detector
-#include "spectral_local_rx.h"
+#include "operators/algorithms/spectral_local_rx.h"
 
-#include "processing/algorithms/nodata_utils.h"
-#include "processing/algorithms/primitives/dense_linalg.h"
+#include "data/raster/nodata_utils.h"
+#include "operators/algorithms/primitives/dense_linalg.h"
 
 #include <algorithm>
 #include <cmath>

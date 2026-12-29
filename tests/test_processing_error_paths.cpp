@@ -12,7 +12,7 @@
 #include "processing/providers/otb_tools/algorithms/otb_pixel_info.h"
 #include "processing/providers/otb_tools/algorithms/otb_read_image_info.h"
 #include "processing/algorithms/gcp_manager.h"
-#include "processing/tools/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 
 #include <processing/qgsprocessingcontext.h>
 #include <processing/qgsprocessingfeedback.h>

@@ -6,7 +6,7 @@
 #include <QString>
 #include <QVector>
 
-#include "processing/algorithms/satellite_products.h"
+#include "operators/algorithms/satellite_products.h"
 #include "data/asset_types.h"
 #include "data/collection_types.h"
 #include "data/data_result.h"

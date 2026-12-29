@@ -1,5 +1,5 @@
 // sar_coregistration.cpp — see sar_coregistration.h
-#include "sar_coregistration.h"
+#include "operators/algorithms/sar/sar_coregistration.h"
 
 #include <algorithm>
 #include <cmath>

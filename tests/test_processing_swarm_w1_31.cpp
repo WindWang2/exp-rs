@@ -22,13 +22,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
-#include "processing/algorithms/spectral_unmixing.h"
+#include "operators/algorithms/spectral_unmixing.h"
 #include "processing/algorithms/temporal/spatiotemporal_contracts.h"
-#include "processing/algorithms/temporal/temporal_band_roles.h"
+#include "operators/algorithms/temporal/temporal_band_roles.h"
 #include "processing/algorithms/temporal/temporal_stac_adapter.h"
-#include "processing/algorithms/terrain_hydrology.h"
-#include "processing/algorithms/terrain_landform.h"
-#include "processing/algorithms/terrain_viewshed.h"
+#include "operators/algorithms/terrain_hydrology.h"
+#include "operators/algorithms/terrain_landform.h"
+#include "operators/algorithms/terrain_viewshed.h"
 #include "processing/algorithms/tps_interpolator.h"
 
 #include <json/json.h>

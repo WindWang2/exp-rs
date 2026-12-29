@@ -6,7 +6,7 @@
  * from a Data Asset input: resolve the AssetRef (rejecting a stale revision
  * before any work), hold a Task lease for the run, pass the resolved source
  * location to the operator body (unchanged), then commit the output through
- * the OutputCommitter — or discard the temporary output on failure.
+ * the output-commit seam (sicnu::OutputCommitter implements it) — or discard the temporary output on failure.
  ***************************************************************************/
 #pragma once
 
@@ -14,7 +14,7 @@
 
 #include "data/asset_types.h"
 #include "data/data_result.h"
-#include "processing/framework/output_committer.h"
+#include "data/output_commit_seam.h"
 
 namespace sicnu::data
 {
@@ -62,6 +62,6 @@ sicnu::CommitResult runSpectralIndexFromAsset(
   const SpectralIndexParams &params,
   const StableOutputSpec &output,
   const sicnu::data::ProcessingAssetResolver &resolver,
-  sicnu::OutputCommitter &committer );
+  sicnu::OutputCommitSeam &committer );
 
 } // namespace sicnu::operators

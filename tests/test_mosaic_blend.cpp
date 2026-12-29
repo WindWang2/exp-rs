@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/mosaic_blend.h"
+#include "operators/algorithms/mosaic_blend.h"
 
 #include <cmath>
 #include <limits>

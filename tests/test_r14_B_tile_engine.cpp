@@ -9,7 +9,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/tile_inference_engine.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "synthetic_raster_builder.h"
 
 #include <opencv2/core.hpp>

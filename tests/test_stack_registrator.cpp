@@ -6,7 +6,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "processing/algorithms/registration/stack_registrator.h"
+#include "operators/algorithms/registration/stack_registrator.h"
 
 #include <atomic>
 #include <stdexcept>

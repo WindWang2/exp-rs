@@ -9,7 +9,7 @@
 #include "operators/runtime/execution_contract.h"
 #include "operators/runtime/forward_cancel_bridge.h"
 #include "operators/runtime/model_publish.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 #include <ogr_api.h>

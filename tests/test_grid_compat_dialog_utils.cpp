@@ -16,7 +16,7 @@
 #include <qgsapplication.h>
 
 #include "app/dialogs/dialog_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 namespace
 {

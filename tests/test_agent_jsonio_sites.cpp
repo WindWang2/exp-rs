@@ -13,7 +13,7 @@
 #include "agent/spatial_tools/temporal_workspace_tools.h"
 #include "agent/spatial_tools/vector_inspect_tool.h"
 #include "data/data_manager.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 
 #include <QDir>
 #include <QFile>

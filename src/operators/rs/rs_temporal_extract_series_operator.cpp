@@ -6,11 +6,11 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "operators/rs/rs_temporal_collection_input.h"
-#include "processing/algorithms/temporal/temporal_stats.h"
-#include "processing/algorithms/temporal/temporal_region_table.h"
-#include "processing/algorithms/temporal/temporal_stream.h"
-#include "processing/framework/resource_estimation.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/temporal/temporal_stats.h"
+#include "operators/algorithms/temporal/temporal_region_table.h"
+#include "operators/algorithms/temporal/temporal_stream.h"
+#include "operators/framework/resource_estimation.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QFile>
 #include <QPointF>

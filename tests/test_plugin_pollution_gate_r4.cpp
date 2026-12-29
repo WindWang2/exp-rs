@@ -19,6 +19,7 @@
 #include "exprs/plugin_discovery.h"
 #include "exprs/plugin_loader.h"
 #include "exprs/plugin_registry.h"
+#include "operators/framework/rs_operator.h"  // complete type: this TU creates/destroys RSOperator instances (arch-debt-layer2 fwd-decl in plugin_interface.h)
 #include "support/exprs_test_env.h"
 
 #include <filesystem>

@@ -8,7 +8,7 @@
 #include <QTimer>
 
 #include "app/map_tools/rs_roi_spectrum_tool.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <qgsapplication.h>
 #include <qgscoordinatereferencesystem.h>

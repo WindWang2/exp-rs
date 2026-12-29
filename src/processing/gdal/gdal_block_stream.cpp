@@ -1,6 +1,6 @@
 // gdal_block_stream.cpp — Out-of-core streaming iterator for huge GeoTIFFs.
-#include "gdal_block_stream.h"
-#include "gdal_dataset_wrapper.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <algorithm>
 #include <cstdint>

@@ -18,8 +18,8 @@
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
-#include "processing/algorithms/qa_mask.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/qa_mask.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using namespace sicnu::operators;
 

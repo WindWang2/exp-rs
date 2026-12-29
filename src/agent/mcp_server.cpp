@@ -31,11 +31,11 @@
 #include "processing/framework/algorithm_search.h"
 #include "processing/framework/provider_algorithm_adapter.h"
 #include "processing/framework/algorithm_meta_store.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "data/governance/workspace_service.h" // full WorkspaceService for the run-history store-path provider
 #include "processing/framework/run_record_store.h"
 #include "processing/framework/algorithm_preflight.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "shell/processing_job_adapter.h"
 #include "workflow/workflow_run.h"
 #include "interaction_tool_registry.h"

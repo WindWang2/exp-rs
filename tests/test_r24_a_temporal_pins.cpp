@@ -16,7 +16,7 @@
 //     → z = (20/61, 21/61, 20/61) ≈ (0.3279, 0.3443, 0.3279)
 //   n == 4, y = (0,1,1,0), λ = 10 (symmetric): z = (10/21, 11/21, 11/21, 10/21)
 
-#include "processing/algorithms/temporal/temporal_fit.h"
+#include "operators/algorithms/temporal/temporal_fit.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

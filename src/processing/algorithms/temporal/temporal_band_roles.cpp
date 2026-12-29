@@ -1,8 +1,8 @@
 // src/processing/algorithms/temporal/temporal_band_roles.cpp
-#include "temporal_band_roles.h"
+#include "operators/algorithms/temporal/temporal_band_roles.h"
 
 #include "data/band_role.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <algorithm>
 

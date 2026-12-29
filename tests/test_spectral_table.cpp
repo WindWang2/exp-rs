@@ -20,8 +20,8 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
-#include "processing/algorithms/spectral_table.h"
-#include "processing/algorithms/spectral_wavelength.h"
+#include "operators/algorithms/spectral_table.h"
+#include "operators/algorithms/spectral_wavelength.h"
 
 #include <cmath>
 #include <limits>

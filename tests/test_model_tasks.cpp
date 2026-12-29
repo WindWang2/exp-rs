@@ -18,7 +18,7 @@
 #include "operators/runtime/provenance_verify.h"
 #include "runtime/observability/fault_registry.h"
 #include "operators/runtime/tile_inference_engine.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "synthetic_raster_builder.h"
 
 #include <gdal_priv.h>

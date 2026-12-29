@@ -3,7 +3,7 @@
 #include "rs_otb_segmenter.h"
 
 #include "sicnu_logging.h"
-#include "tools/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 
 #include <gdal.h>
 

@@ -13,7 +13,7 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/terrain_hydrology.h"
+#include "operators/algorithms/terrain_hydrology.h"
 
 using Catch::Approx;
 

@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "processing/algorithms/atmospheric_correction.h"
+#include "operators/algorithms/atmospheric_correction.h"
 
 #include <vector>
 #include <cmath>
@@ -287,7 +287,7 @@ TEST_CASE("DOS1 multi-band correction preserves band independence", "[atm][dos1]
     REQUIRE_THAT(out2[0], Catch::Matchers::WithinAbs(0.2f, 0.001f));
 }
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include <QTemporaryDir>
 #include <QFile>
 #include <gdal.h>

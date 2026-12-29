@@ -14,7 +14,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "processing/algorithms/sar/sar_coregistration.h"
+#include "operators/algorithms/sar/sar_coregistration.h"
 
 #include <cmath>
 #include <complex>

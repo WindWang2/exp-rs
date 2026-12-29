@@ -11,7 +11,7 @@
 
 #include <QStringList>
 
-#include "processing/algorithms/sar/sar_orbit.h"
+#include "operators/algorithms/sar/sar_orbit.h"
 
 #include <cmath>
 

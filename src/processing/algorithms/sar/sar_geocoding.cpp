@@ -1,5 +1,5 @@
 // sar_geocoding.cpp — see sar_geocoding.h
-#include "sar_geocoding.h"
+#include "operators/algorithms/sar/sar_geocoding.h"
 
 #include <QStringList>
 

@@ -1,8 +1,8 @@
 // spectral_osp.cpp — see spectral_osp.h for contracts.
 
-#include "spectral_osp.h"
+#include "operators/algorithms/spectral_osp.h"
 
-#include "processing/algorithms/primitives/dense_linalg.h"
+#include "operators/algorithms/primitives/dense_linalg.h"
 
 #include <cmath>
 #include <limits>

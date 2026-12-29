@@ -10,7 +10,7 @@
 #include "geospatial/util/atomic_fs.h"
 #include "geospatial/util/resource_uri.h"
 #include "geospatial/util/atomic_fs.h"
-#include "processing/tools/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 
 #include <QDir>
 #include <QElapsedTimer>

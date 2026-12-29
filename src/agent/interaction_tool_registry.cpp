@@ -4,8 +4,8 @@
 #include "raster_display_service.h"
 #include "data/data_manager.h"
 #include "data/data_asset.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/framework/json_params_converter.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "operators/framework/json_params_converter.h"
 #include "spatial_tools/spatial_tool.h"
 
 #include <qgsproject.h>

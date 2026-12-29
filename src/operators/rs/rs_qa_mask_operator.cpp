@@ -8,9 +8,9 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/qa_mask.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h" // GdalStreamingOutput + Tile
+#include "operators/algorithms/qa_mask.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h" // GdalStreamingOutput + Tile
 
 #include <QString>
 

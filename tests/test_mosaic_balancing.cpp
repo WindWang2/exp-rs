@@ -8,7 +8,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include "mosaic_test_utils.h"
-#include "processing/algorithms/mosaic_balancing.h"
+#include "operators/algorithms/mosaic_balancing.h"
 
 #include <algorithm>
 #include <limits>

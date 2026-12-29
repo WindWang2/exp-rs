@@ -15,9 +15,9 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "processing/algorithms/gcp_manager.h"
-#include "processing/algorithms/geometric_transform.h"
+#include "operators/algorithms/geometric_transform.h"
 #include "processing/algorithms/pansharpening.h"
-#include "processing/algorithms/resampler.h"
+#include "operators/algorithms/resampler.h"
 #include "synthetic_raster_builder.h"
 
 #include <QFile>

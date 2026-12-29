@@ -33,10 +33,10 @@
 #include <vector>
 
 #include "geospatial/gdal_guard.h"
-#include "verify/verify_engine.h"
-#include "verify/verify_error_codes.h"
-#include "verify/verify_sha256.h"
-#include "verify/verify_types.h"
+#include "verification/verify_engine.h"
+#include "verification/verify_error_codes.h"
+#include "verification/verify_sha256.h"
+#include "verification/verify_types.h"
 #include "verify_adapters/fs_artifact_probe.h"
 #include "verify_adapters/gdal_grid_probe.h"
 

@@ -52,7 +52,7 @@
 #include "data/collection_types.h"
 #include "data/data_asset.h"
 #include "data/data_manager.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using Catch::Approx;
 

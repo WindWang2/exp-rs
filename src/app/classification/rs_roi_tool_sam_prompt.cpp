@@ -2,8 +2,8 @@
 #include "rs_roi_tool_sam_prompt.h"
 
 #include "widgets/rs_scan_pool.h"
-#include "processing/algorithms/nodata_utils.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/nodata_utils.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "qgis.h"
 #include "qgsmapcanvas.h"
 #include "qgsmapmouseevent.h"

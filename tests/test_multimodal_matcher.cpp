@@ -4,7 +4,7 @@
 // LCG speckle. Nothing is derived from the code under test.
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include "processing/algorithms/registration/multimodal_matcher.h"
+#include "operators/algorithms/registration/multimodal_matcher.h"
 
 #include <algorithm>
 #include <atomic>

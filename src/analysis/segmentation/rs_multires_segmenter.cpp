@@ -1,8 +1,8 @@
 // rs_multires_segmenter.cpp — Native Baatz-Schäpe (FNEA) Multiresolution Segmentation Engine.
 #include "rs_multires_segmenter.h"
 #include "sicnu_logging.h"
-#include "processing/algorithms/nodata_utils.h"
-#include "processing/algorithms/portable_random.h"
+#include "data/raster/nodata_utils.h"
+#include "platform/portable_random.h"
 
 #include <gdal.h>
 

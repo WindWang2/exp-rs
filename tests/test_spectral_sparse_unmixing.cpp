@@ -10,7 +10,7 @@
 #include <limits>
 #include <vector>
 
-#include "processing/algorithms/spectral_sparse_unmixing.h"
+#include "operators/algorithms/spectral_sparse_unmixing.h"
 
 using namespace SpectralSparseUnmixing;
 using Catch::Approx;

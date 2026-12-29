@@ -8,14 +8,14 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 
-#include "processing/algorithms/sar/sar_calibration.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/algorithms/sar/sar_speckle.h"
-#include "processing/algorithms/sar/sar_terrain.h"
-#include "processing/algorithms/sar/sar_terrain_geometry.h"
-#include "processing/algorithms/sar/sar_texture.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "operators/algorithms/sar/sar_calibration.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/sar/sar_speckle.h"
+#include "operators/algorithms/sar/sar_terrain.h"
+#include "operators/algorithms/sar/sar_terrain_geometry.h"
+#include "operators/algorithms/sar/sar_texture.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <array>
 #include <cmath>

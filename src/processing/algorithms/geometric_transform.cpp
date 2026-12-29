@@ -10,7 +10,7 @@
 //     real image coordinates through the monomial substitution identity.
 //   - Projective: normalized DLT (detail::dltHomography), backward solved by
 //     swapping the correspondence roles.
-#include "processing/algorithms/geometric_transform.h"
+#include "operators/algorithms/geometric_transform.h"
 
 #include "processing/algorithms/detail/linalg.hpp"
 

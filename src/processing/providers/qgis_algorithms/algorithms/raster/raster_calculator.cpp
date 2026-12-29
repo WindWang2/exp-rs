@@ -12,8 +12,8 @@
 #include <qgsrectangle.h>
 #include <qgscoordinatereferencesystem.h>
 
-#include <processing/algorithms/band_math.h>
-#include <processing/gdal/gdal_dataset_wrapper.h>
+#include <operators/algorithms/band_math.h>
+#include <data/raster/gdal_dataset_wrapper.h>
 #include <processing/gdal/staged_raster_output.h>
 
 #include <gdal.h>

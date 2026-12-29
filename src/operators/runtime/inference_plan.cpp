@@ -10,7 +10,7 @@
 #include "operators/runtime/eo_preflight.h"
 #include "operators/runtime/execution_contract.h"
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <gdal.h>
 

@@ -39,7 +39,7 @@
 #include "operators/rs/rs_change_detection_operator.h"
 #include "operators/rs/rs_change_primitives.h"
 #include "operators/rs/rs_spectral_index_operator.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using sicnu::operators::rs::RsSpectralIndexOperator;
 

@@ -25,8 +25,8 @@
 
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/algorithms/spectral_table.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/spectral_table.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using namespace sicnu::operators;
 using Catch::Approx;

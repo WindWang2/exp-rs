@@ -7,7 +7,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "processing/algorithms/registration/registration_quality.h"
+#include "operators/algorithms/registration/registration_quality.h"
 
 #include <QFile>
 #include <QJsonDocument>

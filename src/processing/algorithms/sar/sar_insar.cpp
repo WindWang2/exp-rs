@@ -1,8 +1,8 @@
 // src/processing/algorithms/sar/sar_insar.cpp — InSAR base-chain kernels.
 // Contracts and honesty notes: sar_insar.h.
-#include "sar_insar.h"
+#include "operators/algorithms/sar/sar_insar.h"
 
-#include "processing/algorithms/primitives/dense_linalg.h"
+#include "operators/algorithms/primitives/dense_linalg.h"
 
 #include <algorithm>
 #include <cmath>

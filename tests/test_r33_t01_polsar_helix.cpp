@@ -34,10 +34,10 @@
 #include "operators/framework/rs_operator.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/algorithms/sar/sar_complex.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/algorithms/sar/sar_polsar.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/sar/sar_complex.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/sar/sar_polsar.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using namespace sicnu::operators;
 using Catch::Approx;

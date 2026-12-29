@@ -22,9 +22,9 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/nodata_utils.h"
-#include "processing/algorithms/portable_random.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/nodata_utils.h"
+#include "platform/portable_random.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include "rs_classification_pipeline.h"
 #include "rs_classifier_backend_factory.h"

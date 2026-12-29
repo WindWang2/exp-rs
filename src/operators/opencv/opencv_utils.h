@@ -5,7 +5,7 @@
 
 #include "operators/framework/bounded_math.h"
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <opencv2/core.hpp>
 

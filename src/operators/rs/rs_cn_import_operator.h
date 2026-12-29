@@ -15,7 +15,7 @@
 #include "geospatial/products/cn_product_metadata.h"
 #include "geospatial/products/product_adapters.h"
 #include "operators/framework/rs_operator_error.h"
-#include "processing/algorithms/satellite_products.h"
+#include "operators/algorithms/satellite_products.h"
 
 #include <QString>
 #include <QStringList>

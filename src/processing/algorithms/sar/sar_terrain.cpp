@@ -1,13 +1,13 @@
 // src/processing/algorithms/sar/sar_terrain.cpp
-#include "sar_terrain.h"
-#include "../nodata_utils.h"
+#include "operators/algorithms/sar/sar_terrain.h"
+#include "data/raster/nodata_utils.h"
 
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/algorithms/sar/sar_terrain_geometry.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
-#include "processing/gdal/gdal_window_read.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "operators/algorithms/sar/sar_terrain_geometry.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_window_read.h"
 
 #include <gdal.h>
 

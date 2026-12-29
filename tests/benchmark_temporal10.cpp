@@ -17,10 +17,10 @@
 // kernel cost); operator-level I/O bounds live in the test suites via the
 // TemporalTileReader buffer instrumentation.
 
-#include "processing/algorithms/temporal/temporal_calendar.h"
-#include "processing/algorithms/temporal/temporal_change.h"
-#include "processing/algorithms/temporal/temporal_fit.h"
-#include "processing/algorithms/temporal/temporal_region_table.h"
+#include "operators/algorithms/temporal/temporal_calendar.h"
+#include "operators/algorithms/temporal/temporal_change.h"
+#include "operators/algorithms/temporal/temporal_fit.h"
+#include "operators/algorithms/temporal/temporal_region_table.h"
 
 #include <QDate>
 #include <QDateTime>

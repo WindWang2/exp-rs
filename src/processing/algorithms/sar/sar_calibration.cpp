@@ -1,14 +1,14 @@
 // src/processing/algorithms/sar/sar_calibration.cpp
-#include "sar_calibration.h"
+#include "operators/algorithms/sar/sar_calibration.h"
 
 #include "core/sicnu_logging.h"
 #include "data/raster_grid_compat.h"
-#include "processing/algorithms/nodata_utils.h"
-#include "processing/algorithms/sar/sar_metadata.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_grid_compat.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "data/raster/nodata_utils.h"
+#include "operators/algorithms/sar/sar_metadata.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_grid_compat.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <gdal.h>
 

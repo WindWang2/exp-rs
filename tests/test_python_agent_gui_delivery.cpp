@@ -14,7 +14,7 @@
 #include "platform/portable.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "processing/framework/task_center.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QApplication>
 #include <QCryptographicHash>

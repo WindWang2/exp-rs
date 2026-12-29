@@ -5,8 +5,8 @@
 #include "fused_chain.h"
 
 #include "operators/framework/chunk_error_bridge.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 #include "runtime/chunk/chunk_pipeline.h"
 #include "workflow/workflow_definition.h"
 #include "workflow/workflow_types.h"

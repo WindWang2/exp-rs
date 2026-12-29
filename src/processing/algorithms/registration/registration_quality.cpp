@@ -1,5 +1,5 @@
 // registration_quality.cpp — F13 Package F implementation.
-#include "registration_quality.h"
+#include "operators/algorithms/registration/registration_quality.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>

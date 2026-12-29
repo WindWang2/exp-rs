@@ -2,7 +2,7 @@
 #include "guided_workflow_widget.h"
 
 #include "jobs/job_types.h"
-#include "processing/framework/runtime_paths.h"
+#include "operators/framework/runtime_paths.h"
 #include "shell/gui_job_adapter.h"
 
 #include <QVBoxLayout>

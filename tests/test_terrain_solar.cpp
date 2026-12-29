@@ -2,7 +2,7 @@
 // against hand-derivable parallel-ray truths and the low-precision solar
 // position against tabulated astronomy (loose tolerance, declared ±1°).
 
-#include "processing/algorithms/terrain_solar.h"
+#include "operators/algorithms/terrain_solar.h"
 #include "synthetic_terrain_dem.h"
 
 #include <catch2/catch_approx.hpp>

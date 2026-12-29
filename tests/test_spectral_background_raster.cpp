@@ -19,9 +19,9 @@
 //   - typed refusals: band mismatch, missing file, disjoint coverage, scene
 //     without a wavelength grid, all-NoData background.
 
-#include "processing/algorithms/spectral_cem.h"
-#include "processing/algorithms/spectral_detection.h"
-#include "processing/algorithms/spectral_resampling.h"
+#include "operators/algorithms/spectral_cem.h"
+#include "operators/algorithms/spectral_detection.h"
+#include "operators/algorithms/spectral_resampling.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -41,7 +41,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "synthetic_raster_builder.h"
 
 using namespace sicnu::testing;

@@ -8,10 +8,10 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/sar/sar_baseline.h"
-#include "processing/algorithms/sar/sar_orbit.h"
-#include "processing/algorithms/sar/sar_pair_network.h"
-#include "processing/algorithms/sar/sar_temporal_events.h"
+#include "operators/algorithms/sar/sar_baseline.h"
+#include "operators/algorithms/sar/sar_orbit.h"
+#include "operators/algorithms/sar/sar_pair_network.h"
+#include "operators/algorithms/sar/sar_temporal_events.h"
 
 #include <QFile>
 #include <QTemporaryFile>

@@ -8,8 +8,8 @@
 // reproductions from the issues, extended with randomized differential
 // coverage.
 
-#include "processing/algorithms/primitives/distance_transform.h"
-#include "processing/algorithms/math_utils.h"
+#include "operators/algorithms/primitives/distance_transform.h"
+#include "data/raster/math_utils.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

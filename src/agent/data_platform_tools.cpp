@@ -41,8 +41,8 @@
 // via the harness knowledge, temporal via the workspace catalog.
 #include "preflight/runtime_adapter.h"
 #include "preflight/asset_state_adapter.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
 #include "data/data_manager.h"
 #include "data/collection_types.h"
 #include "scientific_state/asset_state_json.h"

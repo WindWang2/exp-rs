@@ -5,13 +5,13 @@
 #include "dialog_utils.h"
 
 #include "processing/algorithms/temporal/spatiotemporal_contracts.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
-#include "processing/gdal/gdal_grid_compat.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
+#include "data/raster/gdal_grid_compat.h"
 #include "data/raster_grid_compat.h"
-#include "processing/algorithms/temporal/temporal_preflight.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_preflight.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 #include "data/data_manager.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QDateTime>
 #include <QCheckBox>

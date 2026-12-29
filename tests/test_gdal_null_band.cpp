@@ -75,7 +75,7 @@ TEST_CASE("Valid band handle works correctly", "[gdal][nullband]")
     GDALClose(ds);
 }
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 TEST_CASE("Production writeBandWindow rejects an invalid band after a valid write", "[gdal][nullband]")
 {

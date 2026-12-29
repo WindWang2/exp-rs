@@ -11,7 +11,6 @@
 #include "grader/grader_engine.h"
 #include "grader/grader_error.h"
 #include "grader/grader_json.h"
-#include "grader/grader_sha256.h"
 #include "platform/digest.h"
 #include "grader/grader_types.h"
 
@@ -77,9 +76,9 @@ Json::Value evidenceJson( const std::string &schema = "sicnu.grader.evidence/1" 
 
 TEST_CASE( "sha256 NIST vectors", "[grader][schema][sha]" )
 {
-    CHECK( sha256Hex( "" ) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
-    CHECK( sha256Hex( "abc" ) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" );
-    CHECK( sha256Hex( "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" ) ==
+    CHECK( sicnu::digest::sha256Hex( "" ) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
+    CHECK( sicnu::digest::sha256Hex( "abc" ) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" );
+    CHECK( sicnu::digest::sha256Hex( "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" ) ==
            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" );
     // One million 'a' would be slow here; the streaming/one-shot identity
     // plus multi-block vectors above are enough for this lane. The streaming
@@ -127,7 +126,7 @@ TEST_CASE( "sha256 streaming: finalizeHex seals the emitted digest, then resets"
     CHECK( emptyHasher.finalizeHex() == sicnu::digest::sha256Hex( "late data" ) );
 
     // Sanity: a fresh stream over the would-be tampered content differs.
-    CHECK( sha256Hex( "abctamper" ) != first );
+    CHECK( sicnu::digest::sha256Hex( "abctamper" ) != first );
 }
 
 TEST_CASE( "canonicalNumber is shortest round-trip and refuses non-finite", "[grader][schema][json]" )

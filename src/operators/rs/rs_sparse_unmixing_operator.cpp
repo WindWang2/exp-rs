@@ -7,8 +7,8 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/spectral_sparse_unmixing.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/spectral_sparse_unmixing.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "rs_spectral_reference_input.h"
 #include "rs_partial_output_guard.h"
 

@@ -25,9 +25,9 @@
 #include "data/derivation_record.h"
 #include "data/execution_fingerprint.h"
 #include "data/execution_identity_resolver.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
 #include "processing/algorithms/temporal/temporal_stac_adapter.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 #include "processing/framework/algorithm_descriptor_validator.h"
 #include <QJsonObject>
 

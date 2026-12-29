@@ -2,9 +2,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "processing/algorithms/math_utils.h"
-#include "processing/algorithms/spectral_indices.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/math_utils.h"
+#include "operators/algorithms/spectral_indices.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QTemporaryDir>
 #include <gdal.h>

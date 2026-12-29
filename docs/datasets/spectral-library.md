@@ -67,7 +67,7 @@ entries; with a healthy-vegetation query the two best are vegetation-family
 entries (crops are physically vegetation-shaped; the family gate accepts
 `vegetation` + `cropland`).
 
-## C++ API (src/processing/algorithms/spectral_library.{h,cpp})
+## C++ API (src/operators/algorithms/spectral_library.h, src/processing/algorithms/spectral_library.cpp)
 
 ```cpp
 SpectralLibrary::Library lib;

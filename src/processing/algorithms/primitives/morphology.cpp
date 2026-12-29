@@ -5,7 +5,7 @@
 // 93a7fb0bbd); those now delegate here and tests/test_change_detection.cpp
 // keeps pinning the behaviour through the threshold-cleanup path.
 
-#include "morphology.h"
+#include "operators/algorithms/primitives/morphology.h"
 
 #include <cstring>
 

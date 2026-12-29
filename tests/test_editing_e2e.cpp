@@ -35,7 +35,7 @@
 
 #include <gdal.h>
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <cmath>
 #include <vector>

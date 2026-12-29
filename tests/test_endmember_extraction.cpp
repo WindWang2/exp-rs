@@ -15,8 +15,8 @@
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
-#include "processing/algorithms/endmember_extraction.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/endmember_extraction.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using namespace sicnu::operators;
 using Catch::Approx;

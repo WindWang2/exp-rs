@@ -1,6 +1,6 @@
 // roi_statistics_widget.cpp — ROI Statistics Analysis Widget
 #include "roi_statistics_widget.h"
-#include "processing/algorithms/math_utils.h"
+#include "data/raster/math_utils.h"
 #include "core/sicnu_logging.h"
 #include "rs_scan_pool.h"
 #include "durable_file_write.h"

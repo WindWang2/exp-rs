@@ -4,8 +4,9 @@
 # scientific check packs (RS14-10: status_lattice + result_lattice) AND the
 # ADR 0172 experiment verifier (engine, spec/report serde, packs, levels,
 # locale, render, projections) that used to compile into the src/verify leaf.
-# src/verify keeps forwarding headers plus the sicnu_verifier compat target
-# (see src/verify/CMakeLists.txt). Each side keeps its own namespace and wire
+# The src/verify forwarding layer and its sicnu_verifier compat alias were
+# removed in arch-debt-layer2: this directory is the single verification
+# core. Each side keeps its own namespace and wire
 # formats; what they share is the verdict algebra and the single digest.
 #
 # Three-valued verification (Pass / Fail / Indeterminate) over declared

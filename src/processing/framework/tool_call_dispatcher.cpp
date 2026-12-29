@@ -3,7 +3,7 @@
 
 #include "algorithm_descriptor.h"
 #include "atomic_algorithm_registry.h"
-#include "json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "schema_validator.h"
 #include "run_record_store.h"
 

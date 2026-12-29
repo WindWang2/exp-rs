@@ -25,7 +25,7 @@
 //      angles preserve library order via the stable (angle, index) key.
 #pragma once
 
-#include "spectral_library.h"
+#include "operators/algorithms/spectral_library.h"
 
 #include <cstddef>
 #include <vector>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../internal/network_probe.h"
+#include "data_source_probe.h"
 #include "../internal/source_provider.h"
 
 namespace sicnu::data::providers

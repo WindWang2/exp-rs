@@ -33,7 +33,7 @@
 #include "operators/framework/rs_operator_registry.h"
 #include "processing/providers/gdal_tools/provider.h"
 #include "processing/providers/qgis_algorithms/provider.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 namespace
 {

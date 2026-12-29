@@ -41,7 +41,7 @@
 #include "jobs/job_types.h"
 #include "operators/framework/rs_operator.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 #include "processing/framework/task_center.h"
 #include "runtime/observability/fault_registry.h"
 #include "workflow/workflow_checkpoint.h"

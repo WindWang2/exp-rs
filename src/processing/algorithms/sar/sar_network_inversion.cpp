@@ -1,5 +1,5 @@
 // sar_network_inversion.cpp — see sar_network_inversion.h
-#include "sar_network_inversion.h"
+#include "operators/algorithms/sar/sar_network_inversion.h"
 
 #include <algorithm>
 #include <cmath>

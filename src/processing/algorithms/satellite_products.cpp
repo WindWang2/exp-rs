@@ -1,8 +1,8 @@
 /***************************************************************************
  * satellite_products.cpp  —  Landsat / Sentinel-2 / MODIS product discovery
  ***************************************************************************/
-#include "satellite_products.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/satellite_products.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "processing/gdal/staged_raster_output.h"
 
 #include "geospatial/products/cn_product_metadata.h"

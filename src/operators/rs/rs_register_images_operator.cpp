@@ -7,10 +7,10 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
-#include "processing/algorithms/geometric_transform.h"
-#include "processing/algorithms/registration/multimodal_matcher.h"
-#include "processing/algorithms/registration/registration_quality.h"
-#include "processing/algorithms/resampler.h"
+#include "operators/algorithms/geometric_transform.h"
+#include "operators/algorithms/registration/multimodal_matcher.h"
+#include "operators/algorithms/registration/registration_quality.h"
+#include "operators/algorithms/resampler.h"
 
 #include <gdal_priv.h>
 

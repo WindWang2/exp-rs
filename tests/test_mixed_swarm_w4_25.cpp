@@ -398,7 +398,7 @@ TEST_CASE( "snapshot diff explains check failures and compares full census rows 
            "[mixed][w4_25][contracts]" )
 {
     const std::string diff = readRepoText( "src/contracts/snapshot_diff.cpp" );
-    const std::string tool = readRepoText( "src/contracts/tool/contract_inventory_main.cpp" );
+    const std::string tool = readRepoText( "src/cli/contract_inventory_main.cpp" );
     REQUIRE_FALSE( diff.empty() );
     REQUIRE_FALSE( tool.empty() );
 
@@ -473,7 +473,7 @@ TEST_CASE( "findMatches honours capture group selection without group-one fallba
 TEST_CASE( "contract inventory verifies and cleans failed snapshot writes [F-S-contracts-03-01]",
            "[mixed][w4_25][contracts]" )
 {
-    const std::string tool = readRepoText( "src/contracts/tool/contract_inventory_main.cpp" );
+    const std::string tool = readRepoText( "src/cli/contract_inventory_main.cpp" );
     REQUIRE_FALSE( tool.empty() );
     CHECK( tool.find( "readFile( path ) != bytes" ) != std::string::npos );
     CHECK( tool.find( "std::filesystem::remove" ) != std::string::npos );

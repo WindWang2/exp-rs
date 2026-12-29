@@ -11,8 +11,8 @@
 // Nothing here reuses the implementation under test.
 #pragma once
 
-#include "processing/algorithms/mosaic_balancing.h"
-#include "processing/algorithms/mosaic_plan.h"
+#include "operators/algorithms/mosaic_balancing.h"
+#include "operators/algorithms/mosaic_plan.h"
 
 #include <cmath>
 #include <cstdint>

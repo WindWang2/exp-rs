@@ -2,7 +2,7 @@
 #include <algorithm>
 #include "algorithm_meta_store.h"
 
-#include "runtime_paths.h"
+#include "operators/framework/runtime_paths.h"
 #include "geospatial/util/atomic_fs.h"
 
 #include <QDir>

@@ -20,7 +20,7 @@
 
 #include "processing/framework/algorithm_preflight.h"
 #include "processing/framework/atomic_algorithm_registry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "operators/rs/rs_atmospheric_correction_operator.h"
 #include "operators/rs/rs_change_detection_operator.h"
 #include "operators/rs/rs_change_primitives.h"

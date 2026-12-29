@@ -8,8 +8,8 @@
 // R' = diag(6.5, 3.5) ⇒ w = (7/20, 13/20). Every score of the target itself
 // is exactly 1 by the constraint wᵀt = 1.
 
-#include "processing/algorithms/spectral_anomaly.h"
-#include "processing/algorithms/spectral_cem.h"
+#include "operators/algorithms/spectral_anomaly.h"
+#include "operators/algorithms/spectral_cem.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -26,7 +26,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using namespace SpectralCem;
 using SpectralAnomaly::conditionProxy;

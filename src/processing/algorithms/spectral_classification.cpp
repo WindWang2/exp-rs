@@ -1,6 +1,6 @@
 // spectral_classification.cpp — SAM + Continuum Removal kernels.
-#include "spectral_classification.h"
-#include "nodata_utils.h"
+#include "operators/algorithms/spectral_classification.h"
+#include "data/raster/nodata_utils.h"
 
 #include <algorithm>
 #include <cmath>

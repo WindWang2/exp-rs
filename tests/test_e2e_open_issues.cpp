@@ -17,14 +17,14 @@
 CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
 // M1: Scientific & Remote Sensing Algorithms
-#include "processing/algorithms/topographic_correction.h"
-#include "processing/algorithms/terrain_flow.h"
-#include "processing/algorithms/sar/sar_terrain_geometry.h"
-#include "processing/algorithms/spectral_indices.h"
+#include "operators/algorithms/topographic_correction.h"
+#include "operators/algorithms/terrain_flow.h"
+#include "operators/algorithms/sar/sar_terrain_geometry.h"
+#include "operators/algorithms/spectral_indices.h"
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "synthetic_raster_builder.h"
 
 // M2: Dataset, Experiment & Reproducibility Foundation

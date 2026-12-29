@@ -47,12 +47,12 @@
 
 #include "data/collection_types.h"
 #include "data/data_asset.h"
-#include "processing/algorithms/temporal/temporal_collection.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_collection.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 #include "data/data_manager.h"
 #include "dialogs/dialog_help_catalog.h"
 #include "dialogs/temporal_analysis_dialog.h"
-#include "processing/algorithms/temporal/temporal_preflight.h"
+#include "operators/algorithms/temporal/temporal_preflight.h"
 
 namespace sicnu
 {

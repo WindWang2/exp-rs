@@ -17,8 +17,8 @@
 //     R' = diag(6.5, 3.5), u = (1/6.5, 1/3.5), A = 40/91, b = −12/91, z = −3/10
 //     p = (13/10, 7/10), v = (1/5, 1/5), denom = 2/5  ⇒  w = (1/2, 1/2)
 
-#include "processing/algorithms/spectral_cem.h"
-#include "processing/algorithms/spectral_tcimf.h"
+#include "operators/algorithms/spectral_cem.h"
+#include "operators/algorithms/spectral_tcimf.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

@@ -1,9 +1,9 @@
 // src/processing/providers/qgis_algorithms/algorithms/remote_sensing/spectral_index_algorithm.cpp
 #include "spectral_index_algorithm.h"
 
-#include "../../../../algorithms/spectral_indices.h"
+#include "operators/algorithms/spectral_indices.h"
 #include "processing/providers/qgis_algorithms/algorithms/toolbox_raster_preflight.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "processing/gdal/staged_raster_output.h"
 
 #include <processing/qgsprocessingparameters.h>

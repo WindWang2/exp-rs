@@ -1,6 +1,6 @@
 // primitives/connected_components.cpp — see connected_components.h.
 
-#include "connected_components.h"
+#include "operators/algorithms/primitives/connected_components.h"
 
 #include <algorithm>
 #include <numeric>

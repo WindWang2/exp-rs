@@ -13,7 +13,7 @@
 #include "processing/framework/algorithm_meta_store.h"
 #include "processing/framework/atomic_algorithm_adapter.h"
 #include "processing/framework/atomic_algorithm_registry.h"
-#include "processing/framework/runtime_paths.h"
+#include "operators/framework/runtime_paths.h"
 
 #include <QDir>
 #include <QFile>

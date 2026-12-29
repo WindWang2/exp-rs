@@ -1,7 +1,7 @@
 // terrain_hydrology.cpp — see terrain_hydrology.h for contracts.
 
-#include "terrain_hydrology.h"
-#include "nodata_utils.h"
+#include "operators/algorithms/terrain_hydrology.h"
+#include "data/raster/nodata_utils.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846

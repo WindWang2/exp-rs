@@ -80,7 +80,7 @@ read declaration).
 
 ```sh
 cmake --build build --target contract_inventory
-./build/src/contracts/contract_inventory \
+./build/src/cli/contract_inventory \
     --source-root . --out data/contracts/contract_graph.snap.json
 ```
 

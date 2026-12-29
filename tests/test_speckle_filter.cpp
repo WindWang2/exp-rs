@@ -1,6 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
-#include "processing/algorithms/image_enhancement.h"
+#include "operators/algorithms/image_enhancement.h"
 #include <vector>
 #include <cmath>
 #include <limits>
@@ -462,9 +462,9 @@ TEST_CASE("Lee filter uses Lee's own weighting, not Kuan's (#678)", "[speckle][6
 // floating-point summation order (last-ULP; tested with a 1e-3 margin).
 // ---------------------------------------------------------------------------
 
-#include "processing/algorithms/image_enhancement_streaming.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "operators/algorithms/image_enhancement_streaming.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include <QTemporaryDir>
 #include <QString>

@@ -1,5 +1,5 @@
 // src/processing/algorithms/temporal/temporal_region_table.cpp
-#include "temporal_region_table.h"
+#include "operators/algorithms/temporal/temporal_region_table.h"
 
 #include <QSet>
 

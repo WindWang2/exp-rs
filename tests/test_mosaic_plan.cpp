@@ -7,7 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "processing/algorithms/mosaic_plan.h"
+#include "operators/algorithms/mosaic_plan.h"
 
 #include <ogr_spatialref.h>
 

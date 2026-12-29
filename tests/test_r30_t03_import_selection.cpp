@@ -34,7 +34,7 @@
 #include "data/import_preflight.h"
 #include "data/import_session.h"
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <QApplication>
 #include <qgsapplication.h>

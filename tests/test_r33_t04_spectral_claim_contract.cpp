@@ -29,7 +29,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/rs/rs_spectral_index_operator.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "runtime/observability/execution_telemetry.h"
 
 using sicnu::operators::rs::RsSpectralIndexOperator;

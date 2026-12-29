@@ -1,6 +1,6 @@
 // src/processing/framework/provider_algorithm_adapter.cpp
 #include "provider_algorithm_adapter.h"
-#include "json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "operators/framework/rs_operator_error.h"
 
 #include "qgsprocessingalgorithm.h"

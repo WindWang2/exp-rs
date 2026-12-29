@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include <processing/algorithms/image_enhancement.h>
+#include <operators/algorithms/image_enhancement.h>
 
 #include <vector>
 #include <limits>

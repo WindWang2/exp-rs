@@ -13,7 +13,7 @@
 #include <complex>
 #include <vector>
 
-#include "processing/algorithms/sar/sar_insar.h"
+#include "operators/algorithms/sar/sar_insar.h"
 
 using namespace sicnu::sar;
 using Catch::Approx;

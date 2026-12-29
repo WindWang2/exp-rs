@@ -12,7 +12,7 @@
 #include <qgsrasterlayer.h>
 
 #include "app/widgets/raster_layer_combo.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 namespace
 {

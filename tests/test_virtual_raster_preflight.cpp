@@ -26,7 +26,7 @@
 #include "data/source_descriptor.h"
 #include "data/virtual_raster_preflight.h"
 #include "data/virtual_raster_recipe.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 using namespace sicnu::data;
 

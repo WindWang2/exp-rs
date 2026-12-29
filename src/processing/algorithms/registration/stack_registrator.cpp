@@ -5,7 +5,7 @@
 // elimination with partial pivoting. Scene count is capped at
 // StackOptions::maxScenes (logical cap), keeping the dense solve bounded:
 // (2·maxScenes)² doubles at most.
-#include "stack_registrator.h"
+#include "operators/algorithms/registration/stack_registrator.h"
 
 #include <algorithm>
 #include <cmath>

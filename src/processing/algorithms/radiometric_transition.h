@@ -43,7 +43,7 @@
 // edge. Sentinel-2 L2A stacks therefore stay import-stamped, never planned.
 #pragma once
 
-#include "radiometric_calibration.h"
+#include "operators/algorithms/radiometric_calibration.h"
 
 #include <QString>
 #include <QStringList>

@@ -1,5 +1,5 @@
 // src/processing/algorithms/spectral_wavelength.cpp — wavelength grid helpers
-#include "spectral_wavelength.h"
+#include "operators/algorithms/spectral_wavelength.h"
 
 #include <algorithm>
 #include <cctype>

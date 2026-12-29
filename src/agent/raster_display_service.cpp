@@ -7,7 +7,7 @@
 #include "display/display_stretch_types.h"
 #include "display/qgis_display_manager.h"
 #include "display/qgs_display_stretch.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <qgscontrastenhancement.h>
 #include <qgsmapcanvas.h>

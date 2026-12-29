@@ -7,7 +7,7 @@
 #include "dialogs/help_viewer_dialog.h"
 #include "dialogs/preferences_dialog.h"
 #include "panels/workspace_browser_panel.h"
-#include "processing/tools/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 
 #include <QApplication>
 #include <QCloseEvent>

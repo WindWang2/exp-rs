@@ -1,5 +1,5 @@
 // src/processing/algorithms/spectral_resampling.cpp — wavelength resampling
-#include "spectral_resampling.h"
+#include "operators/algorithms/spectral_resampling.h"
 
 #include <cmath>
 #include <limits>

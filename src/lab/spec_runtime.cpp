@@ -7,7 +7,7 @@
 #include "spec_runtime.h"
 
 #include "session_state.h"
-#include "sha256.h"
+#include "platform/digest.h"
 
 #include <charconv>
 #include <cmath>
@@ -963,7 +963,7 @@ LabResult<LabRuntimePlan> parseRuntimeBlock( const Json::Value &labDoc )
 
 std::string specFingerprint( std::string_view specBytes )
 {
-  return sha256Hex( specBytes );
+  return sicnu::digest::sha256Hex( specBytes );
 }
 
 } // namespace sicnu::lab

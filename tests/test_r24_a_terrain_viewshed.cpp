@@ -13,7 +13,7 @@
 // visible from a centre observer regardless of cell size; a blocking wall
 // must hide the cells behind it at ANY cell size.
 
-#include "processing/algorithms/terrain_viewshed.h"
+#include "operators/algorithms/terrain_viewshed.h"
 
 #include <catch2/catch_test_macros.hpp>
 

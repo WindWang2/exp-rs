@@ -1,5 +1,5 @@
 // src/processing/algorithms/temporal/temporal_fusion.cpp
-#include "temporal_fusion.h"
+#include "operators/algorithms/temporal/temporal_fusion.h"
 
 #include <cmath>
 #include <cstring>

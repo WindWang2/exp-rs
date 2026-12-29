@@ -41,7 +41,7 @@
 #include "operators/runtime/model_runtime.h"
 #include "operators/otb/otb_operator_base.h"
 #include "operators/otb/otb_segmentation_operator.h"
-#include "processing/tools/tool_path_manager.h"
+#include "data/tool_path_manager.h"
 #include "synthetic_raster_builder.h"
 
 #include <gdal.h>

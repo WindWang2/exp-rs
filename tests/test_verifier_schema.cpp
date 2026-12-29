@@ -5,7 +5,7 @@
 // (including kind-specific params and resource budgets), canonical JSON
 // determinism and the SHA-256 digest primitive.
 //
-// Light target: links sicnu_verifier + Catch2 + jsoncpp only — no Qt, no
+// Light target: links sicnu_verification + Catch2 + jsoncpp only — no Qt, no
 // QGIS (the core is headless by design).
 
 #include <json/json.h>
@@ -19,10 +19,10 @@
 #include <string>
 #include <vector>
 
-#include "verify/verify_error_codes.h"
-#include "verify/verify_sha256.h"
-#include "verify/verify_status.h"
-#include "verify/verify_types.h"
+#include "verification/verify_error_codes.h"
+#include "verification/verify_sha256.h"
+#include "verification/verify_status.h"
+#include "verification/verify_types.h"
 
 using namespace sicnu::verify;
 

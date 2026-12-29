@@ -1,7 +1,7 @@
 // src/processing/gdal/gdal_grid_compat.cpp — shared raster-grid builder
-#include "gdal_grid_compat.h"
+#include "data/raster/gdal_grid_compat.h"
 
-#include "gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "data/raster_grid_compat.h"
 
 namespace sicnu::processing

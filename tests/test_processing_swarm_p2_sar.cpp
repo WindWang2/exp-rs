@@ -10,7 +10,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"
 
-#include "processing/algorithms/image_enhancement_streaming.h"
+#include "operators/algorithms/image_enhancement_streaming.h"
 
 #include <gdal_priv.h>
 

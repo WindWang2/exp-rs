@@ -13,7 +13,7 @@
 #include "plugin_host.h"
 #include "processing/framework/algorithm_engine.h"
 #include "processing/framework/atomic_algorithm_registry.h"
-#include "processing/framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 
 #include <QEventLoop>
 #include <QTimer>

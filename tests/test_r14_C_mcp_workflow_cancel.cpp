@@ -12,6 +12,7 @@
 // rpc-id bookkeeping path is exercised — calling handleRunWorkflow directly
 // would skip the registration seam this regression pins.
 #include <catch2/catch_test_macros.hpp>
+#include "operators/framework/rs_operator.h"  // complete type: this TU creates/destroys RSOperator instances (arch-debt-layer2 fwd-decl in plugin_interface.h)
 #include "support/bounded_wait.h"
 #include <QJsonObject>
 #include <QJsonDocument>

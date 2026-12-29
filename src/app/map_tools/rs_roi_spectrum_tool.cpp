@@ -2,7 +2,7 @@
 #include "rs_roi_spectrum_tool.h"
 
 #include "processing/algorithms/spectral_roi.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 
 #include <qgscoordinatetransform.h>
 #include <qgsmapcanvas.h>

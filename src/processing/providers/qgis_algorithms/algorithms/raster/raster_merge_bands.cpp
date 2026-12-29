@@ -19,7 +19,7 @@
 #include <QScopeGuard>
 
 #include "../toolbox_raster_preflight.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "processing/gdal/staged_raster_output.h"
 
 void RasterMergeBandsAlgorithm::initAlgorithm( const QVariantMap & )

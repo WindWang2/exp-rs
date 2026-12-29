@@ -103,7 +103,6 @@ add_library(rs_processing_framework OBJECT
     # Foundation 6.0: canonical scientific contracts resolved once per
     # raster/dataset and passed explicitly to streaming kernels (never
     # re-derived per tile).
-    contracts/scientific_contracts.cpp
     features/feature_cube.cpp
     framework/input_validator.cpp
     framework/worker_process_guard.h
@@ -121,7 +120,6 @@ add_library(rs_processing_framework OBJECT
     framework/provider_algorithm_adapter.cpp
     framework/atomic_algorithm_registry.cpp
     framework/algorithm_search.cpp
-    framework/json_params_converter.h
     framework/tool_call_dispatcher.cpp
     framework/python_algorithm_adapter.cpp
     framework/python_processing_provider_adapter.cpp

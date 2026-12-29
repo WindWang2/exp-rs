@@ -1,10 +1,10 @@
 // src/processing/algorithms/radiometric_calibration.cpp — DN to physical units
-#include "radiometric_calibration.h"
-#include "math_utils.h"
-#include "processing/algorithms/nodata_utils.h"
-#include "satellite_products.h"
-#include "processing/gdal/gdal_block_stream.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "operators/algorithms/radiometric_calibration.h"
+#include "data/raster/math_utils.h"
+#include "data/raster/nodata_utils.h"
+#include "operators/algorithms/satellite_products.h"
+#include "data/raster/gdal_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
 #include "processing/gdal/staged_raster_output.h"
 #include "core/sicnu_logging.h"
 

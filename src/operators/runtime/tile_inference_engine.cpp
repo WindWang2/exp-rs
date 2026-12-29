@@ -8,8 +8,8 @@
 #include "operators/runtime/model_publish.h"
 #include "operators/framework/artifact_digest.h"
 #include "operators/framework/bounded_math.h"
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
+#include "data/raster/gdal_dataset_wrapper.h"
+#include "data/raster/gdal_multiband_block_stream.h"
 
 #include "rs_classification_utils.h"
 

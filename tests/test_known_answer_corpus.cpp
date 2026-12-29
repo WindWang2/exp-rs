@@ -26,12 +26,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "processing/algorithms/change_detection.h"
-#include "processing/algorithms/post_classification.h"
-#include "processing/algorithms/radiometric_calibration.h"
-#include "processing/algorithms/spectral_indices.h"
-#include "processing/algorithms/terrain_analysis.h"
-#include "processing/algorithms/temporal/temporal_stats.h"
+#include "operators/algorithms/change_detection.h"
+#include "operators/algorithms/post_classification.h"
+#include "operators/algorithms/radiometric_calibration.h"
+#include "operators/algorithms/spectral_indices.h"
+#include "operators/algorithms/terrain_analysis.h"
+#include "operators/algorithms/temporal/temporal_stats.h"
 
 #include <cmath>
 #include <vector>

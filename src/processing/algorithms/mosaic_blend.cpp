@@ -1,5 +1,5 @@
 // mosaic_blend.cpp — F15 Package D implementation (ADR 0163).
-#include "mosaic_blend.h"
+#include "operators/algorithms/mosaic_blend.h"
 
 #include <algorithm>
 #include <cmath>

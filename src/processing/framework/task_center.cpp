@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <utility>
 
-#include "framework/json_params_converter.h"
+#include "operators/framework/json_params_converter.h"
 #include "atomic_algorithm_registry.h"
 #include "jobs/job_engine.h"
 #include "workflow/workflow_definition.h"
@@ -21,7 +21,7 @@
 #include "workflow/artifact_gc.h"
 #include "operators/framework/rs_operator.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "processing/algorithms/temporal/temporal_workspace.h"
+#include "operators/algorithms/temporal/temporal_workspace.h"
 #include "framework/fused_chain.h"
 #include "framework/worker_execution_route.h"
 #include "framework/execution_resource_bridge.h"

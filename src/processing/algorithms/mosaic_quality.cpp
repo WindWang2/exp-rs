@@ -1,5 +1,5 @@
 // mosaic_quality.cpp — F15 Package E implementation (ADR 0163).
-#include "mosaic_quality.h"
+#include "operators/algorithms/mosaic_quality.h"
 
 #include <algorithm>
 #include <cmath>
