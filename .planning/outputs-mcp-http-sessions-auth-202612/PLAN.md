@@ -18,7 +18,7 @@
 
 | 落点 | 内容 |
 | --- | --- |
-| `mcp_http_bridge.{h,cpp}` | `struct Session{id, server, sseChannel, lastActivityMs}` + `QHash<QString,Session*>` + 实例空闲池 + `m_serverSetup` 钩子 + `setServerSetup()`；主实例保持 `server()` 语义；帧路由按 sender 实例（dispatch 期捕获只认当前 dispatching 实例，其余走该会话 SSE / 丢弃并 `transportRejected`）；DELETE/替换/回收按会话定向；60 s 清扫定时器（仅 `maxSessions>1` 启用，D-4）；满员 initialize → 503（D-7）；SSE 按会话一通道 |
+| `mcp_http_bridge.{h,cpp}` | `struct Session{id, server, sseChannel, lastActivityMs, dispatching}` + `QHash<QString,Session*>` + `setServerSetup` 钩子（设置时作用于主实例，之后每个新实例）+ `wireServer`；**每会话全新 `HttpServer` 实例、终结即销毁（无回收池——D-1 修订：取消表残留会跨客户端误杀任务）**；帧路由按发射实例（dispatch 期只捕获当前 dispatching 实例的帧，其余会话实例的通知走其自身 SSE）；DELETE/替换/回收按会话定向；清扫定时器 = clamp(idleTimeoutMs/4, 50ms, 60s)，仅 `maxSessions>1` 启用（D-4）；dispatch 中的会话不回收；满员 initialize → 503（D-7）；SSE 按会话一通道；默认姿态控制流逐字保留（含 GET/DELETE 在无活跃会话时带过期头仍 400 的既有判定） |
 | `tests/test_mcp_http_sessions.cpp`（新）+ 注册 | 两会话交错互不串扰（含订阅通知路由 A/B 定向）；满员 503 + 释放后可建；空闲回收（小超时）；DELETE 隔离；错误令牌不占会话表；每会话一条 SSE、第二条 503 |
 
 验证：`ctest -R test_mcp_http_sessions -j1` → 100%；`ctest -R test_mcp_http_bridge -j1` → 100%（默认姿态回归）。

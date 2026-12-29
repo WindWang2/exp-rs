@@ -141,6 +141,25 @@ matters. The server side is the loopback-only `McpHttpBridge`
 session id minted at `initialize` and required afterwards, `DELETE` on
 `bridge.stop()`.
 
+When the server was started with `--mcp-http-token-file` (ADR 0222 bearer
+auth), export `EXP_RS_MCP_HTTP_TOKEN_FILE` pointing at the same token file
+(owner-only `chmod 600`, ≥ 16 bytes; one trailing newline is tolerated):
+
+```bash
+export EXP_RS_MCP_HTTP=http://127.0.0.1:53291
+export EXP_RS_MCP_HTTP_TOKEN_FILE=~/.exp-rs/mcp.token
+```
+
+The client reads the file ONCE at construction and sends `Authorization:
+Bearer <token>` on every HTTP request — initialize, requests, and the
+stop-time DELETE. A missing or empty file is a typed
+`HTTP_ENDPOINT_INVALID` configuration error before any request leaves the
+process; a wrong token surfaces the server's `401` as a retryable
+`RESTART_FAILED` (the error message carries `HTTP 401`, never the token
+bytes). The variable is ignored on the stdio path — the default behavior
+is unchanged. Without the variable the bridge sends no `Authorization`
+header at all, and a token-gated server answers 401.
+
 Known shape differences over HTTP (all deliberate, documented): the bridge
 opens **no SSE channel**, so server→client push (`resources/updated`) is
 dropped server-side with a note and consumers fall back to polling — the

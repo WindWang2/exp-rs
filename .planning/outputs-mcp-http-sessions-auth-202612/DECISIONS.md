@@ -6,8 +6,8 @@
 
 - **选项**：(a) 全部会话共享一个 `HttpServer`（`McpServer` 子类）实例；(b) 每会话一个实例。
 - **取舍**：**(b)**。BASELINE §2.2 的碰撞清单：`m_initialized` 单布尔（B 会话生来"已握手"）、`m_resourcesSessionId` 单槽（订阅键互抢）、`m_cancelledRequestTasks`/`m_cancelledRequestPipelines` 按裸 rpc id 键控（A 的 cancel 会命中 B 的任务）、agent-session 单槽执行器按实例互斥。`mcp_server.h:164-165` 注释自证多实例是预期形态。**内存代价**：每实例几个 QHash/QTimer + 惰性线程（仅 agent-session 工具被调用才创建）+ 与进程单例的一条信号接线，KB 量级，实例数 ≤ `maxSessions ≤ 64`。
-- **实例生命周期（回收池）**：桥的构造函数仍预创建**主实例**（`server()` 语义不变，依赖注入面不变）；每个会话从空闲池取实例（池空则新建），会话终结（DELETE / 空闲回收 / 替换）时实例回池、订阅 drop、SSE 断开。**顺序复用的会话拿到同一个实例**——默认 `maxSessions=1` 下与今天的单实例行为逐字一致（既有测试零改动通过），多会话下活跃会话各持独立实例。新建实例的依赖注入经 `setServerSetup(std::function<void(McpServer*)>)` 钩子（main.cpp 注入 `setDataManager`+`setAgentOpsDriver` 的同款两行）；钩子未设而池已空时新实例不接 DataManager（与 stdio 未接线一致，fail-closed）。
-- 依据：GOAL Autonomy default #2；子代理 #1 审计（BASELINE §2.2）。
+- **实例生命周期（Phase 2 实测后修订：每会话全新实例，终结即销毁，无回收池）**：桥的构造函数仍预创建**主实例**（`server()` 语义不变、指针永不悬空）；每个会话取一个实例——首个会话用主实例，之后的会话**各建全新实例**；会话终结（DELETE / 空闲回收 / 替换）时 `dropResourcesSession`、断 SSE，非主实例 `deleteLater()`，主实例转为休眠（不再被 dispatch，仅为保持 `server()` 有效）。**不做回收复用的依据**：`mcp_server.cpp:1471/1497` 把 `rpc id → taskId / pipelineId` 写入 `m_cancelledRequestTasks/Pipelines`，仅在对应 `notifications/cancelled` 到达时移除（:880-881），且 `m_initialized` 置位后无复位 API（`McpServer` 对本 track 只读）——复用实例会让**前一个客户端的 cancel id 残留命中后一个客户端的任务**（跨会话干扰）。全新实例使内存只随**并发**会话数增长（≤ `maxSessions`），而非随历史上建立的会话数增长；代价是每次 initialize 构造/析构一个 `McpServer`（若干单例信号接线，毫秒级）。新建实例的依赖注入经 `setServerSetup(std::function<void(McpServer*)>)` 钩子（main.cpp 以同一钩子注入 `setDataManager`+`setAgentOpsDriver`；钩子在设置时立即作用于主实例）；钩子未设而需要新实例时不接 DataManager（与 stdio 未接线一致，fail-closed）。默认 `maxSessions=1` 下首个会话仍用主实例，wire 行为与基线逐字一致（实例复用语义的变化——孤儿替换后换新实例——只影响进程内状态，不影响任何可观察的 HTTP 行为，且消除了基线固有的 cancel 表残留）。
+- 依据：GOAL Autonomy default #2；子代理 #1 审计（BASELINE §2.2）；`mcp_server.cpp` 取消表生命周期实测。
 
 ## D-2 令牌来源与令牌文件约定
 
@@ -46,13 +46,13 @@
 ## D-6 开放 PR #3002 与 `src/app/main.cpp` 的落笔时序
 
 - **事实**：Phase 0 实测开放 PR 仅 #3002（#3015 已合入）；#3002 恰 100 文件，与本 Write scope 实际重叠 = `src/app/main.cpp`、`src/cli/main_cli.cpp`（+只读的 `mcp_server.cpp`）；GOAL 预猜的 `cli_commands.cpp`、`src/agent/CMakeLists.txt`、`tests/CMakeLists.txt` 均不在清单内。CLI 从未暴露 mcp 旗标 → `main_cli.cpp` 无需动。
-- **规则应用**：`main.cpp` 在开放 PR 中 → GOAL 规则"等其合入后再落笔"。**执行方案**：WP C（唯一需要 main.cpp 的工作包）排在 A/B/D 之后；每个工作包 commit 后的 rebase 点复查 `gh pr view 3002` 的**状态元数据**（非 CI）；#3002 若合入 → rebase 后立即做 WP C。若 A/B/D/5/6 全部完成而 #3002 仍未合入：检查 #3002 对 `main.cpp` 的 hunk 与本 track 目标区域（参数块 174-208、MCP HTTP 分支 441-479）是否相交——**不相交**（纯文本与语义都不冲突）则落笔并在 PR_BODY 顶部声明该偏离及理由；**相交**则按 runbook 第 9 步出"WP C 未完成"的收尾 PR。
+- **规则应用（Phase 1 期间完成 hunk 级核验，裁定提前）**：`gh api repos/WindWang2/exp-rs/pulls/3002/files` 取得 `src/app/main.cpp` 的完整 patch —— **恰 3 个 hunk，全部落在 include 块（行 43–100：`processing/gdal/gdal_dataset_wrapper.h`→`data/raster/…` 等 3 条 include 路径重写）**。本 track 的 WP C 目标区（参数块 ~174–208、MCP HTTP 分支 ~441–479）与之**文本零相交、语义零关联**（include 路径重构 vs 参数解析/接线）。按本决策预置的裁定规则：不相交 → **直接落笔**，PR_BODY 顶部声明该偏离及上述依据；此后每个 rebase 点仍复查 #3002 状态（若其合入则 rebase 吸收）。
 - 依据：GOAL Phase 0 第 3 步；Autonomy default #6（范围外发现进 EVIDENCE/PR_BODY）。
 
 ## D-7 上限拒绝的形状
 
 - `maxSessions` 到顶时的 initialize → **503** Service Unavailable + JSON-RPC -32000 "session capacity reached"（与既有连接上限 503 同形）；`Connection: close`。多会话下**无头 initialize 在满员时一律 503**（不做"替换最旧"——选牺牲品会造成跨客户端干扰；单会话默认值保留今天的孤儿替换语义）。
-- 空闲回收：60 s 周期清扫定时器（`listen()` 启动、`close()` 停止），`now - lastActivity > idleTimeoutMs` 的会话按 DELETE 同路径终结（先 drop 订阅、断 SSE、发 `sessionEnded`）；每会话每请求刷新 `lastActivity`。
+- 空闲回收：周期清扫定时器（`listen()` 成功后启动、`close()` 停止；周期 = `idleTimeoutMs / 4`，夹在 [50 ms, 60 s]——默认 30 min ⇒ 60 s），`now - lastActivity > idleTimeoutMs` 的会话按 DELETE 同路径终结（先 drop 订阅、断 SSE、发 `sessionEnded`）；每个带活跃会话 id 的已鉴权请求（POST/GET/DELETE 同等）刷新 `lastActivity`；**正在 dispatch 的会话不被回收**（工具处理器可能跑嵌套事件循环，否则回收器会在其中途终结会话——`Session::dispatching` 标记）。回收日志措辞不携带会话 id。
 - 依据：GOAL Autonomy defaults #2/#4；对抗审查关注点"会话表被撑满"（鉴权在会话建立之前，错误令牌永远进不了会话表）。
 
 ## D-8 ADR 编号

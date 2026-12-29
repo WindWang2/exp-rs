@@ -222,11 +222,40 @@ sicnu_geo_rs --mcp-http 0 &        # random port; stdout announces
                                    # {"mcp_http_port": 53291} (one JSON line)
 ```
 
-The entry takes no address argument — it always binds `127.0.0.1` (the
-bridge refuses any non-loopback bind in the API itself). Missing or
-non-numeric port values are a startup-time usage error. The Pi bridge
-connects to such a server by exporting `EXP_RS_MCP_HTTP=http://127.0.0.1:<port>`
-(see `pi/README.md` § HTTP transport).
+The entry takes no address argument beyond the port by default — it binds
+`127.0.0.1` (ADR 0222: the bridge refuses any non-loopback bind **unless** a
+token source is configured, see below). Missing or non-numeric port values
+are a startup-time usage error. The Pi bridge connects to such a server by
+exporting `EXP_RS_MCP_HTTP=http://127.0.0.1:<port>` (see `pi/README.md`
+§ HTTP transport).
+
+Sessions/auth track additions (ADR 0222):
+
+```bash
+sicnu_geo_rs --mcp-http 8765 \
+  --mcp-http-host 127.0.0.1 \          # optional; literal IPv4/IPv6 only, never a hostname
+  --mcp-http-token-file ~/.exp-rs/mcp.token \   # chmod 600, ≥16 bytes; opt-in auth
+  --mcp-http-max-sessions 8            # 1..64, default 1 = the historical single session
+```
+
+- **Binding guard**: a non-loopback host (`0.0.0.0`, `::` and any literal
+  IP count) is refused at startup **unless** a token file loaded; hostname
+  arguments are refused outright (never resolved), so a name that would
+  resolve to loopback cannot silently widen the binding.
+- **Bearer auth (opt-in)**: with `--mcp-http-token-file`, EVERY request
+  (POST/GET/DELETE) must carry `Authorization: Bearer <token>`; failures
+  answer one uniform 401 (`WWW-Authenticate: Bearer`) before any session
+  or endpoint routing — missing/duplicate/wrong-shape/wrong-token are
+  indistinguishable, and the comparison is constant-time. The token file
+  must be a regular file with owner-only permissions (`chmod 600`; a
+  0644 default-umask file is REFUSED), ≤ 4 KiB, ≥ 16 bytes after trimming
+  one trailing newline. No hot reload — restart to rotate. Tokens never
+  appear in logs or error responses.
+- **Multiple sessions (opt-in)**: with `--mcp-http-max-sessions > 1`,
+  each `Mcp-Session-Id` addresses its own server instance and SSE
+  channel; an initialize at capacity answers 503; sessions idle longer
+  than 30 minutes are reaped through the DELETE path (reaping never runs
+  in the default single-session posture).
 
 - Single MCP endpoint (`/mcp`): `POST` carries one JSON-RPC message and
   answers `application/json` (or 202 for notifications/responses); `GET`
@@ -241,11 +270,12 @@ connects to such a server by exporting `EXP_RS_MCP_HTTP=http://127.0.0.1:<port>`
   (`notifications/resources/updated`, coalesced `list_changed` unchanged);
   POST-processed notifications are relayed to the SSE stream per the
   single-stream delivery rule.
-- Loopback posture (by design, documented): no authentication, one client
-  session at a time, Origin header validated (DNS-rebinding MUST), 8 MiB
+- Default posture (by design, documented): **no authentication and one
+  client session at a time unless the session/auth flags above say
+  otherwise**; Origin header validated (DNS-rebinding MUST), 8 MiB
   request-body cap (413), 16 KiB header cap (431), SSE idle closes at
-  90 s, and the bridge **refuses any non-loopback bind address in the API
-  itself** — there is no option to listen elsewhere.
+  90 s; the transport is plaintext HTTP — non-loopback exposure is for
+  trusted segments or a TLS-terminating reverse proxy (ADR 0222 §7).
 - HTTP edge behavior, for client implementers: `Transfer-Encoding: chunked`
   requests are rejected with 400 (loopback clients send `Content-Length`);
   a second concurrent SSE stream is refused with 503 (single-channel
@@ -264,8 +294,13 @@ connects to such a server by exporting `EXP_RS_MCP_HTTP=http://127.0.0.1:<port>`
 
 ## Out of scope (recorded)
 
-- Multi-session/network transports beyond the loopback single-client
-  transport above (authentication, multiple concurrent sessions).
+- ~~Multi-session/network transports beyond the loopback single-client
+  transport above (authentication, multiple concurrent sessions)~~ →
+  closed by the sessions/auth track (ADR 0222): opt-in bearer
+  authentication, `--mcp-http-max-sessions` capacity, idle reaping and
+  the non-loopback⇄token binding guard. Still open: TLS termination /
+  OAuth-style authorization (the transport stays plaintext; see ADR 0222
+  §7 and `docs/security/network-boundaries.md` residual R4).
 - ~~Export encryption (no crypto primitive in-repo; GOAL default 6)~~ →
   closed by GOAL 04: `sicnu.export-vault/1` (see
   [docs/security/export-encryption.md](../security/export-encryption.md)).

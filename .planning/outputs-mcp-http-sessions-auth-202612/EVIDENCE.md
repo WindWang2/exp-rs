@@ -16,13 +16,18 @@
 | ADR 编号复核 | `ls docs/adr | grep -E "^02" | sort | tail -4` | 最高 `0221-atomic-journal-graceful-recovery.md` → 本 track 取 **0222**（DECISIONS D-8） |
 | 子代理 #1 审计 | 只读子代理（Explore）独立核对 seam/状态/测试/PR 交集 | 报告全文并入 BASELINE §2/§3；结论：共享 `McpServer` 不安全 → 每会话一实例（D-1） |
 | 规范摘录 | modelcontextprotocol.io 2025-06-18 transports 页全文 | 粘入 BASELINE §4 |
+| #3002 main.cpp hunk 级核验 | `gh api repos/WindWang2/exp-rs/pulls/3002/files?per_page=100 --jq '…select(.filename=="src/app/main.cpp") | .patch'` | 恰 3 hunks（@@ -43,7 @@ / @@ -87,7 @@ / @@ -97,7 @@），全为 include 路径重写（行 43–100）；与本 track WP C 目标区（174–208、441–479）零相交 → D-6 裁定"直接落笔 + PR_BODY 声明" |
+| 首次 commit | `git commit`（.gitignore + 7 规划文件） | exit 0 → `f8ea201f92`；runbook 第 4 步 rebase → "已经是最新" |
+| gate 10 前置自检 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | 0（存档逐字） |
+| TS 桥 WP D 冒烟 | `node --experimental-strip-types -e "await import('./pi/mcp_bridge.ts'); …"` | import ok；`HTTP_TOKEN_FILE_ENV` 导出存在；parseHttpEndpoint 行为不变 |
 
 **首次 commit 前状态**：`git status --porcelain` 全文粘于本节末尾（Phase 0 commit 时）。
 
 ### 环境事实（Build resources 硬约束的触发器）
 
-- Linux 宿主 `cachyos`（6.18.68-1-cachyos-lts x64）；RSS 用 `ps`/`free` 可测，load 用 `uptime` 可测 → 触发器**可测**，构建按 `-j2` 起步、RSS>70% 或 load>1.5×cores 时降 `-j1`（60 s 记录一次 CPU/RSS）。
-- 主开发 preset 名以 `cmake --list-presets` 实测为准（GOAL 文本写 `build-dev`，AGENTS.md 写 `linux-dev`——Phase 1 首次 configure 时实测并在此记录两者中实际存在者；冲突按 GOAL 优先但以真实存在的 preset 执行）。
+- Linux 宿主 `cachyos`（6.18.68-1-cachyos-lts x64）；RSS 用 `ps`/`free` 可测，load 用 `uptime` 可测 → 触发器**可测**，构建按 `-j2` 起步、RSS>70% 或 load>1.5×cores 时降 `-j1`（60 s 记录一次 CPU/RSS；实测负载 4–6/16 核、构建 RSS 640–1100 MB，全程远低于 70% 阈值，未触发降档）。
+- 主开发 preset 名以 `cmake --list-presets` 实测为准：**`linux-dev`**（GOAL 文本写 `build-dev`——该 preset 不存在；AGENTS.md 与 CMakePresets.json 一致为 `linux-dev`，按 AGENTS.md 执行并记录此偏差）。`cmake --preset linux-dev` → **exit 0**（ Generating done，47.5s）。
+- **ccache 脏条目事件（Phase 1）**：全量首建在 `qgscopcpointcloudindex.cpp` 失败：`error: 'if0'在此作用域中尚未声明`（行 321 源码为正常 `if ( !mStatistics )`）。二分定位：`touch` 后 `CCACHE_DISABLE=1 ninja <同TU>` → **干净通过** → 是跨 worktree 共享 ccache 缓存（`cmake/raise-compiler-stack.sh` 内建 CCACHE_BASEDIR 重写）中的脏/陈旧对象，**非 master 代码缺陷**（该 TU 属 vendored QGIS core，本 track 零接触）。处置：本 worktree 剩余构建统一 `CCACHE_DISABLE=1`（正确性优先，不 `ccache -C` 清公共缓存以免伤及其他 worktree）；首次 configure 退出码已记录（0），续跑构建退出码在 Phase 5 节如实记录。
 
 ## Phase 1 — WP A（待填）
 

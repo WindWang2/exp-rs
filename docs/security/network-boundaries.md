@@ -45,6 +45,7 @@ Enforcement philosophy:
 | 13 | COG batch / remote reports | `src/geospatial/cog/cog_batch.cpp`, `cog_remote.cpp` | report export uses `ResourceUri::display()` (was: raw URL, #2850) | — | PR #2864 |
 | 14 | ops session channel autonomy gate | `src/agent_ops/operations_coordinator.cpp` | the wire `domain` (and its `"research"` default — both model-reachable) never scopes the gate: the channel has no teacher credential, so its callers stay on the research surface; the policy comes from an explicitly injected `Dependencies::autonomyPolicy` or, when untouched, from the installed course policy in `AutonomyPolicyHolder` (was: frozen research-default policy + wire domain — a lab student could re-scope out of the structural rule, #2760) | — | this track |
 | 15 | Harness execution gate (reference implementation) | `src/agent/harness/plan_tools.cpp` (`decideToolExecutionImpl`) | role normalized + teacher credential required; domain host-derived; policy = course layer + credentialed session/labspec layers | — | pre-existing |
+| 16 | MCP HTTP listener (INBOUND) | `src/agent/mcp_http_bridge.cpp` (+ `mcp_http_auth.cpp`) | The only inbound listener in the table. Binds `127.0.0.1` BY DEFAULT; a non-loopback binding is accepted ONLY with a loaded bearer-token source (`--mcp-http-token-file` ⇄ address guard in `listen()`, typed startup failure either way). Hostnames are never resolved (literal IPv4/IPv6 only — a resolve-to-loopback rebinding shape cannot form); `0.0.0.0` / `::` count as non-loopback. Origin header validated per the MCP spec MUST; `Authorization: Bearer` enforced on every request when configured (uniform 401, constant-time compare, duplicate `Authorization` refused); the token never reaches logs or error bodies. PLAINTEXT HTTP — transport encryption is a reverse-proxy concern (ADR 0222 §7) | 8 MiB body (413); 16 KiB headers (431); 16 concurrent connections (503); sessions ≤ `--mcp-http-max-sessions` (1..64, default 1; 503 `session capacity reached` at full); SSE server backlog 4 MiB; token file ≤ 4 KiB + owner-only permissions + ≥ 16 bytes | this track |
 
 ## Process-level layers (defense in depth)
 
@@ -143,3 +144,9 @@ bundles).
   Qt's parser limits bound parser memory, the depth gate bounds what a
   consumer will traverse. A streaming pre-parse depth gate would need a
   non-QDom parser and is a non-goal of this track.
+* **R4 — MCP HTTP listener is plaintext (entry 16, ADR 0222 §7):** the
+  bearer token authenticates but does not encrypt; on any network segment
+  between client and server the token is wire-visible. Non-loopback
+  exposure is therefore for trusted L2 segments or behind a TLS-terminating
+  reverse proxy; TLS termination / OAuth-style authorization remain
+  follow-up tracks (no in-process TLS is planned).

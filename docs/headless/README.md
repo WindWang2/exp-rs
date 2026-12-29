@@ -119,6 +119,9 @@ The desktop binary `sicnu_geo_rs` is the MCP server host. Two transports:
 |---|---|---|
 | `sicnu_geo_rs --mcp` | stdio | JSON-RPC on stdin/stdout (the classic Pi bridge path) |
 | `sicnu_geo_rs --mcp-http <port>` | MCP Streamable HTTP | loopback-only (`127.0.0.1`); `<port>` 0 = pick a random free port |
+| `… --mcp-http-host <addr>` | — | optional bind address; literal IPv4/IPv6 only (hostnames are refused, never resolved); a NON-loopback address requires `--mcp-http-token-file` or startup fails with the missing item named (ADR 0222) |
+| `… --mcp-http-token-file <path>` | — | opt-in bearer auth: the token file must be owner-only (`chmod 600`), ≤ 4 KiB, ≥ 16 bytes; every request then needs `Authorization: Bearer <token>` (uniform 401 otherwise); no hot reload |
+| `… --mcp-http-max-sessions <n>` | — | session capacity 1..64 (default 1 = the historical single session); 503 past the capacity; idle sessions reaped only when > 1 (30 min default idle ceiling) |
 
 `--mcp-http` announces the resolved port as one JSON line on stdout as soon
 as the listener is up:
