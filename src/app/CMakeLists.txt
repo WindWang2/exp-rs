@@ -327,6 +327,9 @@ add_library(rs_app_shell_core OBJECT
     ${CMAKE_SOURCE_DIR}/src/agent/mcp_server.cpp
     ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_bridge.cpp
     ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_bridge.h
+    ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_auth.cpp
+    ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_auth.h
+    ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_limits.h
     stac_client.cpp
     stac_client.h
 )

@@ -9,16 +9,19 @@
 
 #include "agent/mcp_http_bridge.h"
 #include "agent/mcp_server.h"
+#include "app/diagnostics_bundle.h"
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 #include <cstdio>
 #include <QEventLoop>
+#include <QFile>
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 
 #include <cstring>
 #include <string>
@@ -612,4 +615,273 @@ TEST_CASE( "close tolerates a still-registered overflow connection without an id
     REQUIRE( waitUntil( [&] { return accepted > 1; } ) );
     CHECK( bridge.port() == 0 ); // close() ran inside the overflow accept window
     bridge.close();              // close stays safe to invoke again
+}
+
+namespace
+{
+
+/// Writes an owner-only token file (the McpHttpAuth::loadFromFile contract:
+/// a 0644 default-umask file would be refused by the bridge outright).
+QString writeTokenFile( QTemporaryDir &dir, const QByteArray &token )
+{
+    const QString path = dir.filePath( "token.hex" );
+    QFile file( path );
+    REQUIRE( file.open( QIODevice::WriteOnly ) );
+    file.write( token + "\n" );
+    file.close();
+    REQUIRE( file.setPermissions( QFile::ReadOwner | QFile::WriteOwner ) );
+    return path;
+}
+
+} // namespace
+
+TEST_CASE( "bearer token gate: one uniform 401 envelope, duplicates refused, canary never echoed",
+           "[mcp_http_bridge][auth]" )
+{
+    ensureApp();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QByteArray token = QByteArrayLiteral(
+        "5a1c9e7b3f2d48069ec41a75b0d8f23e91ac57bd6042ef8913d7c6a0b9e4f528" );
+    const QString tokenPath = writeTokenFile( dir, token );
+
+    McpHttpBridge bridge;
+    McpHttpBridge::Options options;
+    options.tokenSource = tokenPath;
+    bridge.setOptions( options );
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0 ) );
+
+    const QByteArray initializeBody = QByteArrayLiteral(
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" );
+
+    // missing Authorization → the single uniform 401 envelope
+    const HttpReply missing =
+        httpRequest( bridge.port(), postRequest( "/mcp", initializeBody ), 5000, true );
+    REQUIRE( missing.status == 401 );
+    REQUIRE( missing.header( "WWW-Authenticate" ) == "Bearer" );
+    REQUIRE( missing.header( "Connection" ) == "close" );
+    REQUIRE( missing.body.contains( "unauthorized" ) );
+
+    // wrong token (single byte off) / wrong scheme / duplicated header →
+    // byte-identical envelope, never distinguishing the cause
+    const HttpReply wrong = httpRequest(
+        bridge.port(),
+        postRequest( "/mcp", initializeBody,
+                     { { "Authorization", "Bearer " + token.left( token.size() - 2 ) + "00" } } ),
+        5000, true );
+    const HttpReply scheme =
+        httpRequest( bridge.port(),
+                     postRequest( "/mcp", initializeBody, { { "Authorization", "Basic " + token } } ),
+                     5000, true );
+    const HttpReply duplicated = httpRequest(
+        bridge.port(),
+        postRequest( "/mcp", initializeBody,
+                     { { "Authorization", "Bearer " + token }, { "Authorization", "Bearer " + token } } ),
+        5000, true );
+    REQUIRE( wrong.status == 401 );
+    REQUIRE( wrong.body == missing.body );
+    REQUIRE( scheme.status == 401 );
+    REQUIRE( scheme.body == missing.body );
+    REQUIRE( duplicated.status == 401 );
+    REQUIRE( duplicated.body == missing.body );
+
+    // canary discipline (gate 2): no token bytes in any header or body
+    for ( const HttpReply *reply : { &missing, &wrong, &scheme, &duplicated } )
+    {
+        REQUIRE( !reply->rawHeaders.contains( token ) );
+        REQUIRE( !reply->body.contains( token ) );
+        REQUIRE( !reply->rawHeaders.contains( token.left( 16 ) ) );
+        REQUIRE( !reply->body.contains( token.left( 16 ) ) );
+    }
+
+    // the correct token passes the gate and reaches normal routing
+    const HttpReply good = httpRequest(
+        bridge.port(), postRequest( "/mcp", initializeBody, { { "Authorization", "Bearer " + token } } ) );
+    REQUIRE( good.status == 200 );
+    REQUIRE( !good.header( "Mcp-Session-Id" ).isEmpty() );
+}
+
+TEST_CASE( "non-loopback binding unlocks only with a token source; loopback clients keep working",
+           "[mcp_http_bridge][auth]" )
+{
+    ensureApp();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QByteArray token = QByteArrayLiteral(
+        "7c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d" );
+    const QString tokenPath = writeTokenFile( dir, token );
+    const QByteArray initializeBody = QByteArrayLiteral(
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" );
+
+    // The guard is exercised on TEST-NET addresses (RFC 5737 / RFC 3849:
+    // guaranteed non-local and non-routable), so no test ever binds a
+    // reachable non-loopback interface — "the guard let it through" and
+    // "the OS refused the address" are distinguishable by message.
+    const QHostAddress testNet( QStringLiteral( "203.0.113.10" ) );
+    const QHostAddress testNet6( QStringLiteral( "2001:db8::10" ) );
+    REQUIRE( ( !testNet.isNull() && !testNet.isLoopback() ) );
+    REQUIRE( ( !testNet6.isNull() && !testNet6.isLoopback() ) );
+
+    // without a token source the historical typed refusal stands, for both
+    // families and for the wildcard enums
+    McpHttpBridge refused;
+    QString bindError;
+    REQUIRE( !refused.listen( testNet, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "token source" ) );
+    REQUIRE( !refused.listen( testNet6, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "token source" ) );
+    REQUIRE( !refused.listen( QHostAddress::AnyIPv4, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "token source" ) );
+    REQUIRE( refused.port() == 0 );
+
+    // with a token source the guard lets a non-loopback address THROUGH to
+    // the bind (which the OS then refuses: the address is not local) — the
+    // error is the bind's, never the guard's
+    McpHttpBridge unlocked;
+    McpHttpBridge::Options options;
+    options.tokenSource = tokenPath;
+    unlocked.setOptions( options );
+    REQUIRE( !unlocked.listen( testNet, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "listen failed" ) );
+    REQUIRE( !bindError.contains( "token source" ) );
+    REQUIRE( unlocked.port() == 0 );
+
+    // the same token source on loopback serves a loopback client end to end
+    // (this test only ever connects 127.0.0.1)
+    McpHttpBridge bridge;
+    bridge.setOptions( options );
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0, &bindError ) );
+    const HttpReply good = httpRequest(
+        bridge.port(), postRequest( "/mcp", initializeBody, { { "Authorization", "Bearer " + token } } ) );
+    REQUIRE( good.status == 200 );
+    REQUIRE( !good.header( "Mcp-Session-Id" ).isEmpty() );
+    REQUIRE( !good.body.contains( token ) );
+}
+
+TEST_CASE( "the diagnostic bundle's redaction masks the bearer line and the env assignment "
+           "(gate 2, bundle clause)",
+           "[mcp_http_bridge][auth]" )
+{
+    // Gate 2 names logs AND diagnostic bundles. Neither the bridge nor the
+    // auth core ever writes the token, so the only way a canary could reach
+    // the bundle is through a captured text line — which is exactly what
+    // sicnu::app::bundle::redactText scrubs before anything is archived.
+    const QByteArray token = QByteArrayLiteral(
+        "5a1c9e7b3f2d48069ec41a75b0d8f23e91ac57bd6042ef8913d7c6a0b9e4f528" );
+    const std::string canary( token.constData(), token.size() );
+    const std::string bearerLine = "Authorization: Bearer " + canary;
+    const std::string envLine = "SICNU_MCP_HTTP_TOKEN=" + canary;
+    const std::string scrubbedBearer = sicnu::app::bundle::redactText( bearerLine );
+    const std::string scrubbedEnv = sicnu::app::bundle::redactText( envLine );
+    REQUIRE( scrubbedBearer != bearerLine );
+    REQUIRE( scrubbedBearer.find( canary ) == std::string::npos );
+    REQUIRE( scrubbedBearer.find( canary.substr( 0, 16 ) ) == std::string::npos );
+    REQUIRE( scrubbedEnv != envLine );
+    REQUIRE( scrubbedEnv.find( canary ) == std::string::npos );
+    REQUIRE( scrubbedEnv.find( canary.substr( 0, 16 ) ) == std::string::npos );
+}
+
+TEST_CASE( "a second listen() never reloads or clears the token (no hot reload)",
+           "[mcp_http_bridge][auth]" )
+{
+    // Review #2 F1: a re-listen on a live listener used to reset m_auth
+    // before refusing — a rotated/removed token file would have turned a
+    // live listener unauthenticated. Nothing may change on a refusal.
+    ensureApp();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QByteArray token = QByteArrayLiteral(
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
+    const QString tokenPath = writeTokenFile( dir, token );
+    const QByteArray initializeBody = QByteArrayLiteral(
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" );
+
+    McpHttpBridge bridge;
+    McpHttpBridge::Options options;
+    options.tokenSource = tokenPath;
+    bridge.setOptions( options );
+    QString error;
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0, &error ) );
+    REQUIRE( error.isEmpty() );
+
+    // the operator rotates the file out from under the live listener …
+    REQUIRE( QFile::remove( tokenPath ) );
+    REQUIRE( !bridge.listen( QHostAddress::LocalHost, 0, &error ) );
+    REQUIRE_THAT( error.toStdString(), ContainsSubstring( "already listening" ) );
+    // … and the loaded token is still the one enforcing the gate
+    const HttpReply anonymous = httpRequest( bridge.port(), postRequest( "/mcp", initializeBody ), 5000, true );
+    REQUIRE( anonymous.status == 401 );
+    const HttpReply good = httpRequest( bridge.port(),
+                                        postRequest( "/mcp", initializeBody, { { "Authorization", "Bearer " + token } } ) );
+    REQUIRE( good.status == 200 );
+}
+
+TEST_CASE( "Options::token (in-memory source) gates like the file; both sources is a typed refusal",
+           "[mcp_http_bridge][auth]" )
+{
+    ensureApp();
+    const QByteArray token = QByteArrayLiteral(
+        "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" );
+    const QByteArray initializeBody = QByteArrayLiteral(
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" );
+
+    McpHttpBridge bridge;
+    McpHttpBridge::Options options;
+    options.token = QString::fromLatin1( token );
+    bridge.setOptions( options );
+    QString error;
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0, &error ) );
+    REQUIRE( httpRequest( bridge.port(), postRequest( "/mcp", initializeBody ), 5000, true ).status == 401 );
+    REQUIRE( httpRequest( bridge.port(),
+                          postRequest( "/mcp", initializeBody, { { "Authorization", "Bearer " + token } } ) )
+             .status == 200 );
+
+    // both sources → refused before anything is bound; a short in-memory
+    // token → refused with the contract reason and no token bytes
+    McpHttpBridge conflicting;
+    McpHttpBridge::Options both;
+    both.token = QString::fromLatin1( token );
+    both.tokenSource = QStringLiteral( "/nonexistent/token" );
+    conflicting.setOptions( both );
+    REQUIRE( !conflicting.listen( QHostAddress::LocalHost, 0, &error ) );
+    REQUIRE_THAT( error.toStdString(), ContainsSubstring( "conflicting token sources" ) );
+    REQUIRE( conflicting.port() == 0 );
+
+    McpHttpBridge shortToken;
+    McpHttpBridge::Options shortOptions;
+    shortOptions.token = QStringLiteral( "tooshort" );
+    shortToken.setOptions( shortOptions );
+    REQUIRE( !shortToken.listen( QHostAddress::LocalHost, 0, &error ) );
+    REQUIRE_THAT( error.toStdString(), ContainsSubstring( "minimum token length" ) );
+    REQUIRE( !error.contains( "tooshort" ) );
+    REQUIRE( shortToken.port() == 0 );
+}
+
+TEST_CASE( "Options::host drives the convenience listen(); a hostname is refused without resolution",
+           "[mcp_http_bridge]" )
+{
+    ensureApp();
+    QString reason;
+    const auto capture = [&]( const QString &rejected ) { reason = rejected; };
+
+    McpHttpBridge bridge;
+    QObject::connect( &bridge, &McpHttpBridge::transportRejected, &bridge, capture );
+    // the default host is the historical loopback
+    REQUIRE( bridge.listen( 0 ) );
+    REQUIRE( bridge.port() > 0 );
+    reason.clear();
+    REQUIRE( bridge.listen( 0 ) == false );
+    REQUIRE_THAT( reason.toStdString(), ContainsSubstring( "already listening" ) );
+    bridge.close();
+
+    McpHttpBridge named;
+    QObject::connect( &named, &McpHttpBridge::transportRejected, &named, capture );
+    McpHttpBridge::Options options;
+    options.host = QStringLiteral( "localhost" );
+    named.setOptions( options );
+    reason.clear();
+    REQUIRE( !named.listen( 0 ) );
+    REQUIRE_THAT( reason.toStdString(), ContainsSubstring( "literal IPv4/IPv6 only" ) );
+    REQUIRE_THAT( reason.toStdString(), ContainsSubstring( "localhost" ) );
+    REQUIRE( named.port() == 0 );
 }

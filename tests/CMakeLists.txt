@@ -4560,6 +4560,9 @@ target_link_libraries(test_mcp_http_bridge PRIVATE
   Sicnu::experiment_bridge
   GDAL::GDAL
   Sicnu::agent_ops
+  # redactText (diagnostics bundle) for the gate-2 bundle clause of the
+  # bearer-auth cases
+  Sicnu::notification_core
 )
 if(TARGET sicnu_operators)
   target_link_libraries(test_mcp_http_bridge PRIVATE sicnu_operators)
@@ -4590,6 +4593,57 @@ target_link_libraries(test_mcp_http_bridge PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
+# Outputs sessions/auth track (GOAL 04 / WP-A): McpHttpAuth unit contract.
+# Qt-free core inlined into a light Catch2-only binary; POSIX-gated because
+# the owner-only permission matrix is the heart of the suite (Windows ACL
+# semantics are not-executed by design — DECISIONS D-2).
+if(NOT WIN32)
+  add_executable(test_mcp_http_auth
+    test_mcp_http_auth.cpp
+    ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_auth.cpp
+  )
+  target_link_libraries(test_mcp_http_auth PRIVATE
+    Catch2::Catch2WithMain
+  )
+  target_include_directories(test_mcp_http_auth PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  sicnu_discover_tests(test_mcp_http_auth TEST_PREFIX "test_mcp_http_auth::")
+endif()
+# Outputs sessions/auth track (GOAL 04 / WP-B): multi-session contract of the
+# bridge (isolation, capacity 503, idle reaping, DELETE isolation). Same
+# registration shape as test_mcp_http_bridge; loopback sockets only.
+add_executable(test_mcp_http_sessions
+  test_mcp_http_sessions.cpp
+)
+set_target_properties(test_mcp_http_sessions PROPERTIES AUTOMOC ON)
+target_link_libraries(test_mcp_http_sessions PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Network
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  GDAL::GDAL
+  Sicnu::agent_ops
+  test_fixture_app_shell
+  test_fixture_dialog
+)
+if(TARGET sicnu_operators)
+  target_link_libraries(test_mcp_http_sessions PRIVATE sicnu_operators)
+endif()
+target_link_libraries(test_mcp_http_sessions PRIVATE jsoncpp)
+target_include_directories(test_mcp_http_sessions PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_mcp_http_sessions TEST_PREFIX "test_mcp_http_sessions::")
 # Track 02 WP B — MCP prompts surface (recipe-catalog projection).
 add_executable(test_mcp_prompts agent/test_mcp_prompts.cpp)
 target_link_libraries(test_mcp_prompts PRIVATE
@@ -18117,6 +18171,7 @@ add_library(test_fixture_app_shell STATIC
   ${CMAKE_SOURCE_DIR}/src/app/preview/asset_preview_service.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/mcp_server.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_bridge.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_auth.cpp
   ${CMAKE_SOURCE_DIR}/src/app/map_tools/swipe_map_tool.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/task_panel_host.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/workflow_session_controller.cpp
