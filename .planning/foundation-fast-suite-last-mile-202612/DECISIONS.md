@@ -47,3 +47,26 @@
 
 - 基线复测 PASS（unfinished=0, new=0；tracked 24754 = regenerated 24754）→ #3014 的红已清偿，本 track 无翻译条目可补；`.ts` 零触碰。
 - `LUPDATE=/nonexistent/lupdate` → 未捕获 `FileNotFoundError`、exit 1 ≠ 契约 exit 2 → 在写范围（"仅当…被复现时修掉"）内修 `find_lupdate()`：存在性检查缺失时走与"no lupdate findable"相同的环境错误路径。
+
+## D-9 基线全量的 attempt 组成（attempt-1 拒绝 / attempt-2 部分无效 / attempt-3 块级重跑）
+
+- 事实链见 EVIDENCE `FAST_SUITE`：attempt-1 被并发 ctest 写竞态拒绝；attempt-2 的发现 ctest 读到两份被截断的 `*_tests.cmake`（本 track 自己的镜像实验 ctest PID 2750899 从未被杀），注册表在分块执行时比发现名单多 14 条 → chunk 42–66 按错位索引执行（48 漏跑 / 34 标签泄漏 / 4667 错位）；chunk 00–41 零错位。
+- 选项：(a) 整体重跑（第 3 次全量启动，违背"只跑两次"且 attempt-2 的 0–41 本就有效）；(b) 只重跑受影响块 `--chunks 42-66`（#3016 先例："块级重跑，非第二次全量"）。
+- **取 (b)**。采信前以自写脚本对全部 67 块做 meta-vs-log 逐条比对（13258 / 0 错位 / 0 漏跑 / 0 泄漏）作为门槛。基线 = attempt-2[00–41] ⊕ attempt-3[42–66]，两者注册表一致。
+- **自责记录**：两次事故均为本 track 自致（并发实验 + 误判进程已清）。R8 的硬约束（预热 -N ×2、独占、逐 pid 核对命令行、事后核验）由此导出。
+
+## D-10 #3002 在套件期间合入 → 修复轮前 rebase（基点 `dec0e3d243` → `8251370945`）
+
+- 事实：收基线时 `git fetch` 发现 #3002 已合入（873 文件），与本 track 写范围重叠仅 `.gitignore`、`tests/CMakeLists.txt`，**未触碰任何被钉文件**（逐文件 diff 为空）。
+- 选项：(a) 留在旧基点做完修复再 rebase；(b) 立即 rebase。
+- **取 (b)**：修复在将合并的目标 master 上验证；避免收尾时的大冲突；`.gitignore` 冲突两侧白名单均保留（#3015/#3002 同款处置）。rebase 中本 track 的冲突解析脚本把 `>>>>>>>` 行并入了自己的块（切片终点算到 marker 之后），以 fix-forward 提交 `ea12f48d1b` 删除；`git diff origin/master -- .gitignore` 现为恰好本 track 的 4 行。
+- 影响：基线（17 failed）在旧基点测得；修复与收尾在新基点。新基点上以**定向** ctest 复验 17 条（不跑全量）：9 条范围外新红 + `module_registry` 仍红，`r23_e_merge_registration_integrity` 转绿（它以 `--base origin/master` 活引用比对，#3002 删除 `test_verify_forwarding_removed` 使其在旧基点上为伪红）→ 该条 **closed-as-passing**。
+
+## D-11 GOAL Completion gate 的字面 ctest 正则有两处空匹配（假绿）
+
+- `ctest -R '^test_buildci_swarm_w6b_55$'` 与 `ctest -R '^test_theme_selector_parity$'` 均返回 "No tests were found!!!" + **exit 0**——这两个二进制按 Catch2 TEST_CASE 名注册（`test_buildci_swarm_w6b_55::<case>` ×10、`test_theme_selector_parity::Theme: …` ×4），`$` 锚在二进制名后匹配不到任何条目。这与 `docs/development/master-residuals.md` GOAL 03 节"注册名注记"记录的陷阱同类。
+- 处置：gate 1b 改用 `^test_buildci_swarm_w6b_55::`（10/10），gate 2 的 parity 改用 `theme_selector_parity`（4/4）；EVIDENCE 同时保留字面命令的输出（如实显示空匹配）与等价命令的输出。PR_BODY 写明。
+
+## D-12 子代理 #1（Phase 0 基线审计）由主代理内联完成后，再以只读子代理独立复核
+
+- Phase 0 的清单复现与 source-pin 提交先后由主代理内联完成（BASELINE §3）。为满足"三份独立审查"，子代理 #1 的职责调整为**独立复核 Phase 0 基线与 D-9 取证链**（重跑 meta-vs-log 核验、核对 attempt-2 失效归因、核对 7 条清单的复现结论），只读。

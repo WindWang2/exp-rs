@@ -22,6 +22,9 @@
 - 开工资源时点：`uptime` load 1.53；`free -m` RSS 10.8G/64G（17%）。
 - 触发器可测性：Linux 宿主 `/proc/meminfo`、`/proc/loadavg` 均可读 → 两个降速触发器**可测**，非 "not-executed" 情形。
 
+- **重建（rebase 到 `8251370945` 之后，#3002 变更 873 文件）**：`cmake --preset linux-dev` → exit 0；`cmake --build --preset linux-dev` → **exit 0，4077/4077**（`/tmp/fsm-build2.log`）；采样峰值 **RSS 23% / load 8.47**（16 核，阈值 24）→ 未触发 -j1。
+- **增量构建（R1b/R2/R3 后）**：`cmake --build --preset linux-dev --target test_app_swarm_w4_21 test_mixed_swarm_w4_34` → exit 0（7 步，含 CMakeLists 变更触发的 re-configure）。
+
 ## FAST_SUITE — 基线全量（本 track 的唯一一次有效基线）
 
 ### attempt-1（01:34，infra-refused，未成为运行）
@@ -75,6 +78,16 @@
 | 令牌逐值比对 | sed/grep 两侧文件 | — | 8/8 RGB 三元组一致；`llmDialogThemeIsDark` ≡ `themeIsDark` |
 | git 夹具实证 | 临时仓 `git init -q -b master` + commit（`-c core.hooksPath=<不存在>`） | 0 | commit + update-ref + rev-parse 全通过 |
 
+## Completion gate 字面命令的空匹配（D-11）
+
+- `ctest --preset linux-dev -R '^test_buildci_swarm_w6b_55$' -j1` → `No tests were found!!!`，**exit 0**（假绿）。等价有效命令：`-R '^test_buildci_swarm_w6b_55::'` → 10/10（含 #13118 `minute-scale direct add_test gates carry explicit slow tier labels`）。
+- `ctest --preset linux-dev -R '^test_theme_selector_parity$' -j1` → `No tests were found!!!`，**exit 0**（假绿）。等价有效命令：`-R 'theme_selector_parity'` → 4/4（`#1729–#1732 test_theme_selector_parity::Theme: …`）。
+- 本 track 全部 ctest 结论均以 `ctest -N -R <pattern>` 先确认匹配数 > 0 为前提。
+
+## R6 定向复验命令（新基点 `8251370945`）
+
+`RE='wave5 #2725|Dynamic estimates reflect actual working sets|re-export never overwrites foreign|cleanup removes only product-marked|^D8 drift: derived sidecar|^Exit path: GUI and MCP tails|^perf observatory verify: O6|W4-42 geometric transforms|^test_i18n_string_audit$|^r23_e_merge_registration_integrity$|^module_registry$'` → `ctest -N` 匹配 14 → `ctest -R "$RE" -j1 --timeout 600` → **29% passed, 10 failed / 14**（exit 8）。Failed：`wave5 #2725`(pins)、`Dynamic estimates`、`re-export`、`cleanup`、`D8 drift`、`Exit path`、`perf observatory O6`、`W4-42 geometric`、`test_i18n_string_audit`、`module_registry`；Passed：`r23_e_merge_registration_integrity` + 3 条 `wave5 #2725` 兄弟用例（正则附带命中）。
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | 级别 | 发现 | 归属 |
@@ -95,3 +108,10 @@
 | 轮 | 条目 | 动作 | 验证 | 结果 |
 | --- | --- | --- | --- | --- |
 | P0 | — | 基线审计 + 复现 + 规划落盘 + 基线全量（attempt-2⊕3） | 本表各命令 + FAST_SUITE 节 | 基线 17 failed（清单 7 条全在） |
+| R0 | — | #3002 合入 → rebase 到 `8251370945`；`.gitignore` 冲突两侧保留；残留 marker 修正 | `git rebase origin/master` exit 0；`git diff origin/master -- .gitignore` = 本 track 4 行 | `ea12f48d1b` |
+| R1 | 清单 #3、#5 | 夹具补 git 仓库 + `LABELS SLOW` | `bash tests/test_local_gate_semantics.sh` → **19 passed / 0 failed, exit 0**；`ctest -R '^test_local_gate_semantics$' -j1` → 1/1 Passed（2.10 s）；`ctest -R '^test_buildci_swarm_w6b_55::' -j1` → **10/10**；`grep -A6 'NAME test_local_gate_semantics' tests/CMakeLists.txt | grep -c 'LABELS SLOW'` → 1 | `ea19940625` |
+| R2 | 清单 #1 | needle → 双文件同步钉 | `ctest -R 'llm settings status colors\|expression line edits validate' -j1` → **2/2**；整二进制 `^test_app_swarm_w4_21::\|^test_mixed_swarm_w4_34::` → **120/120** | `8e4fed1e10` |
+| R3 | 清单 #2 | needle → 真实现 | 同 R2 的 2/2 与 120/120 | `cb5411fffb` |
+| R4 | 清单 #4 + find_lupdate | 基线 5→2；`is_file()` 检查 | `ctest -R '^test_xui02_theme_scaling_bypass$' -j1` → 1/1 Passed；checker 四路径：dangling `$LUPDATE` → **exit 2**（无 traceback）、有效 env → 0 PASS、未设 → 0 PASS、`--selftest` → PASS | `1f30ba4e24` |
+| R5 | 清单 #7 | 期望对齐 skip 契约 | `ctest -R '^ci_gate_scripts$' -j1` → 1/1 Passed；`python3 -m unittest tests.test_ci_gate_scripts` → **Ran 13 tests, OK** | `b9514c22f8` |
+| R6 | 基线余 12 条定向复验（新基点） | 只读复验 | 正则见下 → **10 failed / 4 passed**：9 条范围外新红 + `module_registry` 仍红；`r23_e_merge_registration_integrity` **Passed**（base-drift 伪影关闭） | — |
