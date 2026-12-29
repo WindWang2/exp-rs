@@ -59,7 +59,9 @@
 | R1 | 1 | `fixed-test`（needle → QSaveFile + cancelWriting/commit 三点收紧；标题 QFile→QSaveFile） | 二进制 30 assertions 全绿 + 突变检查 ✓ | （本次） |
 | R1 | 5 | `fixed-test`（je needle → `shutdown() > 0` fail-closed 形态，tc 不动） | 17 assertions 全绿 + 突变检查 ✓ | `43904e6083` |
 | R2 | 6 | `fixed-test`（needle → `not mutated` 新判定 + `run_pollution` 机制钉，CHECK_FALSE 两条不动） | 9 assertions 全绿 + 突变检查 ✓ | （本次） |
-| R2 | 7 | `fixed-test`（needle → 中性 1 + affine `std::max(kappa, kappaY)`，EN-01-F02 契约） | 79 assertions 全绿 + 突变检查 ✓ | （本次） |
+| R2 | 7 | `fixed-test`（needle → 中性 1 + affine `std::max(kappa, kappaY)`，EN-01-F02 契约） | 79 assertions 全绿 + 突变检查 ✓ | `3e20139a2c` |
+| R3 | 2 | `fixed-test`（QUAC/DOS 断言 → EN-10-F16 256-tile 工作集契约：256/256/1048576，estimator 不再按 method 分支；mosaic 段不动） | `./tests/test_preflight` 288 assertions / 11 cases 全绿；ctest 2/2（含条 8） | （本次） |
+| R3 | 8 | `fixed-source`（band_tools 3 条 EN-10 前消息英文化：cap 20 不动，计数 23→20；processing 层全层零中文字面量的既定惯例；DECISIONS D-4） | audit `GATE PASS`（nonui_zh 1034）；freshness `PASS`（24754 messages，0 new/0 unfinished） | （本次） |
 
 ## OUT_OF_SCOPE 节
 
