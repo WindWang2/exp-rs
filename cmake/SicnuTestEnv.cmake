@@ -187,7 +187,12 @@ function(sicnu_configure_test_harness_env)
     "QT_QPA_PLATFORM=set:offscreen"
     "QT_IM_MODULE=set:compose"
     "XMODIFIERS=set:@im=none"
-    "SICNU_SOURCE_DIR=set:${CMAKE_SOURCE_DIR}")
+    "SICNU_SOURCE_DIR=set:${CMAKE_SOURCE_DIR}"
+    # Tests that exec checked-in tools (e.g. data/spectral/tools/*.py via
+    # importlib in test_data_swarm_w4_02) otherwise drop __pycache__/ next
+    # to the script — INSIDE the source tree (GOAL-02 I2, #3002 §6). The
+    # interpreter must keep its bytecode cache out of the checkout.
+    "PYTHONDONTWRITEBYTECODE=set:1")
   if(UNIX AND NOT APPLE)
     list(APPEND _mods "LD_LIBRARY_PATH=path_list_prepend:/usr/lib")
   endif()
