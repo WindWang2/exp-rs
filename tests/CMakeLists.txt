@@ -26642,3 +26642,19 @@ set_target_properties(test_analysis_w2_r8 PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_analysis_w2_r8 TIMEOUT 300)
+# wave-2 R10: agent/app/core source-contract pins (UI lifecycle, vendored
+# label engine, exit-time waits).
+add_executable(test_app_w2_r10 test_app_w2_r10.cpp)
+target_link_libraries(test_app_w2_r10 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+)
+target_include_directories(test_app_w2_r10 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_app_w2_r10 PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+set_target_properties(test_app_w2_r10 PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_app_w2_r10 TIMEOUT 120)

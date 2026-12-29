@@ -2577,6 +2577,12 @@ std::vector< std::unique_ptr< LabelPosition > > FeaturePart::createCandidates( P
   std::vector< std::unique_ptr< LabelPosition > > lPos;
   double angleInRadians = mLF->hasFixedAngle() ? mLF->fixedAngle() : 0.0;
 
+  // VD-01-F01: an empty GEOS_POINT carries nbPoints == 0, so the type
+  // switch below reads x[0]/y[0] out of bounds. A geometry with no
+  // coordinates labels nothing — produce no candidates instead.
+  if ( nbPoints < 1 )
+    return lPos;
+
   if ( mLF->hasFixedPosition() )
   {
     lPos.emplace_back(

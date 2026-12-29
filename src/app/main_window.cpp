@@ -597,7 +597,14 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
 void QgisDesktopWindow::clearAutosaveSidecar( const QString &projectPath )
 {
   if ( !projectPath.isEmpty() )
-    sicnu::app::session::AutosaveStore::clearSidecar( projectPath.toStdString() );
+  {
+    // UI3-02-F16: a clear that fails leaves a STALE autosave copy behind —
+    // the next start would offer it as "recovery" against the project that
+    // was just saved. The result used to be dropped on the floor.
+    if ( !sicnu::app::session::AutosaveStore::clearSidecar( projectPath.toStdString() ) )
+      notifyAutosaveIssue( tr( "Failed to clear the autosave copy for %1 — it will be offered again at the next start" )
+                             .arg( projectPath ) );
+  }
   m_lastAutosaveMs = 0;
   m_autosavePreflightNotified = false;
 }

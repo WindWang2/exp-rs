@@ -349,3 +349,42 @@ R8 回归(本地 QT_QPA_PLATFORM=offscreen):
 R9 回归(本地 QT_QPA_PLATFORM=offscreen):
 - ./tests/test_experiment_w2_r9 → All tests passed (27 assertions in 2 test cases)
 - ctest -R "test_experiment_|test_lab_report|test_w2_r6|test_dataset_w2_r7|test_analysis_w2_r7|test_dataset_w2_r8|test_experiment_w2_r8|test_analysis_w2_r8|test_experiment_w2_r9|test_d19|test_evidence_seam" → 43/43 实测全绿(仅 studio_core/foundry_chain/studio_dock 三个 _NOT_BUILT 门控占位)
+
+### R10（agent 1 + xcut 6 + app 8 + vendored 9）— 逐条处置
+
+| 编号 | 位置 | 状态 | 证据 |
+|---|---|---|---|
+| AG3-02-F12 | src/agent/tool_catalog/agent_tool_catalog.cpp searchTools | fixed | modalities 由 all-of 改为 ANY-of（anyMatched/break；meta_protocol_tools 自述即 "ANY-of alternative to modality"）；test_agent_tool_catalog::"modality facets are ANY-of"（optical+未知模态命中，仅未知模态不命中——facet 仍过滤） |
+| X-EN-04-F01 | src/agent/harness/curriculum_catalog.cpp:133-134,205,215,231 | already-fixed | 路径全程 sicnu::portable::envUtf8/pathFromUtf8/pathToUtf8，无窄 getenv / fs::path(char*) |
+| X-EN-04-F08 | src/agent/spatial_tools/notifications_tool.cpp:33-36 | already-fixed | `sicnu::portable::envUtf8("SICNU_MCP_WORKSPACE")`（in-code 注释 "UTF-8 end to end (X-EN-04-F08)"） |
+| X-EN-04-F16 | src/agent/spatial_tools/governance_tools.cpp:1468-1471 | already-fixed | `atomic_fs::renameReplaceQuiet(tempZip, …)` 原子替换（in-code 注释引 X-EN-04-F16） |
+| X-EN-04-F26 | src/agent/tool_catalog/workspace_containment.h:225-262 | already-fixed | open-then-verify：先 open 取 fd，再 fstat + `/proc/self/fd/N` canonicalFilePath 对**已打开句柄**做包含性判定；符号链接在 open 与校验之间被换也无法让句柄指向外部文件 |
+| UI3-02-F05 | src/app/shell/workflow_session_controller.cpp:963-972 | already-fixed | commitTaskOutput 失败 → `stepStatusChanged(targetStepId,"failed")` + 面板 setFailed + return，失败发布不再记为成功 |
+| UI3-02-F06 | src/app/qgsclipboard.cpp:518-535 | needs-product-track | 两种读法：(a) 现契约 #2316/UI-02-F01——不可变换的单要素降级为未变换几何并继续粘贴其余（NothingHappened 惯用法），代价是静默空间错位；(b) 跳过该要素并告警，无错位但静默丢要素。哪侧正确是产品决定，改动即改对外契约 |
+| UI3-02-F15 | src/app/session/crash_record.cpp buildLivePayload/publishLivePayload | fixed | 旧 `bytes.resize(kLivePayloadBytes - 1)` 按字节截断（切断 token，恢复读取器丢弃全部诊断）→ 按条目收缩，丢弃过条目即附 `,"truncated":true`，极值回落最小合法文档；发布接缝 else 分支同步去掉硬截断（D-17）；test_crash_record::"oversized live payload shrinks by entries, never by raw bytes"（片段加花括号可解析、幸存条目完整、64 KiB 原始片段发布后记录可解析且含标记） |
+| UI3-02-F16 | src/app/session/recovery_dialog.cpp onDiscard；src/app/main_window.cpp clearAutosaveSidecar | fixed | "删除失败"腿原本未处理——两处 `clearSidecar()` 返回值均被丢弃（D-16）：Discard 失败 → 警告并保持对话框打开；保存后清理失败 → notifyAutosaveIssue（否则陈旧副本下次启动再被当作"恢复"）。test_recovery_dialog::"丢弃 that cannot delete the sidecar is refused"（撤销 sidecar 目录写权限复现）；只读/占用腿早已是 typed AutosaveWriteResult + onRecover try/catch（#2820） |
+| UI3-02-F17 | src/app/qgis_app_facade.cpp:379-384 | already-fixed | `if ( !layer->rollBack() && mMessageBar ) pushMessage(Critical)` |
+| UI3-03-F03 | src/app/workbench/georef_dual_window.cpp:548-567 | fixed | 图层绑定从"仅创建工具时"移入 `if (enabled)`——每次启用重绑定（Load Source/Reference 后 QPointer 指向新层）；test_app_w2_r10 pin（门为 `if (enabled) {` + `if (!mSwipeTool)`，无 `enabled && !mSwipeTool`） |
+| UI3-03-F04 | src/app/workbench/classification_studio_widget.cpp:49-107,877 | needs-product-track | `rg runMagicWandAt` 生产零调用方（仅 tests/test_classification_studio_widget.cpp）。两种读法：(a) 魔棒保留为产品功能 → 先落生产调用方（地图工具）再谈像元预算/分块；(b) 死代码 → 删除公开槽（改变 widget 公开面）。是否保留功能属产品决定 |
+| UI3-03-F05 | src/app/widgets/cross_section_widget.cpp:123-133 | fixed | `static_cast<int>(std::ceil(length))` 在 length > INT_MAX 时为 UB（浮点→整数越界，与整数窄化的取模语义无关；稀疏 VRT 可廉价声明 20 亿像素宽度）→ clamp 移入 double 域再转换，非有限值回落 2；test_app_w2_r10 pin；test_r27_t04_cross_section_async / test_app_swarm_w4_22 回归绿 |
+| X-IO-01-F02 | src/app/session/crash_record.cpp:102-107,154,204,239,376 | already-fixed | readFileBounded + parseBounded 全链路（in-code 注释引 X-IO-01-F02） |
+| X-UI-07-F05 | src/app/widgets/rs_scan_pool.cpp:45 | fixed | 无界 `m_pool.waitForDone()` → `waitForDone(10'000)`：卡死的外部 I/O（挂起的 GDAL 驱动、断开的网络挂载）不再无限期挟持进程退出；代际闸保证不会有新扫描启动；test_app_w2_r10 pin |
+| VD-01-F01 | src/core/pal/feature.cpp createCandidates | fixed | `nbPoints < 1` 提前返回，消除空几何上的 `x[0]` 越界读；test_app_w2_r10 pin（守卫先于 createCandidatesOverPoint(x[0])） |
+| VD-01-F02 | src/core/pal/geomfunction.cpp:294 | already-fixed | `if ( convexHull.size() < 3 )` 先于 `pts[convexHull[2]]`；test_app_w2_r10 pin |
+| VD-02-F01 | src/core/plugin_host.cpp:246-254 | already-fixed | Python 插件与已加载插件同名 → reportPluginFailure + return false，不覆盖唯一属主条目 |
+| VD-02-F02 | src/core/proj/qgscoordinatereferencesystem.cpp:3272 | already-fixed | `PJ_TYPE_DERIVED_PROJECTED_CRS` 分支置于 PROJ ≥ 9.2 条件编译内；test_app_w2_r10 pin |
+| VD-02-F03 | src/core/proj/qgscoordinatereferencesystem.cpp:2990-2992 | already-fixed | `codesQueryFailed` → 跳过 authority 同步而非清空列表；test_app_w2_r10 pin |
+| VD-04-F01 | src/core/qobjectuniqueptr.h | fixed | QObjectParentUniquePtr::reset 自赋值守卫 `if ( p == mChild ) return;`（原实现先 delete 子对象再比较悬垂指针）；两个 reset 重载均带守卫，test_app_w2_r10 pin |
+| VD-04-F02 | src/core/qgis.h qgsDoubleToString | fixed | 负 precision 在 double 域计算 `pow(10.0, -double(precision))`（`-precision` 在 INT_MIN 为有符号溢出 UB；inf 因子把有限输入格式化成 "nan"），roundFactor 非有限/非正回落 `'f',0`；test_core_swarm_w5_01::VD-04-F02（INT_MIN） |
+| VD-09-F04 | src/core/textrenderer/qgstextrenderer.cpp:1342-1354 | already-fixed | `if ( !renderedSymbol ) break;`；test_app_w2_r10 pin |
+| VD-09-F07 | src/core/vectortile/qgsvectortileutils.cpp:369-372 | already-fixed | sprite URL 按 RFC 3986 `url.resolved(sprite)` 解析；test_app_w2_r10 pin |
+
+R10 回归（本地 QT_QPA_PLATFORM=offscreen，`ninja -j2` 构建）：
+- ./tests/test_crash_record → All tests passed (72 assertions in 6 test cases)
+- ./tests/test_agent_tool_catalog → All tests passed (5452 assertions in 11 test cases)
+- ./tests/test_core_swarm_w5_01 → All tests passed (193 assertions in 46 test cases)
+- ./tests/test_recovery_dialog → All tests passed (62 assertions in 9 test cases)
+- ./test_app_w2_r10 → All tests passed (41 assertions in 1 test case)
+- 邻域：test_core_swarm_w5_04 (103/42)、test_r27_t04_cross_section_async (12/1)、test_app_swarm_w4_22 (146/25) 全绿
+- test_app_swarm_w4_21 → 110/111：唯一失败 x-ag-01-p3-5 是 wave-1 的源码 pin，读取的是 `src/agent/llm_settings_dialog.cpp`（GOAL 硬排除文件，本 track 零改动）；该文件与 origin/master(dec0e3d243) 字节一致且 origin/master 版本同样不含被 pin 的 `statusOk( SicnuUi::Tokens::themeIsDark` → **基线既有漂移**（10d5063ba8 重构后未更新 pin），与本轮无关
+- 构建事故记录：首次 `ninja -j2 …`（/tmp/w2-r10r11-build.log）在 tests/test_agent_tool_catalog.cpp:604 失败——我方 R10 新用例误用了不存在的 `registerBuiltins()`；改为 lane 既有 `registerCustomTool` 模式后重建通过
