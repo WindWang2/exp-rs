@@ -165,7 +165,7 @@
 | Completion gate 6 | `rg -n '常设门禁' scripts/dev/README.md` | 1 命中；`module-map.md` 与生成器输出逐字节一致 |
 | Completion gate 8 / 9 | GOAL 规定的两条 grep | 均 0 |
 | 存在性断言 | `docs/agents/goal-template.md`「存在性断言」两条命令 | 输出均 0 字节 |
-| `local-gate --fast` | `bash scripts/local-gate.sh --fast` | __LOCALGATE_FINAL__ |
+| `local-gate --fast` | `bash scripts/local-gate.sh --fast` | exit 0，七步全 PASS（configure / build / ctest 59 个测试 / node 153 个测试：136 pass、0 fail、17 skipped / translations / words / github）；最终代码树 `51b5b4caa8` 上运行，60 s 采样 2 个样本，峰值 load 3.54、RSS 19%，未触发降档 |
 | 范围声明 | `git diff --name-only origin/master -- .github` / `-- src` | 均无输出 |
 
 ## 改动文件

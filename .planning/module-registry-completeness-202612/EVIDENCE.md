@@ -238,6 +238,32 @@ Duplicate-compiled registered src/ files: 1
  M cmake/modules.json
 ```
 
+## 续跑收尾验证（最终代码树 `51b5b4caa8`，2026-12-29）
+
+| # | 声明 | 命令 | 退出码 / 结果 |
+| --- | --- | --- | --- |
+| F-10 | 通读修正：驱动的 `--build` 相对路径与子进程同基准解析（此前预检相对驱动进程 cwd、子进程相对 REPO）；README 中 `module_registry` 校验时机由 "at configure time" 订正为"测试期运行 `modules.py check`，configure 期不覆盖 OBJECT 库" | 提交 `51b5b4caa8`；驱动六种调用方式 | 仓库根静态 0 · 仓库根相对 `--build` 1（已登记红行）· `/tmp` 下相对 `--build` 1 且拒绝行 0（修复目标场景）· 构建目录下 `--build .` 1 且拒绝行 0 · 不存在的 `--build` 1 且拒绝行 2 · `--only phase4 --build` 0 |
+| F-11 | `local-gate --fast`（最终代码树） | `bash scripts/local-gate.sh --fast`（日志 `/tmp/localgate_final2.log`；60 s 采样 2 个样本） | **exit 0**，七步全 PASS；ctest 匹配 59 个测试；node 153 个测试（136 pass / 0 fail / 17 skipped）；峰值 load 3.54、RSS 19%，未触发降档 |
+| F-12 | 存在性断言 ×2 | goal-template 两条命令 | 输出均 **0 字节** |
+| F-13 | gate 8 / gate 9 / 本 track 目录不可判定词 | 三条 grep | 均 **0** |
+| F-14 | 范围声明 | `git diff --name-only origin/master..HEAD -- .github` / `-- src` | 均 **0 字节** |
+| F-15 | GOAL.md 逐字存档未变 | `git diff --quiet <首个提交>..HEAD -- GOAL.md` | 无差异 |
+| F-16 | 推送前的开放 PR 边界 | `gh pr list --state open` | 唯一开放 #3017；共有文件 `.gitignore`（双方末尾追加）与 `tests/CMakeLists.txt`（区域不重叠），详见 D-11 |
+
+### Completion gate 终态（续跑后）
+
+| Gate | 状态 | 证据 |
+| --- | --- | --- |
+| 1 注册表完整 | **达成** | R-13（configure 925 边、0 未声明）、R-14（`module_registry` Passed） |
+| 2 归属可核查 | **达成** | PR_BODY 表 1（108 行 + 落地方式）；D-5 / D-6 / D-7；`excluded_targets` 新增 6 条，最短理由 334 字符 |
+| 3 阶段门禁常设 | **达成** | R-15（`phase_gates` 被执行，13 行汇总，唯一红行 = V-1/V-2） |
+| 4 汇总驱动不吞失败 | **达成** | C-5；F-10（不存在的 `--build` → exit 1） |
+| 5 脚本修正有复现 | **达成** | C-1 / C-2；PR_BODY 表 2 |
+| 6 文档 | **达成** | D-1 / D-2 / D-3（`rg -n '常设门禁'` 1 命中；`module-map.md` 与生成器逐字节一致） |
+| 7 门禁与声明 | **达成** | F-11 / F-12 / F-14；PR_BODY 首行声明未使用 CI |
+| 8 三份审查、P0/P1 = 0 | **达成** | REVIEW_LOG RV-1…RV-4；grep = 0 |
+| 9 不可判定词 = 0 | **达成** | grep = 0 |
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | # | 发现 | 归属 |
@@ -268,7 +294,7 @@ Duplicate-compiled registered src/ files: 1
 - [x] WP D 文档（#3002 合入后落地：module-map 再生成 + repo-layout + README「常设门禁」；提交 `72684c16ef`；D-1…D-4）
 - [x] Phase 5 `local-gate --fast`（首次早跑全绿，见 P5 节；最终记录在收尾重跑）
 - [x] Phase 6 三份审查 → REVIEW_LOG.md（RV-1/RV-2/RV-3 全部完成；P0/P1 均已处置，无 open 项；gate-8 grep = 0、gate-9 grep = 0 实测通过）
-- [ ] Phase 7 push + PR —— #3002 合入后恢复执行（D-020）
+- [x] Phase 7 push + PR —— #3002 合入后恢复执行（D-020）；最终门禁 F-11 全绿后走 runbook 第 6–7 步
 
 ## WP C — 阶段门禁常设化证据（commit `e342219971`）
 

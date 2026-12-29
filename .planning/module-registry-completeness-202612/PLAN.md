@@ -20,7 +20,7 @@
 | S7 | WP D：module-map 再生成、repo-layout Modules 节、README「常设门禁」节（#3002 合入后；附录 B 为两份文本草稿） | S6 | done（`72684c16ef`） |
 | S8 | Phase 5：`bash scripts/local-gate.sh --fast`（translations 实测 PASS，`--skip` 预案未启用） | S4 (S7) | done（WP B 落地后需再跑一次 → 收尾时执行，见 EVIDENCE） |
 | S9 | Phase 6：3 只读子代理交叉复核 → REVIEW_LOG.md | S8 | done |
-| S10 | Phase 7：修复 + 存在性断言 + rebase + push + PR | S9 | #3002 合入后恢复（D-020）：内联复核见 REVIEW_LOG RV-4；第 5–7 步见 EVIDENCE 收尾记录 |
+| S10 | Phase 7：修复 + 存在性断言 + rebase + push + PR | S9 | done —— 内联复核见 REVIEW_LOG RV-4；最终门禁与断言见 EVIDENCE F-10…F-16；随后走 runbook 第 6–7 步 |
 
 ## WP B 的登记操作预案（#3002 合入后；D-016 修订版）
 
