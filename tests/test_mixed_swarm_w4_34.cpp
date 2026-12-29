@@ -84,7 +84,7 @@ TEST_CASE( "grader sequencing distinguishes proven inversion and student feedbac
     } );
 }
 
-TEST_CASE( "expression line edits validate for real while builder stubs stay conservative [w4-34]",
+TEST_CASE( "expression line edits validate for real and the builder parserError reports for real [w4-34]",
            "[mixed][w4_34][gui]" )
 {
     const std::string cpp = readRepoText( "src/gui/antigravity_codeeditor_stubs.cpp" );
@@ -95,7 +95,11 @@ TEST_CASE( "expression line edits validate for real while builder stubs stay con
         // #2826: the frozen constant-false stub disabled the Field Calculator
         // for every input; the guard now pins the REAL-validation contract.
         "QgsExpression::checkExpression( text, &mExpressionContext, errorMessage )",
-        "parserError() const { return true; }",
+        // #2908 replaced the constant-true parserError stub with the real
+        // QgsExpression::hasParserError() probe; pin the implementation so a
+        // regression back to "always parser error" turns red.
+        "bool QgsExpressionBuilderWidget::parserError() const",
+        "return exp.hasParserError();",
     } );
 }
 
