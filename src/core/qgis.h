@@ -6897,7 +6897,13 @@ inline QString qgsDoubleToString( double a, int precision = 17 )
   {
     if ( precision < 0 )
     {
-      const double roundFactor = std::pow( 10, -precision );
+      // exp-rs VD-04-F02: negating INT_MIN overflows, and pow(10, huge) is
+      // inf, which turns the rounding into 0*inf = NaN — a finite input must
+      // never format as "nan". Negate in the double domain and cap the
+      // exponent before raising it.
+      const double roundedExponent = -static_cast< double >( precision );
+      const double exponent = roundedExponent > 300.0 ? 300.0 : roundedExponent;
+      const double roundFactor = std::pow( 10, exponent );
       const double rounded = std::round( a / roundFactor ) * roundFactor;
       // Casting a double outside the representable long long range (or a
       // non-finite value) to long long is undefined behavior; fall back to

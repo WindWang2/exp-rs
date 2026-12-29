@@ -18,7 +18,10 @@
 | GOAL.md gate9 自检 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | 0（命中数） | — |
 | 39 条定位核对 | 子代理#1（只读） | → BASELINE.md 核对表 | — |
 
-资源监测：Linux 宿主；`uptime`/`free` 可测；构建统一 `-j2`，RSS>70% 或 load>1.5×16 核时降 `-j1`。
+资源监测：Linux 宿主；`uptime`/`free` 可测；构建统一 `-j2`，RSS>70% 或 load>24（1.5×16 核）时降 `-j1`。
+60s 采样器：`.planning/p2p3-inline-a-agent-app-vendored-202612/build-resources.log`（含 TRIGGER-DOWNJ1 行检测）。
+冷构建树首次构建（worktree 新建）：qgis_core/gui → sicnu_agent 链 → fat 车道补 sicnu_processing 等；共享宿主多 epic 并行（load 基线 7–21）。
+git status --porcelain（R1–R9 编辑全部暂存待验证）：12 生产文件 + 3 测试文件 + tests/CMakeLists.txt + master-residuals.md。
 
 ## 内循环轮次表
 
