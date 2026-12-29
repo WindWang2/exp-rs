@@ -2,7 +2,7 @@
 #include "repair_planner.h"
 
 #include "repair_requirement.h"
-#include "repair_sha256.h"
+#include "platform/digest.h" // former repair_planner digest wrapper (removed by standing-gates-green)
 
 #include <algorithm>
 #include <map>
@@ -256,7 +256,7 @@ std::string findingsDigest( const std::vector<Json::Value> &findings )
     Json::Value array( Json::arrayValue );
     for ( const Json::Value &finding : findings )
         array.append( finding );
-    std::string hex = sha256Hex( jsonToString( array ) );
+    std::string hex = sicnu::digest::sha256Hex( jsonToString( array ) );
     hex.resize( 16 );
     return hex;
 }

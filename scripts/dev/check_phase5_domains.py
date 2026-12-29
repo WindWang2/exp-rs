@@ -43,11 +43,11 @@ SPLITS = [
     {
         "cmake": "src/preflight/CMakeLists.txt",
         "parent": "sicnu_preflight",
-        "expected_tu_count": 10,
+        "expected_tu_count": 9,
         "subtargets": {
             "sicnu_preflight_model": 3,
             "sicnu_preflight_rules": 3,
-            "sicnu_preflight_engine": 4,
+            "sicnu_preflight_engine": 3,
         },
         "required_guards": [
             "sicnu_data",
@@ -60,9 +60,9 @@ SPLITS = [
     {
         "cmake": "src/planner/CMakeLists.txt",
         "parent": "sicnu_planner",
-        "expected_tu_count": 11,
+        "expected_tu_count": 10,
         "subtargets": {
-            "sicnu_planner_model": 5,
+            "sicnu_planner_model": 4,
             "sicnu_planner_engine": 4,
             "sicnu_planner_projections": 2,
         },
@@ -124,9 +124,9 @@ SPLITS = [
     {
         "cmake": "src/repair_planner/CMakeLists.txt",
         "parent": "sicnu_repair_planner",
-        "expected_tu_count": 8,
+        "expected_tu_count": 7,
         "subtargets": {
-            "sicnu_repair_planner_model": 4,
+            "sicnu_repair_planner_model": 3,
             "sicnu_repair_planner_engine": 2,
             "sicnu_repair_planner_projections": 2,
         },
@@ -140,9 +140,9 @@ SPLITS = [
     {
         "cmake": "src/grader/CMakeLists.txt",
         "parent": "sicnu_grader",
-        "expected_tu_count": 8,
+        "expected_tu_count": 7,
         "subtargets": {
-            "sicnu_grader_model": 4,
+            "sicnu_grader_model": 3,
             "sicnu_grader_engine": 2,
             "sicnu_grader_io": 2,
         },

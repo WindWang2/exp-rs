@@ -4,9 +4,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "planner/planner_vocab.h"
-#include "planner/sha256_util.h"
+#include "platform/digest.h" // former planner digest wrapper (removed by standing-gates-green)
 
-namespace vocab = sicnu::planner;
+namespace digest_ns = sicnu::digest;
 
 namespace
 {
@@ -96,20 +96,20 @@ TEST_CASE( "asset state semantics: only ready is a hard fact", "[scientific_plan
 TEST_CASE( "sha256 FIPS 180-4 vectors", "[scientific_planner][sha256]" )
 {
     // FIPS 180-4 / NIST examples.
-    CHECK( vocab::sha256Hex( "" )
+    CHECK( digest_ns::sha256Hex( "" )
            == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
-    CHECK( vocab::sha256Hex( "abc" )
+    CHECK( digest_ns::sha256Hex( "abc" )
            == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" );
     // 56-byte message: spans the two-block boundary of the padding scheme.
-    CHECK( vocab::sha256Hex( "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" )
+    CHECK( digest_ns::sha256Hex( "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" )
            == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" );
     // 'a' x 1000000 → cdc76e5c... is the classic million-'a' vector; the
     // 448-bit boundary case above already pins the multi-block path, and this
     // shorter derivative pins deterministic repetition.
     const std::string many( 1000, 'a' );
     const std::string once( 1, 'a' );
-    CHECK( vocab::sha256Hex( many ) != vocab::sha256Hex( once ) );
-    CHECK( vocab::fingerprint16( "abc" ) == "ba7816bf8f01cfea" );
-    CHECK( vocab::fingerprint16( "" ) == "e3b0c44298fc1c14" );
-    CHECK( vocab::fingerprint16( "abc" ).size() == 16 );
+    CHECK( digest_ns::sha256Hex( many ) != digest_ns::sha256Hex( once ) );
+    CHECK( digest_ns::sha256Hex( "abc" ).substr( 0, 16 ) == "ba7816bf8f01cfea" );
+    CHECK( digest_ns::sha256Hex( "" ).substr( 0, 16 ) == "e3b0c44298fc1c14" );
+    CHECK( digest_ns::sha256Hex( "abc" ).size() == 16 );
 }

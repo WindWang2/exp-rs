@@ -2340,11 +2340,13 @@ target_compile_definitions(test_fixture_outputs_framework PUBLIC
 # test_fixture_outputs_framework so the Catch2+jsoncpp-only lanes do not
 # inherit a Sicnu::Geospatial link edge through $<LINK_ONLY> transit.
 add_library(test_fixture_digest_crypto STATIC
-  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
 )
 
 set_target_properties(test_fixture_digest_crypto PROPERTIES AUTOMOC OFF)
+# digest rides the shared sicnu_digest authority (single compiled copy)
+# instead of a fixture-private compiled-in copy.
+target_link_libraries(test_fixture_digest_crypto PUBLIC sicnu_digest)
 sicnu_link_jsoncpp(test_fixture_digest_crypto)
 target_include_directories(test_fixture_digest_crypto PUBLIC
   ${CMAKE_SOURCE_DIR}/src
@@ -26577,3 +26579,61 @@ set_tests_properties(test_catch_discovery_timeout PROPERTIES TIMEOUT 120)
 # --- swarm scripts-build-w1 (wordcount streaming regression, EN-41-F10) ---
 add_test(NAME test_p2p3_scripts_build_w1_wordcount
   COMMAND ${Python_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/test_p2p3_scripts_build_w1_wordcount.py)
+
+# --- standing-gates-green-202612: seam behavior pins -----------------------
+# task_resource_budget2 must stay std-only/self-contained (no include of its
+# sicnu_task_center sibling → no processing → task_center module edge).
+add_executable(test_task_center_seam
+  test_task_center_seam.cpp
+)
+target_link_libraries(test_task_center_seam PRIVATE
+  Catch2::Catch2WithMain
+)
+target_include_directories(test_task_center_seam PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_task_center_seam PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+sicnu_discover_tests(test_task_center_seam)
+
+# app_help command-surface seam: CommandRegistry implements
+# CommandSurfaceSeam; the help layer's read API + availability callback ride
+# the seam (replaces the app_help → app_shell include edge).
+add_executable(test_command_surface_seam
+  test_command_surface_seam.cpp
+)
+set_target_properties(test_command_surface_seam PROPERTIES AUTOMOC ON)
+target_link_libraries(test_command_surface_seam PRIVATE
+  test_fixture_workbench_shell
+)
+target_link_libraries(test_command_surface_seam PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+)
+target_include_directories(test_command_surface_seam PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_command_surface_seam)
+
+# standing-gates-green-202612: the last three digest wrappers (planner /
+# preflight / repair_planner) are gone — pin the absence and the surviving
+# sicnu::digest + 16-char fingerprint behavior.
+add_executable(test_digest_wrappers_removed
+  test_digest_wrappers_removed.cpp
+)
+target_link_libraries(test_digest_wrappers_removed PRIVATE
+  Catch2::Catch2WithMain
+  sicnu_digest
+)
+target_include_directories(test_digest_wrappers_removed PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_digest_wrappers_removed)

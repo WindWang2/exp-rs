@@ -20,10 +20,7 @@
 
 // Legacy entry points (inline wrappers or direct sicnu::digest call sites).
 #include "operators/framework/artifact_digest.h"
-#include "planner/sha256_util.h"
-#include "preflight/sha256.h"
 #include "processing/framework/output_crypto.h"
-#include "repair_planner/repair_sha256.h"
 #include "verification/verify_sha256.h"
 
 #include <algorithm>
@@ -145,16 +142,18 @@ TEST_CASE( "digest: streaming state — reuse and copyable midstate", "[digest][
            sicnu::digest::sha256Hex( a ) );
 }
 
-TEST_CASE( "digest: every legacy entry point agrees with the authority", "[digest][unification]" )
+TEST_CASE( "digest: every remaining entry point agrees with the authority", "[digest][unification]" )
 {
+  // The planner / preflight / repair wrapper surfaces were removed by the
+  // standing-gates-green track; their callers call sicnu::digest directly
+  // and the 16-char fingerprint form is a plain substr(0, 16) — both are
+  // pinned by test_digest_wrappers_removed.cpp and the fingerprint CHECK
+  // below.
   for ( const std::size_t n : { 0u, 1u, 55u, 56u, 57u, 64u, 65u, 200u } )
   {
     const std::string input = bytesOfLength( n );
     const std::string expected = sicnu::digest::sha256Hex( input );
     CAPTURE( n, expected );
-    REQUIRE( sicnu::planner::sha256Hex( input ) == expected );
-    REQUIRE( sicnu::preflight::sha256Hex( input ) == expected );
-    REQUIRE( sicnu::repair::sha256Hex( input ) == expected );
     REQUIRE( sicnu::verify::sha256Hex( input ) == expected );
     REQUIRE( sicnu::verify::sha256Hex(
                  reinterpret_cast<const std::uint8_t *>( input.data() ), input.size() ) == expected );
@@ -164,10 +163,9 @@ TEST_CASE( "digest: every legacy entry point agrees with the authority", "[diges
     REQUIRE( toHexManual( std::vector<unsigned char>( raw, raw + 32 ) ) == expected );
   }
 
-  // The repo fingerprint form is the 16-char prefix.
-  const std::string input = bytesOfLength( 77 );
-  REQUIRE( sicnu::planner::fingerprint16( input ) == sicnu::digest::sha256Hex( input ).substr( 0, 16 ) );
-  REQUIRE( sicnu::preflight::shortDigest( input ) == sicnu::digest::sha256Hex( input ).substr( 0, 16 ) );
+  // The repo fingerprint form (16-char prefix, former fingerprint16 /
+  // shortDigest wrappers) stays pinned by tests/test_digest_wrappers_removed.cpp
+  // and tests/test_scientific_planner_vocab.cpp.
   // Streaming hex entry (grader used hexDigest(), lab used finalizeHex()).
   sicnu::digest::Sha256 stream;
   stream.update( input );

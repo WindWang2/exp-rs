@@ -79,6 +79,7 @@ python3 tests/test_phase_gates.py --list                     # gate names
 | `check_phase6_heavy_domains.py` | Phase 6 heavy splits (geospatial, operators, app/classification, app/georeferencer): 19 OBJECT / 301 TUs, `domain_*` targets, shell bootstrap wiring, Ninja (`--build`) | script's `SPLIT_SPECS` / `EXPECTED_DOMAIN_TARGETS` vs the CMake files |
 | `check_phase7_display_cli.py` | Phase 7 (8 `rs_gui_*` + cli / study / explain / experiment debugger / verify_adapters): 21 OBJECT, AUTOMOC orphan-rule tokens, `domain_headless_all` purity, Ninja + object outputs (`--build`) | `src/gui/CMakeLists.txt` or the script's `CORE_CLI_SPLITS` table |
 | `check_module_includes.py` | Upward cross-layer `#include` leaks + header-SCC report + duplicate-compiled registered sources (`--build` attributes TUs via compile_commands.json) | the leak list maps module pair → `file:line`; the static mode under-approximates (single-module directories only), treat the `--build` row as authoritative |
+| `check_phase8_processing_shell.py` | Phase 8 split (`sicnu_processing` 259 TU + `sicnu_geo_rs_shell` 246 TU → 21 OBJECT sub-targets): 100% TU coverage, 0 duplicates, parent 0 direct `.cpp`, AUTOMOC orphan rule, TU-environment parity, `domain_*` targets, Ninja graph (`--build`) | the script's `SPLIT_SPECS` expected counts vs the two CMake files (sync them whenever a TU moves in or out of a sub-target) |
 
 Note: `check_module_includes.py` reports header SCC cycles as information only —
 they never affect its exit code (upward leaks and duplicate-compiled sources do).
@@ -88,9 +89,14 @@ that is red on a given master is a pre-existing violation, not a driver bug:
 it is inventoried (with owner) in the owning track's
 `.planning/<track>/BASELINE.md` "主干真实违规" table, and the gate stays red
 until that track lands. As of the registry completion (105 sub-targets registered)
-the only red row is this `--build` row: 2 upward edges / 7 sites
-(`app_help` → `app_shell`, `processing` → `task_center`) plus
-`platform/digest.cpp` compiled by 9 registered targets. `module_registry` (LABELS FAST) complements
+as of the standing-gates-green track every row of every gate is green:
+`check_phase8_processing_shell` joined the table (four TU-count expectations
+were synced to the tree: processing 29/258 (0ea2d21528 moved
+scientific_contracts.cpp out; the digest-unification track moved
+platform/digest.cpp out into the shared sicnu_digest target), app_shell_core
+20/246 after c5e19aad9d), and the last `--build` red (2 upward edges /
+7 sites + `platform/digest.cpp` compiled by 9 registered targets) was closed —
+upward edges 0, duplicate-compiled sources 0. `module_registry` (LABELS FAST) complements
 these gates: it runs `scripts/dev/modules.py check`, which validates
 `cmake/modules.json` coverage of `src/**` library targets against the CMake
 wiring text and the configured link graph. The configure-time check in

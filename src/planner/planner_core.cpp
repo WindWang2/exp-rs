@@ -5,7 +5,6 @@
 #include "planner/json_util.h"
 #include "planner/planner_constraints.h"
 #include "planner/planner_rules.h"
-#include "planner/sha256_util.h"
 
 #include <algorithm>
 #include <charconv>

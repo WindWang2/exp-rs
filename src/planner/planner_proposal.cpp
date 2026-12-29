@@ -3,7 +3,6 @@
 
 #include "planner/json_util.h"
 #include "planner/planner_constraints.h"
-#include "planner/sha256_util.h"
 
 #include <algorithm>
 #include <limits>

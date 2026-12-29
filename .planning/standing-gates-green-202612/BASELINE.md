@@ -146,11 +146,11 @@ OK
 | 6 | `task_center` | 3 (services) | `sicnu_task_center` |
 | 7 | `jobs` | 3 (services) | `sicnu_jobs` |
 | 8 | `workflow` | 3 (services) | `sicnu_workflow` |
-| 9 | `workflow_runtime` | 3 (services) | `sicnu_workflow_runtime` |
+| 9 | `workflow_runtime` | 4 (application，与 cli 同层) | `sicnu_workflow_runtime` |
 | 10 | `qgis_gui` | 1 (foundation) | `qgis_gui`（条件 `SICNU_EMBED_PYTHON` 块内） |
 
-- cli 模块层 = 4 (application)；10 个模块层号全部 < 4 → 补入后**无向上边、无环**。
-- 成环检查：10 个模块的 `depends_on` 闭包均不含 cli（它们全部低于 application 层，且注册表校验禁止向上边）→ 无环。
+- cli 模块层 = 4 (application)；10 个模块层号 ≤ 4（9 个 < 4，`workflow_runtime` = 4 同层）→ 补入后**无向上边**（同层声明合法：层规则为"同层或更低"）。
+- 成环检查：`workflow_runtime` 的直接 `depends_on` 不含 cli 且其闭包不回指 cli（SicnuModules configure 校验通过 = 无环，另九个模块层号低于 cli）→ 无环。
 
 ## 4 · 结构盘点 (a)–(e)
 
@@ -223,7 +223,7 @@ endforeach()
 
 ### (e) `test_build_wiring_drift` 现状
 
-**（待全量构建完成后补录）**：`ctest -N -R test_build_wiring_drift` 匹配数与运行结果、规则 11 offender 数。#3015 披露其 oracle 不追踪 `$<TARGET_OBJECTS:>`（规则 11 基线即红）。
+在干净基线 worktree（`../sg-baseline-tree`，detached `08653f39d8`）上 configure + 单目标构建后直接运行二进制：**All tests passed (103 assertions in 12 test cases)，退出码 0，0 条失败断言**。#3015 披露的 rule-11 红（oracle 不追踪 `$<TARGET_OBJECTS:>`、51 offender）已在 #3015 合入后的后续 track 中修复——当前 master 基线即绿。本 track 的完成判据相应为：最终树上失败断言数 ≤ 0（保持全绿）。（复跑数字见 EVIDENCE Phase 5 节。）
 
 ## 5 · 前序 track 决策摘录（本 track 要兑现的六条 `excluded_targets` 理由）
 

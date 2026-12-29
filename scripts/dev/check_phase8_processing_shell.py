@@ -39,12 +39,14 @@ SPLIT_SPECS: List[Dict[str, object]] = [
     {
         "cmake": "src/processing/CMakeLists.txt",
         "parent": "sicnu_processing",
-        # 260->259, framework 31->30: 0ea2d21528 (#3002) moved
-        # contracts/scientific_contracts.cpp out of rs_processing_framework;
-        # the expectations were frozen by #3015 before that landed.
-        "expected_tu_count": 259,
+        # 260->258, framework 31->29: 0ea2d21528 (#3002) moved
+        # contracts/scientific_contracts.cpp out of rs_processing_framework
+        # (expectations frozen by #3015 before that landed), and the
+        # standing-gates-green track moved src/platform/digest.cpp out of the
+        # same sub-target (it now rides the shared sicnu_digest target).
+        "expected_tu_count": 258,
         "subtargets": {
-            "rs_processing_framework": 30,
+            "rs_processing_framework": 29,
             "rs_processing_algorithms": 75,
             "rs_processing_algorithms_sar": 23,
             "rs_processing_algorithms_temporal": 18,

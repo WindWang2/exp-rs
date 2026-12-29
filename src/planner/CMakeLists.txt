@@ -24,7 +24,6 @@ endif()
 # 1) Planner vocabulary, digest, goal, context & plan schema
 add_library( sicnu_planner_model OBJECT
     planner_vocab.cpp
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     scientific_goal.cpp
     planning_context.cpp
     scientific_plan.cpp
@@ -86,3 +85,6 @@ if ( _SICNU_PLANNER_JSONCPP_INCLUDE_DIRS )
     target_include_directories( sicnu_planner SYSTEM PUBLIC ${_SICNU_PLANNER_JSONCPP_INCLUDE_DIRS} )
 endif()
 target_link_libraries( sicnu_planner PUBLIC ${_SICNU_PLANNER_JSONCPP_TARGET} )
+# ADR 0218: digest symbols ride the shared sicnu_digest authority instead of
+# a compiled-in copy (standing-gates-green track).
+target_link_libraries( sicnu_planner PRIVATE sicnu_digest )
