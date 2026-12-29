@@ -74,9 +74,42 @@
 - `git rebase origin/master`：首个提交在 `.gitignore` 冲突（#3002 同样在文件尾追加白名单块，纯 append-append）。加载 `resolving-merge-conflicts` 技能；双方意图相容 → 两块都保留（#3002 块在前、本 track 块在后），`git add` 后 `--continue` → "成功变基"（3/3）。冲突前后两块均经 `git check-ignore -q` 语义验证（HEAD 块为 #3002 既有内容；本 track 块见 Phase 0 验证）。
 - Rebase 后基线变更 → 全部验证在 Phase 5 重跑（本节以上数字为 rebase 前的首次验证）。
 
-## Phase 5 — 收口（rebase 后统一跑，待填）
+## Phase 5 — 收口（rebase 到 `8251370945` 且审查修复 `3afa1db1ad` 之后统一跑）
 
-## Phase 6 — 复核（待填）
+**构建**：`cmake --preset linux-dev` → exit 0；`CCACHE_DISABLE=1 cmake --build . --target test_mcp_http_auth test_mcp_http_sessions test_mcp_http_bridge test_mcp_http_entry sicnu_geo_rs -j 2` → **BUILD-EXIT:0**（经 2 轮修正：Catch2 不接受断言内裸 `&&`；`listen(port, error)` 签名对 `listen(QHostAddress::LocalHost, 0)` 的重载歧义——枚举经整型提升匹配 `quint16`、`0` 匹配 `QString*`——回退为 `listen(port)` + `transportRejected` 信号报因）。Phase 5 期间 60 s 采样：`/tmp/phase5_resources.log`。
+
+### Completion gate 逐条
+
+| Gate | 命令（本地） | 结果 |
+| --- | --- | --- |
+| 1 鉴权 | `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R test_mcp_http_auth -j1`（包含于下方四家族单次调用） | **9/9 passed**。子句 (a)"长度相同但内容不同的令牌 = false"：用例 "tokenMatches: equal length different content is false at any mismatch position"（首/中/末字节单字节差异、64-hex 异文、前缀、扩展）；子句 (b)"耗时与首个不同字节位置无关"：计时分布用例（min-of-5 × 5 轮 × 300k 次，断言 max/min < 8）+ 源码事实（`tokenMatches` 单循环、次数仅由长度决定、无内容相关早退） |
+| 2 令牌不泄漏 | `grep -n -iE 'qDebug\|qWarning\|qCritical\|fprintf\|printf' src/agent/mcp_http_bridge.cpp src/agent/mcp_http_auth.cpp` | **0 命中**（grep exit 1）；对抗审查逐行确认（REVIEW_LOG RV-2 第 3 项）。测试：401 响应头/体、入口进程 stderr 不含金丝雀及其 16 字节前缀（`test_mcp_http_bridge`、`test_mcp_http_entry`）；**诊断包**：`sicnu::app::bundle::redactText` 对 `Authorization: Bearer <金丝雀>` 与 `SICNU_MCP_HTTP_TOKEN=<金丝雀>` 均脱敏（`test_mcp_http_bridge` "the diagnostic bundle's redaction masks…"） |
+| 3 多会话 | `… -R test_mcp_http_sessions -j1` | **6/6 passed**（两会话隔离、容量 503 + DELETE 后可建、多会话空闲回收 / 单会话默认不回收、鉴权失败不占容量、每会话一条 SSE、**跨会话重叠请求延迟不丢弃**） |
+| 4 绑定守卫 | `… -R test_mcp_http_entry -j1` | **11/11 passed**：`10.0.0.5` / `0.0.0.0` / `::` / `192.168.1.2` 无令牌 → 拒绝且 stderr 含 "token source"；`localhost` / `example.invalid` / 空 → "literal IPv4/IPv6 only"；默认参数（仅端口）的既有 2 用例零改动通过 |
+| 5 默认姿态 | `… -R test_mcp_http_bridge -j1`；`node --test pi/test/r45_c_http_transport.test.mjs`；`node --test pi/test/no_drift.test.mjs` | 桥 **16/16 passed**（10 既有用例零改动）；r45 **9/9，exit 0**；no_drift **4/4，exit 0** |
+| 6 桥接侧 | `node --test pi/test/r47_http_auth.test.mjs` | **6/6 pass，exit 0**（stdio 路径不变、HTTP 路径携带令牌、无令牌文件 / 坏令牌文件如实报错且错误消息不含令牌字节；真入口 e2e 实跑未跳过） |
+| 7 文档与 ADR | `grep -c '^| 16 | MCP HTTP listener' docs/security/network-boundaries.md`；`grep -c '^## MCP HTTP transport' …`；`test -s docs/adr/0222-mcp-http-sessions-and-auth.md` | 1；1；exit 0。ADR 写明默认姿态（§1）、开启条件（§4–5）与"不含 TLS"边界（§7） |
+| 8 门禁与声明 | `CMAKE_BUILD_PARALLEL_LEVEL=2 CTEST_PARALLEL_LEVEL=1 CCACHE_DISABLE=1 bash scripts/local-gate.sh --fast`；`git diff --name-only origin/master -- .github` | **exit 0——七步全 PASS**：configure / build / ctest（默认选择 59 个测试）/ node / translations / words / github（主干此前记录的 `node`、`translations` 既有墙在本基线上未复现，故未需 `--skip translations`）；`.github` diff **无输出** |
+| 9 审查 | `grep -cE '\| P0 \|\|\| P1 \|.*open' .planning/outputs-mcp-http-sessions-auth-202612/REVIEW_LOG.md` | **0** |
+| 10 不可判定词 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | **0** |
+
+**四家族官方单次调用**：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R "test_mcp_http_(auth|sessions|bridge|entry)" -j1` → **100% tests passed out of 42，CTEST-EXIT:0**（615 s，绝大部分为全树 PRETEST 发现）。
+
+**二进制直跑（定位用，与上一致）**：`test_mcp_http_auth` → All tests passed (246 assertions in 9 test cases)；`test_mcp_http_sessions` → (72 in 6)；`test_mcp_http_bridge` → (174 in 16)；`test_mcp_http_entry` → (361 in 11)，冷启动→端口公告 803 ms。
+
+**Rebase 检查点**（审查修复前、rebase 后的首次官方跑）：同一四家族 → 100% tests passed out of 34，exit 0（585 s）——证明 rebase 到 `8251370945` 本身未破坏任何东西。
+
+**其他静态核验**：`git diff --check origin/master...HEAD` → exit 0；只读路径零触碰 `git diff --name-only origin/master...HEAD -- src/agent/mcp_server.cpp src/agent/mcp_server.h cmake src/core src/gui pi/product-runtime vendor .github src/cli` → 无输出。
+
+**存在性断言**（runbook 第 5 步，goal-template 两条命令，于 rebase 后执行）：两条输出均为空 → 通过。
+
+**资源（Build resources 硬约束）**：全程 `-j2`/`-j1`；60 s 采样见 `/tmp/wpA_resources.log`、`/tmp/wpA_resources2.log`、`/tmp/phase5_resources.log`——负载峰值 ≈ 6/16 核，构建进程 RSS 峰值 ≈ 1.5 GB，宿主 62 GB；RSS > 70% 与 load > 1.5×cores 的降档触发器**从未触发**（降 `-j1` 为 not-executed：无需触发）。
+
+## Phase 6 — 复核
+
+- 子代理 #2（对抗）与 #3（Standards/Spec）均为只读、各一职责、未再派生子代理；两者均在 rebase 后的提交 `8bbb3a6450` 上审查。
+- 结论与逐条处置：REVIEW_LOG.md（RV-2：F1/F2/F3 三条 P2 fixed，F4 fixed，F5/F6 justified；RV-3：S1/S3/S4/S5/S6/S7 与 Spec-1/2/3/5/6/7/9/10 fixed 或 justified）。**P0 = 0，P1 = 0**；门禁 9 grep → 0。
+- 主代理自查发现（审查之外）：原测试真实绑定 `0.0.0.0` → 改为 RFC 5737/3849 地址（D-16）。
 
 ## Phase 7 — Rebase/PR（待填）
 
@@ -86,7 +119,10 @@ token 用量本宿主不向代理暴露（不可测 → `not-executed`）；以�
 
 ## OUT_OF_SCOPE（Autonomy default #6）
 
-- **TLS 终止**：本 track 只提供明文 HTTP 之上的 Bearer 令牌鉴权；传输加密留给反向代理或后续 track（文档与 ADR 写明边界）。
-- **OAuth / 更完整的鉴权方案**（规范 Resource Server 形态）：不实现。
+- **TLS 终止**：本 track 只提供明文 HTTP 之上的 Bearer 令牌鉴权；传输加密留给反向代理或后续 track（ADR 0222 §7、network-boundaries 残差 R4 写明边界）。
+- **OAuth / 更完整的鉴权方案**（规范 Resource Server 形态、不重启的令牌轮换、每令牌作用域、401 节流）：不实现。
 - **`resources/subscribe` 的网络化推送**：通知仍走既有 SSE 单通道语义（每会话一条）。
-- （发现于 Phase 0，属于 GOAL 文本与现实的偏差，非代码缺陷）GOAL「Current state」表中 `--mcp-http` 行号 178-201 与基线 SHA、#3015 开放状态、"open PRs 2" 均已过期——以 BASELINE §0 实测为准。
+- **非回环姿态的加固**（审查 #2 F5/F6）：pre-auth 连接槽（16 / 30 s）的远程 DoS 面；每客户端会话上限（N 个崩溃的已鉴权客户端占满表直至空闲回收 ≤ 30 min）；远程浏览器客户端的 Origin/CORS 形态（allow-list 仍为回环形状——远程浏览器即使持合法令牌也 403，fail-closed 的既定限制，无 CORS 头）。
+- **Windows ACL 审计**与 Windows 下 `test_mcp_http_auth` 的注册：`not-executed`（D-2 / D-16）。
+- **基线既有偏差**（记录不改，D-14）：GET/DELETE 携带过期 id 且无活跃会话时答 400（POST 答 404）；为逐字一致原样保留。
+- （发现于 Phase 0，属于 GOAL 文本与现实的偏差，非代码缺陷）GOAL「Current state」表中 `--mcp-http` 行号与基线 SHA、#3015 开放状态、"open PRs 2" 均已过期——以 BASELINE §0 实测为准；GOAL 预设的注册文件 `src/agent/CMakeLists.txt` 并不编译桥 TU（D-15）；GOAL 写的 preset `build-dev` 不存在，实际为 `linux-dev`。
