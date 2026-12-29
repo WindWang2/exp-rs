@@ -67,10 +67,12 @@ def find_lupdate(explicit: str | None) -> str | None:
         return explicit if Path(explicit).is_file() else None
     env_lupdate = os.environ.get("LUPDATE")
     if env_lupdate:
-        # Same existence check as --lupdate: a dangling $LUPDATE must surface
-        # as the documented environment error (exit 2), not escape as an
-        # uncaught FileNotFoundError from subprocess (exit 1).
-        return env_lupdate if Path(env_lupdate).is_file() else None
+        # A dangling $LUPDATE must surface as the documented environment error
+        # (exit 2), not escape as an uncaught FileNotFoundError from subprocess
+        # (exit 1). A bare name that PATH resolves is not dangling (subprocess
+        # resolved it before this check existed), so honour it too.
+        return env_lupdate if (Path(env_lupdate).is_file()
+                               or shutil.which(env_lupdate)) else None
     for cand in LUPDATE_CANDIDATES:
         if Path(cand).is_file():
             return cand

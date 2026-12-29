@@ -52,12 +52,13 @@ cp "$GATE" "$SBX/scripts/local-gate.sh"
 # The github step fail-closes when origin/master cannot be resolved (#2975,
 # since #2990): give the sandbox its own tiny git history whose origin/master
 # ref points at its HEAD, so the zero-diff assertion has something true to
-# compare. Hook isolation keeps the fixture independent of host git state.
+# compare. Hook and signing isolation keeps the fixture independent of host
+# git configuration (a global commit.gpgsign would otherwise fail the commit).
 mkdir -p "$SBX/.githooks"
 git -C "$SBX" init -q -b master
-git -C "$SBX" -c core.hooksPath="$SBX/.githooks" \
+git -C "$SBX" -c core.hooksPath="$SBX/.githooks" -c commit.gpgsign=false \
     -c user.email=gate-fixture@example.invalid -c user.name="gate fixture" add -A
-git -C "$SBX" -c core.hooksPath="$SBX/.githooks" \
+git -C "$SBX" -c core.hooksPath="$SBX/.githooks" -c commit.gpgsign=false \
     -c user.email=gate-fixture@example.invalid -c user.name="gate fixture" \
     commit -qm "sandbox baseline"
 git -C "$SBX" update-ref refs/remotes/origin/master HEAD
@@ -71,6 +72,8 @@ RC=$?
 check_exit "pass path exits 0" 0 eq "$RC"
 printf '%s\n' "$OUT" | grep -q "words: PASS" \
   && ok "pass path: words PASS" || bad "pass path: words not PASS"
+printf '%s\n' "$OUT" | grep -q "github: PASS" \
+  && ok "pass path: github PASS" || bad "pass path: github not PASS"
 
 # ═ 2. failure path: words hit → exit 1 ════════════════════════════════════
 printf '尽量 hit fixture\n' > "$SBX/.planning/run-history-cross-project-and-bridge-sync-202612/dirty.md"

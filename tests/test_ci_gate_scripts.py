@@ -282,7 +282,10 @@ class LocalGateAssertions(unittest.TestCase):
                 cwd=root, env=env, capture_output=True, text=True, timeout=30)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn("model-runtime-lifecycle: skipped", proc.stdout)
-            self.assertNotIn("model-runtime-lifecycle: not-executed", proc.stdout)
+            # Not the file-missing wording, not a failure — both are the gate's
+            # current strings (scripts/local-gate.sh step 4).
+            self.assertNotIn("not-executed: model-runtime-lifecycle", proc.stdout)
+            self.assertNotIn("model-runtime-lifecycle: FAIL", proc.stdout)
 
     def test_github_zero_diff_fails_closed_without_origin_master(self):
         if not shutil.which("git") or not shutil.which("bash"):

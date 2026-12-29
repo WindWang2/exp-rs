@@ -96,8 +96,10 @@ TEST_CASE( "expression line edits validate for real and the builder parserError 
         // for every input; the guard now pins the REAL-validation contract.
         "QgsExpression::checkExpression( text, &mExpressionContext, errorMessage )",
         // #2908 replaced the constant-true parserError stub with the real
-        // QgsExpression::hasParserError() probe; pin the implementation so a
-        // regression back to "always parser error" turns red.
+        // QgsExpression::hasParserError() probe; pin the implementation — the
+        // live data source, the definition and the verdict — so a regression
+        // back to "always parser error" turns red.
+        "property( \"_qgs_expression\" ).toString().trimmed()",
         "bool QgsExpressionBuilderWidget::parserError() const",
         "return exp.hasParserError();",
     } );
