@@ -32,6 +32,13 @@ bf63488d88 chore(planning): phase8 track scaffolding
 
 - 影响：注册表现声明 **99 个目标**（78 + #3015 自行登记的 21 个 Phase 8 子目标）、`excluded_targets` 仍 5 条；**未登记集合仍为 108 个**（复算见 §2，与 GOAL 基线逐项一致）。#3015 同时新增第 8 个门禁 `check_phase8_processing_shell.py`；经查（grep `tests/CMakeLists.txt`、`scripts/local-gate.sh`、`tests/components/CMakeLists.txt` 均 0 命中）它同样未被接入任何常设检查，但它不属于本 GOAL 点名的七个脚本——记入 EVIDENCE.md `OUT_OF_SCOPE`。
 
+### 0.1 基线更新 2（#3002 合入，2026-12-29）
+
+- #3002 于 `2026-12-29T02:28:39Z` 合入（`8251370945`，13 个提交）；本 track 在 `10:22 CST` 做收尾检查时它仍是 `OPEN`，6 分钟后合入。随后 rebase：16 个提交全部重放，唯一冲突在 `.gitignore`（两侧各追加一段 track 白名单）——两段均保留（D-002），两条 track 的 `git check-ignore` 均 exit 1。
+- 合并对本 track 相关文件的改动：`cmake/modules.json`（+156/−… 以 `public_headers` 整理为主）、`tests/CMakeLists.txt`（59 行，与本 track 的改动区域不重叠）、`scripts/dev/check_includes.py`、`scripts/dev/README.md`、`docs/repo-layout.md`、`docs/architecture/module-map.md`，以及 `src/{cli,contracts,data,explain,processing,verification,verify,verify_adapters}/CMakeLists.txt`。
+- 注册表层面的净变化（`dec0e3d243..8251370945`）：`targets` 集合不变（99，无增删、无改归属）；`excluded_targets` 5 → 4（`sicnu_verifier` 这条 INTERFACE 转发别名随转发层一起被删）；`depends_on`：`analysis` += `data`，`cli` += `contracts`；`verification.directory` `src/verify` → `src/verification`。
+- 合并后复测（WP B 落地前）：未登记集合仍为 **108**（应用脚本漂移守卫 exit 0）；七脚本静态 7/7 exit 0（期望清单无一过期）；`sicnu_cli_*` 的链接块逐行未变（D-016 理由仍准确）；`ctest module_registry` exit 8（108 条）；**`ctest include_root_policy` exit 0**（#3002 把私有头包含清零）；`check_module_includes --build` 16 边 / 84 点位（见 §3.1）。
+
 ## 1. gh 登录态与 PR 处置判定
 
 - `gh auth status`：已登录 `WindWang2`（exit 0，Linux 宿主无 APPDATA 问题）。
@@ -68,7 +75,7 @@ bf63488d88 chore(planning): phase8 track scaffolding
 | `sicnu_cli_commands` | 同上 | OBJECT | 同上 | 同上 |
 | `sicnu_cli_io` | 同上 | OBJECT | 同上 | 同上 |
 
-**WP B 修订后形状**（D-016）：105 个目标登记进 27 个模块的 `targets` + 6 条 `excluded_targets`；§2 表中 108 行的归属判定不变（cli 三兄弟的"所属模块 = cli"仍记录在表，只是以排除条目落地）。其余 105 个全部可登记（RV-2 独立模拟：105 目标的 268 条跨模块边全部已声明，50 个子目标无注册目标链接）。
+**WP B 修订后形状**（D-016；已落地，提交 `cmake/modules.json` +156/−27，27 行"删除"全部为原行加尾逗号）：105 个目标登记进 27 个模块的 `targets` + 6 条 `excluded_targets`（主干原有 4 条 + 新增 6 条 = 10 条）；§2 表中 108 行的归属判定不变（cli 三兄弟的"所属模块 = cli"仍记录在表，只是以排除条目落地）。其余 105 个全部可登记（RV-2 独立模拟：105 目标的 268 条跨模块边全部已声明，50 个子目标无注册目标链接）。
 
 完备性证据：`grep -rn 'add_library(\${' src --include=CMakeLists.txt` 仅 suitability 一处；configure 期覆盖校验（STATIC/SHARED/MODULE/INTERFACE）当前绿 ⇒ 不存在其他"解析器不可见的非 OBJECT 库目标"；`ninja -t targets` 对账（src 域内未对账目标 = 108 子目标 + 3 suitability + custom/工具目标如 `header_probe_*`、`sicnu_i18n`、`update_translations`；tests/ 内的 `broken_plugin` 等夹具在 src 域外）。
 
@@ -200,7 +207,7 @@ bf63488d88 chore(planning): phase8 track scaffolding
 
 完整输出存档：关键摘录粘入 EVIDENCE.md。
 
-### `check_module_includes.py --build` 的 17 条向上泄漏边（主干真实违规清单，交包含方向 track）
+### `check_module_includes.py --build` 的 17 条向上泄漏边（**登记前的测量，已被 §3.1 取代**；保留作对照）
 
 ```
 task_center (L3) -> workflow_runtime (L4): 15 sites
@@ -224,6 +231,24 @@ workflow_runtime (L4) -> app_shell (L5): 1 sites
 
 判定：**主干真实违规**（脚本按设计工作，违规来自 Phase 2–8 拆分把 TU 迁移到不同模块的目标后无人复检——正是"门禁未常设"的代价实例）。静态形式报 0 是**脚本归属算法的弱近似**（无 compile_commands 时只映射单模块目录，多模块目录如 `src/app`、`src/processing`、`src/workflow` 的文件全部跳过），不是本期要修的缺陷；常设检查采用 `--build` 形式（干净检出上由 CTest 传入 `${CMAKE_BINARY_DIR}`，configure 后即存在 `compile_commands.json`）。
 
+### 3.1 登记完成后的复测（WP B 落地后，2026-12-29）
+
+上面 §3 的 17 条边是在 **108 个子目标尚未登记** 的注册表上测得的：`check_module_includes.py` 对每个头文件的首选归属路径是"编译其伴生 TU 的目标 → 该目标的模块"；子目标未登记时这条路径走不通，脚本退回目录投票，把大量头文件归到了错误的模块。WP B 登记完成后用同一构建树复测：
+
+| 指标 | 合并后主干（登记前） | 登记后 |
+| --- | --- | --- |
+| 向上跨层泄漏边 | 16 条 / 84 点位 | **2 条 / 7 点位** |
+| Header SCC（>1 模块） | 1 个（20 模块） | 2 个（5、2 模块） |
+| 重复编译的已登记源文件 | `platform/digest.cpp` × 2 目标 | **`platform/digest.cpp` × 9 目标** |
+
+逐例验证（`compile_commands.json`，谁的 `CMakeFiles/<target>.dir` 编译该伴生 TU）：
+
+- `agent/autonomy/autonomy_holder.h` ← `sicnu_autonomy_engine` → 模块 `agent`（L4）。登记前该目标未登记，头文件被目录投票归到别处，于是凭空出现 "agent (L4) → app_shell (L5)" 等 8 条"边"。
+- `workflow/workflow_definition.h` ← `sicnu_workflow_core_obj` → 模块 `workflow`（L3）。`task_center`（L3）引用它是同层，不是泄漏；登记前被归到 `workflow_runtime`（L4）才算成向上边（15 点位）。
+- `processing/framework/task_resource_budget.h` ← `sicnu_task_center` → 模块 `task_center`（L3）；被 `rs_processing_framework`（processing，L2）包含——**真实**向上泄漏，#2993 披露的遗留项。
+
+剩下的 2 条边与 `digest.cpp` 的 9 个消费者，与 #2993（Phase 0）正文报告的收尾状态（"2 边（7 点位）"、"`platform/digest.cpp` … 剩余 8 个消费库"）逐项一致。结论：§3 的 17/16 条边里只有这 2 条是真实违规；其余是注册表不完整时的测量假象。§5 的 V-1/V-2/V-4 已据此改写。
+
 ## 4. CTest 基线
 
 在 `.build/linux-dev` 内，`QT_QPA_PLATFORM=offscreen ctest -R <name> -j1`：
@@ -244,10 +269,10 @@ ctest -R '^include_root_policy$' -j1  → exit 8, Failed (7.54 s)
 
 | # | 违规 | 证据 | 归属 |
 | --- | --- | --- | --- |
-| V-1 | `check_module_includes --build`：17 条向上跨层泄漏边（约 86 点位） | 本文件 §3；完整点位清单在 EVIDENCE.md | 包含方向 track（#3002 之后）；其中 app_help→app_shell 6 处、processing→task_center 1 处为 #2993 已披露的遗留 |
-| V-2 | `platform/digest.cpp` 被 `rs_processing_framework` + `sicnu_platform` 重复编译 | 同上输出 `Duplicate-compiled registered src/ files: 1` | #3002（#3015 披露 3 同项，参与者更名） |
-| V-3 | `include_root_policy`：290 处跨模块私有头包含 + 25 个 unowned 头（RV-1 复测勘误，D-017） | `ctest -R '^include_root_policy$'` Failed（本文件 §4）；`python3 scripts/dev/check_includes.py --json` → `cross_module_private_includes=290` | #3002 |
-| V-4 | Header SCC 24 模块（`--build` 归属下） | 本文件 §3 | 包含方向 track（脚本退出码不含 SCC 项，仅报告） |
+| V-1 | `check_module_includes --build`：**2 条**向上跨层泄漏边 / 7 点位——`app_help (L3) → app_shell (L5)` 6 处、`processing (L2) → task_center (L3)` 1 处（均为 #2993 披露的遗留） | 本文件 §3.1；`python3 scripts/dev/check_module_includes.py --build .build/linux-dev` → exit 1。〔首版记为 17 条 / 约 86 点位，系子目标未登记时的测量假象，见 §3.1〕 | 包含方向 track（#3002 之后） |
+| V-2 | `platform/digest.cpp` 被 **9 个**已登记目标重复编译：`sicnu_platform` + `rs_processing_framework` + `sicnu_{faultlab_core,grader_model,planner_model,preflight_engine,repair_planner_model,science_context_core,verification_core}` | 同上输出 `Duplicate-compiled registered src/ files: 1`。〔首版记为 2 个目标：另外 7 个消费者是当时未登记的 OBJECT 子目标，被脚本的已登记过滤掉了〕 | #2993 顺延项 3（为 7 个消费库补 `platform` 依赖后改链接 `Sicnu::Platform`）；#3015 披露 3 同项 |
+| V-3 | ~~`include_root_policy`：290 处跨模块私有头包含~~ **已由 #3002 解决** | 合并后 `ctest -R '^include_root_policy$'` exit 0；`cross_module_private_includes=0` | — |
+| V-4 | Header SCC 2 个（5、2 模块） | 本文件 §3.1（登记后复测；#3002 的单向化使 SCC 由 24 → 20 → 登记后 5+2） | 包含方向 track（脚本退出码不含 SCC 项，仅报告） |
 | V-5 | `sicnu_cli_{core,commands,io}` 的链接集引用 10 个未在 `cli.depends_on` 声明的模块（33 条未声明边，含条件 qgis_gui）——登记即 configure FATAL | RV-2 P0 + 主代理直读 `src/cli/CMakeLists.txt:140-178` 复核；模拟详情见 REVIEW_LOG RV-2 | 模块图修复 track（`cli.depends_on` += 10 模块，全部 ≤L4 层合法、无环；本 GOAL Write scope 禁止改 depends_on） |
 
 ## 6. 资源与环境

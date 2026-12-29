@@ -191,13 +191,44 @@ Duplicate-compiled registered src/ files: 1
 
 #3002 合入（或关闭）后，在同一 worktree 按 PLAN.md「续跑步骤」执行：rebase → 复核无新的占用者 → `wpB_apply.py`（干跑后 `--write`）→ configure → `module_registry` 转绿 → 文档三处 → 门禁 → 完整版 PR。模块图修复 track 另有两项：`cli.depends_on` 补 10 个模块后可把 `sicnu_cli_*` 三条从 excluded 改回登记（V-5）；`check_phase8_processing_shell.py` 的常设化（OOS-4）。
 
+## 续跑 · #3002 合入后（2026-12-29，基线 `8251370945`）
+
+| # | 声明 | 命令 | 退出码 / 结果 |
+| --- | --- | --- | --- |
+| R-1 | #3002 已合入 | `gh pr view 3002 --json state,mergedAt` | `MERGED`，`2026-12-29T02:28:39Z`（收尾检查后 6 分钟） |
+| R-2 | rebase 到合入后的主干 | `git rebase origin/master` → 解决 `.gitignore` 冲突 → `GIT_EDITOR=true git rebase --continue` | 首轮 exit 1（1 个冲突）；16/16 提交重放，续跑 exit 0；`HEAD=3b921f6e3a`、`behind=0`、`ahead=16`、工作树干净 |
+| R-3 | 冲突解决检查（两条 track 的白名单都生效） | `git check-ignore -q --no-index <track>/GOAL.md` ×2 | 均 exit 1（未忽略） |
+| R-4 | 注册表净变化 | 对 `git show <rev>:cmake/modules.json` 做集合差 | targets 99 → 99（无增删/改归属）；excluded 5 → 4（删 `sicnu_verifier`）；depends_on：`analysis`+`data`、`cli`+`contracts` |
+| R-5 | 未登记集合无漂移（WP B 落地前） | `python3 wpB_apply.py`（干跑，内置漂移守卫） | exit 0 · `plan OK: owner=204 excluded=10 targets_added=105 excluded_added=6` |
+| R-6 | 七脚本静态（合并后） | `python3 tests/test_phase_gates.py` | 7/7 行通过 |
+| R-7 | cli 三兄弟的链接块未变 | `git diff dec0e3d243..origin/master -- src/cli/CMakeLists.txt` | 仅新增 `contract_inventory` 可执行目标；`:140-178` 链接块逐行相同（D-016 理由仍准确） |
+| R-8 | 合并后基线 configure | `cmake --preset linux-dev` | exit 0 · `SicnuModules: 51 modules, 683 cross-module link edges validated` |
+| R-9 | 合并后 ctest 基线 | `ctest -R '^module_registry$' -j1` / `ctest -R '^include_root_policy$' -j1` | exit 8（108 条）/ **exit 0**（`cross_module_private_includes=0`，#3002 已解决） |
+| R-10 | 合并后、登记前的 `check_module_includes --build` | `python3 scripts/dev/check_module_includes.py --build .build/linux-dev` | exit 1 · 16 边 / 84 点位；SCC 1（20 模块）；`digest.cpp` × 2。相较登记前的旧基线：#3002 消掉 `operators_core → processing`（10 点位），`operators_core → data` 4 → 15 |
+| R-11 | 回写保真（无操作回写逐字节一致） | `json.dumps(json.loads(raw), indent=2, ensure_ascii=False) + '\n' == raw` | True |
+| R-12 | 应用 WP B | `python3 wpB_apply.py --write` | exit 0；`cmake/modules.json` +156/−27；27 行"删除"全部以"原行 + 尾逗号"重现（纯新增） |
+| R-13 | 完整注册表下的 configure（权威链接边校验） | `cmake --preset linux-dev` | **exit 0** · `925 cross-module link edges validated`；`undeclared link edge` 0 行；`is not registered` 0 行 |
+| R-14 | **Completion gate 1** | `QT_QPA_PLATFORM=offscreen ctest -R '^module_registry$' -j1` | **Passed，exit 0**；`"ok": true, "problems": []`，`library_targets=210`，`link_edges=925` |
+| R-15 | 登记后的 `phase_gates` | `QT_QPA_PLATFORM=offscreen ctest -R '^phase_gates$' -j1` | 执行 69.4 s；Failed（exit 8）；12/13 行；唯一红行 `check_module_includes [build]`：**2 边 / 7 点位**、SCC 2（5、2 模块）、`digest.cpp` × 9 |
+| R-16 | 归属变化的逐例验证 | `compile_commands.json`：谁的 `CMakeFiles/<target>.dir` 编译该伴生 TU | `autonomy_holder.h` ← `sicnu_autonomy_engine` → agent；`workflow_definition.h` ← `sicnu_workflow_core_obj` → workflow；`task_resource_budget.h` ← `sicnu_task_center` → task_center |
+| R-17 | 完整 `modules.py check`（含构建图边） | `python3 scripts/dev/modules.py check --build-dir .build/linux-dev` | `OK`，exit 0 |
+
+### WP B 提交前的 `git status --porcelain`
+
+```
+ M .planning/module-registry-completeness-202612/BASELINE.md
+ M .planning/module-registry-completeness-202612/DECISIONS.md
+ M .planning/module-registry-completeness-202612/EVIDENCE.md
+ M cmake/modules.json
+```
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | # | 发现 | 归属 |
 | --- | --- | --- |
-| OOS-1 | `include_root_policy` 的 290 处跨模块私有头包含 + 25 个 unowned 头（ctest 基线红；RV-1 复测勘误，D-017） | #3002 与后续包含方向 track |
-| OOS-2 | `platform/digest.cpp` 重复编译（`rs_processing_framework` + `sicnu_platform`） | #3002（#3015 披露 3 同项） |
-| OOS-3 | `check_module_includes --build` 的 17 条向上跨层泄漏边 + 24 模块 Header SCC（BASELINE §5 V-1/V-4） | 包含方向 track（#3002 之后）；其中 2 条边为 #2993 已披露遗留 |
+| OOS-1 | ~~`include_root_policy` 的 290 处跨模块私有头包含~~ —— **已由 #3002 解决**（R-9：exit 0） | 已关闭 |
+| OOS-2 | `platform/digest.cpp` 被 **9 个**已登记目标重复编译（登记后可见全貌：`sicnu_platform` + `rs_processing_framework` + 7 个 Phase 4/5 子目标） | #2993 顺延项 3（补 `platform` 依赖后改链接 `Sicnu::Platform`） |
+| OOS-3 | `check_module_includes --build` 的向上跨层泄漏：**2 条边 / 7 点位**（登记后复测，BASELINE §3.1/§5 V-1）+ Header SCC 2 个（5、2 模块） | 包含方向 track；2 条边均为 #2993 已披露遗留 |
 | OOS-4 | `check_phase8_processing_shell.py` 同样未接常设检查 | 下一条 track（D-010） |
 | OOS-5 | configure 期覆盖校验不含 `OBJECT_LIBRARY` 类型（`SicnuModules.cmake:165-168`） | 记录于 D-003；扩展属语义变更，非本期 Write scope |
 | OOS-6 | #3015 披露 7 的 master 测试树既有红（4 个测试可执行文件 + locale/swarm 断言） | 对应模块 track（非本 GOAL 范围） |
@@ -216,11 +247,11 @@ Duplicate-compiled registered src/ files: 1
 - [x] WP C-1 脚本缺陷修正（commit `e342219971`）
 - [x] WP C-2 `tests/test_phase_gates.py` 驱动（同上）
 - [x] WP C-3 CTest `phase_gates` 注册（同上）
-- [ ] WP B 注册表补全（**被 #3002 阻塞**；修订版 105+6 已验证，应用脚本见 PLAN 附录 A）
+- [x] WP B 注册表补全（#3002 合入后落地：105 登记 + 6 排除；R-12…R-17；`module_registry` 转绿）
 - [ ] WP D 文档（**被 #3002 阻塞**；文本草稿见 PLAN 附录 B）
 - [x] Phase 5 `local-gate --fast`（首次早跑全绿，见 P5 节；最终记录在收尾重跑）
 - [x] Phase 6 三份审查 → REVIEW_LOG.md（RV-1/RV-2/RV-3 全部完成；P0/P1 均已处置，无 open 项；gate-8 grep = 0、gate-9 grep = 0 实测通过）
-- [ ] Phase 7 push + PR —— **未执行**：按 runbook 第 9 步收尾（D-019、本文件「收尾报告」）
+- [ ] Phase 7 push + PR —— #3002 合入后恢复执行（D-020）
 
 ## WP C — 阶段门禁常设化证据（commit `e342219971`）
 

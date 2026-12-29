@@ -42,7 +42,10 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_contracts"
+        "sicnu_contracts",
+        "sicnu_contracts_scanners",
+        "sicnu_contracts_graph",
+        "sicnu_contracts_analysis"
       ],
       "depends_on": [
         "platform"
@@ -57,7 +60,10 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_faultlab"
+        "sicnu_faultlab",
+        "sicnu_faultlab_core",
+        "sicnu_faultlab_transforms",
+        "sicnu_faultlab_runner"
       ],
       "depends_on": [],
       "description": "Fault lab: deterministic fault injection harness."
@@ -117,7 +123,12 @@
         "vector/vector_reader.h"
       ],
       "targets": [
-        "sicnu_geospatial"
+        "sicnu_geospatial",
+        "rs_geospatial_foundation",
+        "rs_geospatial_raster_io",
+        "rs_geospatial_vector_io",
+        "rs_geospatial_cloud_fabric",
+        "rs_geospatial_multidim_doctor"
       ],
       "depends_on": [
         "platform"
@@ -132,7 +143,10 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_grader"
+        "sicnu_grader",
+        "sicnu_grader_model",
+        "sicnu_grader_engine",
+        "sicnu_grader_io"
       ],
       "depends_on": [],
       "description": "Process-aware experiment grader (Qt-free leaf)."
@@ -200,7 +214,10 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_recipes"
+        "sicnu_recipes",
+        "sicnu_recipes_model",
+        "sicnu_recipes_compiler",
+        "sicnu_recipes_registry"
       ],
       "depends_on": [
         "platform"
@@ -215,7 +232,10 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_repair_planner"
+        "sicnu_repair_planner",
+        "sicnu_repair_planner_model",
+        "sicnu_repair_planner_engine",
+        "sicnu_repair_planner_projections"
       ],
       "depends_on": [],
       "description": "Scientific repair planner: explicit, auditable repair candidate plans."
@@ -252,7 +272,11 @@
         "raster/*.h"
       ],
       "targets": [
-        "sicnu_data"
+        "sicnu_data",
+        "sicnu_data_core",
+        "sicnu_data_governance",
+        "rs_data_raster_providers",
+        "rs_data_vector_remote_providers"
       ],
       "depends_on": [
         "geospatial",
@@ -300,7 +324,15 @@
         "**"
       ],
       "targets": [
-        "qgis_gui"
+        "qgis_gui",
+        "rs_gui_canvas_maptools",
+        "rs_gui_layertree_browser",
+        "rs_gui_symbology_styling",
+        "rs_gui_attributetable_forms",
+        "rs_gui_layout_elevation",
+        "rs_gui_processing_modeler",
+        "rs_gui_raster_vector_dialogs",
+        "rs_gui_core_widgets"
       ],
       "depends_on": [
         "qgis_core",
@@ -366,7 +398,14 @@
       "targets": [
         "sicnu_verify_adapters",
         "sicnu_verify_adapters_gdal",
-        "sicnu_verification"
+        "sicnu_verification",
+        "sicnu_verification_core",
+        "sicnu_verification_checks",
+        "sicnu_verification_packs",
+        "sicnu_verification_legacy_engine",
+        "sicnu_verify_adapters_io",
+        "sicnu_verify_adapters_views",
+        "sicnu_verify_adapters_gdal_probe"
       ],
       "depends_on": [
         "contracts",
@@ -396,7 +435,10 @@
       ],
       "targets": [
         "qgis_analysis",
-        "sicnu_spectral_analysis"
+        "sicnu_spectral_analysis",
+        "rs_analysis_georef",
+        "rs_analysis_classification",
+        "rs_analysis_segmentation"
       ],
       "depends_on": [
         "data",
@@ -415,7 +457,10 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_dataset"
+        "sicnu_dataset",
+        "sicnu_dataset_core",
+        "sicnu_dataset_store",
+        "sicnu_dataset_qa"
       ],
       "depends_on": [
         "data",
@@ -455,7 +500,15 @@
         "runtime/python_environment.h"
       ],
       "targets": [
-        "sicnu_operators"
+        "sicnu_operators",
+        "rs_operators_framework",
+        "rs_operators_io_gdal",
+        "rs_operators_preprocess",
+        "rs_operators_spectral_spatial",
+        "rs_operators_sar",
+        "rs_operators_temporal_change",
+        "rs_operators_classification",
+        "rs_operators_model_runtime"
       ],
       "depends_on": [
         "analysis",
@@ -478,7 +531,10 @@
       ],
       "targets": [
         "sicnu_planner",
-        "sicnu_planner_live"
+        "sicnu_planner_live",
+        "sicnu_planner_model",
+        "sicnu_planner_engine",
+        "sicnu_planner_projections"
       ],
       "depends_on": [
         "contracts",
@@ -495,7 +551,10 @@
       ],
       "targets": [
         "sicnu_preflight",
-        "sicnu_preflight_state_adapter"
+        "sicnu_preflight_state_adapter",
+        "sicnu_preflight_model",
+        "sicnu_preflight_rules",
+        "sicnu_preflight_engine"
       ],
       "depends_on": [
         "data",
@@ -613,7 +672,11 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_teaching_admin"
+        "sicnu_teaching_admin",
+        "sicnu_teaching_admin_authoring",
+        "sicnu_teaching_admin_rubric_packs",
+        "sicnu_teaching_admin_adapters",
+        "sicnu_teaching_admin_assessment"
       ],
       "depends_on": [
         "data",
@@ -688,7 +751,14 @@
         "sicnu_experiment",
         "sicnu_experiment_capsule",
         "sicnu_experiment_bridge",
-        "sicnu_experiment_debugger"
+        "sicnu_experiment_debugger",
+        "sicnu_experiment_core",
+        "sicnu_experiment_store",
+        "sicnu_experiment_replay",
+        "sicnu_experiment_benchmark",
+        "sicnu_exp_debugger_snapshots",
+        "sicnu_exp_debugger_analysis",
+        "sicnu_exp_debugger_projections"
       ],
       "depends_on": [
         "dataset",
@@ -710,7 +780,9 @@
       ],
       "targets": [
         "sicnu_explain",
-        "sicnu_explain_adapters"
+        "sicnu_explain_adapters",
+        "sicnu_explain_core",
+        "sicnu_explain_render"
       ],
       "depends_on": [
         "operators",
@@ -728,7 +800,11 @@
       ],
       "targets": [
         "sicnu_help",
-        "sicnu_help_adapters"
+        "sicnu_help_adapters",
+        "sicnu_help_core",
+        "sicnu_help_diagnostics",
+        "sicnu_help_providers",
+        "sicnu_help_presenters"
       ],
       "depends_on": [
         "data",
@@ -783,7 +859,11 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_science_context"
+        "sicnu_science_context",
+        "sicnu_science_context_core",
+        "sicnu_science_context_routing",
+        "sicnu_science_context_assets",
+        "sicnu_science_context_projections"
       ],
       "depends_on": [
         "planner",
@@ -802,7 +882,9 @@
       ],
       "targets": [
         "sicnu_study",
-        "sicnu_study_bridge"
+        "sicnu_study_bridge",
+        "sicnu_study_core",
+        "sicnu_study_export"
       ],
       "depends_on": [
         "experiment",
@@ -846,7 +928,9 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_workflow"
+        "sicnu_workflow",
+        "sicnu_workflow_core_obj",
+        "sicnu_workflow_ir2_obj"
       ],
       "depends_on": [
         "data",
@@ -907,7 +991,15 @@
         "sicnu_autonomy",
         "sicnu_agent_loop",
         "sicnu_agent_ops",
-        "sicnu_agentbench"
+        "sicnu_agentbench",
+        "sicnu_agent_core",
+        "sicnu_agent_ui",
+        "sicnu_autonomy_model",
+        "sicnu_autonomy_engine",
+        "sicnu_autonomy_observability",
+        "sicnu_agentbench_schema",
+        "sicnu_agentbench_eval",
+        "sicnu_agentbench_reporting"
       ],
       "depends_on": [
         "data",
@@ -1007,7 +1099,10 @@
       ],
       "targets": [
         "sicnu_experiment_studio",
-        "sicnu_experiment_studio_live"
+        "sicnu_experiment_studio_live",
+        "sicnu_experiment_studio_core",
+        "sicnu_experiment_studio_projections",
+        "sicnu_experiment_studio_session"
       ],
       "depends_on": [
         "agent",
@@ -1035,7 +1130,10 @@
       ],
       "targets": [
         "sicnu_plugins_framework",
-        "sicnu_plugins_hostprocess"
+        "sicnu_plugins_hostprocess",
+        "sicnu_plugins_framework_core",
+        "sicnu_plugins_framework_ui",
+        "sicnu_domain_assembly"
       ],
       "depends_on": [
         "agent",
@@ -1114,7 +1212,10 @@
         "*.h"
       ],
       "targets": [
-        "qgis_app_classify"
+        "qgis_app_classify",
+        "rs_classify_workflow",
+        "rs_classify_roi_tools",
+        "rs_classify_ui"
       ],
       "depends_on": [
         "analysis",
@@ -1137,7 +1238,10 @@
         "*.h"
       ],
       "targets": [
-        "qgis_app_georef"
+        "qgis_app_georef",
+        "rs_georef_core",
+        "rs_georef_canvas_tools",
+        "rs_georef_ui"
       ],
       "depends_on": [
         "analysis",
@@ -1195,7 +1299,8 @@
         "rs_app_shell_workflow",
         "rs_app_shell_pipeline",
         "rs_app_shell_studio",
-        "rs_app_shell_teaching"
+        "rs_app_shell_teaching",
+        "sicnu_app_component_bootstrap"
       ],
       "depends_on": [
         "agent",
@@ -1248,6 +1353,30 @@
     {
       "target": "_sicnu_operators",
       "reason": "pybind11 Python extension module target (optional Python bindings, MODULE library), not a link-time library module"
+    },
+    {
+      "target": "sicnu_suitability_core",
+      "reason": "Phase 3 suitability OBJECT sub-target created via foreach with a variable target name (src/suitability/CMakeLists.txt) - real at configure time but invisible to the text wiring parser (narrow_targets), so it cannot live in a module targets list; in substance part of module suitability (parent sicnu_suitability aggregates all three)."
+    },
+    {
+      "target": "sicnu_suitability_criteria",
+      "reason": "Phase 3 suitability OBJECT sub-target created via foreach with a variable target name (src/suitability/CMakeLists.txt) - real at configure time but invisible to the text wiring parser (narrow_targets), so it cannot live in a module targets list; in substance part of module suitability (parent sicnu_suitability aggregates all three)."
+    },
+    {
+      "target": "sicnu_suitability_adapters",
+      "reason": "Phase 3 suitability OBJECT sub-target created via foreach with a variable target name (src/suitability/CMakeLists.txt) - real at configure time but invisible to the text wiring parser (narrow_targets), so it cannot live in a module targets list; in substance part of module suitability (parent sicnu_suitability aggregates all three)."
+    },
+    {
+      "target": "sicnu_cli_core",
+      "reason": "Phase 7 OBJECT sub-target of the sicnu_geo_rs_cli executable (src/cli/CMakeLists.txt _sicnu_cli_configure_subtarget) - registering it would surface undeclared cross-module link edges at configure (it links targets of 10 modules absent from cli.depends_on: scientific_state, help, dataset, geospatial, display, task_center, jobs, workflow, workflow_runtime, and conditional qgis_gui); amending depends_on is out of scope for the registry track, owned by the module-graph repair follow-up."
+    },
+    {
+      "target": "sicnu_cli_commands",
+      "reason": "Phase 7 OBJECT sub-target of the sicnu_geo_rs_cli executable (src/cli/CMakeLists.txt _sicnu_cli_configure_subtarget) - registering it would surface undeclared cross-module link edges at configure (it links targets of 10 modules absent from cli.depends_on: scientific_state, help, dataset, geospatial, display, task_center, jobs, workflow, workflow_runtime, and conditional qgis_gui); amending depends_on is out of scope for the registry track, owned by the module-graph repair follow-up."
+    },
+    {
+      "target": "sicnu_cli_io",
+      "reason": "Phase 7 OBJECT sub-target of the sicnu_geo_rs_cli executable (src/cli/CMakeLists.txt _sicnu_cli_configure_subtarget) - registering it would surface undeclared cross-module link edges at configure (it links targets of 10 modules absent from cli.depends_on: scientific_state, help, dataset, geospatial, display, task_center, jobs, workflow, workflow_runtime, and conditional qgis_gui); amending depends_on is out of scope for the registry track, owned by the module-graph repair follow-up."
     }
   ]
 }
