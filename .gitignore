@@ -1101,3 +1101,7 @@ r6_dev.cmd
 !.planning/foundation-fast-suite-last-mile-202612/
 .planning/foundation-fast-suite-last-mile-202612/*
 !.planning/foundation-fast-suite-last-mile-202612/*.md
+# fast-suite-last-nine-202612 track (GOAL 02: 全量快速套件最后九条 —— 源码钉住裁决、偶发消除、测试发现并发安全与钉住影响检查) planning notes (markdown only).
+!.planning/fast-suite-last-nine-202612/
+.planning/fast-suite-last-nine-202612/*
+!.planning/fast-suite-last-nine-202612/*.md
