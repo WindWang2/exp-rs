@@ -50,3 +50,19 @@
 **四准则核验：全 PASS**（Think Before Coding：13 条决策含 2 次 GOAL 前提实测修正；YAGNI：GATES 元数据与七脚本 argparse 逐一核对一致；Surgical：`src/**` 与 `.github` diff 为空、Write scope 尊重；Verifiable：全部声明有命令+退出码）。
 
 **SicnuModules 语义核验：D-003 断言属实**（类型过滤 165-168 不含 OBJECT_LIBRARY）；登记 OBJECT 子目标不会触发 registered-target 校验的存在性/SOURCE_DIR/SICNU_MODULE/ALIAS 问题；**两个 WP B 语义提示**：(1) 登记后子目标 `LINK_LIBRARIES` 进入跨模块边校验——可能浮出未声明边（缓解预案已在 PLAN 风险表）；(2) `modules.py` 的 extra 检查证实 D-012（suitability 三兄弟必须走 excluded_targets）语义正确。Completion gate 状态表：3/4/9 DONE；1/6 BLOCKED（#3002）；其余 PARTIAL/NOT-EXECUTED（按计划阶段推进）。
+
+## RV-4 · 主代理内联复核 WP B / WP D 的实际 diff（子代理名额已用尽，按 GOAL 内联完成；2026-12-29）
+
+复核对象：`277ff64b31`（WP B）与 `72684c16ef`（WP D），基线 `8251370945`。方法 = 可机械验证的一律用命令验证（EVIDENCE D-1…D-11、R-12…R-17），不可机械验证的读源码核对。
+
+**结论：P0 = 0，未处置的 P1 = 0。**
+
+| 级别 | 发现 | 处置 |
+| --- | --- | --- |
+| (已修) P2 | PLAN 附录 B.2 的 `repo-layout` 草稿有两处与事实不符："Phase 2–7 文本可见的子目标都已登记"（cli 三兄弟文本可见却是排除）、"每次拆分都有专用脚本接入 `phase_gates`"（Phase 8 的脚本未接入，D-010） | 落地前改写：126 个已登记子目标 + 6 条带理由排除；Phase 2–7 接入 `phase_gates`，Phase 8 由 `check_phase8_processing_shell.py` 单独把关 |
+| (范围外) P1 | `check_phase8_processing_shell.py` 在合并后主干上失败（期望 31/260，实为 30/259）；对 `origin/master` 干净导出复现，失败文本逐字相同，与本 PR 无关 | **不在 Write scope，不修**；EVIDENCE D-10 / OOS-8，PR_BODY 顶部披露，给出两个期望常量的修法与接入建议 |
+| P3 | `sicnu_domain_assembly` 的目标文件被两个父库消费（`sicnu_plugins_framework` → plugins、`sicnu_geo_rs_shell` → app_shell）；交叉检查把它标了出来 | 维持 D-005：按源目录 `src/plugins/assembly` 归 plugins（Autonomy default #1）；它只链接 `Qt6::Core`，不产生跨模块边 |
+| P3 | RV-2 的 P1（6 条 excluded 条目不被任何门禁强制执行） | 维持 D-016 裁决；PR_BODY 以 P1-3/P1-4 披露 |
+
+逐项核验（全部通过）：105 个新增目标与 BASELINE §2 表逐行一致；除追加外注册表与主干完全相同；configure 925 条边全部已声明；`module_registry` 转绿；`module_<name>` 聚合目标以 OBJECT 库为依赖在 Ninja 图中可解析；模块映射与生成器输出逐字节一致；`repo-layout` 与 README 的数字声明与实测一致；`include_root_policy`、`build_module.py`、`scripts/dev` 单测在登记后不受影响；Write scope 之外只有 `.gitignore`（D-002），`.github` 与 `src` 的 diff 为 0 字节。
+

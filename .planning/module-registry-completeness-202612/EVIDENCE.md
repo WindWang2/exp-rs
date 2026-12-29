@@ -213,6 +213,22 @@ Duplicate-compiled registered src/ files: 1
 | R-16 | 归属变化的逐例验证 | `compile_commands.json`：谁的 `CMakeFiles/<target>.dir` 编译该伴生 TU | `autonomy_holder.h` ← `sicnu_autonomy_engine` → agent；`workflow_definition.h` ← `sicnu_workflow_core_obj` → workflow；`task_resource_budget.h` ← `sicnu_task_center` → task_center |
 | R-17 | 完整 `modules.py check`（含构建图边） | `python3 scripts/dev/modules.py check --build-dir .build/linux-dev` | `OK`，exit 0 |
 
+### WP D 与内联复核的实测（HEAD `72684c16ef`）
+
+| # | 声明 | 命令 | 退出码 / 结果 |
+| --- | --- | --- | --- |
+| D-1 | 模块映射再生成只含本 track 的登记 | `python3 scripts/dev/modules.py graph --format markdown > docs/architecture/module-map.md`；与 `origin/master` 的差异 | exit 0；+28/−28 = 27 个模块行的 Targets 列 + 1 句 Excluded 清单；生成前已确认生成器与主干已提交文件同步（仅差 `print` 的末尾换行） |
+| D-2 | 映射与注册表一致 | 204 个登记目标、10 条排除逐一在映射中检索；生成器输出与文件逐字节比较 | missing = []；byte-identical = True |
+| D-3 | Completion gate 6（文档） | `rg -n '常设门禁' scripts/dev/README.md` | 1 命中（`## Standing gates (常设门禁)`，纯新增 42 行） |
+| D-4 | `docs/repo-layout.md` Modules 段的数字 | 程序计数 | owned 204、已登记子目标 126（105 + Phase 8 的 21）、excluded 10 —— 与行文一致 |
+| D-5 | 105 个新增目标的归属 | 与 BASELINE §2 表程序比对（归一化反引号） | 105/105 在表内，模块不一致 = 无 |
+| D-6 | 除追加外注册表零改动 | 深拷贝剥离追加后与 `origin/master` 版本 `==` | True（`depends_on` / `layers` / 模块定义 / `public_headers` 均未动）；`validate_manifest` clean |
+| D-7 | 6 条排除条目 | 与登记集合求交、既有条目原文比对、理由长度 | 交集为空；既有 4 条原文保留；新增理由最短 334 字符 |
+| D-8 | 聚合目标以 OBJECT 库为 `DEPENDS` 可解析 | `ninja -C .build/linux-dev -n module_{workflow,contracts,qgis_gui,app_shell,verification}` | 5/5 exit 0（干跑，未构建） |
+| D-9 | 其他注册表消费者未受影响 | `ctest -R '^include_root_policy$' -j1`（登记后）；`build_module.py --list` 与 `workflow --with-deps --dry-run`；`python3 -m unittest discover -s scripts/dev/tests -t scripts/dev` | exit 0（`cross_module_private_includes=0`）；exit 0（51 模块）；91 tests OK |
+| D-10 | **范围外发现**：`check_phase8_processing_shell.py` 在合并后主干上失败 | 本树静态与 `--build` 各一次；`git archive origin/master` 到 `/tmp` 的干净导出再跑一次 | 三次均 exit 1，失败文本逐字相同：`rs_processing_framework has 30 .cpp TUs (expected 31)`、`total split TUs=259 (expected 260)`。成因 = #3002 的 `0ea2d21528` 删掉 `contracts/scientific_contracts.cpp`，#3015 的门禁期望值未同步。该脚本不在本 track Write scope（D-010）→ OOS-8 |
+| D-11 | 推送前的开放 PR 边界 | `gh pr list --state open` + 文件清单交集 | 新开放 #3017（`outputs-mcp-http-sessions-auth`）与本分支共有 `.gitignore`（双方都在文件末尾追加白名单，后合入者会遇到机械冲突）与 `tests/CMakeLists.txt`（#3017 改 4560/4590/18117 行附近，本分支改 26396 行，区域不重叠）；`src`/`.github` diff 均 0 字节 |
+
 ### WP B 提交前的 `git status --porcelain`
 
 ```
@@ -233,6 +249,7 @@ Duplicate-compiled registered src/ files: 1
 | OOS-5 | configure 期覆盖校验不含 `OBJECT_LIBRARY` 类型（`SicnuModules.cmake:165-168`） | 记录于 D-003；扩展属语义变更，非本期 Write scope |
 | OOS-6 | #3015 披露 7 的 master 测试树既有红（4 个测试可执行文件 + locale/swarm 断言） | 对应模块 track（非本 GOAL 范围） |
 | OOS-7 | `scripts/local-gate.sh:305-313` 的 step 6 `words` 把 `PLANNING_DIR` 硬编码为 `.planning/run-history-cross-project-and-bridge-sync-202612`——在其他 track 的 worktree 里该步校验的是别人的目录并空过（本 track 三次 `words: PASS` 均属此类）；其注释声明的本意是"over the track's own GOAL/PLAN/etc."。影响：含不可判定词的 track 会在本地门禁空过。 | `local-gate.sh` 维护方（不在本 track Write scope）；修法 = 按分支名推导 track 目录。本 track 已以 Z-9 手动补做等价检查 |
+| OOS-8 | `scripts/dev/check_phase8_processing_shell.py` 自 #3002 合入起在主干上失败（期望 31/260，实为 30/259；#3002 删了 `contracts/scientific_contracts.cpp`）。它未被接入任何常设检查（OOS-4），所以无人发现——正是"阶段门禁未常设"的又一实例 | Phase 8 门禁的归属方：改两个期望常量，并建议把它接入 `phase_gates`（D-010 的范围纪律使其不在本 PR 内） |
 
 ## 资源记录
 
@@ -248,7 +265,7 @@ Duplicate-compiled registered src/ files: 1
 - [x] WP C-2 `tests/test_phase_gates.py` 驱动（同上）
 - [x] WP C-3 CTest `phase_gates` 注册（同上）
 - [x] WP B 注册表补全（#3002 合入后落地：105 登记 + 6 排除；R-12…R-17；`module_registry` 转绿）
-- [ ] WP D 文档（**被 #3002 阻塞**；文本草稿见 PLAN 附录 B）
+- [x] WP D 文档（#3002 合入后落地：module-map 再生成 + repo-layout + README「常设门禁」；提交 `72684c16ef`；D-1…D-4）
 - [x] Phase 5 `local-gate --fast`（首次早跑全绿，见 P5 节；最终记录在收尾重跑）
 - [x] Phase 6 三份审查 → REVIEW_LOG.md（RV-1/RV-2/RV-3 全部完成；P0/P1 均已处置，无 open 项；gate-8 grep = 0、gate-9 grep = 0 实测通过）
 - [ ] Phase 7 push + PR —— #3002 合入后恢复执行（D-020）

@@ -1,49 +1,26 @@
-> **状态：尚未建 PR。** 本文件是拟用的 PR 正文，当前为「部分交付版」（工作包 B/D 被开放 PR #3002 阻塞，本 track 按 runbook 第 9 步收尾，未 push——见 DECISIONS D-019 与 EVIDENCE 收尾报告）。若决定在 #3002 合入前发布部分交付 PR，本文件原样可用；#3002 合入并完成 B/D 后，按 PLAN「续跑步骤」第 5 点换成完整版（删去下一条「部分交付声明」、Summary 第 1 条改为已完成、Verification 表填实测值）。
-
 > **未使用 CI，验收全部来自本地命令**：全程未读取任何 CI 运行结果或 PR 检查状态；每项声明对应一条本地命令 + 退出码，存档于 `.planning/module-registry-completeness-202612/EVIDENCE.md`。
 >
-> **P1 (out of scope)**：
-> 1. `check_module_includes.py --build` 在主干上报告的 17 条向上跨层 `#include` 泄漏边（约 86 点位）与 `platform/digest.cpp` 双库重复编译——本 PR 把该门禁接成常设检查（CTest `phase_gates`）并保持其红，违规定位与点位清单见 `.planning/.../BASELINE.md` §5 与 EVIDENCE.md；修复属包含方向 track / #3002 的范围。`ctest -R '^phase_gates$'` 因此在主干上红一行（13 行汇总表中 12 行绿）。
-> 2. `sicnu_geo_rs_cli` 的三个 OBJECT 子目标（`sicnu_cli_{core,commands,io}`）无法登记进注册表：其链接集引用 10 个未在 `cli.depends_on` 声明的模块（33 条未声明边），登记会使 configure FATAL——而本 PR 的 Write scope 禁止修改 `depends_on`。处置：三条 `excluded_targets` 带理由排除（BASELINE §2.1 / V-5），`cli.depends_on` 的修正（+10 模块，全部 ≤L4 层合法、无环）移交模块图修复 track。
-> 3. `sicnu_suitability_{core,criteria,adapters}` 三个 OBJECT 子目标经 `foreach` 变量名创建、文本解析器不可见，无法进模块 `targets`（会触发 `modules.py check` 的 registered-but-not-visible 检查）——同样以带理由的 `excluded_targets` 落地（先例 `_sicnu_operators`）。
-
-> **部分交付声明（本版本）**：工作包 B（`cmake/modules.json` 的 105+6 登记）与工作包 D（module-map 再生成、`docs/repo-layout.md`、`scripts/dev/README.md`「常设门禁」节）**被开放 PR #3002 阻塞**——该 PR 的 100 文件清单与本 track 的 5 个重叠文件（`cmake/modules.json`、`docs/architecture/module-map.md`、`docs/repo-layout.md`、`scripts/dev/README.md`、`.gitignore`）冲突，GOAL 启动条件禁止在合入前修改。本 PR 交付：工作包 A（108 行归属表）、工作包 C 全部（驱动 + CTest 注册 + 脚本缺陷修正）、三份独立审查；登记内容以**预演验证过的** 105+6 方案随 track 规划文件交付（`/tmp` 预演 + BASELINE/DECISIONS 记录），#3002 合入后按 D-011 rebase 续跑补齐。`ctest -R '^module_registry$'` 保持主干现状（红，108 条）——本 PR 不声称修复它。
+> **P1 (out of scope)**——以下均为合并后主干上的既有问题，本 PR 不修产品代码，只做登记与披露：
+>
+> 1. **`check_module_includes --build` 在登记完成的主干上报告 2 条向上跨层 `#include` 泄漏边 / 7 个点位**（`app_help → app_shell` 6 处、`processing → task_center` 1 处），以及 **`platform/digest.cpp` 被 9 个已登记目标重复编译**。两者都是 #2993（Phase 0）正文披露的遗留项。本 PR 把这道门禁接成常设检查（CTest `phase_gates`）并保持其红：`ctest -R '^phase_gates$'` 的 13 行汇总中 12 行绿，唯一红行就是它。
+> 2. **`scripts/dev/check_phase8_processing_shell.py` 自 #3002 合入起在主干上失败**：`rs_processing_framework has 30 .cpp TUs (expected 31)`、`total split TUs=259 (expected 260)`。成因是 #3002 的 `0ea2d21528` 从该子目标删掉了 `contracts/scientific_contracts.cpp`，而 #3015 的门禁期望值没有同步。对 `origin/master` 的干净导出可复现，失败文本逐字相同，与本 PR 无关；它此前无人发现，正是因为它没有被接入任何常设检查。该脚本不在本 PR 范围内。修法是把两个期望常量改为 30 / 259，并建议把它一并接入 `phase_gates`。
+> 3. **`sicnu_cli_{core,commands,io}` 无法登记进注册表**：它们的链接集引用 10 个未在 `cli.depends_on` 声明的模块，登记会使 configure 直接失败，而本 PR 不改 `depends_on`。三条以带理由的 `excluded_targets` 落地；`cli.depends_on` 的修正（补 10 个模块，全部层合法、无环）移交模块图修复 track。
+> 4. **`sicnu_suitability_{core,criteria,adapters}` 经 `foreach` 变量名创建**，`modules.py check` 依赖的文本解析器看不见它们，无法进模块 `targets`；同样以带理由的 `excluded_targets` 落地（先例 `_sicnu_operators`）。
 
 ## Summary
 
-（依 WP B 是否落地而定稿——两个版本见本文件末尾。）
-
-1. **模块注册表补全（方案随本 PR 交付，应用被 #3002 阻塞）**：Phase 2–7 拆出的 108 个 `OBJECT` 子目标中可登记的 **105 个**追加进 `cmake/modules.json` 各自父库所在模块的 `targets`（27 个模块）；其余 3 个（`sicnu_cli_*`，见 P1-2）与 3 个解析器不可见的 `sicnu_suitability_*`（见 P1-3）共 6 条按先例写入 `excluded_targets`（每条带具体理由）。方案已通过预演验证（结构校验 clean + 文件系统对账零差异 + RV-2 边集模拟）；应用后 `ctest -R '^module_registry$'` 由红转绿。
-2. **阶段门禁常设化**：新增 `tests/test_phase_gates.py` 汇总驱动（每个门禁一行静态结果 + 支持者一行构建图结果，退出码透传不吞失败，`--only` 可单跑），注册为 CTest `phase_gates`（LABELS SLOW、TIMEOUT 300、`sicnu_set_test_env`，与 `include_root_policy` 同款）。
-3. **脚本缺陷修正**：`check_domain_targets.py` 的 `--repo` 默认值 `"."` → 脚本位置推导（cwd 依赖缺陷：CTest 的工作目录是构建目录，裸跑即崩）。
-4. **文档**：`scripts/dev/README.md` 增「Standing gates (常设门禁)」一节；`docs/architecture/module-map.md` 由 `modules.py graph --format markdown` 再生成；`docs/repo-layout.md` Modules 节更新。
+1. **模块注册表补全**：组件化 Phase 2–7 拆出的 108 个 `OBJECT` 子目标此前从未登记进 `cmake/modules.json`，`module_registry`（FAST 门禁）在主干上一直是红的（108 条 "is not in any module"）。本 PR 把其中 **105 个登记进各自父库所在模块的 `targets`**（27 个模块），其余 6 个以带理由的 `excluded_targets` 落地（见 P1-3/4）。注册表从 99 个登记目标 / 4 条排除变为 **204 / 10**。只追加 `targets` 与 `excluded_targets`，模块划分、`depends_on`、`layers` 均未改动。
+2. **阶段门禁常设化**：新增 `tests/test_phase_gates.py` 汇总驱动，七个门禁脚本（`check_phase3_assembly`、`check_phase4_domains`、`check_phase5_domains`、`check_phase6_heavy_domains`、`check_phase7_display_cli`、`check_domain_targets`、`check_module_includes`）各出一行静态结果，支持 `--build` 的再出一行构建图结果；任一行失败即退出码 1。注册为 CTest `phase_gates`（LABELS SLOW、TIMEOUT 300、`sicnu_set_test_env`，与 `include_root_policy` 同款）。
+3. **脚本缺陷修正**：`check_domain_targets.py` 的 `--repo` 默认值由 `"."` 改为按脚本位置推导（表 2）。
+4. **文档**：`docs/architecture/module-map.md` 由 `modules.py graph --format markdown` 再生成；`docs/repo-layout.md` Modules 段改述登记现状；`scripts/dev/README.md` 新增「Standing gates (常设门禁)」一节。
+5. **一处订正**：本 track 早先记录的"17 条向上泄漏边 / 约 86 点位"是在子目标尚未登记的注册表上测得的——`check_module_includes.py` 在找不到伴生 TU 的归属时会退回目录投票，把大量头文件归到了错误的模块。登记完成后复测为 2 条边 / 7 个点位，与 #2993 披露的收尾状态逐项一致（逐例验证见 EVIDENCE R-16）。
 
 ## 表 1 · 登记表（108 行）
 
-归属规则：子目标归入父库所在模块（父库-子目标对照各 Phase PR 的拆分表）；特例见 BASELINE §2 尾注与 DECISIONS D-005。其中 **105 行以 `targets` 追加落地**；`sicnu_cli_*` 3 行与 `sicnu_suitability_*` 3 行以 `excluded_targets` 追加落地（共 6 条新排除条目，各带具体理由；依据 = BASELINE §2.1 + RV-2 P0 复核）。同表存档于 `.planning/module-registry-completeness-202612/BASELINE.md` §2（程序生成、RV-1 逐行复核）。
+归属规则：子目标归入父库所在模块（父库-子目标对照各 Phase PR 的拆分表）；特例见 BASELINE §2 尾注与 DECISIONS D-005。`落地方式` 列为 `targets` 的 105 行已追加到对应模块；为 `excluded_targets` 的 6 行各带一条具体理由。同表存档于 `.planning/module-registry-completeness-202612/BASELINE.md` §2（程序生成，RV-1 逐行复核，RV-4 与落地结果程序比对一致）。
 
 | 目标 | 文件 | 类型 | 源目录 | 父库 | 所属模块 | Phase | 引入 PR | 落地方式 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-
-
-## 表 2 · 脚本修正表
-
-| 脚本 | 原值 | 新值 | 依据 |
-| --- | --- | --- | --- |
-| `scripts/dev/check_domain_targets.py` | `ap.add_argument("--repo", default=".", …)` | `default=str(Path(__file__).resolve().parents[2])` | 接入常设检查暴露的 cwd 依赖缺陷（#2995 引入时以手工 cwd=repo 根运行未暴露；CTest cwd=构建目录必踩）。复现：EVIDENCE C-1（构建目录裸跑 → FileNotFoundError 崩溃 exit 1）→ 修复后 exit 0（C-2）；与其余六个脚本的 `parents[2]` 惯例一致化。 |
-
-期望清单常量核对：七个脚本的硬编码期望清单（子目标清单 / TU 数 / 守卫 token）在当前主干上**全部仍然成立**（静态基线 7/7 exit 0），无需更新——"期望清单已过期"类修正为零。
-
-## 表 3 · 主干真实违规表
-
-| # | 违规 | 证据 | 归属 |
-| --- | --- | --- | --- |
-| V-1 | `check_module_includes --build`：17 条向上跨层泄漏边（约 86 点位；含 #2993 已披露的 app_help→app_shell 6 处、processing→task_center 1 处） | EVIDENCE.md「check_module_includes --build 完整违规输出」 | 包含方向 track（#3002 之后） |
-| V-2 | `platform/digest.cpp` 被 `rs_processing_framework` + `sicnu_platform` 重复编译 | 同上 | #3002 |
-| V-3 | `include_root_policy`：290 处跨模块私有头包含 + 25 个 unowned 头（RV-1 复测勘误；GOAL 沿用的 285 来自 #3015 未复测） | `ctest -R '^include_root_policy$'` 基线 Failed；`check_includes.py --json` → `cross_module_private_includes=290` | #3002 |
-| V-4 | 24 模块 Header SCC（`--build` 归属下；脚本退出码不含此项，仅报告） | 同 V-1 输出 | 包含方向 track |
-| V-5 | `sicnu_cli_{core,commands,io}` 链接集引用 10 个未声明模块（33 条未声明边，登记即 configure FATAL） | `src/cli/CMakeLists.txt:140-178`；RV-2 P0 + 主代理复核 | 模块图修复 track（`cli.depends_on` += 10） |
-
 | `rs_analysis_classification` | `src/analysis/classification/CMakeLists.txt` | OBJECT | `src/analysis/classification` | `qgis_analysis` | `analysis` | 2 | #2995 | | targets |
 | `rs_analysis_georef` | `src/analysis/CMakeLists.txt` | OBJECT | `src/analysis` | `qgis_analysis` | `analysis` | 2 | #2995 | | targets |
 | `rs_analysis_segmentation` | `src/analysis/segmentation/CMakeLists.txt` | OBJECT | `src/analysis/segmentation` | `qgis_analysis` | `analysis` | 2 | #2995 | | targets |
@@ -153,6 +130,48 @@
 | `sicnu_workflow_core_obj` | `src/workflow/CMakeLists.txt` | OBJECT | `src/workflow` | `sicnu_workflow` | `workflow` | 3 | #2997 | | targets |
 | `sicnu_workflow_ir2_obj` | `src/workflow/CMakeLists.txt` | OBJECT | `src/workflow` | `sicnu_workflow` | `workflow` | 3 | #2997 | | targets |
 
+## 表 2 · 脚本修正表
+
+| 脚本 | 原值 | 新值 | 依据 |
+| --- | --- | --- | --- |
+| `scripts/dev/check_domain_targets.py` | `ap.add_argument("--repo", default=".", help="Repository root")` | `default=str(Path(__file__).resolve().parents[2])` | 接入常设检查暴露的 cwd 依赖缺陷：CTest 的工作目录是构建目录，从那里裸跑会因找不到 `src/agent/CMakeLists.txt` 以未处理的 `FileNotFoundError` 崩溃（exit 1）。#2995 引入时以手工 cwd = 仓库根运行，未暴露。复现：EVIDENCE C-1（修复前崩溃）→ C-2（修复后 exit 0）。与其余六个脚本的 `parents[2]` 惯例一致 |
+
+七个脚本的硬编码期望清单（子目标清单、TU 数、守卫 token）在合并后的主干上全部仍然成立（静态 7/7 exit 0），"期望清单已过期"类修正为零。驱动自身另有两处加固：子进程输出强制 utf-8/replace 解码；`check_module_includes` 的构建行在 `--build` 目录缺 `compile_commands.json` 时由驱动直接判失败（该脚本此时会静默退化为弱静态分析并返回 0）。
+
+## 表 3 · 主干真实违规表（本 PR 不修，保持红并移交）
+
+| # | 违规 | 证据 | 归属 |
+| --- | --- | --- | --- |
+| V-1 | `check_module_includes --build`：2 条向上跨层泄漏边 / 7 点位（`app_help → app_shell` 6、`processing → task_center` 1） | `python3 scripts/dev/check_module_includes.py --build .build/linux-dev` → exit 1 | 包含方向 track；均为 #2993 已披露的遗留 |
+| V-2 | `platform/digest.cpp` 被 9 个已登记目标重复编译（`sicnu_platform`、`rs_processing_framework` 与 faultlab / grader / planner / preflight / repair_planner / science_context / verification 的 7 个子目标） | 同上 | #2993 顺延项 3 |
+| V-4 | Header SCC 2 个（5、2 模块）；脚本的退出码不含此项，仅报告 | 同上 | 包含方向 track |
+| V-5 | `sicnu_cli_{core,commands,io}` 链接集引用 10 个未声明模块，登记即 configure FATAL | `src/cli/CMakeLists.txt:140-178`；RV-2 发现，主代理复核 | 模块图修复 track（`cli.depends_on` 补 10 个模块） |
+| V-6 | `check_phase8_processing_shell.py` 在主干上失败（期望 31/260，实为 30/259） | EVIDENCE D-10：本树与 `origin/master` 干净导出失败文本逐字相同 | Phase 8 门禁归属方（P1-2） |
+
+已解决：`include_root_policy`（原 290 处跨模块私有头包含）由 #3002 清零，合并后 exit 0，登记后复测仍为 exit 0。
+
 ## Verification
 
-（定稿时填写：本地命令 + 退出码表。）
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| 基线 | `git fetch origin --prune` | `origin/master = 8251370945`（#3002 已合入）；rebase 后领先 18 个提交 |
+| 完整注册表下的 configure | `cmake --preset linux-dev` | exit 0；`51 modules, 925 cross-module link edges validated`（登记前 683）；`undeclared link edge` 0 条 |
+| Completion gate 1 | `QT_QPA_PLATFORM=offscreen ctest -R '^module_registry$' -j1` | **Passed，exit 0**；`"ok": true, "problems": []`（登记前 exit 8，108 条） |
+| Completion gate 3 | `QT_QPA_PLATFORM=offscreen ctest -R '^phase_gates$' -j1` | 被执行（69.4 s）；13 行汇总；12 行绿，唯一红行 = `check_module_includes [build]`（V-1 / V-2） |
+| Completion gate 4 | `python3 tests/test_phase_gates.py --build /tmp/nonexistent-build-dir-xyz` | exit 1（失败不被吞） |
+| 完整 `modules.py check` | `python3 scripts/dev/modules.py check --build-dir .build/linux-dev` | `OK`，exit 0；`library_targets=210`，`link_edges=925` |
+| 既有门禁未回归 | `ctest -R '^include_root_policy$' -j1`；`python -m unittest discover -s scripts/dev/tests -t scripts/dev` | exit 0；91 tests OK |
+| 聚合目标可解析 | `ninja -C .build/linux-dev -n module_{workflow,contracts,qgis_gui,app_shell,verification}` | 5/5 exit 0（干跑） |
+| Completion gate 6 | `rg -n '常设门禁' scripts/dev/README.md` | 1 命中；`module-map.md` 与生成器输出逐字节一致 |
+| Completion gate 8 / 9 | GOAL 规定的两条 grep | 均 0 |
+| 存在性断言 | `docs/agents/goal-template.md`「存在性断言」两条命令 | 输出均 0 字节 |
+| `local-gate --fast` | `bash scripts/local-gate.sh --fast` | __LOCALGATE_FINAL__ |
+| 范围声明 | `git diff --name-only origin/master -- .github` / `-- src` | 均无输出 |
+
+## 改动文件
+
+`cmake/modules.json`（+156/−27，纯追加）· `tests/test_phase_gates.py`（新）· `tests/CMakeLists.txt`（+18）· `scripts/dev/check_domain_targets.py`（1 行）· `docs/architecture/module-map.md`（再生成）· `docs/repo-layout.md` · `scripts/dev/README.md` · `.gitignore`（track 白名单）· `.planning/module-registry-completeness-202612/*.md`
+
+## 与开放 PR 的边界
+
+推送时唯一的开放 PR 是 #3017，与本分支共有两个文件：`tests/CMakeLists.txt`（它改 4560 / 4590 / 18117 行附近，本分支改 26396 行，区域不重叠）与 `.gitignore`（双方都在文件末尾追加 track 白名单，后合入者会遇到一个"两段都保留"即可的机械冲突）。

@@ -16,11 +16,11 @@
 | S3 | WP C-2：`tests/test_phase_gates.py`（静态 + `--build` 双行汇总表；`--only`；退出码透传不吞失败；RV-2 后补 artifact 预检） | S2 | done |
 | S4 | WP C-3：CTest `phase_gates` 注册（`tests/CMakeLists.txt`：add_test + TIMEOUT 300 + LABELS SLOW + sicnu_set_test_env，`--build ${CMAKE_BINARY_DIR}`） | S3 | done |
 | S5 | commit + rebase + 轮询 #3002（`git fetch && gh pr view 3002 --json state`，仅 PR 状态） | S4 | done —— #3002 全程 OPEN（40 轮 / 约 2 小时监视器超时） |
-| S6 | WP B：`cmake/modules.json` 追加 105 行登记 + 6 条 excluded（#3002 合入后；configure + ctest module_registry 验证；附录 A 脚本一键应用） | #3002 合入 | blocked |
-| S7 | WP D：module-map 再生成、repo-layout Modules 节、README「常设门禁」节（#3002 合入后；附录 B 为两份文本草稿） | S6 | blocked |
-| S8 | Phase 5：`bash scripts/local-gate.sh --fast`（translations 实测 PASS，`--skip` 预案未启用） | S4 (S7) | done（WP B 落地后需再跑一次） |
+| S6 | WP B：`cmake/modules.json` 追加 105 行登记 + 6 条 excluded（#3002 合入后；configure + ctest module_registry 验证；附录 A 脚本一键应用） | #3002 合入 | done（`277ff64b31`） |
+| S7 | WP D：module-map 再生成、repo-layout Modules 节、README「常设门禁」节（#3002 合入后；附录 B 为两份文本草稿） | S6 | done（`72684c16ef`） |
+| S8 | Phase 5：`bash scripts/local-gate.sh --fast`（translations 实测 PASS，`--skip` 预案未启用） | S4 (S7) | done（WP B 落地后需再跑一次 → 收尾时执行，见 EVIDENCE） |
 | S9 | Phase 6：3 只读子代理交叉复核 → REVIEW_LOG.md | S8 | done |
-| S10 | Phase 7：修复 + 存在性断言 + rebase + push + PR | S9 | 收尾按 runbook 第 9 步：未 push、未建 PR（D-019）；S6/S7 完成后再走第 5–7 步 |
+| S10 | Phase 7：修复 + 存在性断言 + rebase + push + PR | S9 | #3002 合入后恢复（D-020）：内联复核见 REVIEW_LOG RV-4；第 5–7 步见 EVIDENCE 收尾记录 |
 
 ## WP B 的登记操作预案（#3002 合入后；D-016 修订版）
 
