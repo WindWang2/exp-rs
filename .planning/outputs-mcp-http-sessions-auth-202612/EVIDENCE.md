@@ -111,7 +111,18 @@
 - 结论与逐条处置：REVIEW_LOG.md（RV-2：F1/F2/F3 三条 P2 fixed，F4 fixed，F5/F6 justified；RV-3：S1/S3/S4/S5/S6/S7 与 Spec-1/2/3/5/6/7/9/10 fixed 或 justified）。**P0 = 0，P1 = 0**；门禁 9 grep → 0。
 - 主代理自查发现（审查之外）：原测试真实绑定 `0.0.0.0` → 改为 RFC 5737/3849 地址（D-16）。
 
-## Phase 7 — Rebase/PR（待填）
+## Phase 7 — Rebase/PR
+
+| 步骤 | 命令 | 结果 |
+| --- | --- | --- |
+| 最终 rebase 复核 | `git fetch origin --prune; git rev-parse origin/master` | `8251370945`（自 Rebase #1 后未再前进；`git log HEAD..origin/master` 为空 → 无需再 rebase） |
+| 存在性断言（复跑） | goal-template 两条命令 | 两条输出均为空 → 通过 |
+| 分支状态 | `git log --oneline origin/master..HEAD` | 5 提交：`091687756b` 脚手架 / `c5e19aad9d` WP A/B/C / `8bbb3a6450` WP D / `3afa1db1ad` 审查修复 / `329aa3cf5c` Phase 5 证据；`git status --porcelain` 为空 |
+| push（runbook 6） | `git push -u origin zcode/outputs-mcp-http-sessions-auth-202612` | exit 0（`* [new branch]`）；无 hook/BLOCKED 字样，未重试，无 force push |
+| PR（runbook 7） | `gh pr create --base master --head zcode/outputs-mcp-http-sessions-auth-202612 --title "feat(mcp): HTTP 传输的多会话与令牌鉴权 —— 默认姿态不变，显式开启方可监听非回环地址" --body-file .planning/outputs-mcp-http-sessions-auth-202612/PR_BODY.md` | exit 0 → **https://github.com/WindWang2/exp-rs/pull/3017**。未合并；未读取任何检查状态（无 `gh pr checks` / `gh run`） |
+| .github 零 diff | `git diff --name-only origin/master -- .github` | 无输出 |
+
+**终态**：Completion gate 1–10 全部达成（逐条见 Phase 5 表）；三份独立审查 P0/P1 = 0；worktree 保留至 PR 合入后再移除（GOAL Exit 条款）。
 
 ## 预算行（GOAL Operating envelope）
 
