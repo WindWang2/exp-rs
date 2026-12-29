@@ -301,20 +301,30 @@ Json::Value RsApplyMaskOperator::run(const Json::Value& params,
     // that is not float32-exact forces the native path, and the output adopts
     // the widest such dtype (upcasting the narrow bands is exact; Float64 is
     // the only common exact type for a mixed Int32/UInt32 stack).
+    // EN-10-F05: the scan also covers the 16-bit integers — a Byte band 1
+    // with an Int16/UInt16 band 2 that carries out-of-Byte-range values used
+    // to publish a Byte output that silently wraps those values. The output
+    // adopts the widest 8/16-bit integer in the stack (Int16 ∪ UInt16 needs
+    // Int32; UInt32 ∪ Int16 needs Float64 because of the negatives).
     bool hasFloat64 = (dtype == GDT_Float64);
     bool hasFloat32 = (dtype == GDT_Float32);
     bool hasInt32 = (dtype == GDT_Int32);
     bool hasUInt32 = (dtype == GDT_UInt32);
+    bool hasInt16 = (dtype == GDT_Int16);
+    bool hasUInt16 = (dtype == GDT_UInt16);
     for (int b = 2; b <= bandCount; ++b) {
         const int bandDtype = input.bandDataType(b);
         hasFloat64 = hasFloat64 || bandDtype == GDT_Float64;
         hasFloat32 = hasFloat32 || bandDtype == GDT_Float32;
         hasInt32 = hasInt32 || bandDtype == GDT_Int32;
         hasUInt32 = hasUInt32 || bandDtype == GDT_UInt32;
+        hasInt16 = hasInt16 || bandDtype == GDT_Int16;
+        hasUInt16 = hasUInt16 || bandDtype == GDT_UInt16;
     }
     // Float64 also preserves both the fractional band and every 32-bit
     // integer in a mixed stack, independently of the input band order.
-    if (hasFloat64 || (hasInt32 && hasUInt32) || (hasFloat32 && (hasInt32 || hasUInt32)))
+    if (hasFloat64 || (hasInt32 && hasUInt32) || (hasFloat32 && (hasInt32 || hasUInt32))
+        || (hasUInt32 && hasInt16))
         dtype = GDT_Float64;
     else if (hasInt32)
         dtype = GDT_Int32;
@@ -322,6 +332,12 @@ Json::Value RsApplyMaskOperator::run(const Json::Value& params,
         dtype = GDT_UInt32;
     else if (hasFloat32)
         dtype = GDT_Float32;
+    else if (hasInt16 && hasUInt16)
+        dtype = GDT_Int32;
+    else if (hasInt16)
+        dtype = GDT_Int16;
+    else if (hasUInt16)
+        dtype = GDT_UInt16;
     // A declared NoData value the output dtype cannot represent exactly is a
     // silent mask failure: GDAL clamps the masked pixel (Byte 0, Int16
     // -32768) and the declared value never matches. Promote to Float64 — the

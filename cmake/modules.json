@@ -547,6 +547,16 @@
       ],
       "targets": [
         "sicnu_processing",
+        "rs_processing_framework",
+        "rs_processing_algorithms",
+        "rs_processing_algorithms_sar",
+        "rs_processing_algorithms_temporal",
+        "rs_processing_algorithms_registration",
+        "rs_processing_gdal",
+        "rs_processing_providers_gdal",
+        "rs_processing_providers_otb",
+        "rs_processing_providers_qgis",
+        "rs_processing_providers_cli",
         "sicnu_run_history_core",
         "sicnu_temporal_timeline"
       ],
@@ -1174,7 +1184,18 @@
         "workbench/mission_runtime_store.h"
       ],
       "targets": [
-        "sicnu_geo_rs_shell"
+        "sicnu_geo_rs_shell",
+        "rs_app_shell_core",
+        "rs_app_shell_workbench",
+        "rs_app_shell_dialogs",
+        "rs_app_shell_maptools",
+        "rs_app_shell_widgets",
+        "rs_app_shell_shell",
+        "rs_app_shell_editing",
+        "rs_app_shell_workflow",
+        "rs_app_shell_pipeline",
+        "rs_app_shell_studio",
+        "rs_app_shell_teaching"
       ],
       "depends_on": [
         "agent",

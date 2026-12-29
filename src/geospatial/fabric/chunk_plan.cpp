@@ -29,6 +29,12 @@ bool fitsInt64( double value )
          value < 9223372036854775808.0;
 }
 
+/// EN-16-F13: a selection vector is plan metadata materialized in RAM — an
+/// axis at 1e8 entries would pin ~800 MB per sliced axis before any pixel
+/// work. Declared cap with a typed refusal, matching the u64 overflow guard
+/// in multiplyCounts ("narrow the slicing", never a silent guess).
+constexpr std::int64_t kMaxSelectionEntries = 64ll * 1024 * 1024;
+
 /// ceil division with overflow-refusing count product.
 std::int64_t chunkCount( std::int64_t size, std::int64_t chunk )
 {
@@ -428,6 +434,12 @@ CubeChunkPlan CubeChunkPlan::forMultidimDescriptor( const MultidimCubeDescriptor
          gt[5] == 0.0 )
       throw GeoError( ErrorCode::Unsupported,
                       "spatial slice needs finite, non-zero geotransform scales" );
+    // EN-16-F15: a rotated geotransform (gt[2]/gt[4] != 0) is not north-up —
+    // the axis-aligned division below would map the bbox to a wrong pixel
+    // window. Same honest refusal as virtualCubeSourceWindow (F-S-05-05).
+    if ( gt[2] != 0.0 || gt[4] != 0.0 )
+      throw GeoError( ErrorCode::Unsupported,
+                      "spatial slice needs a north-up geotransform; a rotated grid has no axis-aligned pixel window" );
     const double srcX0 = ( slice.minX - gt[0] ) / gt[1];
     const double srcX1 = ( slice.maxX - gt[0] ) / gt[1];
     const double srcY0 = ( slice.maxY - gt[3] ) / gt[5];
@@ -458,6 +470,10 @@ CubeChunkPlan CubeChunkPlan::forMultidimDescriptor( const MultidimCubeDescriptor
     // P0 fix (review R13): the source offsets ARE the y/x selection — the
     // plan records them so execution maps post-slice chunk offsets back to
     // source pixels instead of silently anchoring at the origin.
+    if ( ySize > kMaxSelectionEntries || xSize > kMaxSelectionEntries )
+      throw GeoError( ErrorCode::ResourceExhausted,
+                      "spatial slice selection would materialize " + std::to_string( std::max( ySize, xSize ) ) +
+                        " indices per axis — narrow the bbox" );
     std::vector<std::int64_t> ySelection, xSelection;
     ySelection.reserve( static_cast<std::size_t>( ySize ) );
     xSelection.reserve( static_cast<std::size_t>( xSize ) );
@@ -533,6 +549,11 @@ CubeChunkPlan CubeChunkPlan::forMultidimDescriptor( const MultidimCubeDescriptor
                           std::to_string( end ) + ") out of bounds for axis " + axis.name );
       size = end - begin;
       plan.mBandSliced = true;   // "a slice narrowed a non-spatial dim"
+      // EN-16-F13: same declared metadata budget as the y/x selections.
+      if ( size > kMaxSelectionEntries )
+        throw GeoError( ErrorCode::ResourceExhausted,
+                        "dimension range for " + axis.name + " would materialize " +
+                          std::to_string( size ) + " indices — narrow the range" );
       std::vector<std::int64_t> selection;
       selection.reserve( static_cast<std::size_t>( size ) );
       for ( std::int64_t k = begin; k < end; ++k )
@@ -562,7 +583,10 @@ std::vector<CubeChunkRequest> CubeChunkPlan::materializeChunks( std::uint64_t be
                     "chunk index " + std::to_string( begin ) + " beyond total " +
                       std::to_string( mChunkCountTotal ) );
   std::vector<CubeChunkRequest> chunks;
-  const std::uint64_t last = std::min( mChunkCountTotal, begin + maxCount );
+  // EN-16-F14: begin + maxCount overflows u64 for maxCount = SIZE_MAX and
+  // begin > 0 (1 + 2^64-1 wraps to 0) — bound by what remains instead.
+  const std::uint64_t remaining = mChunkCountTotal - begin;
+  const std::uint64_t last = begin + std::min<std::uint64_t>( remaining, maxCount );
   chunks.reserve( static_cast<std::size_t>( std::min<std::uint64_t>( last - begin, 4096 ) ) );
   for ( std::uint64_t index = begin; index < last; ++index )
   {

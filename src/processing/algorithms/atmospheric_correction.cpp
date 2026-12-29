@@ -315,6 +315,18 @@ float estimateTransmittance(float airmass)
 }
 
 // ---------------------------------------------------------------------------
+/// Last GDAL thread-local error as a QString, or empty when none is pending.
+/// GdalBlockStream::forEach() returns false for both read failures and
+/// callback aborts without carrying detail, and GdalDatasetWrapper::lastError()
+/// is only written on open/create — the underlying RasterIO reason lives in
+/// the CPL error stack, so stream failure paths surface it here instead of
+/// falling through to the generic per-band text (EN-01-F05).
+static QString cplLastErrorText()
+{
+    const char *last = CPLGetLastErrorMsg();
+    return (last && *last) ? QString::fromUtf8(last) : QString();
+}
+
 // QUAC (Quick Atmospheric Correction) - Bernstein et al., 2008
 // ---------------------------------------------------------------------------
 
@@ -383,8 +395,16 @@ bool quac(const float *const *dnBands, float *const *outBands,
     for (int b = 0; b < bandCount; ++b) {
         const float range = bright[b] - dark[b];
         if (range <= 0.0f) {
-            // Flat band: output zeros.
-            std::fill(outBands[b], outBands[b] + pixels, 0.0f);
+            // Flat band: output zeros for VALID pixels only — non-finite
+            // inputs stay NaN, matching the stretch loop below and the
+            // streaming writer, whose outputs declare NaN NoData (#675).
+            // Filling 0 over the whole band used to brand NoData pixels as
+            // valid zero reflectance (EN-01-F07).
+            const float *src = dnBands[b];
+            float *dst = outBands[b];
+            for (size_t i = 0; i < pixels; ++i)
+                dst[i] = std::isfinite(src[i]) ? 0.0f
+                                               : std::numeric_limits<float>::quiet_NaN();
             continue;
         }
         // Scale so the bright percentile maps to ~0.5 reflectance, then stretch
@@ -695,6 +715,7 @@ bool processFile(const QString &sourcePath, const QString &targetPath,
                 });
         };
         if (!statsPass(false)) {
+            statError = cplLastErrorText();
             if (errorMessage)
                 *errorMessage = statError.isEmpty()
                                     ? QStringLiteral("Failed to stream band %1 for statistics").arg(bandNum)
@@ -703,6 +724,7 @@ bool processFile(const QString &sourcePath, const QString &targetPath,
         }
         if (stats.prepareBins()) {
             if (!statsPass(true)) {
+                statError = cplLastErrorText();
                 if (errorMessage)
                     *errorMessage = statError.isEmpty()
                                         ? QStringLiteral("Failed to stream band %1 for statistics").arg(bandNum)
@@ -746,6 +768,7 @@ bool processFile(const QString &sourcePath, const QString &targetPath,
                                               tile.width, tile.height, out.data());
         });
     if (!ok) {
+        tileError = cplLastErrorText();
         if (errorMessage)
             *errorMessage = tileError.isEmpty()
                                 ? QStringLiteral("Failed to stream band %1").arg(bandNum)
@@ -945,6 +968,7 @@ bool processFileDos(const QString &sourcePath, const QString &targetPath,
                                               tile.width, tile.height, out.data());
         });
     if (!ok) {
+        tileError = cplLastErrorText();
         if (errorMessage)
             *errorMessage = tileError.isEmpty()
                                 ? QStringLiteral("Failed to stream band %1").arg(bandNum)

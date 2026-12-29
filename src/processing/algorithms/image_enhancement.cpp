@@ -225,26 +225,10 @@ void ImageEnhancement::piecewiseLinearStretch(const float *input, float *output,
 
 // ---- Spatial filter helpers ----
 
-void ImageEnhancement::generateGaussianKernel(float *kernel, int size, float sigma)
-{
-    if (sigma <= 0.0f) sigma = 1e-6f;
-    int half = size / 2;
-    float sum = 0.0f;
-    float twoSigmaSq = 2.0f * sigma * sigma;
-
-    for (int y = -half; y <= half; y++) {
-        for (int x = -half; x <= half; x++) {
-            float val = std::exp(-(x * x + y * y) / twoSigmaSq);
-            kernel[(y + half) * size + (x + half)] = val;
-            sum += val;
-        }
-    }
-
-    // Normalize
-    for (int i = 0; i < size * size; i++) {
-        kernel[i] /= sum;
-    }
-}
+// (The unused private 2-D generateGaussianKernel was removed (EN-02-F07): it
+// had zero callers and its -half..half loop wrote a size+1-row span past the
+// size*size buffer for even sizes. gaussianFilter uses the separable 1-D
+// kernel below.)
 
 // Generate 1D Gaussian kernel for separable convolution
 static void generateGaussianKernel1D(float *kernel, int size, float sigma)
@@ -467,28 +451,32 @@ void ImageEnhancement::medianFilter(const float *input, float *output, int width
     validNeighbors.reserve(kSize);
 
     for (int y = 0; y < height; y++) {
+        // EN-02-F06: y*width is int arithmetic and overflows past INT_MAX
+        // pixels — index in size_t like convolve/sobelFilter already do.
+        const size_t rowOff = static_cast<size_t>(y) * width;
         for (int x = 0; x < width; x++) {
-            if (!std::isfinite(input[y * width + x])) {
-                output[y * width + x] = std::numeric_limits<float>::quiet_NaN();
+            if (!std::isfinite(input[rowOff + x])) {
+                output[rowOff + x] = std::numeric_limits<float>::quiet_NaN();
                 continue;
             }
             validNeighbors.clear();
             for (int ky = -half; ky <= half; ky++) {
+                const size_t neighRowOff =
+                    static_cast<size_t>(std::clamp(y + ky, 0, height - 1)) * width;
                 for (int kx = -half; kx <= half; kx++) {
-                    int ix = std::clamp(x + kx, 0, width - 1);
-                    int iy = std::clamp(y + ky, 0, height - 1);
-                    float v = input[iy * width + ix];
+                    const int ix = std::clamp(x + kx, 0, width - 1);
+                    float v = input[neighRowOff + ix];
                     if (std::isfinite(v))
                         validNeighbors.push_back(v);
                 }
             }
 
             if (validNeighbors.empty()) {
-                output[y * width + x] = std::numeric_limits<float>::quiet_NaN();
+                output[rowOff + x] = std::numeric_limits<float>::quiet_NaN();
             } else {
                 size_t mid = validNeighbors.size() / 2;
                 std::nth_element(validNeighbors.begin(), validNeighbors.begin() + mid, validNeighbors.end());
-                output[y * width + x] = validNeighbors[mid];
+                output[rowOff + x] = validNeighbors[mid];
             }
         }
     }

@@ -20,6 +20,10 @@
 #include <QtCore/QProcess>
 #include <QtCore/QtGlobal>
 
+// Complete RSOperator for unique_ptr<RSOperator> deleters below (the
+// operators library split left this TU include-starved — same wave as the
+// plugin-host fix in PR #3003).
+#include "operators/framework/rs_operator.h"
 #include "operators/framework/rs_operator_context.h"
 
 #include <atomic>

@@ -188,6 +188,35 @@ TEST_CASE( "projected bounds transform covers the source envelope", "[io][crs][t
   CHECK( back.maxY == Approx( box.maxY ).margin( 0.1 ) );
 }
 
+TEST_CASE( "forwardBounds refuses envelopes whose edges leave the CRS valid domain",
+           "[io][crs][transform][bounds]" )
+{
+  // EN-16-F17: an edge sample that PROJ cannot transform used to be silently
+  // dropped, shrinking the published envelope; the bounds transform must
+  // refuse instead. Latitudes beyond the pole are such a case (PROJ reports
+  // "Invalid latitude" for Web Mercator). The pole itself is not: latitude 90
+  // yields a finite, merely out-of-domain ordinate and is not a failed sample.
+  const sicnu::geo::Crs wgs84 = sicnu::geo::Crs::fromAuthid( "EPSG:4326" );
+  const sicnu::geo::Crs webMercator = sicnu::geo::Crs::fromAuthid( "EPSG:3857" );
+  const sicnu::geo::CrsTransform transform = sicnu::geo::CrsTransform::create( wgs84, webMercator );
+
+  sicnu::geo::CrsBoundingBox beyondPole;
+  beyondPole.minX = -180.0;
+  beyondPole.minY = 84.0;
+  beyondPole.maxX = 180.0;
+  beyondPole.maxY = 91.0; // outside the projection domain: PROJ rejects these samples
+  CHECK_THROWS_AS( transform.forwardBounds( beyondPole ), sicnu::geo::GeoError );
+
+  // The same width strictly inside the domain still transforms.
+  sicnu::geo::CrsBoundingBox inside;
+  inside.minX = -180.0;
+  inside.minY = 84.0;
+  inside.maxX = 180.0;
+  inside.maxY = 89.0;
+  const sicnu::geo::CrsBoundingBox bounds = transform.forwardBounds( inside );
+  CHECK( bounds.maxY > bounds.minY );
+}
+
 TEST_CASE( "transform between incompatible CRS declarations surfaces TransformFailed", "[io][crs][transform]" )
 {
   // Two unbound-datums geographic CRS with different ellipsoids: PROJ either

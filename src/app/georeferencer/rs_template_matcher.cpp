@@ -310,7 +310,12 @@ RsTemplateMatcher::Result RsTemplateMatcher::run( const QString &srcRaster,
       continue;
     const int sc = int( std::lround( sx ) );
     const int sr = int( std::lround( sy ) );
-    if ( sc < halfT || sr < halfT || sc + halfT >= srcW || sr + halfT >= srcH )
+    // The seed clamp above only bounds sc/sr by INT_MAX-1, so sc + halfT can
+    // still exceed INT_MAX for an extreme seed with a large template window;
+    // compare in 64-bit to keep the window rejection defined (UI3-01-F14).
+    if ( sc < halfT || sr < halfT
+         || static_cast<long long>( sc ) + halfT >= srcW
+         || static_cast<long long>( sr ) + halfT >= srcH )
       continue;
 
     cv::Mat templ = readBandWindow( srcDs, sc - halfT, sr - halfT,

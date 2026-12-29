@@ -66,6 +66,37 @@ std::string exportFormatToString( ExportFormat format );
 /// truth follows the linked build, not the host's gdalinfo).
 bool gdalDriverAvailable( const std::string &driverName );
 
+/// GOAL 05 (WP B): restore-point lifecycle event. Fired through
+/// ExportOptions::onRestorePoint at the three time points the surfaces
+/// register with the Download Center history (`kind: restore-point`
+/// records): started / completed / interrupted(=failed|cancelled). Fired on
+/// the CALLER's thread (the export worker) — the callback must not touch
+/// QWidget state directly.
+struct RestorePointEvent
+{
+  enum class Phase
+  {
+    Started,
+    Completed,
+    Interrupted
+  };
+  Phase phase = Phase::Started;
+  /// Record status: "running" (Started) or the ending state — "ok" |
+  /// "partial" (Completed, published) | "failed" | "cancelled"
+  /// (Interrupted; cancelled = split staging retained for resume).
+  std::string status;
+  /// The destination as requested (utf-8; may not exist for Interrupted).
+  std::string destinationDir;
+  /// manifest.json path when one exists (Completed: the published one;
+  /// split-cancelled Interrupted: inside the retained staging).
+  std::string manifestPath;
+  long long timestampMs = 0;
+  int fileCount = 0;      ///< copied entries (Completed only, else 0)
+  long long totalBytes = 0;
+  /// Failure/cancel reason when Interrupted ("" for Completed).
+  std::string error;
+};
+
 /// Export limits (GOAL 05 defaults: ≤ 2 GiB and ≤ 500 files per run).
 inline constexpr long long kMaxExportBytes = 2LL * 1024 * 1024 * 1024;
 inline constexpr int kMaxExportFiles = 500;
@@ -117,6 +148,11 @@ struct ExportOptions
   /// wall-clock expectation; the cooperative cancel is honoured between
   /// files).
   ExportFormat format = ExportFormat::Native;
+  /// GOAL 05 (WP B): restore-point hook. Fires at the three time points
+  /// (started / completed / interrupted) on the export worker thread; empty
+  /// → no recording (zero cost). The Download Center's static recorder turns
+  /// these into `kind: restore-point` history entries.
+  std::function<void( const RestorePointEvent & )> onRestorePoint;
 };
 
 /// One exported (or failed) artifact.

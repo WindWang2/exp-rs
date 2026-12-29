@@ -156,6 +156,12 @@ void FusionQualityAccumulator::beginBand( double referenceDynamicRange )
 
 void FusionQualityAccumulator::addWindow( const float *x, const float *y, int w, int h )
 {
+    // EN-01-F16: the "single global window" fallback inside
+    // accumulateUniversalQIndex fires per CALL, so an image smaller than the
+    // 8x8 Q window must be handed to addWindow as ONE whole-image call —
+    // feeding it tile-by-tile would weight tile-local window statistics
+    // instead of the whole-image sample. Images at or above 8x8 are immune:
+    // their partial edge windows are dropped on the global grid.
     if ( !x || !y || w <= 0 || h <= 0 )
         return;
     const size_t n = static_cast<size_t>( w ) * h;
@@ -207,6 +213,12 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
     if ( static_cast<int>( bands_.size() ) != bandCount )
         violate( "band count mismatch between fused and reference (" +
                  std::to_string( bands_.size() ) + " vs " + std::to_string( bandCount ) + ")" );
+    // EN-01-F17: evaluateFusionQuality() already rejects a non-finite or
+    // non-positive scale ratio; the streaming finalize() entry must apply
+    // the same gate, or a NaN ratio would flow into ERGAS and compare false
+    // against every threshold.
+    if ( !std::isfinite( scaleRatio ) || scaleRatio <= 0.0 )
+        violate( "invalid scale ratio for ERGAS" );
     if ( !report.violations.empty() )
     {
         report.passed = false;
@@ -327,6 +339,14 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
     const double refMean = validStatsBands > 0 ? refMeanSum / validBandCountD : 0.0;
     if ( std::abs( refMean ) > 1e-12 )
         report.rase = 100.0 / refMean * rmseRms;
+    else if ( validStatsBands > 0 )
+    {
+        // EN-01-F17: leaving the default rase = 0 on a degenerate aggregate
+        // reference mean (per-band means can cancel even when none is exactly
+        // 0) reads as a perfect score — flag the metric as undefined instead
+        // of failing open.
+        violate( "reference mean is zero — RASE undefined" );
+    }
 
     if ( report.ergas > thresholds.maxErgas )
         violate( "ERGAS " + number( report.ergas ) + " exceeds the limit " +

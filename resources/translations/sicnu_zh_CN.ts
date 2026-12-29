@@ -1734,6 +1734,10 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>%1 个数据集：%2 个完成，%3 个已取消，%4 个超时 — %5 个错误，%6 个警告</translation>
     </message>
     <message>
+        <source>Data Doctor batch incomplete</source>
+        <translation>Data Doctor 批量体检未完成</translation>
+    </message>
+    <message>
         <source>cancelled</source>
         <translation>已取消</translation>
     </message>
@@ -1758,8 +1762,24 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>通过任务中心为此数据集提交 %1</translation>
     </message>
     <message>
-        <source>Data Doctor batch incomplete</source>
-        <translation>Data Doctor 批量体检未完成</translation>
+        <source>Recoverable temp products: 0 item(s) / 0 MiB</source>
+        <translation>可回收的临时产物：0 个 / 0 MiB</translation>
+    </message>
+    <message>
+        <source>Recoverable temp products: %1 item(s) / %2 MiB</source>
+        <translation>可回收的临时产物：%1 个 / %2 MiB</translation>
+    </message>
+    <message>
+        <source> — %1 new since the last evaluation</source>
+        <translation>——自上次评估以来新增 %1 个</translation>
+    </message>
+    <message>
+        <source>Recoverable temp products: evaluation failed</source>
+        <translation>可回收的临时产物：评估失败</translation>
+    </message>
+    <message>
+        <source>Recoverable temp products: evaluation timed out</source>
+        <translation>可回收的临时产物：评估超时</translation>
     </message>
 </context>
 <context>
@@ -1799,6 +1819,82 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     <message>
         <source>%1 exports recorded</source>
         <translation>已记录 %1 次导出</translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>历史</translation>
+    </message>
+    <message>
+        <source>Restore points</source>
+        <translation>恢复点</translation>
+    </message>
+    <message>
+        <source>Verify export</source>
+        <translation>校验导出</translation>
+    </message>
+    <message>
+        <source>Re-export to same destination</source>
+        <translation>重新导出到同一目标</translation>
+    </message>
+    <message>
+        <source>Clean up interrupted exports</source>
+        <translation>清理中断的导出</translation>
+    </message>
+    <message>
+        <source>%1 restore point(s) recorded</source>
+        <translation>已记录 %1 个恢复点</translation>
+    </message>
+    <message>
+        <source>No manifest recorded for this row — nothing to verify.</source>
+        <translation>此行未记录 manifest——没有可校验的内容。</translation>
+    </message>
+    <message>
+        <source>Verification passed: every file matches the manifest.</source>
+        <translation>校验通过：每个文件都与 manifest 一致。</translation>
+    </message>
+    <message>
+        <source>Verification failed: %1</source>
+        <translation>校验失败：%1</translation>
+    </message>
+    <message>
+        <source>This row has no recorded selection to re-export.</source>
+        <translation>此行没有已记录的选区可供重新导出。</translation>
+    </message>
+    <message>
+        <source>This row has no recorded destination.</source>
+        <translation>此行没有已记录的目标目录。</translation>
+    </message>
+    <message>
+        <source>Re-exporting to the same destination: %1</source>
+        <translation>正在重新导出到同一目标：%1</translation>
+    </message>
+    <message>
+        <source>Destination was not overwritten (%1); exporting to a new timestamped sibling instead.</source>
+        <translation>目标未被覆盖（%1）；已改为导出到新的时间戳同级目录。</translation>
+    </message>
+    <message>
+        <source>Re-exporting to %1</source>
+        <translation>正在重新导出到 %1</translation>
+    </message>
+    <message>
+        <source>This row has no recorded destination to clean up against.</source>
+        <translation>此行没有已记录的目标目录可供清理。</translation>
+    </message>
+    <message>
+        <source>Cleaned %1 interrupted export director(y/ies).</source>
+        <translation>已清理 %1 个中断的导出目录。</translation>
+    </message>
+    <message>
+        <source>No interrupted export directory found.</source>
+        <translation>未发现中断的导出目录。</translation>
+    </message>
+    <message>
+        <source>Manifest is missing, not a regular file, or beyond the 16 MiB bound — refusing to verify.</source>
+        <translation>manifest 缺失、不是普通文件或超过 16 MiB 上限——拒绝校验。</translation>
+    </message>
+    <message>
+        <source>the old directory could not be fully removed</source>
+        <translation>旧目录未能完全删除</translation>
     </message>
 </context>
 <context>
@@ -12653,6 +12749,10 @@ Only the first 999 classes have been generated.</source>
         <translation>CircularString 少于 3 个点且不为空。</translation>
     </message>
     <message>
+        <source>CircularString has an even number of points.</source>
+        <translation>CircularString 点数为偶数。</translation>
+    </message>
+    <message>
         <source>Curve[%1]: %2</source>
         <translation>曲线[%1]: %2</translation>
     </message>
@@ -22734,6 +22834,10 @@ Last frames:
         <translation>工具在 30 分钟后超时并被终止。</translation>
     </message>
     <message>
+        <source>Tool produced more than 1 MiB of output — run aborted (output flood protection).</source>
+        <translation>工具输出超过 1 MiB —— 运行已中止（输出洪泛保护）。</translation>
+    </message>
+    <message>
         <source>Tool crashed (killed by signal): %1</source>
         <translation>工具已崩溃（被信号终止）：%1</translation>
     </message>
@@ -22860,6 +22964,10 @@ Last frames:
     <message>
         <source>Skipping tool %1 in %2: duplicate id</source>
         <translation>跳过 %2 中的工具 %1：ID 重复</translation>
+    </message>
+    <message>
+        <source>Skipping tool %1 in %2: %3</source>
+        <translation>跳过 %2 中的工具 %1：%3</translation>
     </message>
     <message>
         <source>Custom Tools</source>
@@ -23430,6 +23538,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>已裁剪</translation>
     </message>
     <message>
+        <source>Failed to transform overlay feature %1 geometry — refusing to publish a partial clip</source>
+        <translation>变换叠加要素 %1 的几何失败 —— 拒绝发布不完整的裁剪结果</translation>
+    </message>
+    <message>
         <source>Failed to transform feature %1 geometry</source>
         <translation>转换要素 %1 的几何失败</translation>
     </message>
@@ -23464,6 +23576,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Could not create raster pipe</source>
         <translation>无法创建栅格管道</translation>
+    </message>
+    <message>
+        <source>Clip cancelled</source>
+        <translation>裁剪已取消</translation>
     </message>
     <message>
         <source>Error writing clipped raster</source>
@@ -23902,8 +24018,20 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>无效的重采样尺寸</translation>
     </message>
     <message>
+        <source>Could not stage resampled raster: %1</source>
+        <translation>无法暂存重采样栅格：%1</translation>
+    </message>
+    <message>
+        <source>Resample cancelled</source>
+        <translation>重采样已取消</translation>
+    </message>
+    <message>
         <source>Error writing resampled raster</source>
         <translation>写入重采样栅格时出错</translation>
+    </message>
+    <message>
+        <source>Could not publish resampled raster: %1</source>
+        <translation>无法发布重采样栅格：%1</translation>
     </message>
     <message>
         <source>Resample Raster</source>
@@ -25228,40 +25356,56 @@ Remove anyway?</source>
         <translation>会话</translation>
     </message>
     <message>
-        <source>CircularString has an even number of points.</source>
-        <translation>CircularString 的点数为偶数。</translation>
-    </message>
-    <message>
-        <source>Tool produced more than 1 MiB of output — run aborted (output flood protection).</source>
-        <translation>工具输出超过 1 MiB——运行已中止（输出过载保护）。</translation>
-    </message>
-    <message>
-        <source>Skipping tool %1 in %2: %3</source>
-        <translation>跳过 %2 中的工具 %1：%3</translation>
-    </message>
-    <message>
-        <source>Failed to transform overlay feature %1 geometry — refusing to publish a partial clip</source>
-        <translation>无法变换叠加要素 %1 的几何——拒绝发布不完整的裁剪结果</translation>
-    </message>
-    <message>
-        <source>Clip cancelled</source>
-        <translation>裁剪已取消</translation>
-    </message>
-    <message>
-        <source>Could not stage resampled raster: %1</source>
-        <translation>无法暂存重采样栅格：%1</translation>
-    </message>
-    <message>
-        <source>Resample cancelled</source>
-        <translation>重采样已取消</translation>
-    </message>
-    <message>
-        <source>Could not publish resampled raster: %1</source>
-        <translation>无法发布重采样栅格：%1</translation>
-    </message>
-    <message>
         <source>Source and destination coordinate lists must have the same size.</source>
         <translation>源坐标列表和目标坐标列表的数量必须相同。</translation>
+    </message>
+    <message>
+        <source>destination is not a directory</source>
+        <translation>目标不是目录</translation>
+    </message>
+    <message>
+        <source>destination is a symbolic link</source>
+        <translation>目标是符号链接</translation>
+    </message>
+    <message>
+        <source>no readable sicnu.output-manifest/1 manifest.json</source>
+        <translation>没有可读的 sicnu.output-manifest/1 manifest.json</translation>
+    </message>
+    <message>
+        <source>manifest records a different destination</source>
+        <translation>manifest 记录了不同的目标</translation>
+    </message>
+    <message>
+        <source>symbolic link inside the export: %1</source>
+        <translation>导出内含符号链接：%1</translation>
+    </message>
+    <message>
+        <source>file outside the manifest: %1</source>
+        <translation>manifest 之外的文件：%1</translation>
+    </message>
+    <message>
+        <source>Destination parent is not a directory — nothing was cleaned.</source>
+        <translation>目标父目录不是目录——未做任何清理。</translation>
+    </message>
+    <message>
+        <source>%1 holds files outside its export manifest (%2) — it was left untouched.</source>
+        <translation>%1 含有导出清单之外的文件（%2）——保持原样未动。</translation>
+    </message>
+    <message>
+        <source>Failed to remove %1</source>
+        <translation>删除 %1 失败</translation>
+    </message>
+    <message>
+        <source>No interrupted export directory qualified for cleanup.</source>
+        <translation>没有符合清理条件的中断导出目录。</translation>
+    </message>
+    <message>
+        <source>This directory was not created by an export — nothing was cleaned.</source>
+        <translation>该目录不是由导出创建——未做任何清理。</translation>
+    </message>
+    <message>
+        <source>%1 was modified within the last 10 minutes — it may belong to a running export and was left untouched.</source>
+        <translation>%1 在最近 10 分钟内有过改动——它可能属于正在进行的导出，保持原样未动。</translation>
     </message>
 </context>
 <context>
@@ -28415,6 +28559,17 @@ Cancel these tasks and continue?</source>
     <message>
         <source>Join our User Mailing List</source>
         <translation>加入我们的用户邮件列表</translation>
+    </message>
+</context>
+<context>
+    <name>QgsAbstractContentCache</name>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误：%1 - url：%2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态：%1 - 原因短语：%2]，针对 %3</translation>
     </message>
 </context>
 <context>
@@ -74433,6 +74588,17 @@ enhancement</source>
     </message>
 </context>
 <context>
+    <name>QgsProjectStoredObjectManagerModel</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
+    </message>
+</context>
+<context>
     <name>QgsProjectStoredObjectManagerModelBase</name>
     <message>
         <source>Rename Layout</source>
@@ -88172,6 +88338,10 @@ Error was: %2</source>
         <translation>最大：</translation>
     </message>
     <message>
+        <source>Joined/expression field values computed over the first %1 features.</source>
+        <translation>连接/表达式字段值基于前 %1 个要素计算。</translation>
+    </message>
+    <message>
         <source>Are you sure you want to clear auxiliary data for %1?</source>
         <translation>确定要清除 %1 的辅助数据吗？</translation>
     </message>
@@ -91577,10 +91747,6 @@ Error was: %2</source>
         <source>Band %1</source>
         <translation>波段 %1</translation>
     </message>
-    <message>
-        <source>Superseded.</source>
-        <translation>已被取代。</translation>
-    </message>
 </context>
 <context>
     <name>RsAccuracyDialog</name>
@@ -94015,12 +94181,20 @@ A new task will be created with the same parameters.</source>
         <translation>读取算子输出失败</translation>
     </message>
     <message>
+        <source>Could not start object-feature extraction on the segmentation labels.</source>
+        <translation>无法在分割标签上启动对象特征提取。</translation>
+    </message>
+    <message>
         <source>Could not start object-feature extraction on the hierarchy labels (%1).</source>
         <translation>无法在分级标签上启动对象特征提取（%1）。</translation>
     </message>
     <message>
         <source>no fine labels raster</source>
         <translation>缺少细层级标签栅格</translation>
+    </message>
+    <message>
+        <source>Rehydration for %1 did not start; result chain dropped.</source>
+        <translation>%1 的结果恢复未启动；结果链已丢弃。</translation>
     </message>
     <message>
         <source>Classification produced no output raster.</source>
@@ -94487,14 +94661,6 @@ Object labels already assigned to this class are not cleared automatically and c
     <message>
         <source>Class labels updated at the classify level (L%1).</source>
         <translation>分类层级（L%1）的类别标签已更新。</translation>
-    </message>
-    <message>
-        <source>Could not start object-feature extraction on the segmentation labels.</source>
-        <translation>无法在分割标签上启动对象特征提取。</translation>
-    </message>
-    <message>
-        <source>Rehydration for %1 did not start; result chain dropped.</source>
-        <translation>%1 的结果恢复未能启动；结果链已丢弃。</translation>
     </message>
 </context>
 <context>
@@ -97103,6 +97269,10 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
 <context>
     <name>SpectralProfileWidget</name>
     <message>
+        <source>Cannot transform the clicked point into the layer CRS — no profile extracted</source>
+        <translation>无法将点击点变换到图层 CRS —— 未提取剖面</translation>
+    </message>
+    <message>
         <source>No valid pixel data at this location</source>
         <translation>该位置没有有效像元数据</translation>
     </message>
@@ -97133,10 +97303,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     <message>
         <source>Pixel Value</source>
         <translation>像元值</translation>
-    </message>
-    <message>
-        <source>Cannot transform the clicked point into the layer CRS — no profile extracted</source>
-        <translation>无法将点击点变换到图层 CRS——未提取剖面</translation>
     </message>
 </context>
 <context>
@@ -97412,10 +97578,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     <message>
         <source>Failed to load COG from STAC asset.</source>
         <translation>从 STAC 资产加载 COG 失败。</translation>
-    </message>
-    <message>
-        <source>Failed to register/display STAC COG via Data Manager.</source>
-        <translation>无法通过数据管理器注册/显示 STAC COG。</translation>
     </message>
 </context>
 <context>
@@ -101123,6 +101285,14 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>未知工具类别。</translation>
     </message>
     <message>
+        <source>Page bounds must be numbers.</source>
+        <translation>分页边界必须是数字。</translation>
+    </message>
+    <message>
+        <source>Page bounds must fit in a 32-bit integer.</source>
+        <translation>分页边界必须能容纳于 32 位整数。</translation>
+    </message>
+    <message>
         <source>Page bounds must be nonnegative.</source>
         <translation>分页范围不能为负数。</translation>
     </message>
@@ -101162,6 +101332,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
 <context>
     <name>sicnu::agent::runtime::NativeConversationRuntime</name>
     <message>
+        <source>Native model response exceeded its total time limit.</source>
+        <translation>原生模型响应超出总时限。</translation>
+    </message>
+    <message>
         <source>Native model request failed.</source>
         <translation>原生模型请求失败。</translation>
     </message>
@@ -101190,16 +101364,12 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>原生模型返回的工具调用格式不正确。</translation>
     </message>
     <message>
+        <source>Native model response exceeded its aggregate size limit.</source>
+        <translation>原生模型响应超出聚合大小上限。</translation>
+    </message>
+    <message>
         <source>Native model response reached its output limit.</source>
         <translation>原生模型响应已达到输出上限。</translation>
-    </message>
-    <message>
-        <source>Native model response exceeded its total time limit.</source>
-        <translation>原生模型响应超出总时间限制。</translation>
-    </message>
-    <message>
-        <source>Native model response exceeded its aggregate size limit.</source>
-        <translation>原生模型响应超出累计大小限制。</translation>
     </message>
 </context>
 <context>
@@ -104317,10 +104487,24 @@ Reason: %2</source>
         <translation>QGIS 工程文件 (*.qgs);;所有文件 (*)</translation>
     </message>
     <message>
+        <source>The autosave copy no longer exists:
+%1</source>
+        <translation>自动保存副本已不存在：
+%1</translation>
+    </message>
+    <message>
         <source>Cannot copy the autosave copy to:
 %1</source>
         <translation>无法复制自动保存副本到：
 %1</translation>
+    </message>
+    <message>
+        <source>Cannot copy the autosave copy to:
+%1
+%2</source>
+        <translation>无法复制自动保存副本到：
+%1
+%2</translation>
     </message>
     <message>
         <source>Autosave copy recovered: %1</source>
@@ -104341,12 +104525,20 @@ Recent notifications (≤%1):
 </translation>
     </message>
     <message>
+        <source>unreadable notification entry</source>
+        <translation>不可读的通知条目</translation>
+    </message>
+    <message>
         <source>
 Recent tasks (≤%1):
 </source>
         <translation>
 最近任务（≤%1 条）：
 </translation>
+    </message>
+    <message>
+        <source>unreadable task entry</source>
+        <translation>不可读的任务条目</translation>
     </message>
     <message>
         <source>Crash record corrupted: %1</source>
@@ -104361,28 +104553,6 @@ Recent tasks (≤%1):
 … (truncated; see the crash record file for the full content)</source>
         <translation>
 …（已截断，完整内容见崩溃记录文件）</translation>
-    </message>
-    <message>
-        <source>The autosave copy no longer exists:
-%1</source>
-        <translation>自动保存副本已不存在：
-%1</translation>
-    </message>
-    <message>
-        <source>Cannot copy the autosave copy to:
-%1
-%2</source>
-        <translation>无法复制自动保存副本到：
-%1
-%2</translation>
-    </message>
-    <message>
-        <source>unreadable notification entry</source>
-        <translation>不可读的通知条目</translation>
-    </message>
-    <message>
-        <source>unreadable task entry</source>
-        <translation>不可读的任务条目</translation>
     </message>
 </context>
 <context>

@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -789,6 +790,25 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
     query.outputType = args.value( QStringLiteral( "output_type" ) ).toString().toStdString();
     query.taskFamily = args.value( QStringLiteral( "task" ) ).toString().toStdString();
     query.modality = args.value( QStringLiteral( "modality" ) ).toString().toStdString();
+    // AG3-02-F11: the schema declares `modalities` ("Comma-separated modality
+    // facets; ANY-of alternative to modality") — a schema-allowed parameter
+    // must not be silently dropped. Accept a comma string or a JSON array and
+    // feed the catalog's ANY-of modality list.
+    const QJsonValue modalitiesValue = args.value( QStringLiteral( "modalities" ) );
+    if ( modalitiesValue.isArray() )
+    {
+      for ( const auto &facet : modalitiesValue.toArray() )
+      {
+        const std::string modality = facet.toString().trimmed().toStdString();
+        if ( !modality.empty() ) query.modalities.push_back( modality );
+      }
+    }
+    else
+    {
+      for ( const QString &facet :
+            modalitiesValue.toString().split( QLatin1Char( ',' ), Qt::SkipEmptyParts ) )
+        query.modalities.push_back( facet.trimmed().toStdString() );
+    }
     query.bandRoles = args.value( QStringLiteral( "band_roles" ) ).toString().toStdString();
     query.memoryPolicy = args.value( QStringLiteral( "memory_policy" ) ).toString().toStdString();
     query.costClass = args.value( QStringLiteral( "cost_class" ) ).toString().toStdString();
@@ -801,8 +821,29 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
       query.category = tool_catalog::tryParseToolCategory( args.value( QStringLiteral( "category" ) ).toString().toStdString() );
       if ( !query.category ) return errorResult( QStringLiteral( "invalid_category" ), AgentToolHost::tr( "Unknown tool category." ) );
     }
-    const int cursor = args.value( QStringLiteral( "cursor" ) ).toInt( 0 );
-    const int limit = args.value( QStringLiteral( "limit" ) ).toInt( 0 );
+    // AG3-02-F13: a JSON integer beyond the int range (e.g. 9223372036854775807)
+    // must be a typed refusal. QJsonValue::toInt(0) silently returns its
+    // DEFAULT on overflow, which would turn a hostile page request into
+    // cursor=0/limit=0 — an unbounded listing — instead of an honest
+    // invalid_page. Absent or non-numeric values keep the old toInt(0) default.
+    const auto pageArg = []( const QJsonObject &arguments, const char *key, qint64 *out ) -> bool
+    {
+      const QJsonValue value = arguments.value( QLatin1String( key ) );
+      if ( !value.isDouble() ) { *out = 0; return true; }
+      const qint64 raw = value.toInteger( std::numeric_limits<qint64>::min() );
+      if ( raw == std::numeric_limits<qint64>::min() ) { *out = 0; return true; }
+      *out = raw;
+      return true;
+    };
+    qint64 cursorRaw = 0;
+    qint64 limitRaw = 0;
+    if ( !pageArg( args, "cursor", &cursorRaw ) || !pageArg( args, "limit", &limitRaw ) )
+      return errorResult( QStringLiteral( "invalid_page" ), AgentToolHost::tr( "Page bounds must be numbers." ) );
+    if ( cursorRaw > std::numeric_limits<int>::max() || limitRaw > std::numeric_limits<int>::max() )
+      return errorResult( QStringLiteral( "invalid_page" ),
+                          AgentToolHost::tr( "Page bounds must fit in a 32-bit integer." ) );
+    const int cursor = static_cast<int>( cursorRaw );
+    const int limit = static_cast<int>( limitRaw );
     if ( cursor < 0 || limit < 0 ) return errorResult( QStringLiteral( "invalid_page" ), AgentToolHost::tr( "Page bounds must be nonnegative." ) );
     QJsonArray selected;
     for ( const auto &tool : tool_catalog::AgentToolCatalog::instance().searchTools( query ) )

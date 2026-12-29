@@ -12,6 +12,7 @@
 #include "exprs/plugin_loader.h"
 #include "exprs/plugin_registry.h"
 #include "exprs/plugin_ui_schema.h"
+#include "operators/framework/rs_operator.h"
 #include "platform/portable.h"
 
 #include <cstring>

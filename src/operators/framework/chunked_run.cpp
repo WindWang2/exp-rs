@@ -277,6 +277,13 @@ ChunkedRunResult runResumable( const TileRunSpec &spec, RSOperatorContext &conte
                 throw RSOperatorError( ErrorCode::FileNotWritable, diag.toStdString() );
             }
             publishedAssetId = commitResult.value().toString();
+            // EN-08-F08 (same contract as runPipelineMode below): once the
+            // commit has published and registered the asset, the temporary is
+            // no longer an uncommitted artifact. A failure AFTER this point
+            // (the finalize-manifest refresh) must fail the run closed but
+            // must never send it down the pre-commit abandon/discard path and
+            // misreport the published asset as failed.
+            commitSucceeded = true;
             // R31-T01 WP04: the publish above replaced the bytes at the
             // stable path. When that artifact carries a finalize manifest,
             // re-derive it from the standing bytes so the next marker hit
@@ -337,9 +344,13 @@ ChunkedRunResult runResumable( const TileRunSpec &spec, RSOperatorContext &conte
                 // Cooperative cancellation: leave journal and committed tiles intact for resume.
                 throw;
             }
-            if ( commitFailed )
+            if ( commitFailed || commitSucceeded )
             {
-                // Commit failure: leave scratch and temp in place for diagnosis.
+                // Commit failure: leave scratch and temp in place for
+                // diagnosis. EN-08-F08: a post-commit failure (finalize-manifest
+                // refresh) fails the run closed, but the published asset stands
+                // — sweeping scratch/discard here would treat it like a
+                // never-committed run.
                 throw;
             }
             // Abnormal non-resumable failure: sweep scratch and discard temporary outputs.
@@ -355,6 +366,11 @@ ChunkedRunResult runResumable( const TileRunSpec &spec, RSOperatorContext &conte
             if ( cancel.cancelled() )
             {
                 // Cooperative cancellation: leave journal and committed tiles intact for resume.
+                throw;
+            }
+            if ( commitFailed || commitSucceeded )
+            {
+                // Same commit/post-commit contract as the RSOperatorError path.
                 throw;
             }
             // Abnormal non-resumable failure: sweep scratch and discard temporary outputs.

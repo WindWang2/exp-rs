@@ -17,6 +17,7 @@
 
 #include "data/data_manager.h"
 #include "dialog_help_catalog.h"
+#include "dialog_utils.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/rs/rs_product_import_plan.h"
 
@@ -90,6 +91,11 @@ void ProductImportDialog::setSourcePath( const QString &path, bool autoProbe )
 
 void ProductImportDialog::setupUi()
 {
+  // #2928 dropped the hard-coded setMinimumWidth(560) app-wide on the
+  // understanding that the design system supplies the floor; this dialog
+  // never went through polishDialog, so it was left with no minimum at all
+  // (minimumWidth() == 0, test_m2_dialog_stress "ProductImportDialog").
+  SicnuUi::polishDialog( this, 560 );
   auto *layout = new QVBoxLayout( this );
   layout->setContentsMargins( 12, 12, 12, 12 );
   layout->setSpacing( 10 );

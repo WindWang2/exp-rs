@@ -169,6 +169,32 @@ TEST_CASE( "access-pattern prefetch merges, warms, and coordinates with the mirr
   CHECK( third.bytesPulled == 0 );
 }
 
+TEST_CASE( "access-pattern prefetch default budget engages on the declared workload",
+           "[io][fabric][locality][budget][utc12]" )
+{
+  // EN-16-F18: default options must not mean unbounded. The run's budget is
+  // the pattern's own declared estimate — a real pull that races away from
+  // that estimate (block rounding: a 1×1 window fetches a whole 64×64
+  // Float64 block) trips skipped-budget for the remaining reads instead of
+  // pulling unbounded origin bytes.
+  const std::string dir = scratchDir( "default_budget" );
+  const std::vector<unsigned char> payload = buildTiff( dir + "/scene.tif" );
+  testsupport::HttpRangeServer server( payload, testsupport::ServerBehavior::Normal );
+  REQUIRE( server.port() > 0 );
+  server.setEtag( "\"default-budget-1\"" );
+  CacheGuard cacheGuard;
+  const VirtualCube cube = buildCube( server.url() );
+
+  // Two far-apart 1×1 windows: 16 declared bytes total, but the first warm
+  // already pulls a full 64×64 Float64 block through the cache.
+  std::vector<AccessWindow> pattern = { { 0, 0, 1, 1 }, { 90, 90, 1, 1 } };
+  const PrefetchLocalityReport report = prefetchAccessPattern( cube, pattern );
+  CHECK( report.warmed == 1 );
+  CHECK( report.skippedBudget == 1 );
+  CHECK( report.budgetExhausted );
+  CHECK( report.bytesPulled > 0 );
+}
+
 // ---------------------------------------------------------------------------
 // 12.0 — overview- and band-aware access-pattern prefetch: a declared
 // overview window warms THAT level's blocks (progressive refinement), and a

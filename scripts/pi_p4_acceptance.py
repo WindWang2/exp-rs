@@ -85,7 +85,7 @@ def build_redactions() -> list:
     credential variable names are scrubbed by pattern.
     """
     patterns = [
-        re.compile(r"sk-[A-Za-z0-9_\-]+"),
+        re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]+"),
         re.compile(r"[A-Za-z0-9_]*_API_?KEY"),
         re.compile(r"[A-Za-z0-9_]*_BASE_?URL"),
         re.compile(r"[A-Za-z0-9_]*_PI_P4_[A-Z_]*"),
@@ -613,7 +613,11 @@ def probe_host(root: Path, managed_root: Path, build_dir: Path) -> dict:
     prefix_env = os.environ.get(_TEST_ENV_NAMES["prefix"])
     python_root_env = os.environ.get(_TEST_ENV_NAMES["python_root"])
     tests_dir = build_dir / "tests"
+    stage_paths = _effective_stage_paths({}, managed_root)
     return {
+        "stage_paths": stage_paths,
+        "pi_prefix_effective_valid": bool(stage_paths["pi_prefix"] and stage_paths["pi_prefix"].is_dir()),
+        "python_root_effective_valid": bool(stage_paths["python_root"] and stage_paths["python_root"].is_dir()),
         "env": {
             "gate": bool(os.environ.get(_TEST_ENV_NAMES["gate"])),
             "language": bool(os.environ.get(_TEST_ENV_NAMES["language"])),
@@ -633,9 +637,17 @@ def probe_host(root: Path, managed_root: Path, build_dir: Path) -> dict:
         "binaries": {
             "gui_delivery": _first_executable([tests_dir / "test_python_agent_gui_delivery"]),
             "visible_rows": _first_executable([tests_dir / "test_pi_p5_visible_rows"]),
-            "native_conversation": _first_executable([tests_dir / "test_native_conversation_runtime"]),
             "surface_mcp_host": _first_executable(
                 [os.environ.get("EXP_RS_MCP_BIN", ""), tests_dir / "surface_mcp_host"]),
+            "test_agent_tool_host": _first_executable([tests_dir / "test_agent_tool_host"]),
+            "test_python_approval_snapshot": _first_executable([tests_dir / "test_python_approval_snapshot"]),
+            "test_r27_t03_copilot_gate": _first_executable([tests_dir / "test_r27_t03_copilot_gate"]),
+            "test_pi_conversation_runtime": _first_executable([tests_dir / "test_pi_conversation_runtime"]),
+            "test_pi_process": _first_executable([tests_dir / "test_pi_process"]),
+            "test_python_agent_mvp": _first_executable([build_dir / "test_python_agent_mvp", tests_dir / "test_python_agent_mvp"]),
+            "test_python_agent_gui_delivery": _first_executable([tests_dir / "test_python_agent_gui_delivery"]),
+            "test_workflow_cancel": _first_executable([tests_dir / "test_workflow_cancel"]),
+            "test_native_conversation_runtime": _first_executable([tests_dir / "test_native_conversation_runtime"]),
         },
     }
 
@@ -648,6 +660,1421 @@ def _build_remedy(target: str) -> str:
     return f"cmake --preset linux-dev && cmake --build --preset linux-dev --target {target} -j2"
 
 
+
+def _node_product_runner(files: list[str], required_tests: list[str]) -> dict:
+    return {"kind": "node-test", "files": files, "required_tests": required_tests,
+            "product_node_modules": True}
+
+
+def _node_bridge_runner(files: list[str], required_tests: list[str]) -> dict:
+    return {"kind": "node-test", "files": files, "required_tests": required_tests,
+            "product_node_modules": False}
+
+
+def _cpp_runner(binary: str, test_spec: str, *, needs_python_root: bool = False,
+                needs_pi_prefix: bool = False, scan_processes: bool = False) -> dict:
+    return {"kind": "cpp-test", "binary": binary, "test_spec": test_spec,
+            "needs_python_root": needs_python_root, "needs_pi_prefix": needs_pi_prefix,
+            "scan_processes": scan_processes}
+
+
+def _visible_runner(fact: str) -> dict:
+    return {"kind": "visible-fact", "fact": fact}
+
+
+def _negative(kind: str, summary: str, mutation: str) -> dict:
+    return {"kind": kind, "summary": summary, "mutation": mutation}
+
+
+def partial_row_check_definitions() -> dict:
+    """Executable subitem model for the matrix rows still recorded partial.
+
+    Every check names the acceptance-matrix subitem it evidences, the runner
+    that produces fresh local evidence, and the negative experiment that keeps
+    the evidence non-vacuous. The runners are deliberately small orchestration
+    contracts; they do not replace the underlying product/harness assertions.
+    """
+    controlled_file = "pi/product-runtime/test/controlled-session.test.mjs"
+    controlled_loop_test = "Pi SDK runs the host tool loop with an exact controlled loadout and literal user input"
+    auth_file = "pi/product-runtime/test/auth-context.test.mjs"
+    auth_test = "ModelRuntime uses only the injected auth context and host memory credential"
+    return {
+        "default_enforcement": [
+            {"id": "ambient-provider-env-denied",
+             "subitem": "虚假 AWS/ADC/其它 provider 环境不被探测",
+             "title": "ambient provider credentials stay unavailable behind the injected AuthContext",
+             "runner": _node_product_runner([auth_file], [auth_test]),
+             "evidence_level": "本机实跑（Node 套件级，owned HOME bait）",
+             "negative": _negative("copy-mutate-node", "remove the injected AuthContext resolvers; ambient OpenAI/ADC bait must become visible and the test must fail", "auth-context-no-injected-resolvers")},
+            {"id": "user-pi-auth-not-loaded",
+             "subitem": "用户 `.pi` / 认证文件不被加载",
+             "title": "bait user auth files never enter requests, authorization or disk state",
+             "runner": _node_product_runner([controlled_file], [controlled_loop_test]),
+             "evidence_level": "本机实跑（Node 套件级，bait HOME/.pi）",
+             "negative": _negative("copy-mutate-node", "restore SDK-default resource loading; bait instructions/auth must leak or the bait extension must run, failing the test", "controlled-default-resource-loader")},
+            {"id": "project-extension-not-loaded",
+             "subitem": "恶意项目扩展不被加载",
+             "title": "bait project extension is not executed and bait project instructions never enter the model payload",
+             "runner": _node_product_runner([controlled_file], [controlled_loop_test]),
+             "evidence_level": "本机实跑（Node 套件级，bait project extension）",
+             "negative": _negative("copy-mutate-node", "restore SDK-default resource loading; the bait extension marker or bait prompt text must appear, failing the test", "controlled-default-resource-loader")},
+            {"id": "configured-endpoint-only",
+             "subitem": "只访问配置端点",
+             "title": "plaintext non-loopback endpoints are refused and fixture fetches stay on the configured loopback origin",
+             "runner": _node_product_runner([controlled_file], [
+                 "Controlled session rejects non-loopback plaintext credential endpoints before SDK loading",
+                 controlled_loop_test]),
+             "evidence_level": "本机实跑（Node 套件级，endpoint oracle）",
+             "negative": _negative("copy-mutate-node", "drop the plaintext non-loopback endpoint refusal; the endpoint validation test must fail", "controlled-endpoint-validation-removed")},
+            {"id": "patch-reverified",
+             "subitem": "升级补丁后继续验证",
+             "title": "the 1.12.0 patched SDK still honors the product AuthContext and emits no controlled-loadout diagnostics",
+             "runner": _node_product_runner([auth_file, controlled_file], [auth_test, controlled_loop_test]),
+             "evidence_level": "本机实跑（Node 套件级，SDK 1.12.0 patch red/green）",
+             "negative": _negative("copy-mutate-node", "remove the AuthContext patch usage; the auth fixture must fail", "auth-context-no-injected-resolvers")},
+        ],
+        "host_authority": [
+            {"id": "gui-taskrows",
+             "subitem": "GUI 自己的任务行出现",
+             "title": "the real RsJobPanel shows the Pi-driven python environment/script task rows",
+             "runner": _visible_runner("task_rows"),
+             "evidence_level": "本机实跑（GUI offscreen harness + facts oracle）",
+             "negative": _negative("oracle-mutation", "remove a task row fact from the harness facts JSON; the Python oracle must fail", "visible-facts-drop-taskrow")},
+            {"id": "host-parameters-visible",
+             "subitem": "参数出现/进入宿主任务",
+             "title": "the task detail projection contains the inputs, output and profile parameters of the Pi-driven script task",
+             "runner": _visible_runner("task_parameters"),
+             "evidence_level": "本机实跑（GUI offscreen harness + facts oracle）",
+             "negative": _negative("oracle-mutation", "blank the recorded detail text; the Python oracle must fail", "visible-facts-blank-detail")},
+            {"id": "host-progress-visible",
+             "subitem": "进度出现",
+             "title": "the host task row exposes terminal progress as 100% after observing task updates",
+             "runner": _visible_runner("task_progress"),
+             "evidence_level": "本机实跑（GUI offscreen harness + facts oracle）",
+             "negative": _negative("oracle-mutation", "rewrite the terminal progress fact to zero; the Python oracle must fail", "visible-facts-zero-progress")},
+            {"id": "cancel-remains-host",
+             "subitem": "取消从宿主权威发出",
+             "title": "host cancellation revokes a pending approval instead of executing it",
+             "runner": _cpp_runner("test_agent_tool_host", "Host approvals are explicit*"),
+             "evidence_level": "本机实跑（C++ host-authority 级）",
+             "negative": _negative("embedded-hostile", "the same test drives a stale approval token after cancel; execution would make the binary fail", "host-cancel-stale-token")},
+            {"id": "asset-notification",
+             "subitem": "资产通知出现",
+             "title": "the committed output emits assetAdded and produces the result-card show-on-map notification path",
+             "runner": _visible_runner("asset_notification"),
+             "evidence_level": "本机实跑（GUI offscreen harness + facts oracle）",
+             "negative": _negative("oracle-mutation", "clear the assetAdded fact; the Python oracle must fail", "visible-facts-clear-asset-added")},
+            {"id": "no-private-mcp-data-manager",
+             "subitem": "不另起私有 `--mcp` DataManager",
+             "title": "the Pi backend process tree contains the owned product Node main.mjs and no `--mcp`/surface_mcp_host child",
+             "runner": _visible_runner("process_tree"),
+             "evidence_level": "本机实跑（Linux /proc process-tree oracle）",
+             "negative": _negative("oracle-mutation", "inject a synthetic `--mcp` command into the recorded child list; the Python oracle must fail", "visible-process-inject-mcp")},
+        ],
+        "approval": [
+            {"id": "approved-single-call-delivery",
+             "subitem": "明确批准的单调用保留交付路径",
+             "title": "one explicit approval executes exactly once and cannot be reused",
+             "runner": _cpp_runner("test_agent_tool_host", "Host approvals are explicit*"),
+             "evidence_level": "本机实跑（C++ host-authority 级）",
+             "negative": _negative("embedded-hostile", "the same test reuses the approval token and must keep execution count at one", "approval-token-reuse")},
+            {"id": "script-change-refused",
+             "subitem": "脚本变化不执行",
+             "title": "editing an approved script file invalidates the approval identity before execution",
+             "runner": _cpp_runner("test_python_approval_snapshot", "Python approval freezes real script bytes and refuses subsequent file edits", needs_python_root=True),
+             "evidence_level": "本机实跑（C++ approval snapshot integration）",
+             "negative": _negative("embedded-hostile", "the test itself edits the approved file; any execution or accepted recheck fails the binary", "approval-script-file-edit")},
+            {"id": "parameter-change-refused",
+             "subitem": "参数变化不执行",
+             "title": "execution arguments are frozen into the approval snapshot and stale identities refuse before source execution",
+             "runner": _cpp_runner("test_python_approval_snapshot", "Python script rejects a stale environment before executing any source", needs_python_root=True),
+             "evidence_level": "本机实跑（C++ approval snapshot integration）",
+             "negative": _negative("embedded-hostile", "the test supplies a wrong environment identity and a marker-writing script; the marker must never appear", "approval-stale-environment-marker")},
+            {"id": "directory-change-refused",
+             "subitem": "目录变化不执行",
+             "title": "changing the managed environment location invalidates prepare approval before creating anything",
+             "runner": _cpp_runner("test_python_approval_snapshot", "Python prepare approval binds bootstrap identity without installing", needs_python_root=True),
+             "evidence_level": "本机实跑（C++ approval snapshot integration）",
+             "negative": _negative("embedded-hostile", "the test rebinds the same approval to a different directory; recheck must fail and no root may be created", "approval-directory-rebind")},
+            {"id": "forged-authorization-refused",
+             "subitem": "伪造授权不执行",
+             "title": "stale or foreign approval tokens cannot execute host work",
+             "runner": _cpp_runner("test_agent_tool_host", "Project invalidation revokes approval and requires an idle context rebind"),
+             "evidence_level": "本机实跑（C++ host-authority 级）",
+             "negative": _negative("embedded-hostile", "the test presents stale cross-project tokens; any execution fails the binary", "approval-stale-cross-project-token")},
+            {"id": "unknown-tool-refused",
+             "subitem": "未知工具不执行",
+             "title": "the controlled product loadout refuses Pi's unregistered built-in writer instead of submitting host work",
+             "runner": _node_product_runner([controlled_file], ["A model cannot activate Pi's excluded built-in file writer"]),
+             "evidence_level": "本机实跑（Node 套件级）",
+             "negative": _negative("copy-mutate-node", "remove the excluded-tool loadout; the write tool would execute and create the forbidden file, failing the test", "controlled-excluded-tools-removed")},
+            {"id": "path-escape-refused",
+             "subitem": "路径越界不执行",
+             "title": "a script path outside the workspace is refused before being read",
+             "runner": _cpp_runner("test_python_approval_snapshot", "Python approval gates script reads by the workspace"),
+             "evidence_level": "本机实跑（C++ approval snapshot 级）",
+             "negative": _negative("embedded-hostile", "the test uses an outside-workspace private.py bait; reading it would fail the expected fixed refusal", "approval-outside-workspace-script")},
+            {"id": "remote-refusal-contained",
+             "subitem": "remote 拒绝不执行",
+             "title": "single copilot calls are contained and remote-denied by default",
+             "runner": _cpp_runner("test_r27_t03_copilot_gate", "copilot single calls are contained and remote-denied (#1763)"),
+             "evidence_level": "本机实跑（C++ copilot gate 级）",
+             "negative": _negative("embedded-hostile", "the test is the remote-denied hostile path; a network execution would fail the binary", "copilot-remote-denied")},
+            {"id": "schema-drift-refused",
+             "subitem": "schema 漂移不执行",
+             "title": "the host refuses stale tool catalog schemas and schema drift is surfaced by the external bridge",
+             "runner": {"kind": "compound", "runners": [
+                 _cpp_runner("test_agent_tool_host", "Host rejects a provider-name collision and refuses stale schemas"),
+                 _node_bridge_runner(["pi/test/r29_t03_schema_drift.test.mjs"], ["schema-only change is detected as `changed` after a crash respawn"])]},
+             "evidence_level": "本机实跑（C++ host catalog + Node bridge drift）",
+             "negative": _negative("embedded-hostile", "both underlying suites intentionally drift schemas; accepting the stale schema would fail them", "schema-drift-host-and-bridge")},
+        ],
+        "cancel_fault": [
+            {"id": "model-stream-cancel",
+             "subitem": "模型流取消/不重放",
+             "title": "aborting a streaming Pi model response settles aborted and closes the stream",
+             "runner": _node_product_runner([controlled_file], ["Pi abort stops a streaming model response and settles aborted"]),
+             "evidence_level": "本机实跑（Node 套件级）",
+             "negative": _negative("embedded-hostile", "the fixture keeps streaming until aborted; a late non-aborted settle fails the test", "controlled-stream-abort")},
+            {"id": "pending-approval-cancel",
+             "subitem": "待审批取消",
+             "title": "cancelling a run revokes its pending approval token before execution",
+             "runner": _cpp_runner("test_agent_tool_host", "Host approvals are explicit*"),
+             "evidence_level": "本机实跑（C++ host-authority 级）",
+             "negative": _negative("embedded-hostile", "the stale token is approved after cancellation; execution would fail the binary", "host-cancel-stale-token")},
+            {"id": "environment-prepare-cancel",
+             "subitem": "环境准备取消",
+             "title": "Pi conversation preparation cancellation settles without late readiness or prompt replay",
+             "runner": _cpp_runner("test_pi_conversation_runtime", "Pi conversation requires an absolute installation and cancels preparation"),
+             "evidence_level": "本机实跑（C++ Pi conversation 级）",
+             "negative": _negative("embedded-hostile", "the test cancels before verified startup; any late ready or accepted prompt fails the binary", "pi-prepare-cancel-late-ready")},
+            {"id": "python-long-running-cancel",
+             "subitem": "Python 长任务取消",
+             "title": "an already running Python script is cancelled without publishing its staged raster",
+             "runner": _cpp_runner("test_python_agent_mvp", "Python agent cancels an already running script without publishing its staged raster", needs_python_root=True, scan_processes=True),
+             "evidence_level": "本机实跑（C++ managed-Python integration）",
+             "negative": _negative("embedded-hostile", "the script writes a real staged raster then loops forever; publication or survival after cancel fails the binary", "python-long-running-cancel-oracle")},
+            {"id": "workflow-cancel",
+             "subitem": "工作流取消",
+             "title": "workflow cancellation reaches the running step and lands in the terminal canceled state",
+             "runner": _cpp_runner("test_workflow_cancel", "cancelRun reaches a running step and lands Canceled with the prefix committed"),
+             "evidence_level": "本机实跑（C++ workflow host 级）",
+             "negative": _negative("embedded-hostile", "the workflow step is deliberately long-running; failure to propagate cancel leaves it non-terminal and fails the binary", "workflow-cancel-running-step")},
+            {"id": "node-close-no-replay",
+             "subitem": "Node 崩溃/宿主退出",
+             "title": "Pi process destruction and close-during-start are bounded and cannot replay late readiness",
+             "runner": {"kind": "compound", "runners": [
+                 _cpp_runner("test_pi_process", "Pi process deadlines and destruction bound session cleanup"),
+                 _cpp_runner("test_pi_process", "Pi process close in the Starting window completes cleanly with or without the late ready")]},
+             "evidence_level": "本机实跑（C++ Pi process lifecycle）",
+             "negative": _negative("embedded-hostile", "the suites inject close/destroy and late-ready races; replay or deadline escape fails the binary", "pi-process-close-late-ready")},
+            {"id": "terminal-no-replay",
+             "subitem": "原生终态与不重放 oracle",
+             "title": "native cancellation settles explicitly and a late tool result cannot replay into a new run",
+             "runner": _cpp_runner("test_native_conversation_runtime", "Native cancellation settles explicitly and a late tool result cannot replay into a new run"),
+             "evidence_level": "本机实跑（C++ native runtime 级）",
+             "negative": _negative("embedded-hostile", "the test replays a late tool result into a replacement run; acceptance would fail the binary", "native-late-tool-replay")},
+            {"id": "staging-orphan-oracle",
+             "subitem": "未发布 staging / 无孤儿进程 oracle",
+             "title": "the cancelled Python staging directory disappears and no output asset is published",
+             "runner": _cpp_runner("test_python_agent_mvp", "Python agent cancels an already running script without publishing its staged raster", needs_python_root=True, scan_processes=True),
+             "evidence_level": "本机实跑（C++ managed-Python integration）",
+             "negative": _negative("embedded-hostile", "the test asserts the staging directory and output asset are both absent after the worker join", "python-cancel-staging-orphan")},
+        ],
+        "regression": [
+            {"id": "native-backend-regression",
+             "subitem": "原生对话后端保持通过",
+             "title": "native runtime cancellation/replay and wire contracts stay green",
+             "runner": _cpp_runner("test_native_conversation_runtime", "Native cancellation settles explicitly and a late tool result cannot replay into a new run"),
+             "evidence_level": "本机实跑（C++ native runtime 级）",
+             "negative": _negative("embedded-hostile", "the late-result replay attack is embedded in the test", "native-late-tool-replay")},
+            {"id": "bridge-surface-no-drift",
+             "subitem": "外部 Pi bridge surface/no-drift",
+             "title": "surface snapshot and no-drift bridge suites stay green",
+             "runner": {"kind": "compound", "runners": [
+                 _node_bridge_runner(["pi/test/surface_snapshot.test.mjs"], []),
+                 _node_bridge_runner(["pi/test/no_drift.test.mjs"], [])]},
+             "evidence_level": "本机实跑（Node bridge 套件级）",
+             "negative": _negative("copy-mutate-node", "mutating the copied surface snapshot or bridge drift fixture makes the copied suite fail", "bridge-surface-or-drift-mutation")},
+            {"id": "bridge-wait-fresh",
+             "subitem": "外部 Pi bridge wait 测试",
+             "title": "wait semantics are re-run freshly in this acceptance lane",
+             "runner": _node_bridge_runner(["pi/test/r30_t05_wait_semantics.test.mjs"], [
+                 "terminal poll returns the final envelope with details",
+                 "abort during the sleep window rejects promptly and cancels once"]),
+             "evidence_level": "本机实跑（Node bridge 套件级）",
+             "negative": _negative("copy-mutate-node", "removing the wait abort check in a copied shell makes the copied wait suite fail", "bridge-wait-abort-check-removed")},
+            {"id": "bridge-cancel-fresh",
+             "subitem": "外部 Pi bridge cancel 测试",
+             "title": "request timeout cancellation is re-run freshly in this acceptance lane",
+             "runner": _node_bridge_runner(["pi/test/r18_c_timeout_cancels_server_side.test.mjs"], [
+                 "a request timeout fires notifications/cancelled server-side"]),
+             "evidence_level": "本机实跑（Node bridge 套件级）",
+             "negative": _negative("copy-mutate-node", "dropping notifications/cancelled in a copied bridge makes the copied timeout test fail", "bridge-timeout-cancel-removed")},
+            {"id": "python-gui-delivery",
+             "subitem": "原有 Python GUI 交付",
+             "title": "approved Python GUI delivery remains green through the product Pi backend",
+             "runner": _cpp_runner("test_python_agent_gui_delivery", "Approved Python GUI calls deliver*", needs_python_root=True, needs_pi_prefix=True),
+             "evidence_level": "本机实跑（GUI offscreen four-way 级）",
+             "negative": _negative("embedded-hostile", "the harness compares the fixed NDVI oracle and asset identity; a blank/wrong delivery fails it", "gui-delivery-oracle")},
+            {"id": "language-startup",
+             "subitem": "语言启动测试",
+             "title": "the visible-row harness starts in English and Chinese and validates localized task/error surfaces",
+             "runner": _visible_runner("language_startup"),
+             "evidence_level": "本机实跑（GUI offscreen harness + facts oracle）",
+             "negative": _negative("oracle-mutation", "remove the bilingual facts for one language; the Python oracle must fail", "visible-facts-drop-language")},
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Row-check execution engine (--row). The matrix JSON remains backwards
+# compatible: checks[] is additive and every entry carries its own evidence
+# anchor. A row-check run writes two artifact classes:
+#   build-logs/pi-acceptance/rows/<row>.json          (row report)
+#   build-logs/pi-acceptance/row-check-results.json   (merge cache for preflight)
+# Console output is evidence-filtered: fixed test summaries, never prompt or
+# model text; repository/home paths are de-identified before hitting disk.
+# ---------------------------------------------------------------------------
+
+ROW_REPORT_SCHEMA = "sicnu.pi-acceptance-row/1"
+ROW_RESULTS_SCHEMA = "sicnu.pi-acceptance-row-results/1"
+ROW_RESULTS_REL = Path("build-logs/pi-acceptance/row-check-results.json")
+ROW_REPORT_DIR_REL = Path("build-logs/pi-acceptance/rows")
+CHECK_TIMEOUT_S = 900
+
+
+def _ensure_redactions() -> None:
+    global REDACTIONS
+    if not REDACTIONS:
+        REDACTIONS = build_redactions()
+
+
+def _write_artifact(path: Path, text: str, repo_root: Path) -> None:
+    _ensure_redactions()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(deidentify_paths(scrub(text), repo_root), encoding="utf-8")
+
+
+def _artifact_anchor(path: Path, repo_root: Path) -> str:
+    try:
+        return str(path.relative_to(repo_root))
+    except ValueError:
+        return str(path)
+
+
+def _default_pi_prefix(managed_root: Path) -> Path | None:
+    candidate = managed_root / "pi-install"
+    required = (
+        candidate / "share/sicnu-geo-rs/pi-runtime.json",
+        candidate / "share/sicnu-geo-rs/pi-product.json",
+        candidate / "libexec/sicnu-geo-rs/node",
+        candidate / "libexec/sicnu-geo-rs/pi-agent",
+        candidate / "libexec/sicnu-geo-rs/pi-product",
+    )
+    return candidate if all(path.exists() for path in required) else None
+
+
+def _default_python_root(managed_root: Path) -> Path | None:
+    candidate = managed_root / "managed-env"
+    if candidate.is_dir() and any(candidate.glob("geospatial-v1-py312-*")):
+        return candidate
+    return None
+
+
+def _effective_stage_paths(host: dict, managed_root: Path) -> dict:
+    """Environment-first stage paths, with the prepared build-managed defaults.
+
+    An explicitly set but bogus environment value must never fall back to the
+    default stage (that would make presence-only look usable). When the variable
+    is absent, the row runner may use the repository-local prepared stages.
+    """
+    prefix_env = os.environ.get(_TEST_ENV_NAMES["prefix"])
+    python_env = os.environ.get(_TEST_ENV_NAMES["python_root"])
+    default_prefix = _default_pi_prefix(managed_root)
+    default_python = _default_python_root(managed_root)
+    prefix = Path(prefix_env) if prefix_env else default_prefix
+    python_root = Path(python_env) if python_env else default_python
+    return {
+        "pi_prefix": prefix,
+        "pi_prefix_source": "env" if prefix_env else ("stage-default" if default_prefix else None),
+        "python_root": python_root,
+        "python_root_source": "env" if python_env else ("stage-default" if default_python else None),
+        "python_executable": host.get("staged_python"),
+    }
+
+
+def _subprocess_env(node: Path | None = None) -> dict:
+    """Small environment for evidence subprocesses (no credential inheritance)."""
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", tempfile.gettempdir()),
+        "TMPDIR": os.environ.get("TMPDIR", tempfile.gettempdir()),
+        "TMP": os.environ.get("TMP", tempfile.gettempdir()),
+        "TEMP": os.environ.get("TEMP", tempfile.gettempdir()),
+        "LANG": os.environ.get("LANG", "C.UTF-8"),
+        "LC_ALL": os.environ.get("LC_ALL", "C.UTF-8"),
+        "QT_QPA_PLATFORM": "offscreen",
+    }
+    for name in ("SystemRoot", "WINDIR", "COMSPEC"):
+        if os.environ.get(name):
+            env[name] = os.environ[name]
+    if node is not None:
+        env["PATH"] = str(node.parent) + os.pathsep + env["PATH"]
+    return env
+
+
+def _run_capture(command: list[str], *, env: dict, cwd: Path, timeout_s: int,
+                 log_path: Path, repo_root: Path, scan_processes: bool = False) -> dict:
+    started = time.monotonic()
+    timed_out = False
+    scan = {"supported": False, "orphan_count": 0, "orphans": [], "descendant_count": 0}
+    if scan_processes:
+        seen_descendants: dict[int, str] = {}
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as output_file:
+            proc = subprocess.Popen(command, cwd=str(cwd), env=env, stdout=output_file,
+                                    stderr=subprocess.STDOUT, text=True,
+                                    start_new_session=(os.name != "nt"))
+            while proc.poll() is None:
+                if sys.platform == "linux":
+                    scan["supported"] = True
+                    seen_descendants.update(_descendants(proc.pid))
+                if time.monotonic() - started > timeout_s:
+                    timed_out = True
+                    try:
+                        if os.name != "nt":
+                            os.killpg(proc.pid, 15)
+                        else:
+                            proc.terminate()
+                    except OSError:
+                        pass
+                    break
+                time.sleep(0.25)
+            try:
+                exit_code = proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                exit_code = proc.wait(timeout=15)
+            if sys.platform == "linux":
+                seen_descendants.update(_descendants(proc.pid))
+            output_file.seek(0)
+            output = output_file.read()
+        if timed_out:
+            exit_code = None
+        if scan["supported"]:
+            time.sleep(0.5)
+            orphans = []
+            for pid, command_text in seen_descendants.items():
+                current = _pid_command(pid)
+                if current and current == command_text:
+                    orphans.append({"pid": pid, "command": command_text[:240]})
+            scan.update({"orphan_count": len(orphans), "orphans": orphans,
+                         "descendant_count": len(seen_descendants)})
+    else:
+        try:
+            completed = subprocess.run(command, cwd=str(cwd), env=env, capture_output=True,
+                                       text=True, encoding="utf-8", errors="replace",
+                                       timeout=timeout_s)
+            output = (completed.stdout or "") + (completed.stderr or "")
+            exit_code = completed.returncode
+        except subprocess.TimeoutExpired as error:
+            output = (error.stdout or "") + (error.stderr or "")
+            if isinstance(output, bytes):
+                output = output.decode("utf-8", "replace")
+            exit_code = None
+            timed_out = True
+    duration_s = round(time.monotonic() - started, 3)
+    _write_artifact(log_path, output[-262144:], repo_root)
+    return {"exit_code": exit_code, "timed_out": timed_out, "duration_s": duration_s,
+            "output": output, "log_anchor": _artifact_anchor(log_path, repo_root),
+            "process_scan": scan}
+
+
+def _node_test_names(output: str) -> tuple[list[str], dict]:
+    passed = []
+    counts = {"pass": 0, "fail": 0, "cancelled": 0, "skipped": 0}
+    for line in output.splitlines():
+        if line.startswith("✔ "):
+            name = re.sub(r"\s+\(\d+(?:\.\d+)?ms\)$", "", line[2:].strip())
+            passed.append(name)
+        for key in counts:
+            match = re.match(rf"^ℹ {key} (\d+)", line)
+            if match:
+                counts[key] = int(match.group(1))
+    return passed, counts
+
+
+def _execute_node_test(runner: dict, context: dict, check_id: str) -> dict:
+    host = context["host"]
+    stages = host["stages"]
+    files = [Path(relative) if Path(relative).is_absolute() else context["repo_root"] / relative
+             for relative in runner["files"]]
+    missing = []
+    for file in files:
+        if not file.is_file():
+            missing.append(f"missing test file {file.name}")
+    node = None
+    if runner.get("product_node_modules"):
+        if not stages:
+            missing.append("prepared pi-sdk stage (staged node + node_modules)")
+        else:
+            node = stages["node"]
+    elif stages:
+        node = stages["node"]
+    elif host["tools"].get("node"):
+        node = Path(host["tools"]["node"])
+    if node is None or not node.is_file() or not os.access(node, os.X_OK):
+        missing.append("executable Node runtime")
+    if missing:
+        return {"status": "not-executed", "detail": "; ".join(missing),
+                "evidence_anchor": "row prerequisite probe"}
+    log_path = context["artifact_dir"] / f"{context['row']}-{check_id}-node.log"
+    env = _subprocess_env(node)
+    if runner.get("product_node_modules"):
+        env["SICNU_TEST_PI_NODE_MODULES"] = str(stages["node_modules"])
+        env["PI_OFFLINE"] = "1"
+    command = [str(node), "--test", "--test-concurrency=1", *(str(file) for file in files)]
+    outcome = _run_capture(command, env=env, cwd=context["repo_root"],
+                           timeout_s=runner.get("timeout_s", CHECK_TIMEOUT_S),
+                           log_path=log_path, repo_root=context["repo_root"])
+    passed_names, counts = _node_test_names(outcome["output"])
+    required = runner.get("required_tests") or []
+    missing_tests = [name for name in required if name not in passed_names]
+    detail = (f"node exit={outcome['exit_code']} pass={counts['pass']} fail={counts['fail']} "
+              f"cancelled={counts['cancelled']} skipped={counts['skipped']}")
+    if outcome["timed_out"]:
+        status = "failed"
+        detail += "; timed out"
+    elif outcome["exit_code"] != 0 or counts["fail"] or counts["cancelled"]:
+        status = "failed"
+    elif counts["pass"] == 0 or missing_tests:
+        status = "failed"
+        if missing_tests:
+            detail += "; required test(s) not observed passing: " + ", ".join(missing_tests)
+    else:
+        status = "passed"
+    return {"status": status, "detail": detail,
+            "exit_code": outcome["exit_code"], "duration_s": outcome["duration_s"],
+            "evidence_anchor": outcome["log_anchor"]}
+
+
+def _catch2_evidence_status(output: str, exit_code: int | None, timed_out: bool) -> tuple[str, str]:
+    if timed_out:
+        return "failed", "timed out"
+    if "No tests ran" in output:
+        return "failed", "filter matched no tests"
+    if "SKIPPED:" in output or re.search(r"test cases:\s*\d+\s*\|\s*\d+ skipped", output):
+        return "not-executed", "test binary skipped its required prerequisite"
+    if exit_code != 0:
+        return "failed", f"exit {exit_code}"
+    if "All tests passed" in output or re.search(r"^assertions?:\s*\d+", output, re.MULTILINE):
+        return "passed", "Catch2 exit 0 with executed assertions"
+    return "failed", "no executed-assertion summary recognized"
+
+
+def _execute_cpp_test(runner: dict, context: dict, check_id: str) -> dict:
+    host = context["host"]
+    binary = host["binaries"].get(runner["binary"])
+    missing = []
+    if binary is None:
+        missing.append(f"test binary {runner['binary']} ({_build_remedy(runner['binary'])})")
+    stage_paths = _effective_stage_paths(host, context["managed_root"])
+    if runner.get("needs_python_root") and not stage_paths["python_root"]:
+        missing.append("prepared managed Python root (SICNU_TEST_PYTHON_ENV_ROOT or build-managed/managed-env)")
+    if runner.get("needs_pi_prefix") and not stage_paths["pi_prefix"]:
+        missing.append("verified Pi product install prefix (SICNU_TEST_PI_PRODUCT_PREFIX or build-managed/pi-install)")
+    if missing:
+        return {"status": "not-executed", "detail": "; ".join(missing),
+                "evidence_anchor": "row prerequisite probe"}
+    log_path = context["artifact_dir"] / f"{context['row']}-{check_id}-{runner['binary']}.log"
+    env = _subprocess_env()
+    if stage_paths["python_root"]:
+        env["SICNU_TEST_PYTHON_ENV_ROOT"] = str(stage_paths["python_root"])
+    if stage_paths.get("python_executable"):
+        env["SICNU_PYTHON_EXECUTABLE"] = str(stage_paths["python_executable"])
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if stage_paths["pi_prefix"]:
+        env["SICNU_TEST_PI_PRODUCT_PREFIX"] = str(stage_paths["pi_prefix"])
+        env["SICNU_TEST_REQUIRE_PI"] = "1"
+    if host.get("stages") and host["stages"].get("node"):
+        env["SICNU_TEST_PI_NODE"] = str(host["stages"]["node"])
+    command = [str(binary), runner["test_spec"]]
+    outcome = _run_capture(command, env=env, cwd=context["repo_root"],
+                           timeout_s=runner.get("timeout_s", CHECK_TIMEOUT_S),
+                           log_path=log_path, repo_root=context["repo_root"],
+                           scan_processes=runner.get("scan_processes", False))
+    status, reason = _catch2_evidence_status(outcome["output"], outcome["exit_code"], outcome["timed_out"])
+    if runner.get("scan_processes"):
+        scan = outcome["process_scan"]
+        if not scan["supported"]:
+            status = "not-executed"
+            reason += "; process-orphan oracle unsupported on this host"
+        elif scan["orphan_count"]:
+            status = "failed"
+            reason += f"; {scan['orphan_count']} descendant process(es) survived test exit"
+        else:
+            reason += f"; process oracle saw {scan['descendant_count']} descendant(s), no survivors"
+    return {"status": status, "detail": reason,
+            "exit_code": outcome["exit_code"], "duration_s": outcome["duration_s"],
+            "evidence_anchor": outcome["log_anchor"]}
+
+
+def _linux_process_table() -> dict[int, tuple[int, str]]:
+    if sys.platform != "linux":
+        return {}
+    completed = subprocess.run(["ps", "-eo", "pid=,ppid=,args="], capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=10)
+    table: dict[int, tuple[int, str]] = {}
+    for line in completed.stdout.splitlines():
+        parts = line.strip().split(None, 2)
+        if len(parts) != 3:
+            continue
+        try:
+            table[int(parts[0])] = (int(parts[1]), parts[2])
+        except ValueError:
+            continue
+    return table
+
+
+def _descendants(root_pid: int) -> dict[int, str]:
+    table = _linux_process_table()
+    children: dict[int, list[int]] = {}
+    for pid, (ppid, _command) in table.items():
+        children.setdefault(ppid, []).append(pid)
+    result: dict[int, str] = {}
+    frontier = list(children.get(root_pid, ()))
+    while frontier and len(result) < 512:
+        pid = frontier.pop(0)
+        if pid in result or pid not in table:
+            continue
+        result[pid] = table[pid][1]
+        frontier.extend(children.get(pid, ()))
+    return result
+
+
+def _pid_command(pid: int) -> str | None:
+    try:
+        raw = (Path("/proc") / str(pid) / "cmdline").read_bytes()
+    except OSError:
+        return None
+    if not raw:
+        return None
+    return raw.replace(b"\0", b" ").decode("utf-8", "replace").strip()
+
+
+def _run_visible_phase(binary: Path, language: str, project_file: Path, evidence_dir: Path,
+                       stage_paths: dict, log_path: Path, repo_root: Path, phase_name: str,
+                       timeout_s: int = 720) -> dict:
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "HOME": str(project_file.parent / "home"),
+        "TMPDIR": tempfile.gettempdir(),
+        "TMP": tempfile.gettempdir(),
+        "TEMP": tempfile.gettempdir(),
+        "QT_QPA_PLATFORM": "offscreen",
+        "SICNU_TEST_PYTHON_ENV_ROOT": str(stage_paths["python_root"]),
+        "SICNU_PYTHON_EXECUTABLE": str(stage_paths["python_executable"]),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "SICNU_TEST_PI_PRODUCT_PREFIX": str(stage_paths["pi_prefix"]),
+        "SICNU_PI_P5_VISIBLE_PHASE": phase_name,
+        "SICNU_PI_P5_VISIBLE_PROJECT": str(project_file),
+        "SICNU_PI_P5_VISIBLE_EVIDENCE": str(evidence_dir),
+        "SICNU_PI_P5_VISIBLE_LANG": language,
+        "SICNU_PI_P5_VISIBLE_REQUIRE": "1",
+    }
+    (project_file.parent / "home").mkdir(parents=True, exist_ok=True)
+    raw_log = evidence_dir / f"visible-{language}-{phase_name}-raw.log"
+    started = time.monotonic()
+    seen_descendants: dict[int, str] = {}
+    timed_out = False
+    with raw_log.open("w", encoding="utf-8", errors="replace") as output_file:
+        proc = subprocess.Popen([str(binary), "Visible P5 rows deliver*"], cwd=str(repo_root), env=env,
+                                stdout=output_file, stderr=subprocess.STDOUT, text=True,
+                                start_new_session=(os.name != "nt"))
+        while proc.poll() is None:
+            if sys.platform == "linux":
+                seen_descendants.update(_descendants(proc.pid))
+            if time.monotonic() - started > timeout_s:
+                timed_out = True
+                try:
+                    if os.name != "nt":
+                        os.killpg(proc.pid, 15)
+                    else:
+                        proc.terminate()
+                except OSError:
+                    pass
+                break
+            time.sleep(0.5)
+        try:
+            exit_code = proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            exit_code = proc.wait(timeout=15)
+    if sys.platform == "linux":
+        seen_descendants.update(_descendants(proc.pid))
+    duration_s = round(time.monotonic() - started, 3)
+    output = raw_log.read_text(encoding="utf-8", errors="replace") if raw_log.exists() else ""
+    summary_lines = [line for line in output.splitlines()
+                     if re.match(r"^(Filters:|Randomness seeded|All tests passed|No tests ran|test cases:|assertions?:|={5,})", line)]
+    failure_lines = [line for line in output.splitlines() if "FAILED" in line or "SKIPPED:" in line]
+    _write_artifact(log_path, "\n".join((summary_lines + failure_lines)[-120:]) + "\n", repo_root)
+    raw_log.unlink(missing_ok=True)
+    orphan_pids = []
+    if sys.platform == "linux":
+        time.sleep(1.0)
+        for pid, command in seen_descendants.items():
+            current = _pid_command(pid)
+            if current and current == command:
+                orphan_pids.append({"pid": pid, "command": command[:240]})
+    return {"language": language, "phase": phase_name, "exit_code": exit_code,
+            "timed_out": timed_out, "duration_s": duration_s,
+            "log_anchor": _artifact_anchor(log_path, repo_root),
+            "descendants": sorted(seen_descendants.values()), "orphans": orphan_pids}
+
+
+def _png_metrics(path: Path) -> dict:
+    try:
+        from PIL import Image
+    except ImportError as error:
+        raise RuntimeError("Pillow is required for visible screenshot content validation") from error
+    with Image.open(path) as image:
+        rgb = image.convert("RGB")
+        colors = rgb.getcolors(maxcolors=rgb.width * rgb.height + 1)
+        extrema = rgb.getextrema()
+        return {"bytes": path.stat().st_size,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "width": rgb.width, "height": rgb.height,
+                "color_count": len(colors) if colors is not None else None,
+                "extrema": extrema}
+
+
+def _validate_visible_screenshots(evidence_dir: Path, languages: list[str]) -> tuple[bool, list[str], dict]:
+    problems = []
+    metrics = {}
+    expected = [f"visible-{language}-{shot}.png" for language in languages
+                for shot in ("job-titles", "show-on-map", "error-dialog", "reopened")]
+    for name in expected:
+        path = evidence_dir / name
+        if not path.is_file():
+            problems.append(f"missing screenshot {name}")
+            continue
+        try:
+            item = _png_metrics(path)
+        except Exception as error:
+            problems.append(f"unreadable screenshot {name}: {type(error).__name__}")
+            continue
+        metrics[name] = item
+        channels_flat = all(low == high for low, high in item["extrema"])
+        if item["bytes"] < 1000 or channels_flat or (item["color_count"] is not None and item["color_count"] <= 2):
+            problems.append(f"blank-or-degenerate screenshot {name}")
+    by_hash: dict[str, list[str]] = {}
+    for name, item in metrics.items():
+        by_hash.setdefault(item["sha256"], []).append(name)
+    for digest, names in sorted(by_hash.items()):
+        # show-on-map and reopened may legitimately paint the same raster
+        # pixels; they are separate phase oracles. A duplicate inside the
+        # deliver-phase widget/dialog evidence, or all four shots collapsing
+        # to one image, is the copy/paste evidence failure mode.
+        deliver_duplicate = [name for name in names if not name.endswith("-reopened.png")]
+        if len(deliver_duplicate) > 1:
+            problems.append("duplicate screenshot content: " + ", ".join(sorted(deliver_duplicate)))
+    if len(by_hash) == 1 and len(metrics) > 1:
+        problems.append("all visible screenshots have identical content")
+    return not problems, problems, metrics
+
+
+def _run_visible_suite(context: dict) -> dict:
+    cache_key = "visible-suite:" + ",".join(context["visible_languages"])
+    if cache_key in context["runner_cache"]:
+        return context["runner_cache"][cache_key]
+    host = context["host"]
+    binary = host["binaries"].get("visible_rows")
+    stage_paths = _effective_stage_paths(host, context["managed_root"])
+    missing = []
+    if binary is None:
+        missing.append(f"test binary test_pi_p5_visible_rows ({_build_remedy('test_pi_p5_visible_rows')})")
+    if not stage_paths["pi_prefix"]:
+        missing.append("verified Pi product install prefix")
+    if not stage_paths["python_root"]:
+        missing.append("prepared managed Python root")
+    if missing:
+        result = {"status": "not-executed", "detail": "; ".join(missing), "facts": {},
+                  "evidence_anchor": "row prerequisite probe"}
+        context["runner_cache"][cache_key] = result
+        return result
+
+    artifact_root = context["artifact_dir"] / f"visible-suite-{context['row']}"
+    if artifact_root.exists():
+        shutil.rmtree(artifact_root)
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    workspace = Path(tempfile.mkdtemp(prefix="pi-visible-row-"))
+    project_root = workspace / "visible project 验收"
+    project_root.mkdir(parents=True, exist_ok=True)
+    phases = []
+    facts = {}
+    screenshot_metrics = {}
+    problems = []
+    try:
+        for language in context["visible_languages"]:
+            project_file = project_root / f"visible-delivery-{language}.qgs"
+            phase_evidence = workspace / f"evidence-{language}"
+            phase_evidence.mkdir(parents=True, exist_ok=True)
+            for phase_name in ("deliver", "reopen"):
+                log_path = artifact_root / f"visible-{language}-{phase_name}-summary.log"
+                phase = _run_visible_phase(binary, language, project_file, phase_evidence,
+                                           stage_paths, log_path, context["repo_root"], phase_name)
+                phases.append(phase)
+                if phase["timed_out"] or phase["exit_code"] != 0:
+                    problems.append(f"visible {phase_name} ({language}) exit={phase['exit_code']} timed_out={phase['timed_out']}")
+                    # A failed deliver cannot produce a meaningful reopen; still
+                    # validate whatever evidence exists below, but do not spend
+                    # another 12 minutes waiting for the second process.
+                    if phase_name == "deliver":
+                        break
+            for artifact in phase_evidence.iterdir():
+                if artifact.is_file() and artifact.suffix in (".png", ".json"):
+                    shutil.copy2(artifact, artifact_root / artifact.name)
+            facts_path = artifact_root / f"visible-facts-{language}.json"
+            if facts_path.is_file():
+                try:
+                    facts[language] = json.loads(facts_path.read_text(encoding="utf-8"))
+                except json.JSONDecodeError:
+                    problems.append(f"invalid facts JSON for {language}")
+            else:
+                problems.append(f"missing facts JSON for {language}")
+            valid, shot_problems, metrics = _validate_visible_screenshots(artifact_root, [language])
+            screenshot_metrics.update(metrics)
+            problems.extend(shot_problems)
+        descendants = sorted({command for phase in phases for command in phase["descendants"]})
+        orphans = [item for phase in phases for item in phase["orphans"]]
+        process_scan = {
+            "supported": sys.platform == "linux",
+            "main_mjs_seen": any("pi-product" in command and "main.mjs" in command for command in descendants),
+            "forbidden_mcp_count": sum(1 for command in descendants if "--mcp" in command or "surface_mcp_host" in command),
+            "descendant_count": len(descendants),
+            # Command lines are evidence for the process-shape oracle (product
+            # main.mjs present, no private --mcp child). They are not secrets:
+            # credential values are environment-only and never passed as argv.
+            "descendants": [command[:240] for command in descendants[:32]],
+            "orphan_count": len(orphans),
+            "orphans": orphans,
+        }
+        suite_result = {"schema": "sicnu.pi-visible-suite/1", "phases": [
+            {key: value for key, value in phase.items() if key != "descendants"} for phase in phases],
+            "process_scan": process_scan, "screenshot_metrics": screenshot_metrics,
+            "problems": problems}
+        suite_path = artifact_root / "suite-result.json"
+        _write_artifact(suite_path, json.dumps(suite_result, indent=2, ensure_ascii=False) + "\n", context["repo_root"])
+        status = "passed" if not problems else "failed"
+        detail = "; ".join(problems) if problems else "visible harness exit 0, screenshots/content oracle and facts present"
+        result = {"status": status, "detail": detail, "facts": facts,
+                  "process_scan": process_scan, "evidence_anchor": _artifact_anchor(suite_path, context["repo_root"]),
+                  "duration_s": round(sum(phase["duration_s"] for phase in phases), 3)}
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
+    context["runner_cache"][cache_key] = result
+    return result
+
+
+def _visible_fact_status(fact: str, suite: dict) -> tuple[str, str]:
+    if suite["status"] != "passed":
+        return suite["status"], suite["detail"]
+    facts = suite.get("facts") or {}
+    if not facts:
+        return "failed", "visible facts missing"
+    def rows_for(language: str) -> dict:
+        return (facts.get(language) or {}).get("task_rows") or {}
+    if fact == "task_rows":
+        missing = [language for language in facts
+                   if not (rows_for(language).get("script", {}).get("row_visible")
+                           and rows_for(language).get("environment", {}).get("row_visible"))]
+        return ("passed", "script and environment rows visible") if not missing else ("failed", f"task rows missing for {missing}")
+    if fact == "task_parameters":
+        bad = []
+        for language, payload in facts.items():
+            script = (payload.get("task_rows") or {}).get("script") or {}
+            for key in ("detail_contains_input", "detail_contains_output", "detail_contains_profile"):
+                if not script.get(key):
+                    bad.append(f"{language}:{key}")
+        return ("passed", "detail projection contains input/output/profile parameters") if not bad else ("failed", "missing " + ", ".join(bad))
+    if fact == "task_progress":
+        bad = []
+        for language, payload in facts.items():
+            script = (payload.get("task_rows") or {}).get("script") or {}
+            if script.get("progress_text") != "100%" or float(script.get("max_progress") or 0) < 0.99:
+                bad.append(language)
+        return ("passed", "terminal row progress is 100% after observed updates") if not bad else ("failed", f"bad progress for {bad}")
+    if fact == "asset_notification":
+        bad = []
+        for language, payload in facts.items():
+            notification = payload.get("asset_notification") or {}
+            if not (notification.get("asset_added_seen") and notification.get("show_result_button_seen")
+                    and notification.get("asset_id_matches")):
+                bad.append(language)
+        return ("passed", "assetAdded and result-card notification path observed") if not bad else ("failed", f"asset notification missing for {bad}")
+    if fact == "process_tree":
+        scan = suite.get("process_scan") or {}
+        if not scan.get("supported"):
+            return "not-executed", "process-tree oracle is implemented for Linux /proc only"
+        if scan.get("main_mjs_seen") and scan.get("forbidden_mcp_count") == 0 and scan.get("orphan_count") == 0:
+            return "passed", "owned main.mjs seen; no --mcp child and no post-exit orphan"
+        return "failed", json.dumps(scan, ensure_ascii=False)
+    if fact == "language_startup":
+        missing = [language for language in ("en", "zh_CN") if language not in facts]
+        invalid = [language for language, payload in facts.items()
+                   if not ((payload.get("bilingual") or {}).get("task_titles_valid")
+                           and (payload.get("bilingual") or {}).get("error_dialog_valid"))]
+        if not missing and not invalid:
+            return "passed", "English and Chinese task/error surfaces validated"
+        return "failed", f"missing={missing} invalid={invalid}"
+    return "failed", f"unknown visible fact {fact}"
+
+
+def _execute_visible_fact(runner: dict, context: dict, check_id: str) -> dict:
+    suite = _run_visible_suite(context)
+    status, detail = _visible_fact_status(runner["fact"], suite)
+    return {"status": status, "detail": detail, "duration_s": suite.get("duration_s"),
+            "evidence_anchor": suite.get("evidence_anchor", "visible suite")}
+
+
+def _execute_runner(runner: dict, context: dict, check_id: str) -> dict:
+    if runner["kind"] == "compound":
+        parts = [_execute_runner(part, context, f"{check_id}-{index}") for index, part in enumerate(runner["runners"], 1)]
+        if any(part["status"] == "failed" for part in parts):
+            status = "failed"
+        elif all(part["status"] == "not-executed" for part in parts):
+            status = "not-executed"
+        elif all(part["status"] == "passed" for part in parts):
+            status = "passed"
+        else:
+            status = "not-executed"
+        return {"status": status,
+                "detail": " | ".join(part.get("detail", "") for part in parts),
+                "duration_s": round(sum(part.get("duration_s") or 0 for part in parts), 3),
+                "evidence_anchor": "; ".join(part.get("evidence_anchor", "") for part in parts)}
+    cache_key = json.dumps(runner, sort_keys=True, ensure_ascii=False)
+    if runner["kind"] == "visible-fact":
+        cache_key = "visible-fact:" + runner["fact"] + ":" + ",".join(context["visible_languages"])
+    if cache_key in context["runner_cache"]:
+        return context["runner_cache"][cache_key]
+    if runner["kind"] == "node-test":
+        result = _execute_node_test(runner, context, check_id)
+    elif runner["kind"] == "cpp-test":
+        result = _execute_cpp_test(runner, context, check_id)
+    elif runner["kind"] == "visible-fact":
+        result = _execute_visible_fact(runner, context, check_id)
+    else:
+        result = {"status": "not-executed", "detail": f"unknown runner kind {runner['kind']}",
+                  "evidence_anchor": "row runner registry"}
+    context["runner_cache"][cache_key] = result
+    return result
+
+
+def _runner_uses_binary(runner: dict, binary: str) -> bool:
+    if runner.get("kind") == "cpp-test":
+        return runner.get("binary") == binary
+    if runner.get("kind") == "compound":
+        return any(_runner_uses_binary(part, binary) for part in runner.get("runners", []))
+    return False
+
+
+def run_acceptance_row(row_id: str, args: argparse.Namespace, repo_root: Path) -> tuple[dict, int]:
+    """Execute every defined subitem check for one partial matrix row."""
+    _ensure_redactions()
+    definitions = partial_row_check_definitions()
+    if row_id not in definitions:
+        raise ValueError(f"unknown acceptance row {row_id}")
+    managed_root = args.managed_root or (repo_root / "build-managed")
+    host = probe_host(repo_root, managed_root, args.build_dir)
+    artifact_dir = repo_root / ROW_REPORT_DIR_REL
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    context = {"repo_root": repo_root, "managed_root": managed_root, "host": host,
+               "artifact_dir": artifact_dir, "row": row_id, "runner_cache": {},
+               "visible_languages": ["en", "zh_CN"] if row_id == "regression" else ["en"]}
+    checks = []
+    setup = []
+    started = time.monotonic()
+    if any(_runner_uses_binary(definition["runner"], "test_python_agent_mvp")
+           for definition in definitions[row_id]):
+        # The managed-Python cancel oracle intentionally requires an already
+        # prepared environment ("Run the environment preparation E2E first").
+        # Run that product arrange once per row instead of relying on another
+        # row or a human having prepared build-managed/managed-env beforehand.
+        setup.append(_execute_cpp_test(
+            {"kind": "cpp-test", "binary": "test_python_agent_mvp",
+             "test_spec": "Python agent prepares an environment and delivers a verified NDVI change mask",
+             "needs_python_root": True, "timeout_s": 900},
+            context, "managed-environment-arrange"))
+    for definition in definitions[row_id]:
+        result = _execute_runner(definition["runner"], context, definition["id"])
+        check = {"id": definition["id"], "subitem": definition["subitem"], "title": definition["title"],
+                 "status": result["status"], "evidence_level": definition["evidence_level"],
+                 "evidence_anchor": result.get("evidence_anchor") or "row runner",
+                 "detail": result.get("detail", ""), "negative": definition["negative"],
+                 "input_fingerprint": _check_input_fingerprint(definition, host, managed_root)}
+        if result.get("exit_code") is not None:
+            check["exit_code"] = result["exit_code"]
+        if result.get("duration_s") is not None:
+            check["duration_s"] = result["duration_s"]
+        checks.append(check)
+    passed = sum(1 for check in checks if check["status"] == "passed")
+    failed = sum(1 for check in checks if check["status"] == "failed")
+    not_executed = sum(1 for check in checks if check["status"] == "not-executed")
+    if failed:
+        status = "failed"
+    elif passed == len(checks):
+        status = "passed"
+    elif passed:
+        status = "partial"
+    else:
+        status = "not-executed"
+    report = {"schema": ROW_REPORT_SCHEMA, "row": row_id, "status": status,
+              "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+              "duration_s": round(time.monotonic() - started, 3),
+              "summary": {"total": len(checks), "passed": passed, "failed": failed,
+                          "not_executed": not_executed},
+              "setup": setup,
+              "checks": checks}
+    report_path = artifact_dir / f"{row_id}.json"
+    report["report_anchor"] = _artifact_anchor(report_path, repo_root)
+    _write_artifact(report_path, json.dumps(report, indent=2, ensure_ascii=False) + "\n", repo_root)
+
+    results_path = repo_root / ROW_RESULTS_REL
+    existing = {}
+    if results_path.is_file():
+        try:
+            payload = json.loads(results_path.read_text(encoding="utf-8"))
+            if payload.get("schema") == ROW_RESULTS_SCHEMA:
+                existing = payload.get("rows") or {}
+        except (json.JSONDecodeError, OSError):
+            existing = {}
+    existing[row_id] = {"status": status, "report_anchor": report["report_anchor"],
+                        "generated_utc": report["generated_utc"], "checks": checks}
+    merged = {"schema": ROW_RESULTS_SCHEMA,
+              "generated_utc": report["generated_utc"], "rows": existing}
+    _write_artifact(results_path, json.dumps(merged, indent=2, ensure_ascii=False) + "\n", repo_root)
+    if failed:
+        return report, EXIT_TEST_FAILED
+    if not passed:
+        return report, EXIT_NOT_EXECUTED
+    return report, EXIT_OK
+
+
+
+def _runner_node_files(runner: dict) -> list[str]:
+    if runner["kind"] == "node-test":
+        return list(runner["files"])
+    if runner["kind"] == "compound":
+        files: list[str] = []
+        for part in runner["runners"]:
+            files.extend(_runner_node_files(part))
+        return files
+    return []
+
+
+def _replace_exact(path: Path, old: str, new: str, *, count: int = 1) -> None:
+    text = path.read_text(encoding="utf-8")
+    occurrences = text.count(old)
+    if occurrences < count:
+        raise RuntimeError(f"mutation anchor not found in {path.name}")
+    path.write_text(text.replace(old, new, count), encoding="utf-8")
+
+
+def _copy_negative_tree(files: list[str], repo_root: Path, destination: Path) -> Path:
+    """Copy the minimum runnable negative-experiment tree; originals stay untouched."""
+    root = destination / "tree"
+    if any(file.startswith("pi/product-runtime/") for file in files):
+        shutil.copytree(repo_root / "pi/product-runtime", root / "pi/product-runtime")
+    if any(file.startswith("pi/test/") for file in files):
+        (root / "pi").mkdir(parents=True, exist_ok=True)
+        shutil.copytree(repo_root / "pi/test", root / "pi/test")
+        for name in ("mcp_bridge.ts", "exp-rs-spatial.ts"):
+            shutil.copy2(repo_root / "pi" / name, root / "pi" / name)
+        snapshot = repo_root / "tests/surface_diff_snapshot.json"
+        if snapshot.is_file():
+            (root / "tests").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(snapshot, root / "tests/surface_diff_snapshot.json")
+    return root
+
+
+def _apply_copy_mutation(root: Path, mutation: str) -> str:
+    """Apply one hostile production/test-harness mutation inside the copied tree."""
+    if mutation == "auth-context-no-injected-resolvers":
+        target = root / "pi/product-runtime/test/auth-context-fixture.mjs"
+        _replace_exact(target,
+                       "  authContext: {\n"
+                       "    async env() { envQueries += 1; return undefined; },\n"
+                       "    async fileExists() { fileQueries += 1; return false; },\n"
+                       "  },\n", "")
+        return "removed injected AuthContext resolvers from the copied auth fixture"
+    if mutation == "controlled-default-resource-loader":
+        target = root / "pi/product-runtime/controlled-session.mjs"
+        _replace_exact(target,
+                       "    resourceLoader: emptyResources(sdk.createExtensionRuntime, systemPrompt),\n", "")
+        return "removed the empty product resource loader from the copied controlled session"
+    if mutation == "controlled-endpoint-validation-removed":
+        target = root / "pi/product-runtime/controlled-session.mjs"
+        _replace_exact(target,
+                       '  if (endpoint.protocol === "http:" && hostname !== "localhost"\n',
+                       '  if (false && endpoint.protocol === "http:" && hostname !== "localhost"\n')
+        return "disabled the plaintext non-loopback endpoint refusal in the copied controlled session"
+    if mutation == "controlled-excluded-tools-removed":
+        target = root / "pi/product-runtime/controlled-session.mjs"
+        _replace_exact(target, '    noTools: "all",\n', "")
+        _replace_exact(target, '    tools: customTools.map((tool) => tool.name),\n', "")
+        _replace_exact(target, '    excludeTools: [...EXCLUDED_TOOLS],\n', "")
+        return "removed the controlled built-in tool denylist/allowlist from the copied controlled session"
+    if mutation == "bridge-wait-abort-check-removed":
+        target = root / "pi/exp-rs-spatial.ts"
+        _replace_exact(target,
+                       'if (signal?.aborted) throw new Error("Aborted while waiting for execution");',
+                       'if (false) throw new Error("Aborted while waiting for execution");')
+        _replace_exact(target,
+                       'if (signal?.aborted)\n                throw new Error("Aborted while waiting for execution");',
+                       'if (false)\n                throw new Error("Aborted while waiting for execution");')
+        return "disabled both wait-loop caller-abort checks in the copied extension shell"
+    if mutation == "bridge-timeout-cancel-removed":
+        target = root / "pi/mcp_bridge.ts"
+        _replace_exact(target,
+                       '        this.notify("notifications/cancelled", { requestId: id });\n        cleanup();\n        reject(\n          bridgeFailure(\n            `MCP request timed out: ${method}`,',
+                       '        cleanup();\n        reject(\n          bridgeFailure(\n            `MCP request timed out: ${method}`,')
+        return "removed the timeout-path server-side cancellation notification from the copied bridge"
+    if mutation == "bridge-surface-or-drift-mutation":
+        target = root / "tests/surface_diff_snapshot.json"
+        payload = json.loads(target.read_text(encoding="utf-8"))
+        if not payload.get("tools"):
+            raise RuntimeError("surface snapshot mutation found no tools")
+        original = payload["tools"][0].get("family")
+        payload["tools"][0]["family"] = "negative-mutated-family"
+        target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        return f"renamed the first copied surface family {original!r} so the bridged-family oracle must fail"
+    raise RuntimeError(f"no copy-mutation recipe registered for {mutation}")
+
+
+
+def run_visible_fact_negative_experiment(row_id: str, check_id: str, repo_root: Path) -> dict:
+    """Mutate a copy of the stored visible-facts oracle and require failure."""
+    definitions = partial_row_check_definitions()
+    definition = next((item for item in definitions.get(row_id, []) if item["id"] == check_id), None)
+    if definition is None or definition["negative"]["kind"] != "oracle-mutation":
+        raise ValueError(f"unknown oracle-mutation check {row_id}/{check_id}")
+    artifact_root = repo_root / ROW_REPORT_DIR_REL / f"visible-suite-{row_id}"
+    facts = {}
+    for path in sorted(artifact_root.glob("visible-facts-*.json")):
+        language = path.stem.removeprefix("visible-facts-")
+        facts[language] = json.loads(path.read_text(encoding="utf-8"))
+    suite_path = artifact_root / "suite-result.json"
+    scan = {}
+    if suite_path.is_file():
+        scan = (json.loads(suite_path.read_text(encoding="utf-8")).get("process_scan") or {}).copy()
+    if not facts:
+        raise RuntimeError("no visible-facts oracle is stored; run the row first")
+    mutation = definition["negative"]["mutation"]
+    note = ""
+    if mutation == "visible-facts-drop-taskrow":
+        first = next(iter(facts))
+        facts[first]["task_rows"]["script"]["row_visible"] = False
+        note = f"marked the {first} script row invisible in the copied facts"
+    elif mutation == "visible-facts-blank-detail":
+        first = next(iter(facts))
+        facts[first]["task_rows"]["script"]["detail_contains_input"] = False
+        note = f"blanked the {first} input-parameter detail fact"
+    elif mutation == "visible-facts-zero-progress":
+        first = next(iter(facts))
+        facts[first]["task_rows"]["script"]["progress_text"] = "0%"
+        facts[first]["task_rows"]["script"]["max_progress"] = 0.0
+        note = f"rewrote the {first} terminal progress fact to zero"
+    elif mutation == "visible-facts-clear-asset-added":
+        first = next(iter(facts))
+        facts[first]["asset_notification"]["asset_added_seen"] = False
+        facts[first]["asset_notification"]["asset_id_matches"] = False
+        note = f"cleared the {first} assetAdded fact"
+    elif mutation == "visible-process-inject-mcp":
+        scan["forbidden_mcp_count"] = 1
+        scan["main_mjs_seen"] = True
+        scan["orphan_count"] = 0
+        note = "injected a forbidden --mcp process count into the copied process scan"
+    elif mutation == "visible-facts-drop-language":
+        facts.pop("zh_CN", None)
+        note = "removed zh_CN from the copied bilingual facts"
+    else:
+        raise ValueError(f"no visible oracle mutation recipe for {mutation}")
+    fact = definition["runner"]["fact"]
+    status, detail = _visible_fact_status(fact, {"status": "passed", "facts": facts,
+                                                  "process_scan": scan, "detail": "mutated copy"})
+    sensitive = status == "failed"
+    record = {"schema": "sicnu.pi-negative-experiment/1", "row": row_id, "check": check_id,
+              "mutation": mutation, "mutation_note": note,
+              "expected": "mutated facts copy fails the Python oracle",
+              "observed_status": status, "observed_detail": detail, "sensitive": sensitive,
+              "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    artifact_dir = repo_root / "build-logs/pi-acceptance/negative"
+    record_path = artifact_dir / f"{row_id}-{check_id}-{mutation}.json"
+    record["record_anchor"] = _artifact_anchor(record_path, repo_root)
+    _write_artifact(record_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", repo_root)
+    return record
+
+
+def run_harness_negative_experiment(row_id: str, check_id: str, repo_root: Path,
+                                    managed_root: Path | None = None, build_dir: Path | None = None) -> dict:
+    """Prove a native row check cannot pass on empty evidence.
+
+    The product negative inputs are embedded in the Catch2 harnesses themselves
+    (stale approvals, hostile paths, cancellation races). Mutating production
+    code merely to re-prove those historical oracles would be outside this
+    track's write scope. The mutation here therefore attacks the evidence path:
+    the same compiled binary is invoked with a non-matching filter. A vacuous
+    runner that trusted the process exit code would pass it; the acceptance
+    parser must reject the run because no executed-assertion evidence exists.
+    """
+    definitions = partial_row_check_definitions()
+    definition = next((item for item in definitions.get(row_id, []) if item["id"] == check_id), None)
+    if definition is None:
+        raise ValueError(f"unknown negative-experiment check {row_id}/{check_id}")
+    runner = definition["runner"]
+    parts = runner["runners"] if runner["kind"] == "compound" else [runner]
+    if any(part["kind"] not in ("cpp-test", "node-test") for part in parts):
+        raise ValueError(f"check {check_id} does not use a cpp/node-test harness")
+    managed_root = managed_root or (repo_root / "build-managed")
+    build_dir = build_dir or (repo_root / ".build/linux-dev")
+    host = probe_host(repo_root, managed_root, build_dir)
+    for part in parts:
+        if part["kind"] == "cpp-test" and host["binaries"].get(part["binary"]) is None:
+            raise RuntimeError(f"negative harness requires built binary {part['binary']}")
+    artifact_dir = repo_root / "build-logs/pi-acceptance/negative"
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    context = {"repo_root": repo_root, "managed_root": managed_root, "host": host,
+               "artifact_dir": artifact_dir, "row": f"negative-{row_id}",
+               "runner_cache": {}, "visible_languages": ["en"]}
+    outcomes = []
+    for index, part in enumerate(parts, 1):
+        mutated_runner = dict(part)
+        if part["kind"] == "cpp-test":
+            mutated_runner["test_spec"] = f"zzz-no-such-pi-acceptance-test-{row_id}-{check_id}-{index}"
+            outcomes.append(_execute_cpp_test(mutated_runner, context, f"{check_id}-empty-evidence-{index}"))
+        else:
+            mutated_runner["required_tests"] = [f"zzz no such pi acceptance node test {row_id}/{check_id}/{index}"]
+            outcomes.append(_execute_node_test(mutated_runner, context, f"{check_id}-empty-evidence-{index}"))
+    def rejected_empty(outcome: dict) -> bool:
+        return outcome["status"] != "passed" and (
+            "filter matched no tests" in outcome["detail"]
+            or "no executed-assertion summary" in outcome["detail"]
+            or "required test(s) not observed" in outcome["detail"]
+            or outcome.get("exit_code") not in (None, 0))
+    sensitive = all(rejected_empty(outcome) for outcome in outcomes)
+    detail = " | ".join(outcome["detail"] for outcome in outcomes)
+    anchor = "; ".join(outcome.get("evidence_anchor", "") for outcome in outcomes)
+    record = {"schema": "sicnu.pi-negative-experiment/1", "row": row_id, "check": check_id,
+              "mutation": f"{definition['negative']['mutation']}-empty-evidence-filter",
+              "mutation_note": "invoked the same compiled harness with a non-matching test filter, producing no assertion evidence",
+              "expected": "the evidence parser rejects the empty run instead of passing it",
+              "observed_status": "failed" if sensitive else "passed",
+              "observed_detail": detail, "sensitive": bool(sensitive),
+              "evidence_anchor": anchor,
+              "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    record_path = artifact_dir / f"{row_id}-{check_id}-{definition['negative']['mutation']}-empty-evidence.json"
+    record["record_anchor"] = _artifact_anchor(record_path, repo_root)
+    _write_artifact(record_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", repo_root)
+    return record
+
+
+def run_copy_negative_experiment(row_id: str, check_id: str, repo_root: Path,
+                                 managed_root: Path | None = None, build_dir: Path | None = None) -> dict:
+    """Run a copy-mutated Node check and require the copied check to fail.
+
+    The mutation never touches repository sources. A green mutant means the
+    acceptance check is insensitive and must not be trusted; a red mutant is
+    the negative evidence required for the matrix row.
+    """
+    definitions = partial_row_check_definitions()
+    definition = next((item for item in definitions.get(row_id, []) if item["id"] == check_id), None)
+    if definition is None:
+        raise ValueError(f"unknown check {row_id}/{check_id}")
+    negative = definition["negative"]
+    if negative["kind"] != "copy-mutate-node":
+        raise ValueError(f"check {check_id} does not use copy-mutate-node")
+    files = _runner_node_files(definition["runner"])
+    if not files:
+        raise ValueError(f"check {check_id} has no Node runner files")
+    managed_root = managed_root or (repo_root / "build-managed")
+    build_dir = build_dir or (repo_root / ".build/linux-dev")
+    workspace = Path(tempfile.mkdtemp(prefix="pi-negative-copy-"))
+    artifact_dir = repo_root / "build-logs/pi-acceptance/negative"
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        mutated_root = _copy_negative_tree(files, repo_root, workspace)
+        mutation_note = _apply_copy_mutation(mutated_root, negative["mutation"])
+        host = probe_host(repo_root, managed_root, build_dir)
+        context = {"repo_root": repo_root, "managed_root": managed_root, "host": host,
+                   "artifact_dir": artifact_dir, "row": f"negative-{row_id}", "runner_cache": {},
+                   "visible_languages": ["en"]}
+        def mutate_runner(runner: dict) -> dict:
+            if runner["kind"] == "node-test":
+                copy = dict(runner)
+                copy["files"] = [str(mutated_root / file) for file in runner["files"]]
+                return copy
+            if runner["kind"] == "compound":
+                copy = dict(runner)
+                copy["runners"] = [mutate_runner(part) for part in runner["runners"]]
+                return copy
+            return runner
+        result = _execute_runner(mutate_runner(definition["runner"]), context,
+                                 f"{row_id}-{check_id}-{negative['mutation']}")
+        sensitive = result["status"] == "failed"
+        record = {"schema": "sicnu.pi-negative-experiment/1", "row": row_id, "check": check_id,
+                  "mutation": negative["mutation"], "mutation_note": mutation_note,
+                  "expected": "mutated copy fails the acceptance check",
+                  "observed_status": result["status"], "observed_detail": result.get("detail", ""),
+                  "sensitive": sensitive, "evidence_anchor": result.get("evidence_anchor"),
+                  "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        record_path = artifact_dir / f"{row_id}-{check_id}-{negative['mutation']}.json"
+        record["record_anchor"] = _artifact_anchor(record_path, repo_root)
+        _write_artifact(record_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", repo_root)
+        return record
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _runner_binaries(runner: dict) -> list[str]:
+    if runner.get("kind") == "cpp-test":
+        return [runner["binary"]]
+    if runner.get("kind") == "visible-fact":
+        return ["visible_rows"]
+    if runner.get("kind") == "compound":
+        binaries: list[str] = []
+        for part in runner.get("runners", []):
+            binaries.extend(_runner_binaries(part))
+        return binaries
+    return []
+
+
+def _stat_token(path: Path) -> dict:
+    try:
+        stat = path.stat()
+    except OSError:
+        return {"path": str(path), "missing": True}
+    return {"path": str(path), "missing": False, "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns}
+
+
+def _check_input_fingerprint(definition: dict, host: dict, managed_root: Path) -> str:
+    """Fingerprint the inputs whose change invalidates a stored row result.
+
+    This is not a security boundary against a hostile editor (someone who can
+    edit evidence can edit the fingerprint too). It is the cheaper accidental-
+    staleness oracle: driver/test/script edits, binary relinks and stage
+    receipt changes all retire previously stored checks instead of letting
+    them promote the current matrix by inheritance.
+    """
+    runner = definition["runner"]
+    material = {"driver": _sha256_file(Path(__file__).resolve()),
+                "node_files": {}, "bridge_sources": {}, "binaries": {}, "receipts": {}}
+    node_files = sorted(set(_runner_node_files(runner)))
+    for file_name in node_files:
+        path = Path(file_name)
+        if not path.is_absolute():
+            path = Path(__file__).resolve().parents[1] / path
+        try:
+            material["node_files"][file_name] = _sha256_file(path)
+        except OSError:
+            material["node_files"][file_name] = "missing"
+    if any(file_name.startswith("pi/test/") for file_name in node_files):
+        for file_name in ("pi/mcp_bridge.ts", "pi/exp-rs-spatial.ts"):
+            path = Path(__file__).resolve().parents[1] / file_name
+            try:
+                material["bridge_sources"][file_name] = _sha256_file(path)
+            except OSError:
+                material["bridge_sources"][file_name] = "missing"
+    for binary in sorted(set(_runner_binaries(runner))):
+        path = host.get("binaries", {}).get(binary)
+        material["binaries"][binary] = _stat_token(Path(path)) if path else {"missing": True}
+    stages = host.get("stages") or {}
+    for key in ("sdk_receipt", "product_receipt"):
+        path = stages.get(key)
+        if path:
+            try:
+                material["receipts"][key] = _sha256_file(Path(path))
+            except OSError:
+                material["receipts"][key] = "missing"
+    python_receipt = managed_root / "python-runtime/share/sicnu-geo-rs/python-runtime.json"
+    if python_receipt.is_file():
+        try:
+            material["receipts"]["python_runtime"] = _sha256_file(python_receipt)
+        except OSError:
+            material["receipts"]["python_runtime"] = "missing"
+    canonical = json.dumps(material, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _stored_row_results(repo_root: Path) -> dict:
+    path = repo_root / ROW_RESULTS_REL
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if payload.get("schema") != ROW_RESULTS_SCHEMA:
+        return {}
+    return payload.get("rows") or {}
+
+
+def attach_check_results(rows: list, repo_root: Path, host: dict, managed_root: Path) -> None:
+    """Merge fresh row-check outcomes into the additive checks[] matrix field."""
+    definitions = partial_row_check_definitions()
+    stored = _stored_row_results(repo_root)
+    for row in rows:
+        row_id = row["row"]
+        if row_id not in definitions:
+            continue
+        stored_row = stored.get(row_id) or {}
+        stored_checks = {check.get("id"): check for check in stored_row.get("checks", [])}
+        checks = []
+        for definition in definitions[row_id]:
+            outcome = stored_checks.get(definition["id"])
+            current_fingerprint = _check_input_fingerprint(definition, host, managed_root)
+            if outcome and outcome.get("input_fingerprint") == current_fingerprint:
+                check = {"id": definition["id"], "subitem": definition["subitem"],
+                         "title": definition["title"], "status": outcome["status"],
+                         "evidence_level": definition["evidence_level"],
+                         "evidence_anchor": outcome.get("evidence_anchor") or stored_row.get("report_anchor"),
+                         "detail": outcome.get("detail", ""),
+                         "negative": definition["negative"]}
+            elif outcome:
+                check = {"id": definition["id"], "subitem": definition["subitem"],
+                         "title": definition["title"], "status": "not-executed",
+                         "evidence_level": definition["evidence_level"],
+                         "evidence_anchor": outcome.get("evidence_anchor") or stored_row.get("report_anchor"),
+                         "detail": "stored row evidence is stale because a driver/test/binary/stage input changed; rerun the row",
+                         "negative": definition["negative"]}
+            else:
+                check = {"id": definition["id"], "subitem": definition["subitem"],
+                         "title": definition["title"], "status": "not-executed",
+                         "evidence_level": definition["evidence_level"],
+                         "evidence_anchor": f"definition only; run `python scripts/pi_p4_acceptance.py --row {row_id}`",
+                         "detail": "no fresh row-check result stored on this host",
+                         "negative": definition["negative"]}
+            checks.append(check)
+        row["checks"] = checks
+        summary = {"total": len(checks),
+                   "passed": sum(1 for check in checks if check["status"] == "passed"),
+                   "failed": sum(1 for check in checks if check["status"] == "failed"),
+                   "not_executed": sum(1 for check in checks if check["status"] == "not-executed")}
+        row["check_summary"] = summary
+        if summary["total"] and summary["passed"] == summary["total"]:
+            row["verdict"] = "passed"
+            row["evidence_anchor"] = stored_row.get("report_anchor", row["evidence_anchor"])
+        elif summary["passed"] or summary["failed"]:
+            row["verdict"] = "partial"
+            if stored_row.get("report_anchor"):
+                row["evidence_anchor"] = stored_row["report_anchor"]
+
 def preflight_rows(host: dict) -> list:
     """Row table: recorded verdict + live prerequisites for this host.
 
@@ -659,22 +2086,28 @@ def preflight_rows(host: dict) -> list:
     tools = host["tools"]
     binaries = host["binaries"]
     stage_ready = bool(stages)
-    missing_prefix = [] if host["prefix_env_valid"] else [
+    missing_prefix = [] if host["pi_prefix_effective_valid"] else [
         {"kind": "env", "name": _TEST_ENV_NAMES["prefix"],
          "remedy": "export it at the merged PiRuntime+PiProduct install prefix "
                    "(assemble from stages like pi_p4_acceptance.py --local-service does, then verify with "
                    "prepare_pi_product.py --verify-install)"}]
-    missing_python_root = [] if host["python_root_env_valid"] else [
+    missing_python_root = [] if host["python_root_effective_valid"] else [
         {"kind": "env", "name": _TEST_ENV_NAMES["python_root"],
          "remedy": f"export it at the prepared managed-env root, or {_stage_remedy()}"}]
 
     def credential_missing() -> list:
+        acquisition = {
+            "key": "create/copy the API key in your model provider console",
+            "endpoint": "copy that provider's OpenAI-compatible base URL",
+            "model": "choose the provider model identifier approved for this acceptance",
+        }
         items = []
         for role in _CREDENTIAL_ENV_ORDER:
             if not host["env"][role]:
                 items.append({"kind": "env", "name": _CREDENTIAL_ROLE_LABELS[role],
                               "semantics": "presence-only; the value is read from the environment at run time and never recorded",
-                              "remedy": f"export the '{role}' acceptance variable (exact name: {_ENV_NAME_REGISTRY}['{role}'])"})
+                              "remedy": f"{acquisition[role]}, then export the '{role}' acceptance variable "
+                                        f"(exact name: {_ENV_NAME_REGISTRY}['{role}'])"})
         return items
 
     real_missing = credential_missing()
@@ -722,7 +2155,7 @@ def preflight_rows(host: dict) -> list:
             "row": "cancel_fault", "title": "取消/故障", "parent": None,
             "verdict": "partial", "evidence_level": "本机实跑（C++ 回归级）",
             "evidence_anchor": "build-logs/ctest-gate4-cpp.log",
-            "missing": [] if binaries["native_conversation"] is not None else
+            "missing": [] if binaries["test_native_conversation_runtime"] is not None else
             [{"kind": "binary", "name": "test_native_conversation_runtime", "remedy": _build_remedy("test_native_conversation_runtime")}],
         }
         visible_missing = gui_missing + (
@@ -781,6 +2214,7 @@ def run_preflight(args: argparse.Namespace, repo_root: Path) -> int:
     managed_root = args.managed_root or (repo_root / "build-managed")
     host = probe_host(repo_root, managed_root, args.build_dir)
     rows = preflight_rows(host)
+    attach_check_results(rows, repo_root, host, managed_root)
     for row in rows:
         row["host_runnable"] = not row["missing"]
     for row in rows:
@@ -899,6 +2333,12 @@ def main_with_argv(argv: list) -> int:
                         help="list, per acceptance-matrix row, the missing prerequisites "
                              "(variable roles / tools / stages / binaries) with concrete remedies; "
                              "always exits 0 and never runs the acceptance itself")
+    parser.add_argument("--row", choices=tuple(partial_row_check_definitions()), default=None,
+                        help="execute the executable subitem checks for one partial matrix row "
+                             "and merge the results into the row-check cache used by --preflight")
+    parser.add_argument("--negative", metavar="ROW:CHECK", default=None,
+                        help="run the registered negative experiment for one row check; "
+                             "exit 0 only when the mutation is detected")
     parser.add_argument("--json", action="store_true",
                         help="with --preflight: also write the matrix JSON (sicnu.pi-acceptance/1) "
                              "to --matrix-out (default build-logs/pi-acceptance/matrix.json)")
@@ -915,6 +2355,48 @@ def main_with_argv(argv: list) -> int:
         "--evidence-dir", type=Path, default=None,
         help="artifact directory (default: build-logs/pi-p4-real under --build-dir parent)")
     args = parser.parse_args(argv)
+
+    if args.negative:
+        if args.preflight or args.row or args.local_service or args.language is not None or args.real:
+            parser.error("--negative does not combine with --preflight/--row/--local-service/--language/--real")
+        repo_root = Path(__file__).resolve().parents[1]
+        try:
+            row_id, check_id = args.negative.split(":", 1)
+        except ValueError:
+            parser.error("--negative expects ROW:CHECK")
+        definitions = partial_row_check_definitions()
+        definition = next((item for item in definitions.get(row_id, []) if item["id"] == check_id), None)
+        if definition is None:
+            parser.error(f"unknown negative experiment {args.negative}")
+        kind = definition["negative"]["kind"]
+        if kind == "oracle-mutation":
+            record = run_visible_fact_negative_experiment(row_id, check_id, repo_root)
+        elif kind == "copy-mutate-node":
+            record = run_copy_negative_experiment(row_id, check_id, repo_root,
+                                                  args.managed_root, args.build_dir)
+        else:
+            record = run_harness_negative_experiment(row_id, check_id, repo_root,
+                                                     args.managed_root, args.build_dir)
+        print(f"negative experiment {args.negative}: "
+              f"{'sensitive' if record['sensitive'] else 'INSENSITIVE'} "
+              f"({record['observed_status']}; record: {record.get('record_anchor')})")
+        return 0 if record["sensitive"] else 1
+
+    if args.row:
+        if args.preflight or args.local_service or args.language is not None or args.real:
+            parser.error("--row does not combine with --preflight/--local-service/--language/--real")
+        repo_root = Path(__file__).resolve().parents[1]
+        report, code = run_acceptance_row(args.row, args, repo_root)
+        summary = report.get("summary") or {"total": len(report.get("checks", [])), "passed": 0,
+                                            "failed": 0, "not_executed": 0}
+        print(f"P4 acceptance row {args.row}: {report['status']} "
+              f"({summary['passed']}/{summary['total']} passed, {summary['failed']} failed, "
+              f"{summary['not_executed']} not-executed; report: {report.get('report_anchor')})")
+        if args.json:
+            matrix_code = run_preflight(args, repo_root)
+            if matrix_code != 0 and code == 0:
+                code = matrix_code
+        return code
 
     if args.preflight:
         if args.local_service or args.language is not None or args.real:

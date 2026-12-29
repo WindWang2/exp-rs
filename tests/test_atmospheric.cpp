@@ -815,6 +815,32 @@ TEST_CASE("quac maps a ±Inf sample to NaN on the output band [r18a][r1]",
     REQUIRE(std::isfinite(o1[5]));
 }
 
+TEST_CASE("quac flat band keeps NoData pixels as NaN instead of writing 0 (EN-01-F07)",
+          "[atm][quac]")
+{
+    // Band 2 is constant (flat): its range <= 0 so the whole band used to be
+    // filled with 0.0f — including the NaN NoData pixel, which then read as
+    // valid zero reflectance against the NaN NoData contract of the other
+    // bands and the streaming writer.
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    std::vector<float> b1 = { 0.10f, 0.50f, 0.30f, 0.20f, 0.40f, 0.60f };
+    std::vector<float> b2(6, 0.25f);
+    b2[1] = nan;
+    std::vector<float> o1(6, -12345.0f), o2(6, -12345.0f);
+    const float *in[2] = { b1.data(), b2.data() };
+    float *out[2] = { o1.data(), o2.data() };
+    QString err;
+    REQUIRE(AtmosphericCorrection::quac(in, out, 2, 6, &err));
+    CHECK(err.isEmpty());
+    REQUIRE(std::isnan(o2[1])); // NoData pixel stays NaN on the flat band
+    for (size_t i = 0; i < 6; ++i) {
+        if (i == 1)
+            continue;
+        REQUIRE(std::isfinite(o2[i]));
+        REQUIRE(o2[i] >= 0.0f);
+    }
+}
+
 // ===========================================================================
 // r21-A / AG1-1 — DOS2 with a non-physical airmass must refuse instead of
 // publishing an all-NaN raster as a successful surface-reflectance product

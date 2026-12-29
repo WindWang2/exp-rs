@@ -206,6 +206,13 @@ TEST_CASE("processMnfFile ordering is invariant under a global unit rescale (WP0
 
     GDALDatasetH dsA = reopenReadOnly(outA);
     GDALDatasetH dsB = reopenReadOnly(outB);
+    // X-EN-01-F05 (residual range, old :204-224): the same contract as the
+    // src guard above — a failing REQUIRE inside the loop must not leak
+    // these two handles either.
+    const auto dsGuard = qScopeGuard( [&] {
+        if ( dsA ) GDALClose(dsA);
+        if ( dsB ) GDALClose(dsB);
+    } );
     std::vector<float> pa(16), pb(16);
     for (int comp = 1; comp <= 2; ++comp)
     {
@@ -223,8 +230,6 @@ TEST_CASE("processMnfFile ordering is invariant under a global unit rescale (WP0
                          WithinAbs(static_cast<double>(pa[i]), 1e-2 * scale));
         }
     }
-    GDALClose(dsA);
-    GDALClose(dsB);
 }
 
 // ── WP04: MAD uninformative states ──────────────────────────────────────────

@@ -139,7 +139,10 @@ OutputPreviewWidget::OutputPreviewWidget( QWidget *parent )
 
     m_imageLabel = new QLabel( this );
     m_imageLabel->setObjectName( QStringLiteral( "outputsPreviewImage" ) );
-    m_imageLabel->setMinimumSize( 160, 120 );
+    // #2945: no hard pixel minimum — the centered pixmap is clipped when the
+    // pane is smaller, so narrow docks / splitter panes can always shrink the
+    // preview instead of being wedged open at 160x120.
+    m_imageLabel->setSizePolicy( QSizePolicy::Ignored, QSizePolicy::Ignored );
     m_imageLabel->setAlignment( Qt::AlignCenter );
     m_imageLabel->setScaledContents( false );
     layout->addWidget( m_imageLabel, 1 );

@@ -156,10 +156,9 @@ SHA-256 清单与 250 MB 体积上限。离线运行时以 `--offline` / `SICNU_
 ### With Tests
 
 ```bash
-mkdir build-tests && cd build-tests
-cmake .. -DENABLE_TESTS=ON
-make -j$(nproc)
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=/usr/lib ctest --output-on-failure
+cmake --preset linux-dev        # ENABLE_TESTS=ON is the preset default
+cmake --build --preset linux-dev
+ctest --preset linux-dev        # preset pins -j1 and QT_QPA_PLATFORM=offscreen
 ```
 
 **1,800+ Catch2 test cases** (see `ctest -N` for the live count) covering core algorithms, GDAL utilities, dialog UI, OBIA pipeline, TaskCenter DAG execution, the processing framework, and the spatial tool / MCP agent surface.
@@ -178,10 +177,9 @@ Manifest: `data/processing/toolbox_manifest.json`. Generic CLI long-tail tools s
 ### With Sanitizers (Debug)
 
 ```bash
-mkdir build-asan && cd build-asan
-cmake .. -DENABLE_TESTS=ON -DENABLE_SANITIZERS=ON -DCMAKE_BUILD_TYPE=Debug
-make -j$(nproc)
-ctest --output-on-failure
+cmake --preset sanitizer-debug   # ENABLE_TESTS=ON + ENABLE_SANITIZERS=ON, Debug
+cmake --build --preset sanitizer-debug
+ctest --preset sanitizer-debug
 ```
 
 ### Install
@@ -203,12 +201,11 @@ selection, and runtime dependency requirements.
 ### With OTB (Vendored Segmentation & Classification)
 
 ```bash
-./scripts/build_with_otb.sh build-otb
+./scripts/build_with_otb.sh .build/otb
 # Or manually:
-mkdir build-otb && cd build-otb
-cmake .. -DENABLE_TESTS=ON -DSICNU_BUILD_OTB=ON -DCMAKE_BUILD_TYPE=Release
-make -j$(nproc)  # First build takes 30-45 minutes
-./scripts/bundle_otb_tools.sh "$(pwd)" "$(pwd)/.."   # stage tools/otb
+cmake -S . -B .build/otb -DENABLE_TESTS=ON -DSICNU_BUILD_OTB=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build .build/otb  # First build takes 30-45 minutes; preset cap is -j2, never -j$(nproc)
+./scripts/bundle_otb_tools.sh "$PWD/.build/otb" "$PWD/.."   # stage tools/otb
 ```
 
 ITK is built as static PIC libraries; OTB is built **shared** so composite CLI apps
@@ -217,10 +214,10 @@ ITK is built as static PIC libraries; OTB is built **shared** so composite CLI a
 Point a normal (non-OTB) product build or CLI/tests at the bundle:
 
 ```bash
-export SICNU_OTB_PATH="$PWD/build-otb/tools/otb"
+export SICNU_OTB_PATH="$PWD/.build/otb/tools/otb"
 # optional if not using tools/otb/otbenv.profile:
-export LD_LIBRARY_PATH="$PWD/build-otb/lib:${LD_LIBRARY_PATH}"
-source build-otb/tools/otb/otbenv.profile   # sets OTB_APPLICATION_PATH, PATH, LD_LIBRARY_PATH
+export LD_LIBRARY_PATH="$PWD/.build/otb/lib:${LD_LIBRARY_PATH}"
+source .build/otb/tools/otb/otbenv.profile   # sets OTB_APPLICATION_PATH, PATH, LD_LIBRARY_PATH
 ```
 
 LibSVM / MuParserX are auto-vendored when missing from the system.

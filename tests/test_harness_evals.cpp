@@ -1223,3 +1223,44 @@ TEST_CASE( "Eval: understanding cache and plan binding persist typed context",
     }
     CHECK( bindingFound );
 }
+
+TEST_CASE( "Eval: preflight survives hostile input typing (AG3-01-F13)",
+           "[harness][eval][preflight][regression]" )
+{
+    // Object-typed name/ref/supervised or scene_count previously escaped as
+    // Json::LogicError from asString()/asInt() (the MCP boundary swallows
+    // that into an unclassified error). They must degrade to the bounded
+    // typed reads' defaults and answer as a normal preflight.
+    SpatialToolRegistry::instance().registerBuiltinTools();
+
+    Json::Value hostile( Json::objectValue );
+    hostile["name"] = Json::Value( Json::objectValue );
+    hostile["ref"] = Json::Value( Json::arrayValue );
+    hostile["supervised"] = Json::Value( Json::arrayValue );
+
+    Json::Value input;
+    input["intent"] = "dnbr";
+    Json::Value inputs( Json::arrayValue );
+    inputs.append( hostile );
+    inputs.append( hostile );
+    input["inputs"] = inputs;
+    const SpatialToolResult result = callTool( "harness:preflight", input );
+    REQUIRE( result.success );
+    CHECK( result.output["preflight"].isObject() );
+
+    // The temporal pack reads scene_count with the same hostile typing.
+    Json::Value facts( Json::objectValue );
+    facts["scene_count"] = Json::Value( Json::objectValue );
+    facts["max_gap_days"] = Json::Value( Json::arrayValue );
+    Json::Value temporalEntry( Json::objectValue );
+    temporalEntry["name"] = "series";
+    temporalEntry["temporal_facts"] = facts;
+    Json::Value temporalInput;
+    temporalInput["intent"] = "temporal";
+    Json::Value temporalInputs( Json::arrayValue );
+    temporalInputs.append( temporalEntry );
+    temporalInput["inputs"] = temporalInputs;
+    const SpatialToolResult temporalResult = callTool( "harness:preflight", temporalInput );
+    REQUIRE( temporalResult.success );
+    CHECK( temporalResult.output["preflight"].isObject() );
+}

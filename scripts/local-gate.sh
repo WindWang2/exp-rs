@@ -21,11 +21,14 @@
 #                                         # Operator-explicit choice — every
 #                                         # skipped step prints SKIP; beware
 #                                         # --skip build tests STALE artifacts
+#   scripts/local-gate.sh --strict        # count not-executed steps as
+#                                         # failures (default: they print
+#                                         # not-executed and pass)
 #
 # Exit codes: 0 = all executed checks passed · 1 = at least one check failed ·
 # 2 = usage error. A check whose tool is unavailable on this host prints
 # "not-executed" as its own line and does NOT change the exit code — it is
-# never silently dropped.
+# never silently dropped (--strict flips every not-executed into a failure).
 #
 # Budget: --fast is expected to finish within ~20 minutes on the shared dev
 # host (preset parallelism 2, ctest -j1).
@@ -38,12 +41,13 @@ MODE=""
 TESTS_OVERRIDE=""
 TARGETS_OVERRIDE=""
 SKIP_STEPS=""
+STRICT=0
 FAILED_STEPS=""
 declare -a SUMMARY_ORDER=()
 declare -A SUMMARY_STATE=()
 
 usage() {
-  sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -51,6 +55,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --fast) MODE="fast"; shift ;;
     --full) MODE="full"; shift ;;
+    --strict) STRICT=1; shift ;;
     --tests)
       [ $# -ge 2 ] || usage
       TESTS_OVERRIDE="$2"; shift 2 ;;
@@ -124,7 +129,11 @@ else
       # Consumers of every --fast step: the ctest families' binaries, the CLI
       # binary the python e2e drives and the MCP host the node e2e drives.
       # The GUI app binary feeds no gate step and costs the whole app shell.
-      TARGETS_OVERRIDE="test_run_history_cross_project test_run_record_export cli_history_export_fixture test_run_history_dialog test_run_rerun test_run_record test_run_record_store cli_history_fixture test_theme_selector_parity sicnu_geo_rs_cli surface_mcp_host"
+      # test_cli_history_dispatch must stay in lockstep with DEFAULT_TESTS
+      # below: its `cli_history` regex matches it, and a PRE_TEST discovery
+      # of a never-built binary registers a failing <exe>_NOT_BUILT
+      # placeholder (clean-checkout ctest red, local-gate-green cause #4).
+      TARGETS_OVERRIDE="test_run_history_cross_project test_run_record_export cli_history_export_fixture test_run_history_dialog test_run_rerun test_run_record test_run_record_store cli_history_fixture test_theme_selector_parity sicnu_geo_rs_cli surface_mcp_host test_cli_history_dispatch"
     fi
     BUILD_ARGS=( --target $TARGETS_OVERRIDE )
     note "affected targets: $TARGETS_OVERRIDE"
@@ -171,9 +180,21 @@ elif [ "${SUMMARY_STATE[build]:-}" = "FAIL" ] || [ "${SUMMARY_STATE[configure]:-
 else
   echo "[gate] ctest: QT_QPA_PLATFORM=offscreen ctest --preset $PRESET -j1 -R '$TEST_REGEX'"
   # Empty-selection guard FIRST (GOAL completion gate 4): a selection that
-  # matches zero tests is a mistake, never a pass.
-  MATCHES=$( QT_QPA_PLATFORM=offscreen ctest --preset "$PRESET" -N -R "$TEST_REGEX" 2>/dev/null | grep -c 'Test *#' )
-  if [ "${MATCHES:-0}" -eq 0 ]; then
+  # matches zero tests is a mistake, never a pass. A ctest -N that fails
+  # outright (unconfigured/corrupt build tree) is a DIFFERENT failure and
+  # gets its own diagnosis instead of masquerading as an empty selection
+  # (review #2).
+  CTEST_N_LOG=/tmp/local-gate-$$-ctest-n.log
+  if QT_QPA_PLATFORM=offscreen ctest --preset "$PRESET" -N -R "$TEST_REGEX" > "$CTEST_N_LOG" 2>&1; then
+    MATCHES=$( grep -c 'Test *#' "$CTEST_N_LOG" )
+  else
+    MATCHES=""
+  fi
+  if [ -z "$MATCHES" ]; then
+    fail ctest
+    note "ctest registry unavailable: ctest -N exited non-zero (build tree configured?)"
+    tail -3 "$CTEST_N_LOG" | sed 's/^/[gate]     /'
+  elif [ "$MATCHES" -eq 0 ]; then
     fail ctest
     note "空选择: the -R regex '$TEST_REGEX' matches 0 tests — refusing to pass"
   else
@@ -213,7 +234,7 @@ if skipped node; then
   skip_step node
 elif ! command -v node >/dev/null 2>&1; then
   notexec node
-  note "not-executed: node unavailable on this host"
+  note "not-executed: node unavailable on this host (incl. model-runtime-lifecycle)"
 else
   echo "[gate] node: node --test --test-concurrency=1 pi/test/*.test.mjs"
   NODE_LOG=/tmp/local-gate-$$-node.log
@@ -226,52 +247,39 @@ else
   fi
   note "node suite: $(grep -E '^ℹ (tests|pass|fail|skipped)' "$NODE_LOG" | tr '\n' ' ')"
 
-  # model-runtime-lifecycle has an explicit locked-node_modules prerequisite.
-  # Run it when that prerequisite is demonstrably present; otherwise report
-  # the optional check as not-executed instead of turning every standard host
-  # red for missing environment setup (#2967).
+  # model-runtime-lifecycle pins the Pi SDK lifecycle contract (#11692). A
+  # host without the locked node_modules stage has an unmet PREREQUISITE, not
+  # a regression: the test prints a "# SKIP reason=prerequisite-unmet" marker
+  # and exits 0, reported here as a skip — never a failure and never silent.
+  # A non-zero exit is a real assertion failure and still fails the step.
   LIFECYCLE=pi/product-runtime/test/model-runtime-lifecycle.test.mjs
   if [ -f "$LIFECYCLE" ]; then
-    NODE_MODULES_ROOT="${SICNU_TEST_PI_NODE_MODULES:-}"
-    if [ -n "$NODE_MODULES_ROOT" ]; then
-      case "$NODE_MODULES_ROOT" in
-        /*) ;;
-        *) NODE_MODULES_ROOT="" ;;
-      esac
-      if [ -z "$NODE_MODULES_ROOT" ] || [ ! -d "$NODE_MODULES_ROOT" ]; then
-        fail node
-        note "model-runtime-lifecycle: FAIL (SICNU_TEST_PI_NODE_MODULES is not an absolute existing directory)"
-      elif SICNU_TEST_PI_NODE_MODULES="$NODE_MODULES_ROOT" node --test "$LIFECYCLE" >> "$NODE_LOG" 2>&1; then
-        note "model-runtime-lifecycle: PASS (included per GOAL 05 WP C)"
+    LIFECYCLE_LOG=/tmp/local-gate-$$-lifecycle.log
+    if node --test "$LIFECYCLE" > "$LIFECYCLE_LOG" 2>&1; then
+      if grep -q "SKIP reason=prerequisite-unmet" "$LIFECYCLE_LOG"; then
+        note "model-runtime-lifecycle: skipped (prerequisite SICNU_TEST_PI_NODE_MODULES unmet — reported, not failed)"
       else
-        fail node
-        note "model-runtime-lifecycle: FAIL"
+        note "model-runtime-lifecycle: PASS (included per GOAL 05 WP C)"
       fi
     else
-      for candidate in \
-        build-stages/pi-sdk/libexec/sicnu-geo-rs/pi-agent/node_modules \
-        .build/release-package/libexec/sicnu-geo-rs/pi-agent/node_modules \
-        vendor/pi/node_modules; do
-        if [ -d "$candidate" ]; then
-          NODE_MODULES_ROOT="$PWD/$candidate"
-          break
-        fi
-      done
-      if [ -z "$NODE_MODULES_ROOT" ]; then
-        note "model-runtime-lifecycle: not-executed (locked node_modules unavailable; set SICNU_TEST_PI_NODE_MODULES)"
-      elif SICNU_TEST_PI_NODE_MODULES="$NODE_MODULES_ROOT" node --test "$LIFECYCLE" >> "$NODE_LOG" 2>&1; then
-        note "model-runtime-lifecycle: PASS (included per GOAL 05 WP C)"
-      else
-        fail node
-        note "model-runtime-lifecycle: FAIL"
-      fi
+      fail node
+      note "model-runtime-lifecycle: FAIL"
+      grep -E "^✖|not ok" "$LIFECYCLE_LOG" | head -5 | sed 's/^/[gate]     /'
     fi
   else
-    note "model-runtime-lifecycle: not-executed (test file absent)"
+    notexec node-lifecycle
+    note "not-executed: model-runtime-lifecycle (test file not present in this tree)"
   fi
 fi
 
 # ── step 5: translation freshness ─────────────────────────────────────────
+# The checker is the single source of truth for tool detection: its
+# find_lupdate() resolves $LUPDATE first (no existence check), then fixed
+# candidate paths, then PATH, and its documented environment-error exit (2)
+# covers "no lupdate findable" plus unreadable inputs. Mapping exit 2 to
+# not-executed here is therefore the whole "tool unavailable" contract —
+# keeping a second candidate list in the gate would only drift from the
+# checker's resolution order (review #2 P2).
 if skipped translations; then
   skip_step translations
 elif ! command -v python3 >/dev/null 2>&1; then
@@ -279,11 +287,18 @@ elif ! command -v python3 >/dev/null 2>&1; then
   note "not-executed: python3 unavailable on this host"
 else
   echo "[gate] translations: python scripts/check_translation_freshness.py --repo-root ."
-  if python3 scripts/check_translation_freshness.py --repo-root . > /tmp/local-gate-i18n.log 2>&1; then
+  I18N_LOG=/tmp/local-gate-$$-i18n.log
+  python3 scripts/check_translation_freshness.py --repo-root . > "$I18N_LOG" 2>&1
+  I18N_RC=$?
+  if [ "$I18N_RC" -eq 0 ]; then
     pass translations
+  elif [ "$I18N_RC" -eq 2 ]; then
+    notexec translations
+    note "not-executed: checker environment error (exit 2); tail:"
+    tail -3 "$I18N_LOG" | sed 's/^/[gate]     /'
   else
     fail translations
-    tail -10 /tmp/local-gate-i18n.log | sed 's/^/[gate]     /'
+    tail -10 "$I18N_LOG" | sed 's/^/[gate]     /'
   fi
 fi
 
@@ -340,6 +355,18 @@ done
 if [ -n "$FAILED_STEPS" ]; then
   echo "[gate] failed steps:$FAILED_STEPS"
   STATUS=1
+fi
+if [ "$STRICT" = 1 ]; then
+  NOTEXEC_STEPS=""
+  for step in "${SUMMARY_ORDER[@]}"; do
+    case "${SUMMARY_STATE[$step]}" in
+      NOT-EXECUTED*) NOTEXEC_STEPS="$NOTEXEC_STEPS $step" ;;
+    esac
+  done
+  if [ -n "$NOTEXEC_STEPS" ]; then
+    echo "[gate] --strict: not-executed steps counted as failures:$NOTEXEC_STEPS"
+    STATUS=1
+  fi
 fi
 echo "[gate] exit=$STATUS (0 all passed / 1 failures / 2 usage)"
 exit "$STATUS"

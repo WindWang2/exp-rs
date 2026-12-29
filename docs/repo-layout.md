@@ -14,7 +14,12 @@ actual link graph at configure time and adds one aggregate target `module_<name>
 `scripts/dev/modules.py check` validates the registry. Each module also declares its public header
 surface (`public_headers`, ADR 0218): a module may `#include` another module's header only when that
 module declared it public; `scripts/dev/check_includes.py` is that gate (ctest `include_root_policy`),
-while `scripts/dev/modules.py includes` stays the include-direction burn-down report. The full map,
+while `scripts/dev/modules.py includes` stays the include-direction burn-down report. Since the
+Phase 8 componentization, the two heaviest libraries are split into `OBJECT` sub-targets inside
+their modules — `processing` (10 `rs_processing_*`) and `app_shell` (11 `rs_app_shell_*`) — with
+zero-source aggregate parents; each split is gated by
+`scripts/dev/check_phase8_processing_shell.py` and exposed as `domain_processing` /
+`domain_app_shell` aggregate build targets. The full map,
 layer table and dependency graph live in [architecture/module-map.md](architecture/module-map.md).
 
 ## Root (keep lean)

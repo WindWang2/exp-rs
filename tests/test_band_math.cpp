@@ -950,3 +950,46 @@ TEST_CASE("BandMath binds '^' tighter than unary minus (#700)", "[bandmath][oper
     REQUIRE(BandMath::evaluate("-b1*2", bands, out.data(), 2));
     REQUIRE_THAT(out[0], Catch::Matchers::WithinAbs(-6.0f, 0.001f));
 }
+
+TEST_CASE("BandMath caps the combined paren x chain spine (EN-01-F08)", "[bandmath][parser]")
+{
+    BandMath::BandData bands;
+    bands[1] = {1.0f, 2.0f, 3.0f, 4.0f};
+    std::vector<float> out(4);
+
+    // A chain nested inside a paren at every level: each paren depth adds a
+    // 250-element chain of its own, so 250 levels used to pass both
+    // per-category caps (parens <= 250, chain <= 250 at each level) while
+    // building a ~62,500-node left spine for collectRefs/emitBytecode/
+    // destructor recursion. The whole-expression chain budget refuses it.
+    std::string spine = "b1";
+    for (int i = 0; i < 249; ++i)
+        spine += "+1";
+    for (int level = 0; level < 250; ++level) {
+        spine = "(" + spine + ")";
+        for (int i = 0; i < 250; ++i)
+            spine += "+1";
+    }
+    INFO("expression length " << spine.size());
+    REQUIRE_FALSE(BandMath::evaluate(QString::fromStdString(spine), bands, out.data(), 4));
+
+    // A single 200-element flat chain is inside both the per-chain cap and
+    // the whole-expression chain budget and still evaluates.
+    std::string chain = "b1";
+    for (int i = 0; i < 199; ++i)
+        chain += "+1";
+    REQUIRE(BandMath::evaluate(QString::fromStdString(chain), bands, out.data(), 4));
+}
+
+TEST_CASE("BandMath unknown function names cannot reach the emitter fallbacks (EN-01-F09)", "[bandmath][parser]")
+{
+    BandMath::BandData bands;
+    bands[1] = {1.0f, 2.0f, 3.0f, 4.0f};
+    std::vector<float> out(4);
+
+    // Unknown names and wrong arity are refused at the parser — the emitter's
+    // silent Min / identity / LoadConst(0) fallbacks are unreachable defense.
+    REQUIRE_FALSE(BandMath::evaluate("foobar(b1)", bands, out.data(), 4));
+    REQUIRE_FALSE(BandMath::evaluate("min(b1)", bands, out.data(), 4));
+    REQUIRE_FALSE(BandMath::evaluate("clamp(b1, b1)", bands, out.data(), 4));
+}

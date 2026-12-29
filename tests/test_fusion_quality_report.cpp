@@ -344,3 +344,63 @@ TEST_CASE( "FusionQuality: atomic report write never leaves a truncated file",
     CHECK_FALSE( QFile::exists( QString::fromStdString( path + ".tmp" ) ) );
 #endif
 }
+
+TEST_CASE( "FusionQuality: streaming finalize refuses a non-finite scale ratio (EN-01-F17)",
+           "[processing][mosaic][fusion-quality]" )
+{
+    std::vector<float> ref( 64, 2.0f );
+    std::vector<float> fused( 64, 2.1f );
+    FusionQualityAccumulator acc;
+    acc.beginBand( 10.0 );
+    acc.addWindow( fused.data(), ref.data(), 8, 8 );
+    acc.endBand();
+
+    // evaluateFusionQuality already gates its own scaleRatio; finalize() is
+    // the streaming entry and must apply the same gate — a NaN ratio would
+    // otherwise make ERGAS compare false against every threshold.
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    auto report = acc.finalize( 1, 8, 8, nan );
+    CHECK_FALSE( report.passed );
+    bool hasScaleViolation = false;
+    for ( const std::string &v : report.violations )
+        if ( v.find( "scale ratio" ) != std::string::npos )
+            hasScaleViolation = true;
+    CHECK( hasScaleViolation );
+
+    auto reportZero = acc.finalize( 1, 8, 8, 0.0 );
+    CHECK_FALSE( reportZero.passed );
+}
+
+TEST_CASE( "FusionQuality: a degenerate aggregate reference mean fails RASE explicitly (EN-01-F17)",
+           "[processing][mosaic][fusion-quality]" )
+{
+    // Two bands whose reference means cancel (+m / -m): none is exactly 0, so
+    // the per-band mean-ratio guard never fires, but the aggregate reference
+    // mean is 0 and RASE stays at its default 0 — a perfect score produced
+    // from no information. The finalize must flag it.
+    constexpr int n = 64;
+    std::vector<float> refA( n ), fusedA( n ), refB( n ), fusedB( n );
+    for ( int i = 0; i < n; ++i )
+    {
+        const float v = static_cast<float>( i );
+        refA[static_cast<size_t>( i )] = 10.0f + v * 0.01f;
+        fusedA[static_cast<size_t>( i )] = refA[static_cast<size_t>( i )] + 0.1f;
+        refB[static_cast<size_t>( i )] = -10.0f - v * 0.01f;
+        fusedB[static_cast<size_t>( i )] = refB[static_cast<size_t>( i )] + 0.1f;
+    }
+    FusionQualityAccumulator acc;
+    acc.beginBand( 11.0 );
+    acc.addWindow( fusedA.data(), refA.data(), 8, 8 );
+    acc.endBand();
+    acc.beginBand( 11.0 );
+    acc.addWindow( fusedB.data(), refB.data(), 8, 8 );
+    acc.endBand();
+
+    auto report = acc.finalize( 2, 8, 8, 1.0 );
+    CHECK_FALSE( report.passed );
+    bool hasRaseViolation = false;
+    for ( const std::string &v : report.violations )
+        if ( v.find( "RASE undefined" ) != std::string::npos )
+            hasRaseViolation = true;
+    CHECK( hasRaseViolation );
+}

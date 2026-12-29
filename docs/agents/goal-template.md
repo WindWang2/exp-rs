@@ -167,7 +167,9 @@ mode=review-only  write-access=<目录清单>  src-access=read-only
    Tests 行执行。
 5. 本地验证按 Build resources 硬约束执行；输出进 EVIDENCE.md。本机可跑的
    全部检查也可用一键门禁 `bash scripts/local-gate.sh --fast` 串起来执行
-   （GOAL 05 引入；空选择拒绝通过，退出码 0/1/2）。
+   （GOAL 05 引入；空选择拒绝通过，退出码 0/1/2）。门禁里工具不可用的步
+   会打印 `not-executed` 行且不改退出码；要把它们也计为失败时加 `--strict`
+   （local-gate-green-202612 引入）。
 6. 最后提交前执行存在性断言（见"存在性断言"一节），结果粘进 EVIDENCE.md。
 7. `git push -u origin zcode/<slug>`。失败时：stderr 原文记入 EVIDENCE.md；若错误含
    hook/BLOCKED 字样，原样重试一次；仍失败则跳到第 10 步写收尾报告并停止

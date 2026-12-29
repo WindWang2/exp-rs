@@ -402,6 +402,55 @@ TEST_CASE( "log tails truncate to the per-file budget",
     REQUIRE( foundTail );
 }
 
+// UI3-01-F10: a multi-GB trace log must be tail-read within a bounded byte
+// window, not slurped whole into memory before the line cap is applied.
+TEST_CASE( "huge trace logs are tail-read within a bounded window",
+           "[diagnostics][bundle]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    // Just over the builder's 16 MiB tail window: the head marker must be
+    // cut off, the newest line must survive, and the window cut may land
+    // only inside whole filler lines (no torn record at the start).
+    const std::string logPath =
+        ( dir.filePath( QStringLiteral( "exp-trace.ndjson" ) ) ).toStdString();
+    const std::string headMarker = "head-marker-ui3-01-f10";
+    const std::string tailMarker = "tail-marker-ui3-01-f10 agent.run.metrics";
+    std::string content = headMarker + "\n";
+    const std::string filler( 4096, 'x' );
+    while ( static_cast<long long>( content.size() ) < 17LL * 1024 * 1024 )
+    {
+        content += filler;
+        content += '\n';
+    }
+    content += tailMarker + "\n";
+    writeFile( logPath, content );
+
+    sicnu::app::bundle::BundleOptions options = baseOptions( dir );
+    options.logFilePaths = { logPath };
+    // The bounded WINDOW is the thing under test; keep the staged tail small
+    // so the redaction pass over the member stays cheap.
+    options.logTailLines = 50;
+
+    sicnu::app::bundle::BundleOutcome outcome =
+        sicnu::app::bundle::prepareSupportBundle( options );
+    REQUIRE( outcome.ok );
+
+    bool foundTail = false;
+    for ( const auto &member : outcome.members )
+    {
+        if ( member.name.find( "exp-trace.ndjson" ) == std::string::npos )
+            continue;
+        foundTail = true;
+        const std::string bytes = readFile( member.path );
+        REQUIRE( !bytes.empty() );
+        CHECK( bytes.find( tailMarker ) != std::string::npos );
+        CHECK( bytes.find( headMarker ) == std::string::npos );
+        CHECK( bytes.front() == 'x' ); // no torn first line
+    }
+    REQUIRE( foundTail );
+}
+
 TEST_CASE( "missing inputs degrade to missing[] with the bundle still generated",
            "[diagnostics][bundle]" )
 {

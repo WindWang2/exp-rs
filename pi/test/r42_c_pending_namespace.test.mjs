@@ -80,7 +80,6 @@ test(
       let reject;
       const readyPromise = new Promise((_resolve, r) => { reject = r; });
       api.registerPendingNamespace({ name: "exprs", description: "first" }, readyPromise);
-      let replacementRejected = false;
       api.registerPendingNamespace(
         { name: "exprs", description: "replacement" },
         Promise.reject(new Error("binary missing")).catch(() => {}),
@@ -95,7 +94,6 @@ test(
       readyPromise.catch(() => {});
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(api.getPendingNamespaces().length, 0, "a rejected namespace must leave the pending list");
-      assert.equal(replacementRejected, false);
     });
     assert.ok(api, "factory ran");
   },

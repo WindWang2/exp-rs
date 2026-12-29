@@ -160,6 +160,10 @@ CogValidationReport validateCog( const std::string &path )
   // Overviews down to roughly one tile, themselves tiled.
   int overviewCount = 0;
   bool overviewsTiled = true;
+  // EN-16-F16: a multi-band GTiff must expose the same overview pyramid on
+  // every band; band 1 alone carrying overviews (others none) is a malformed
+  // product, not a COG.
+  bool overviewsConsistent = true;
   int smallestX = width;
   int smallestY = height;
   if ( bandCount > 0 )
@@ -183,6 +187,15 @@ CogValidationReport validateCog( const std::string &path )
       if ( overviewY < smallestY )
         smallestY = overviewY;
     }
+    for ( int b = 2; b <= bandCount; ++b )
+    {
+      GDALRasterBandH otherBand = GDALGetRasterBand( handle, b );
+      if ( otherBand && GDALGetOverviewCount( otherBand ) != overviewCount )
+      {
+        overviewsConsistent = false;
+        break;
+      }
+    }
   }
   const bool needsOverviews = width > 512 || height > 512;
   bool overviewsOk = true;
@@ -193,12 +206,16 @@ CogValidationReport validateCog( const std::string &path )
     // A 4096x256 overview used to pass because only the short axis was tested.
     const bool reachedTile = smallestX <= 512 && smallestY <= 512;
     const bool covered = overviewCount > 0 && reachedTile;
-    overviewsOk = covered && overviewsTiled;
+    overviewsOk = covered && overviewsTiled && overviewsConsistent;
     if ( !covered )
     {
       overviewDetail = overviewCount > 0
                          ? "present, but an axis stays larger than one tile"
                          : "missing for a large image";
+    }
+    else if ( !overviewsConsistent )
+    {
+      overviewDetail = "band 1 carries the overview pyramid but other bands do not";
     }
     else
     {

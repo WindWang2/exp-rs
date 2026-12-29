@@ -264,7 +264,23 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
                               "Failed to start OTB application: " + proc.errorString().toStdString());
     }
 
+    // EN-09-F03: a chatty OTB process (progress/diagnostic spam, possibly for
+    // hours on a long run) used to accumulate its WHOLE stdout in memory and
+    // then duplicate it into the failure message and details. Keep only a
+    // bounded tail for diagnostics; the full stream already went to the log
+    // through context.logInfo.
+    constexpr int kMaxAccumulatedOutputChars = 64 * 1024;
     QString accumulatedOutput;
+    bool outputTruncated = false;
+    const auto accumulateOutput = [&]( const QString &text ) {
+        accumulatedOutput += text;
+        if ( accumulatedOutput.size() > kMaxAccumulatedOutputChars )
+        {
+            accumulatedOutput.remove( 0, accumulatedOutput.size()
+                                             - kMaxAccumulatedOutputChars );
+            outputTruncated = true;
+        }
+    };
 
     // Best-effort output cleanup (#647): on cancellation or a non-zero exit a
     // truncated file must not be left looking like a result.
@@ -358,7 +374,7 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
         const QByteArray output = proc.readAllStandardOutput();
         if (!output.isEmpty()) {
             const QString text = QString::fromUtf8(output);
-            accumulatedOutput += text;
+            accumulateOutput(text);
             context.logInfo(text.toStdString());
 
             // OTB may emit progress on the same stream; try to parse it.
@@ -378,8 +394,12 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
     const QByteArray remaining = proc.readAllStandardOutput();
     if (!remaining.isEmpty()) {
         const QString text = QString::fromUtf8(remaining);
-        accumulatedOutput += text;
+        accumulateOutput(text);
         context.logInfo(text.toStdString());
+    }
+    if (outputTruncated) {
+        accumulatedOutput.prepend(QStringLiteral(
+            "[...earlier output truncated; the full stream is in the operation log...]\n"));
     }
 
     if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {

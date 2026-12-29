@@ -34,3 +34,30 @@ set_tests_properties(test_shell_component_bootstrap PROPERTIES
     LABELS "unit;runtime;components;shell;phase6"
     TIMEOUT 30
 )
+
+# Phase 8 — cropped-profile assembly smoke test (same headless link closure as
+# test_shell_component_bootstrap; cross-checks the generated sicnu_feature_flags.h
+# against the assembly host so build-system profiles cannot drift from runtime).
+add_executable(test_phase8_assembly
+    test_phase8_assembly.cpp
+    $<TARGET_OBJECTS:sicnu_domain_assembly>
+    $<TARGET_OBJECTS:sicnu_app_component_bootstrap>
+)
+target_include_directories(test_phase8_assembly PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    # SicnuFeatureFlags.cmake sets SICNU_FEATURE_FLAGS_GENERATED_DIR only in
+    # the src/plugins directory scope (where domain_assembly consumes it);
+    # tests/components is outside that scope, so use the generated path.
+    ${CMAKE_BINARY_DIR}/generated
+)
+target_link_libraries(test_phase8_assembly PRIVATE
+    sicnu_runtime
+    Qt6::Core
+    Catch2::Catch2WithMain
+)
+target_compile_features(test_phase8_assembly PRIVATE cxx_std_20)
+add_test(NAME test_phase8_assembly COMMAND test_phase8_assembly)
+set_tests_properties(test_phase8_assembly PROPERTIES
+    LABELS "unit;runtime;components;shell;phase8"
+    TIMEOUT 30
+)

@@ -457,7 +457,8 @@ TEST_CASE( "SharedMemorySegment: no /dev/shm leak after a read round-trip and de
   }
 
   const auto after = QDir( QStringLiteral( "/dev/shm" ) ).entryList();
-  INFO( "leaked /dev/shm entries: " << ownShm << ", " << ownSem );
+  INFO( "leaked /dev/shm entries: " << ownShm.toStdString() << ", "
+        << ownSem.toStdString() );
   REQUIRE_FALSE( after.contains( ownShm ) );
   REQUIRE_FALSE( after.contains( ownSem ) );
 }

@@ -78,6 +78,12 @@ std::vector<double> expandNormalizedPolynomial(const std::vector<double>& coeffs
                 const double term = sPow * binomial(i, p) * std::pow(-cu, i - p) *
                                     binomial(j, q) * std::pow(-cv, j - q);
                 const auto it = std::ranges::find(basis, std::make_pair(p, q));
+                // EN-01-F21: the full triangular monomial basis guarantees
+                // every (p <= i, q <= j) is present, but an unchecked
+                // iterator distance would write out of bounds the moment a
+                // future basis breaks that invariant — refuse loudly.
+                if (it == basis.end())
+                    return {};
                 out[static_cast<size_t>(it - basis.begin())] += c * term;
             }
         }
@@ -156,7 +162,7 @@ TransformResult solveRigidOrSimilarity(const std::vector<std::pair<double, doubl
     }
     double z = 0.0; // sum of (x-x̄)(u-ū) + (y-ȳ)(v-v̄)
     double w = 0.0; // sum of (y-ȳ)(u-ū) - (x-x̄)(v-v̄)
-    double suu = 0.0, suv = 0.0, svv = 0.0; // centered source second moments
+    double suu = 0.0, svv = 0.0; // centered source spread (degeneracy check)
     for (size_t i = 0; i < sourcePts.size(); ++i) {
         const auto [u, v] = sourcePts[i];
         const auto [x, y] = targetPts[i];
@@ -167,7 +173,6 @@ TransformResult solveRigidOrSimilarity(const std::vector<std::pair<double, doubl
         z += dx * du + dy * dv;
         w += dy * du - dx * dv;
         suu += du * du;
-        suv += du * dv;
         svv += dv * dv;
     }
     const double t = suu + svv; // sum of (u-ū)² + (v-v̄)²
@@ -202,19 +207,18 @@ TransformResult solveRigidOrSimilarity(const std::vector<std::pair<double, doubl
                                  (s * tx - c * ty) / scale};
     else
         result.backwardCoeffs = {-theta, -(c * tx + s * ty), (s * tx - c * ty)};
-    // Conditioning of the centered source geometry. For the symmetric
-    // moment matrix [[suu, suv], [suv, svv]] the eigenvalues are available in
-    // closed form; the Procrustes coefficients are only as reliable as that
-    // geometry, so reporting a constant 1 hid ill-conditioned configurations
-    // from the model-selection gate.
-    const double trace = suu + svv;
-    const double delta = suu - svv;
-    const double discriminant = std::sqrt(std::max(0.0, delta * delta + 4.0 * suv * suv));
-    const double lambdaMax = 0.5 * (trace + discriminant);
-    const double lambdaMin = std::max(0.0, 0.5 * (trace - discriminant));
-    result.conditionNumber = lambdaMin > 0.0
-                                 ? lambdaMax / lambdaMin
-                                 : std::numeric_limits<double>::infinity();
+    // Conditioning of the solve, not of the source spread: the closed-form
+    // Procrustes above only divides by the trace t (and atan2(w, z)), so its
+    // conditioning is governed by point degeneracy — a collapsed source is
+    // refused as !success at the t <= 1e-300 guard. The old eigen-ratio of
+    // [[suu, suv], [suv, svv]] measured source ANISOTROPY, which the
+    // similarity fit does not divide by, so the model-selection gate
+    // (conditionNumber > 1e14) rejected Rigid/Similarity for exactly the
+    // collinear road/coastline transects those models fit exactly
+    // (EN-01-F02). Anisotropy is an affine-ladder degeneracy; each rung
+    // there measures it through its own normal-equation solve. Well-posed
+    // sources therefore report a neutral 1.
+    result.conditionNumber = 1.0;
     result.success = true;
     return result;
 }

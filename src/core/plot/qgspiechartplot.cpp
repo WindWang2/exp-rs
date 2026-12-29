@@ -29,7 +29,21 @@
 
 #include <QString>
 
+#include <cmath>
+
 using namespace Qt::StringLiterals;
+
+// Returns the category index of a pie chart data point, or -1 for points that
+// cannot be rendered: non-finite or out-of-range category values would be
+// narrowed to int with undefined behavior and poison the slice geometry.
+static int pieCategoryIndex( const std::pair<double, double> &pair, int categoryCount )
+{
+  if ( !std::isfinite( pair.first ) || !std::isfinite( pair.second ) )
+    return -1;
+  if ( pair.first < 0 || pair.first >= categoryCount )
+    return -1;
+  return static_cast<int>( pair.first );
+}
 
 QgsPieChartPlot::QgsPieChartPlot()
 {
@@ -143,8 +157,8 @@ void QgsPieChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
       double yTotal = 0;
       for ( const std::pair<double, double> &pair : data )
       {
-        const int categoryIndex = static_cast<int>( pair.first );
-        if ( categoryIndex < 0 || categoryIndex >= categories.size() )
+        const int categoryIndex = pieCategoryIndex( pair, categories.size() );
+        if ( categoryIndex < 0 )
           continue;
 
         if ( !categoriesColor.contains( categories.at( categoryIndex ) ) )
@@ -161,14 +175,15 @@ void QgsPieChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
 
         yTotal += pair.second;
       }
-      // A zero/negative total would divide by zero for every slice.
-      const double yTotalSafe = yTotal != 0.0 ? yTotal : 1.0;
+      // A zero/negative total would divide by zero for every slice, a
+      // non-finite one would poison the slice angles with NaN.
+      const double yTotalSafe = std::isfinite( yTotal ) && yTotal != 0.0 ? yTotal : 1.0;
 
       double ySum = 0;
       for ( const std::pair<double, double> &pair : data )
       {
-        const int categoryIndex = static_cast<int>( pair.first );
-        if ( categoryIndex < 0 || categoryIndex >= categories.size() )
+        const int categoryIndex = pieCategoryIndex( pair, categories.size() );
+        if ( categoryIndex < 0 )
           continue;
 
         QPointF center;
@@ -203,8 +218,8 @@ void QgsPieChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
         ySum = 0;
         for ( const std::pair<double, double> &pair : data )
         {
-          const int categoryIndex = static_cast<int>( pair.first );
-          if ( categoryIndex < 0 || categoryIndex >= categories.size() )
+          const int categoryIndex = pieCategoryIndex( pair, categories.size() );
+          if ( categoryIndex < 0 )
             continue;
 
           QPointF center;

@@ -16,12 +16,130 @@ if(NOT OpenCV_FOUND)
         "CMake package.")
 endif()
 
-add_library(sicnu_processing SHARED
+# Phase 8 functional-domain split (260 TUs -> 10 OBJECT sub-targets):
+# rs_processing_framework / rs_processing_algorithms{,_sar,_temporal,_registration}
+# / rs_processing_gdal / rs_processing_providers_{gdal,otb,qgis,cli}.
+# The backward-compatible sicnu_processing SHARED aggregate keeps its target
+# name, link interface, install rule and export properties byte-identical;
+# the split is build-graph-only (no source file changes).
+#
+# Partition evidence (DECISIONS D-02): providers -> algorithms includes are
+# one-way (96 refs, 0 reverse); algorithms/{sar,temporal,registration} are
+# leaf families with zero sibling references; primitives stay with the
+# algorithm root (sar -> primitives/dense_linalg.h).
+function(_sicnu_processing_configure_subtarget target_name)
+    target_include_directories(${target_name} PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    # OpenCV arrives as a SYSTEM include on the parent (via the imported
+    # ${OpenCV_LIBRARIES} targets' interface); keep it SYSTEM here so the
+    # split does not turn OpenCV-header warnings on.
+    target_include_directories(${target_name} SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS})
+    target_compile_definitions(${target_name} PRIVATE
+        SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+        # CMake defines <name>_EXPORTS while compiling a SHARED library's own
+        # sources; an OBJECT sub-target is not SHARED, so the split must carry
+        # it explicitly. framework/sicnu_processing_export.h keys
+        # SICNU_PROCESSING_EXPORT on it: without the define the processing
+        # TUs compile their own API as dllimport (MSVC C2491 on Windows; a
+        # no-op on Linux, which is why a green Linux link cannot catch it).
+        sicnu_processing_EXPORTS
+    )
+    # Compile-time usage requirements mirror the parent library exactly so
+    # every TU keeps the environment it was compiled with before the split.
+    target_link_libraries(${target_name} PUBLIC
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Xml
+        qgis_core
+        GDAL::GDAL
+        sicnu_operators_core
+        Sicnu::Platform
+    )
+    target_link_libraries(${target_name} PRIVATE
+        Sicnu::data
+        sicnu_sdk
+        sicnu_runtime
+        Sicnu::Geospatial
+        sicnu_run_history_core
+    )
+    # jsoncpp: same canonical-target fallback pattern as the parent (the
+    # target is resolved once at the top level; see root CMakeLists.txt).
+    if(TARGET jsoncpp)
+        target_link_libraries(${target_name} PRIVATE jsoncpp)
+    elseif(JSONCPP_LIBRARIES)
+        target_include_directories(${target_name} PRIVATE ${JSONCPP_INCLUDE_DIRS})
+        target_link_libraries(${target_name} PRIVATE ${JSONCPP_LIBRARIES})
+    else()
+        target_link_libraries(${target_name} PRIVATE jsoncpp)
+    endif()
+    set_target_properties(${target_name} PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+    )
+    # Isolation guard (configure time): processing stays GUI-free — the
+    # pre-split parent linked no GUI stack, so a sub-target that smuggles
+    # Qt6::Widgets / qgis_gui / Sicnu::app in fails the configure instead of
+    # silently widening the link interface.
+    get_target_property(_direct_links ${target_name} LINK_LIBRARIES)
+    foreach(_forbidden Qt6::Widgets qgis_gui Sicnu::app)
+        if(_forbidden IN_LIST _direct_links)
+            message(FATAL_ERROR
+                "${target_name} must stay GUI-free and never link ${_forbidden}")
+        endif()
+    endforeach()
+endfunction()
+
+# Sub-target 1: Framework — algorithm engine, registry/adapters, tool-call
+# dispatcher, outputs commit/catalog/export/crypto seam, contracts, tools (31 TU)
+add_library(rs_processing_framework OBJECT
     algorithm_help_catalog.cpp
     # D15 classification-change-studio: spatial leakage defense seam.
     # Header lives at its spec-mandated src/core/ path; the translation
     # unit ships with this library to keep qgis_core relinks off the loop.
     ${CMAKE_SOURCE_DIR}/src/core/spatial_split.cpp
+    tools/tool_path_manager.cpp
+    tools/cli_tool_discovery.cpp
+    # Foundation 6.0: canonical scientific contracts resolved once per
+    # raster/dataset and passed explicitly to streaming kernels (never
+    # re-derived per tile).
+    features/feature_cube.cpp
+    framework/input_validator.cpp
+    framework/worker_process_guard.h
+    framework/worker_process_guard.cpp
+    framework/algorithm_engine.cpp
+    framework/algorithm_descriptor.cpp
+    framework/schema_validator.cpp
+    framework/algorithm_preflight.cpp
+    framework/algorithm_descriptor_validator.cpp
+    framework/algorithm_meta_store.cpp
+    framework/algorithm_provider_adapter.h
+    framework/qgs_processing_provider_adapter.cpp
+    framework/qgs_processing_provider_adapter.h
+    framework/atomic_algorithm_adapter.cpp
+    framework/provider_algorithm_adapter.cpp
+    framework/atomic_algorithm_registry.cpp
+    framework/algorithm_search.cpp
+    framework/tool_call_dispatcher.cpp
+    framework/python_algorithm_adapter.cpp
+    framework/python_processing_provider_adapter.cpp
+    framework/python_processing_provider_adapter.h
+    framework/agent_tool_call_exporter.cpp
+    framework/output_committer.cpp
+    framework/output_catalog.cpp
+    framework/output_export.cpp
+    framework/output_crypto.cpp
+    # ADR 0218: vault/export digests ride the repository's single SHA-256.
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
+    framework/export_archive.cpp
+    framework/output_retention.cpp
+    framework/collection_import_service.cpp
+)
+_sicnu_processing_configure_subtarget(rs_processing_framework)
+
+# Sub-target 2: Algorithm core — optical/radar-generic algorithms + primitives
+# (primitives are referenced by the algorithm root; see D-02) (75 TU)
+add_library(rs_processing_algorithms OBJECT
     algorithms/glcm_texture.cpp
     algorithms/classifier_engine.cpp
     algorithms/classification_postprocess.cpp
@@ -30,21 +148,6 @@ add_library(sicnu_processing SHARED
     algorithms/classification_object_postprocess.cpp
     algorithms/change_detector.cpp
     algorithms/confusion_matrix.cpp
-    tools/tool_path_manager.cpp
-    tools/cli_tool_discovery.cpp
-
-    # Foundation 6.0: canonical scientific contracts resolved once per
-    # raster/dataset and passed explicitly to streaming kernels (never
-    # re-derived per tile).
-
-    gdal/gdal_dataset_wrapper.cpp
-    gdal/gdal_grid_compat.cpp
-    gdal/gdal_block_stream.cpp
-    gdal/gdal_multiband_block_stream.cpp
-    gdal/gdal_window_read.cpp
-    gdal/gdal_error_handler.cpp
-    gdal/gdal_cell_geometry.cpp
-
     algorithms/primitives/raster_histogram.cpp
     algorithms/primitives/morphology.cpp
     algorithms/primitives/connected_components.cpp
@@ -59,30 +162,11 @@ add_library(sicnu_processing SHARED
     algorithms/spectral_tcimf.cpp
     algorithms/spectral_library_scale.cpp
     algorithms/spectral_spatial_fusion.cpp
-    algorithms/sar/sar_dualpol.cpp
-    algorithms/sar/sar_terrain_geometry.cpp
-    algorithms/sar/sar_orbit.cpp
-    algorithms/sar/sar_geocoding.cpp
-    algorithms/sar/sar_temporal.cpp
-    algorithms/sar/sar_complex.cpp
-    algorithms/sar/sar_hermitian3.cpp
-    algorithms/sar/sar_polsar.cpp
-    algorithms/sar/sar_insar.cpp
-    algorithms/sar/sar_baseline.cpp
-    algorithms/sar/sar_topographic_phase.cpp
-    algorithms/sar/sar_coregistration.cpp
-    algorithms/sar/sar_phase_closure.cpp
-    algorithms/sar/sar_unwrap_provider.cpp
-    algorithms/sar/sar_pair_network.cpp
-    algorithms/sar/sar_network_inversion.cpp
-    algorithms/sar/sar_temporal_events.cpp
-    algorithms/temporal/temporal_monitoring.cpp
     algorithms/terrain_flow.cpp
     algorithms/terrain_hydrology.cpp
     algorithms/terrain_viewshed.cpp
     algorithms/terrain_solar.cpp
     algorithms/terrain_landform.cpp
-
     algorithms/spectral_indices.cpp
     algorithms/spectral_classification.cpp
     algorithms/band_math.cpp
@@ -134,18 +218,40 @@ add_library(sicnu_processing SHARED
     algorithms/feature_matcher.cpp
     algorithms/resampler.cpp
     algorithms/pansharpening.cpp
+)
+_sicnu_processing_configure_subtarget(rs_processing_algorithms)
 
-    # F13 multimodal registration & geometric accuracy: contract + FFT layer
-    # (deterministic, no third-party FFT dependency) + cross-modal matcher +
-    # evidence-driven model selection + RPC bias refinement + stack adjustment.
-    algorithms/registration/registration_types.cpp
-    algorithms/registration/fft2d.cpp
-    algorithms/registration/multimodal_matcher.cpp
-    algorithms/registration/model_selector.cpp
-    algorithms/registration/rpc_bias_model.cpp
-    algorithms/registration/stack_registrator.cpp
-    algorithms/registration/registration_quality.cpp
+# Sub-target 3: SAR family — leaf family, zero sibling references (23 TU)
+add_library(rs_processing_algorithms_sar OBJECT
+    algorithms/sar/sar_dualpol.cpp
+    algorithms/sar/sar_terrain_geometry.cpp
+    algorithms/sar/sar_orbit.cpp
+    algorithms/sar/sar_geocoding.cpp
+    algorithms/sar/sar_temporal.cpp
+    algorithms/sar/sar_complex.cpp
+    algorithms/sar/sar_hermitian3.cpp
+    algorithms/sar/sar_polsar.cpp
+    algorithms/sar/sar_insar.cpp
+    algorithms/sar/sar_baseline.cpp
+    algorithms/sar/sar_topographic_phase.cpp
+    algorithms/sar/sar_coregistration.cpp
+    algorithms/sar/sar_phase_closure.cpp
+    algorithms/sar/sar_unwrap_provider.cpp
+    algorithms/sar/sar_pair_network.cpp
+    algorithms/sar/sar_network_inversion.cpp
+    algorithms/sar/sar_temporal_events.cpp
+    algorithms/sar/sar_metadata.cpp
+    algorithms/sar/sar_calibration.cpp
+    algorithms/sar/sar_terrain.cpp
+    algorithms/sar/sar_speckle.cpp
+    algorithms/sar/sar_texture.cpp
+    algorithms/sar/sar_ratio.cpp
+)
+_sicnu_processing_configure_subtarget(rs_processing_algorithms_sar)
 
+# Sub-target 4: Temporal family — leaf family, zero sibling references (18 TU)
+add_library(rs_processing_algorithms_temporal OBJECT
+    algorithms/temporal/temporal_monitoring.cpp
     # Temporal (multi-date) remote sensing core: time semantics, collection
     # model, scientific preflight, bounded streaming reader, stable stats.
     algorithms/temporal/temporal_time.cpp
@@ -165,57 +271,36 @@ add_library(sicnu_processing SHARED
     algorithms/temporal/temporal_region_table.cpp
     algorithms/temporal/temporal_preflight.cpp
     algorithms/temporal/temporal_stream.cpp
+)
+_sicnu_processing_configure_subtarget(rs_processing_algorithms_temporal)
 
-    algorithms/sar/sar_metadata.cpp
-    algorithms/sar/sar_calibration.cpp
-    algorithms/sar/sar_terrain.cpp
-    algorithms/sar/sar_speckle.cpp
-    algorithms/sar/sar_texture.cpp
-    algorithms/sar/sar_ratio.cpp
+# Sub-target 5: Registration family — F13 multimodal registration & geometric
+# accuracy; leaf family, zero sibling references (7 TU)
+add_library(rs_processing_algorithms_registration OBJECT
+    algorithms/registration/registration_types.cpp
+    algorithms/registration/fft2d.cpp
+    algorithms/registration/multimodal_matcher.cpp
+    algorithms/registration/model_selector.cpp
+    algorithms/registration/rpc_bias_model.cpp
+    algorithms/registration/stack_registrator.cpp
+    algorithms/registration/registration_quality.cpp
+)
+_sicnu_processing_configure_subtarget(rs_processing_algorithms_registration)
 
-    features/feature_cube.cpp
+# Sub-target 6: GDAL block-stream foundation (7 TU)
+add_library(rs_processing_gdal OBJECT
+    gdal/gdal_dataset_wrapper.cpp
+    gdal/gdal_grid_compat.cpp
+    gdal/gdal_block_stream.cpp
+    gdal/gdal_multiband_block_stream.cpp
+    gdal/gdal_window_read.cpp
+    gdal/gdal_error_handler.cpp
+    gdal/gdal_cell_geometry.cpp
+)
+_sicnu_processing_configure_subtarget(rs_processing_gdal)
 
-    framework/input_validator.cpp
-    framework/worker_process_guard.h
-    framework/worker_process_guard.cpp
-    framework/algorithm_engine.cpp
-    framework/algorithm_descriptor.cpp
-    framework/schema_validator.cpp
-    framework/algorithm_preflight.cpp
-    framework/algorithm_descriptor_validator.cpp
-    framework/algorithm_meta_store.cpp
-    framework/algorithm_provider_adapter.h
-    framework/qgs_processing_provider_adapter.cpp
-    framework/qgs_processing_provider_adapter.h
-    framework/atomic_algorithm_adapter.cpp
-    framework/provider_algorithm_adapter.cpp
-    framework/atomic_algorithm_registry.cpp
-    framework/algorithm_search.cpp
-    framework/tool_call_dispatcher.cpp
-    framework/python_algorithm_adapter.cpp
-    framework/python_processing_provider_adapter.cpp
-    framework/python_processing_provider_adapter.h
-    framework/agent_tool_call_exporter.cpp
-    # agent_workflow_executor.cpp lives in sicnu_task_center: it routes through TaskCenter/JobEngine.
-    # task_center.cpp lives in sicnu_task_center (below): JobEngine link would
-    # form a cycle if pulled into this shared lib (processing→jobs→operators→processing).
-    framework/output_committer.cpp
-    # Outputs management track (GOAL 05 / WP-A): Qt-free listing + export
-    # seam shared by agent tools, MCP resources, the Dock panel and the CLI.
-    framework/output_catalog.cpp
-    framework/output_export.cpp
-    # Outputs encryption track (GOAL 04 / WP-A): sicnu.export-vault/1 —
-    # password-protected export vault (Qt-free container core + backend seam).
-    framework/output_crypto.cpp
-    # ADR 0218: vault/export digests ride the repository's single SHA-256.
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
-    # GOAL 04 / WP-B: export directory ↔ vault orchestration (manifest chain
-    # reconnect via output_export's public verifyExportedTree).
-    framework/export_archive.cpp
-    # WP-E retention evaluation — production caller: `outputs purge` (CLI).
-    framework/output_retention.cpp
-    framework/collection_import_service.cpp
-
+# Sub-target 7: Provider family — GDAL CLI tools (28 TU)
+add_library(rs_processing_providers_gdal OBJECT
     providers/gdal_tools/provider.cpp
     providers/gdal_tools/gdal_tool_wrapper.cpp
     providers/gdal_tools/algorithms/gdal_translate.cpp
@@ -244,7 +329,11 @@ add_library(sicnu_processing SHARED
     providers/gdal_tools/algorithms/ogr2ogr.cpp
     providers/gdal_tools/algorithms/ogrinfo.cpp
     providers/gdal_tools/algorithms/ogrtindex.cpp
+)
+_sicnu_processing_configure_subtarget(rs_processing_providers_gdal)
 
+# Sub-target 8: Provider family — OTB CLI tools (32 TU)
+add_library(rs_processing_providers_otb OBJECT
     providers/otb_tools/provider.cpp
     providers/otb_tools/otb_tool_wrapper.cpp
     providers/otb_tools/algorithms/otb_band_math.cpp
@@ -277,10 +366,11 @@ add_library(sicnu_processing SHARED
     providers/otb_tools/algorithms/otb_multivariate_alteration_detector.cpp
     providers/otb_tools/algorithms/otb_svm_classification.cpp
     providers/otb_tools/algorithms/otb_stereo_rectification.cpp
+)
+_sicnu_processing_configure_subtarget(rs_processing_providers_otb)
 
-    providers/generic_cli/provider.cpp
-    providers/generic_cli/generic_cli_algorithm.cpp
-
+# Sub-target 9: Provider family — QGIS native/raster/vector/RS algorithms (37 TU)
+add_library(rs_processing_providers_qgis OBJECT
     providers/qgis_algorithms/provider.cpp
     providers/qgis_algorithms/algorithms/raster/raster_calculator.cpp
     providers/qgis_algorithms/algorithms/raster/raster_resample.cpp
@@ -302,11 +392,9 @@ add_library(sicnu_processing SHARED
     providers/qgis_algorithms/algorithms/vector/vector_field_calculator.cpp
     providers/qgis_algorithms/algorithms/vector/vector_nearest_neighbor.cpp
     providers/qgis_algorithms/algorithms/vector/vector_distance_matrix.cpp
-
     providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp
     providers/qgis_algorithms/algorithms/remote_sensing/spectral_index_algorithm.cpp
     providers/qgis_algorithms/algorithms/remote_sensing/atmospheric_correction_algorithm.cpp
-
     providers/qgis_algorithms/algorithms/native/native_centroids.cpp
     providers/qgis_algorithms/algorithms/native/native_convex_hull.cpp
     providers/qgis_algorithms/algorithms/native/native_simplify.cpp
@@ -320,6 +408,30 @@ add_library(sicnu_processing SHARED
     providers/qgis_algorithms/algorithms/native/native_hillshade.cpp
     providers/qgis_algorithms/algorithms/native/native_reproject_layer.cpp
     providers/qgis_algorithms/algorithms/native/native_assign_projection.cpp
+)
+_sicnu_processing_configure_subtarget(rs_processing_providers_qgis)
+
+# Sub-target 10: Provider family — generic CLI tools (2 TU)
+add_library(rs_processing_providers_cli OBJECT
+    providers/generic_cli/provider.cpp
+    providers/generic_cli/generic_cli_algorithm.cpp
+)
+_sicnu_processing_configure_subtarget(rs_processing_providers_cli)
+
+# Backward-compatible aggregate SHARED library (0 direct .cpp sources; the
+# target name, link interface, install rule and export properties below are
+# byte-identical to the pre-split library).
+add_library(sicnu_processing SHARED
+    $<TARGET_OBJECTS:rs_processing_framework>
+    $<TARGET_OBJECTS:rs_processing_algorithms>
+    $<TARGET_OBJECTS:rs_processing_algorithms_sar>
+    $<TARGET_OBJECTS:rs_processing_algorithms_temporal>
+    $<TARGET_OBJECTS:rs_processing_algorithms_registration>
+    $<TARGET_OBJECTS:rs_processing_gdal>
+    $<TARGET_OBJECTS:rs_processing_providers_gdal>
+    $<TARGET_OBJECTS:rs_processing_providers_otb>
+    $<TARGET_OBJECTS:rs_processing_providers_qgis>
+    $<TARGET_OBJECTS:rs_processing_providers_cli>
 )
 
 target_include_directories(sicnu_processing PRIVATE
@@ -380,12 +492,22 @@ target_link_libraries(sicnu_processing PRIVATE ${OpenCV_LIBRARIES})
 target_compile_definitions(sicnu_processing PRIVATE
     SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-set_target_properties(sicnu_processing PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+# Phase 8: the aggregate compiles no sources of its own — AUTOMOC must stay
+# OFF on the parent, or it re-mocs every Q_OBJECT header whose moc is already
+# carried by an OBJECT sub-target (duplicate qt_metacast/qt_metacall symbols
+# at link time; the same Phase 7 orphan-rule class the qgis_gui split hit,
+# fixed upstream by PR #3003). AUTORCC/AUTOUIC are inert here (no .qrc/.ui).
+set_target_properties(sicnu_processing PROPERTIES
+    WINDOWS_EXPORT_ALL_SYMBOLS ON
+    AUTOMOC OFF
+)
 
-# Run history center (GOAL 04 WP A): Qt-free sicnu.run-record/1 model +
-# governance-DB store + terminal-hook machinery. Kept out of sicnu_task_center
-# so CLI/tests can link it without JobEngine deps; sicnu_task_center links it
-# for the terminal hook (DECISIONS D-10).
+# Run history center (GOAL 04 WP A): sicnu.run-record/1 model + governance-DB
+# store + terminal-hook machinery. The unit carries no QGIS/QObject dependency
+# so CLI/tests can link it without JobEngine deps (sicnu_task_center links it
+# for the terminal hook, DECISIONS D-10) — but it is NOT Qt-free: it links
+# Qt6::Core PUBLIC (run_record_store.cpp consumes execution_id.h's QString
+# wire form) and consumers get Qt transitively (EN-01-F22).
 add_library(sicnu_run_history_core STATIC
     framework/run_record.cpp
     framework/run_record.h
@@ -470,7 +592,8 @@ target_link_libraries(sicnu_task_center PUBLIC
     # ChunkPipeline (bounded queues, cancel/failure propagation).
     sicnu_runtime
     # GOAL 04 run history: the terminal hook (fireTaskCompletionCallbacks)
-    # writes sicnu.run-record/1 rows through this Qt-free store.
+    # writes sicnu.run-record/1 rows through this QGIS/QObject-free store
+    # (it is not Qt-free: Qt6::Core is linked for execution_id.h's QString).
     sicnu_run_history_core
 )
 set_target_properties(sicnu_task_center PROPERTIES

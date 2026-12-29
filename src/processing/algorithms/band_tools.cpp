@@ -247,8 +247,14 @@ bool BandTools::processExtractBandsFile( const QString &sourcePath, const QStrin
         const int srcBand = bands[ ob ];
         bool hasNodata = false;
         const double nd = src.bandNoDataValue( srcBand, &hasNodata );
-        if ( hasNodata )
-            dst.setBandNoDataValue( ob + 1, nd );
+        // EN-01-F10: a failed provenance setter used to be ignored, so the
+        // published copy silently lost the NoData/stamp contract its next
+        // consumer relies on — fail the run instead (staged output discarded).
+        if ( hasNodata && !dst.setBandNoDataValue( ob + 1, nd ) )
+        {
+            dst.abandon();
+            return fail( errorMessage, QStringLiteral( "无法写入输出 NoData 声明。" ) );
+        }
         // Band-level affine stamps travel with the band (mixed stacks carry
         // them per band — #1740 review R2 P2-1).
         // F-S-processing-algorithms-02-01 (#2160): WAVELENGTH_UNITS was
@@ -259,8 +265,11 @@ bool BandTools::processExtractBandsFile( const QString &sourcePath, const QStrin
         for ( const char *key : bandKeys )
         {
             const QString v = src.bandMetadataItem( srcBand, key );
-            if ( !v.isEmpty() )
-                dst.setBandMetadataItem( ob + 1, QLatin1String( key ), v );
+            if ( !v.isEmpty() && !dst.setBandMetadataItem( ob + 1, QLatin1String( key ), v ) )
+            {
+                dst.abandon();
+                return fail( errorMessage, QStringLiteral( "无法写入输出波段元数据 %1。" ).arg( QLatin1String( key ) ) );
+            }
         }
     }
     for ( const char *dsKey : { SatelliteProducts::kRadiometricStateKey,
@@ -269,8 +278,11 @@ bool BandTools::processExtractBandsFile( const QString &sourcePath, const QStrin
     {
         const char *raw = GDALGetMetadataItem(
             static_cast<GDALDatasetH>( src.dataset() ), dsKey, nullptr );
-        if ( raw )
-            dst.setMetadataItem( QLatin1String( dsKey ), QString::fromUtf8( raw ) );
+        if ( raw && !dst.setMetadataItem( QLatin1String( dsKey ), QString::fromUtf8( raw ) ) )
+        {
+            dst.abandon();
+            return fail( errorMessage, QStringLiteral( "无法写入输出数据集元数据 %1。" ).arg( QLatin1String( dsKey ) ) );
+        }
     }
 
     QString closeError;

@@ -1047,7 +1047,7 @@ The session-resilience surfaces follow the same kernel/adapter split as
 own every byte of state; the dialogs in `sicnu_geo_rs_shell`
 (`session/recovery_dialog`, `session/start_page_dialog`,
 `session/shortcut_editor_dialog`) are thin projections. The full behavioral
-contract lives in `docs/development/session-resilience.md` and ADR 0213.
+contract lives in `docs/development/session-resilience.md` and ADR 0219.
 
 - **RecoveryDialog** (startup, after an unclean exit): three choices —
   recover the autosave copy, discard, view diagnostics (read-only crash

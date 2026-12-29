@@ -137,7 +137,9 @@ class CrsTransform
     CrsPoint inverse( const CrsPoint &point ) const;  ///< throws GeoError(TransformFailed)
 
     /// Transforms a bounding box by densified edge sampling (corner-only
-    /// sampling is wrong across antimeridian/curved projections).
+    /// sampling is wrong across antimeridian/curved projections). Samples
+    /// outside the CRS valid domain refuse the bounds (EN-16-F17) rather
+    /// than silently shrinking the envelope.
     CrsBoundingBox forwardBounds( const CrsBoundingBox &box, int edgeSamples = 16 ) const;
 
     const TransformDiagnostics &diagnostics() const { return mDiagnostics; }

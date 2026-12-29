@@ -306,3 +306,30 @@ TEST_CASE("test_geometric_transform - Batch mapping agrees with pointwise evalua
         REQUIRE_THAT(ys[i], WithinAbs(y, 1e-12));
     }
 }
+
+TEST_CASE("test_geometric_transform - Similarity stays feasible for a collinear transect (EN-01-F02)", "[transform][d14]")
+{
+    // Road/coastline GCP layout: sources exactly collinear, targets the same
+    // points under the analytic similarity. The similarity solve only divides
+    // by the source spread, so it is well-posed here — the old moment-matrix
+    // eigen-ratio reported infinity and the model-selection gate
+    // (conditionNumber > 1e14) wrongly rejected the candidate.
+    std::vector<std::pair<double, double>> src;
+    for (int i = 0; i < 6; ++i)
+        src.emplace_back(10.0 * i, 10.0 * i);
+    std::vector<std::pair<double, double>> dst;
+    for (const auto& [u, v] : src)
+        dst.push_back(analyticSimilarity(u, v));
+
+    const auto res = GeometricTransform::solve(TransformModel::Similarity, src, dst);
+    REQUIRE(res.success);
+    REQUIRE(res.forwardCoeffs.size() == 4);
+    REQUIRE_THAT(res.conditionNumber, WithinAbs(1.0, 1e-12));
+    REQUIRE(res.conditionNumber <= 1e14);
+
+    // Recovered coefficients: scale 1.5, theta 30deg, translation (25, -10).
+    REQUIRE_THAT(res.forwardCoeffs[0], WithinAbs(1.5, 1e-9));
+    REQUIRE_THAT(res.forwardCoeffs[1], WithinAbs(std::numbers::pi / 6.0, 1e-9));
+    REQUIRE_THAT(res.forwardCoeffs[2], WithinAbs(25.0, 1e-9));
+    REQUIRE_THAT(res.forwardCoeffs[3], WithinAbs(-10.0, 1e-9));
+}

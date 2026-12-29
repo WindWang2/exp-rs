@@ -21,6 +21,9 @@
 
 using Catch::Approx;
 
+#include <QFile>
+#include <QString>
+
 #include <gdal.h>
 #include <gdal_priv.h>
 #include <ogr_spatialref.h>
@@ -801,4 +804,152 @@ TEST_CASE( "gdal:reproject failure leaves a pre-existing output intact (staged-o
   std::ifstream in( output, std::ios::binary );
   const std::string bytes( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
   CHECK( bytes == sentinel );
+}
+
+// --- swarm operators-w1 (EN-09-F05/F07/F04) ---
+TEST_CASE( "io:translate refuses partial-numeric band strings (EN-09-F07)",
+           "[io][operators][swarm_w1]" )
+{
+  const std::string dir = scratch( "translate_bands_junk" );
+  const std::string raster = makeTinyRaster( dir, "src.tif" );
+  const std::string target = ( fs::path( dir ) / "out.vrt" ).string();
+
+  auto op = sicnu::operators::RSOperatorRegistry::instance().create( "io:translate" );
+  REQUIRE( op );
+  sicnu::operators::RSOperatorContext context;
+
+  // Pre-fix: std::stoi("1junk") parsed as band 1 — the mistyped request
+  // silently became a different one.
+  Json::Value junkBands( Json::arrayValue );
+  junkBands.append( "1junk" );
+  Json::Value junkParams;
+  junkParams["input"] = raster;
+  junkParams["output"] = target;
+  junkParams["driver"] = "VRT";
+  junkParams["bands"] = junkBands;
+  CHECK_THROWS_AS( op->execute( junkParams, context ),
+                   sicnu::operators::RSOperatorError );
+
+  // The well-formed form keeps working.
+  Json::Value goodBands( Json::arrayValue );
+  goodBands.append( "1" );
+  Json::Value goodParams;
+  goodParams["input"] = raster;
+  goodParams["output"] = target;
+  goodParams["driver"] = "VRT";
+  goodParams["bands"] = goodBands;
+  const Json::Value result = op->execute( goodParams, context );
+  CHECK( result["output"].asString() == target );
+}
+
+TEST_CASE( "io:build_overviews refuses partial-numeric level strings (EN-09-F07)",
+           "[io][operators][swarm_w1]" )
+{
+  const std::string dir = scratch( "overviews_levels_junk" );
+  const std::string raster = makeTinyRaster( dir, "src.tif" );
+
+  auto op = sicnu::operators::RSOperatorRegistry::instance().create( "io:build_overviews" );
+  REQUIRE( op );
+  sicnu::operators::RSOperatorContext context;
+
+  // Pre-fix: std::stoi("2,4") parsed as level 2.
+  Json::Value junkLevels( Json::arrayValue );
+  junkLevels.append( "2,4" );
+  Json::Value junkParams;
+  junkParams["input"] = raster;
+  junkParams["levels"] = junkLevels;
+  CHECK_THROWS_AS( op->execute( junkParams, context ),
+                   sicnu::operators::RSOperatorError );
+
+  // The numeric-string form that passes schema validation keeps working.
+  Json::Value goodLevels( Json::arrayValue );
+  goodLevels.append( "2" );
+  Json::Value goodParams;
+  goodParams["input"] = raster;
+  goodParams["levels"] = goodLevels;
+  const Json::Value result = op->execute( goodParams, context );
+  CHECK( result["levels_built"].asInt() >= 1 );
+}
+
+TEST_CASE( "io:warp honours numeric-string resolution (EN-09-F05)",
+           "[io][operators][warp][swarm_w1]" )
+{
+  const std::string dir = scratch( "warp_resolution_string" );
+  const std::string raster = makeTinyRaster( dir, "src.tif" );
+
+  auto op = sicnu::operators::RSOperatorRegistry::instance().create( "io:warp" );
+  REQUIRE( op );
+
+  const auto warpResolution = [ & ]( const std::string &name, Json::Value resolution ) {
+    sicnu::operators::RSOperatorContext context;
+    Json::Value params;
+    params["input"] = raster;
+    params["output"] = ( fs::path( dir ) / name ).string();
+    params["targetCrs"] = "EPSG:3857";
+    params["resolution"] = resolution;
+    return op->execute( params, context );
+  };
+
+  const double numberWidth = warpResolution( "warp_res_number.tif", Json::Value( 10.0 ) )["width"].asDouble();
+  const double stringWidth = warpResolution( "warp_res_string.tif", Json::Value( "10" ) )["width"].asDouble();
+  const double noneWidth = warpResolution( "warp_res_absent.tif", Json::Value() )["width"].asDouble();
+  // Pre-fix: "10" validated (schema contract) but was silently dropped, so
+  // the string run equaled the no-resolution run. Fixed: it equals the
+  // numeric run and differs from the default-resolution run.
+  CHECK( stringWidth == Catch::Approx( numberWidth ).margin( 1e-6 ) );
+  CHECK( noneWidth != Catch::Approx( numberWidth ).margin( 1e-6 ) );
+
+  // A non-numeric string fails typed instead of being dropped.
+  sicnu::operators::RSOperatorContext context;
+  Json::Value badParams;
+  badParams["input"] = raster;
+  badParams["output"] = ( fs::path( dir ) / "warp_res_junk.tif" ).string();
+  badParams["targetCrs"] = "EPSG:3857";
+  badParams["resolution"] = "wide";
+  CHECK_THROWS_AS( op->execute( badParams, context ), sicnu::operators::RSOperatorError );
+}
+
+TEST_CASE( "io:build_overviews refuses an unwritable manifest sidecar up front (EN-09-F04)",
+           "[io][operators][swarm_w1]" )
+{
+  const std::string dir = scratch( "overviews_sidecar_ro" );
+  const std::string raster = makeTinyRaster( dir, "src.tif" );
+
+  // The dataset carries a finalize manifest (like every staged publish).
+  sicnu::geo::io::FinalizeManifestFields fields;
+  fields.producer = "test";
+  fields.driver = "GTiff";
+  fields.width = 8;
+  fields.height = 8;
+  fields.bandCount = 1;
+  fields.dtype = "Byte";
+  fields.crsAuthid = "EPSG:4326";
+  sicnu::geo::io::writeFinalizeManifest(
+    raster, sicnu::geo::io::buildFinalizeManifest( raster, fields ) );
+
+  const std::string sidecar = sicnu::geo::io::finalizeManifestPath( raster );
+  QFile sidecarFile( QString::fromStdString( sidecar ) );
+  REQUIRE( sidecarFile.exists() );
+  const QFile::Permissions previous = sidecarFile.permissions();
+  REQUIRE( sidecarFile.setPermissions( QFile::ReadOwner | QFile::ReadUser ) );
+
+  auto op = sicnu::operators::RSOperatorRegistry::instance().create( "io:build_overviews" );
+  REQUIRE( op );
+  sicnu::operators::RSOperatorContext context;
+  Json::Value params;
+  params["input"] = raster;
+  params["levels"] = 2;
+  bool threw = false;
+  try
+  {
+    op->execute( params, context );
+  }
+  catch ( const sicnu::operators::RSOperatorError & )
+  {
+    threw = true; // refuse BEFORE mutating the dataset (pre-fix: overviews were
+                  // built and the stale digest stranded the mutated bytes)
+  }
+  // Restore before any CHECK leaves early.
+  sidecarFile.setPermissions( previous );
+  REQUIRE( threw );
 }
