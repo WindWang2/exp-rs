@@ -116,6 +116,81 @@ Duplicate-compiled registered src/ files: 1
 | F-5 | gate 8 机械校验 | `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` | **0**（exit 1 = 无匹配） |
 | F-6 | gate 9 机械校验 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc …` | **0** |
 
+## 收尾报告（runbook 第 9 步 · 2026-12-29 10:22 CST · HEAD `34bae07747`）
+
+### 触发条件与"失败步骤"原文
+
+没有任何命令以非零退出码失败。收尾的触发条件是 GOAL 自身的前置约束：
+
+> Phase 0 第 3 步："重叠文件在 #3002 与 #3015 都合入（或关闭）之后才修改。"
+> runbook 第 9 步："#3002 与 #3015 长期不合入导致重叠文件无法修改 … 在 EVIDENCE.md 写收尾报告（已完成工作包、登记现状、失败步骤原文、退出码），向用户报告后停止。"
+
+| # | 观测 | 命令 | 退出码 / 结果 |
+| --- | --- | --- | --- |
+| Z-1 | #3002 在本 track 可观测的全程保持开放 | `gh pr view 3002 --json state,updatedAt` | 每次均为 `state=OPEN`；`updatedAt=2026-12-27T15:24:35Z` 未变（至收尾时约 35 小时无更新） |
+| Z-2 | 后台监视器 40 轮 × 180 s（01:12–03:12 CST） | `for i in $(seq 1 40); do gh pr view 3002 --json state …; sleep 180; done` | 40/40 `OPEN`；末行 `WATCHER: timeout after 40 polls, still OPEN`；命令退出码 0（循环自然结束） |
+| Z-3 | 收尾前再确认（间隔约 7 小时） | 同 Z-1 + `gh pr list --state open` + `git fetch origin --prune` | `OPEN`；开放 PR 仍只有 #3002；`origin/master=dec0e3d243` 未前进，`behind=0` |
+| Z-4 | 分支状态 | `git status --porcelain`；`git rev-list --count origin/master..HEAD` | 工作树干净；领先 15 个提交（收尾提交后 16） |
+| Z-5 | **未 push、未建 PR** | — | 按 D-019：`git push` / `gh pr create` 均未执行（not-executed，有意为之） |
+
+### 已完成工作包
+
+| 工作包 | 状态 | 证据 |
+| --- | --- | --- |
+| Phase 0 基线审计 | 完成 | P0-1…P0-14；BASELINE §0–§6 |
+| WP A 未登记清单与归属判定（108 行） | 完成 | BASELINE §2 / §2.1；RV-1 逐行复核 CONFIRMED |
+| WP C-1 脚本缺陷修正 | 完成 | C-1 / C-2（`check_domain_targets.py --repo` 默认值，附复现） |
+| WP C-2 汇总驱动 `tests/test_phase_gates.py` | 完成 | C-3 / C-4 / C-5；RV-2 P2 修复后复测（静态 0 · 假构建目录 1 · 真实构建目录 1 · `--only` 0） |
+| WP C-3 CTest `phase_gates`（SLOW / 300 s） | 完成 | C-6（执行 59.4 s，13 行汇总，唯一红行 = V-1/V-2） |
+| Phase 5 `local-gate --fast` | 完成（3 次全绿） | P5-1、F-1、本节 Z-6 |
+| Phase 6 三份独立审查 | 完成，P0/P1 全部处置 | REVIEW_LOG RV-1/RV-2/RV-3；gate-8 grep = 0 |
+| WP B 注册表补全 | **未落地**（方案已验证） | 见下"登记现状" |
+| WP D 文档 | **未落地**（草稿已固化） | PLAN 附录 B |
+| Phase 7 push / PR | **未执行** | D-019 |
+
+### 登记现状
+
+- `cmake/modules.json` 在本分支上与 `origin/master` **逐字节相同**（未触碰）：99 个 `targets`、5 条 `excluded_targets`；108 个 OBJECT 子目标在主干与在本分支上同样未登记，`module_registry` 保持红（108 条）——本 track **不声称**修复它。
+- 已验证的落地方案（D-016）：105 个登记进 27 个模块的 `targets` + 6 条带理由的 `excluded_targets` → owner 204 / excluded 11；`validate_manifest` clean、文件系统对账零差异（B-P4）。
+- 应用材料：PLAN.md 附录 A（`wpB_apply.py`，从 PLAN.md 抽出后回环运行 = 与已验证脚本逐字节一致，干跑 exit 0：`plan OK: owner=204 excluded=11 targets_added=105 excluded_added=6`）；附录 B（README「常设门禁」节与 `docs/repo-layout.md` Modules 段的文本草稿）；"续跑步骤"7 点。
+
+### Completion gate 终态
+
+| Gate | 状态 | 说明 |
+| --- | --- | --- |
+| 1 注册表完整（`module_registry` 绿） | **未达成 · 被 #3002 阻塞** | modules.json 不得修改 |
+| 2 归属可核查（108 行 + excluded 条目落地） | **未达成 · 被 #3002 阻塞** | 108 行归属表与 6 条理由已备（PR_BODY 表 1、BASELINE §2.1），条目本身未写入注册表 |
+| 3 阶段门禁常设（`phase_gates` 被执行） | 达成 | C-6 |
+| 4 汇总驱动不吞失败 | 达成 | C-5 + RV-2 P2 修复后复测 |
+| 5 脚本修正有复现 | 达成 | C-1 / C-2；PR_BODY 表 2 |
+| 6 文档（README 节 + module-map 再生成） | **未达成 · 被 #3002 阻塞** | 两个文件均在重叠集合内 |
+| 7 门禁与声明 | 达成 | 本节 Z-6 / Z-7 |
+| 8 三份审查、P0/P1 = 0 | 达成 | REVIEW_LOG；grep = 0 |
+| 9 不可判定词 = 0 | 达成 | grep = 0 |
+
+### 收尾实测（HEAD `34bae07747`）
+
+| # | 声明 | 命令 | 退出码 / 结果 |
+| --- | --- | --- | --- |
+| Z-6 | `local-gate --fast` 第三次（最终代码树） | `bash scripts/local-gate.sh --fast`（日志 `/tmp/localgate_fast3.log`；60 s 采样 2 个样本） | **exit 0**，七步全 PASS；峰值 load 3.91、RSS 23%（远低于降档触发线） |
+| Z-7 | 存在性断言 ×2 | goal-template 两条命令 | 输出均 **0 字节** |
+| Z-8 | gate 8 / gate 9 | 两条 GOAL 规定的 grep | 均 **0** |
+| Z-9 | 本 track 全部 planning 文档的不可判定词（补 `local-gate` step 6 的本意，见 OOS-7） | `grep -hE "尽量\|适当\|必要时\|合理\|充分\|酌情" .planning/<track>/*.md \| grep -vc "grep -E"` | **0** |
+| Z-10 | 范围声明 | `git diff --name-only origin/master -- .github` / `-- src` | 均 **0 字节** |
+| Z-11 | 分支的非 planning 改动面 | `git diff --stat origin/master..HEAD -- ':!.planning'` | 4 个文件 +179/−1：`.gitignore` +5（D-002）、`scripts/dev/check_domain_targets.py` 1 行、`tests/CMakeLists.txt` +18、`tests/test_phase_gates.py` +155（新） |
+
+自 `d1463aafe3`（第二次全绿门禁）起，非 `.planning` 文件零改动（`git diff --stat d1463aafe3..HEAD -- ':!.planning'` 为空）；Z-6 是在相同代码树上的直接复测，不依赖该推断。
+
+### 资源与预算记录
+
+- 构建：仅 `local-gate --fast` 的固定目标集（12 个目标，`-j2`），三次运行均未触发降档（峰值 load 15.8 / 16 核，首次冷构建时；RSS 峰值 23%）。本 track 未做完整构建（GOAL 明示不需要）。
+- Token 用量：主代理无法在运行内部计量（not-executed）；子代理用量为宿主报告值：RV-1 ≈ 2.47M、RV-2 ≈ 2.93M、RV-3 ≈ 1.06M。
+- 墙钟：2026-12-28 23:50 CST 起；主动工作至 2026-12-29 03:20 CST；监视器超时后约 7 小时无人值守；2026-12-29 10:22 CST 收尾。
+
+### 向后续 track 的交接
+
+#3002 合入（或关闭）后，在同一 worktree 按 PLAN.md「续跑步骤」执行：rebase → 复核无新的占用者 → `wpB_apply.py`（干跑后 `--write`）→ configure → `module_registry` 转绿 → 文档三处 → 门禁 → 完整版 PR。模块图修复 track 另有两项：`cli.depends_on` 补 10 个模块后可把 `sicnu_cli_*` 三条从 excluded 改回登记（V-5）；`check_phase8_processing_shell.py` 的常设化（OOS-4）。
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | # | 发现 | 归属 |
@@ -126,11 +201,12 @@ Duplicate-compiled registered src/ files: 1
 | OOS-4 | `check_phase8_processing_shell.py` 同样未接常设检查 | 下一条 track（D-010） |
 | OOS-5 | configure 期覆盖校验不含 `OBJECT_LIBRARY` 类型（`SicnuModules.cmake:165-168`） | 记录于 D-003；扩展属语义变更，非本期 Write scope |
 | OOS-6 | #3015 披露 7 的 master 测试树既有红（4 个测试可执行文件 + locale/swarm 断言） | 对应模块 track（非本 GOAL 范围） |
+| OOS-7 | `scripts/local-gate.sh:305-313` 的 step 6 `words` 把 `PLANNING_DIR` 硬编码为 `.planning/run-history-cross-project-and-bridge-sync-202612`——在其他 track 的 worktree 里该步校验的是别人的目录并空过（本 track 三次 `words: PASS` 均属此类）；其注释声明的本意是"over the track's own GOAL/PLAN/etc."。影响：含不可判定词的 track 会在本地门禁空过。 | `local-gate.sh` 维护方（不在本 track Write scope）；修法 = 按分支名推导 track 目录。本 track 已以 Z-9 手动补做等价检查 |
 
 ## 资源记录
 
 - configure 时长：后台运行（日志 11041 行），远低于 10 分钟上限，未重试。
-- 本 track 至今无构建（configure 后只做文本级校验）——`CMAKE_BUILD_PARALLEL_LEVEL`/RSS/负载触发器 not-executed（无构建可采样；后续若引入构建按 60 s 采样补记）。
+- 构建：Phase 0–4 期间只有 configure、无构建（`--build` 形式的门禁脚本只读 `build.ninja` / `compile_commands.json`）。Phase 5 起由 `local-gate --fast` 构建其固定的 12 个目标（`-j2`），三次运行均按 60 s 采样（P5-2、收尾报告 Z-6）；资源降档触发器在三次运行中均未触发。完整构建：not-executed（GOAL 明示不需要）。
 - 七脚本静态 + `--build` 全量基线合计 < 2 分钟（远低于 10 分钟合计上限）。
 
 ## 工作包状态
@@ -140,11 +216,11 @@ Duplicate-compiled registered src/ files: 1
 - [x] WP C-1 脚本缺陷修正（commit `e342219971`）
 - [x] WP C-2 `tests/test_phase_gates.py` 驱动（同上）
 - [x] WP C-3 CTest `phase_gates` 注册（同上）
-- [ ] WP B 注册表补全（**被 #3002 阻塞**，D-011 轮询窗口；修订版 105+6 已预演验证）
-- [ ] WP D 文档（module-map / repo-layout / README「常设门禁」，**被 #3002 阻塞**；草稿在 /tmp/wpD_*.md）
+- [ ] WP B 注册表补全（**被 #3002 阻塞**；修订版 105+6 已验证，应用脚本见 PLAN 附录 A）
+- [ ] WP D 文档（**被 #3002 阻塞**；文本草稿见 PLAN 附录 B）
 - [x] Phase 5 `local-gate --fast`（首次早跑全绿，见 P5 节；最终记录在收尾重跑）
 - [x] Phase 6 三份审查 → REVIEW_LOG.md（RV-1/RV-2/RV-3 全部完成；P0/P1 均已处置，无 open 项；gate-8 grep = 0、gate-9 grep = 0 实测通过）
-- [ ] Phase 7 rebase + PR
+- [ ] Phase 7 push + PR —— **未执行**：按 runbook 第 9 步收尾（D-019、本文件「收尾报告」）
 
 ## WP C — 阶段门禁常设化证据（commit `e342219971`）
 

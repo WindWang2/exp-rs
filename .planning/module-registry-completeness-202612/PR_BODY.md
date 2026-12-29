@@ -1,3 +1,5 @@
+> **状态：尚未建 PR。** 本文件是拟用的 PR 正文，当前为「部分交付版」（工作包 B/D 被开放 PR #3002 阻塞，本 track 按 runbook 第 9 步收尾，未 push——见 DECISIONS D-019 与 EVIDENCE 收尾报告）。若决定在 #3002 合入前发布部分交付 PR，本文件原样可用；#3002 合入并完成 B/D 后，按 PLAN「续跑步骤」第 5 点换成完整版（删去下一条「部分交付声明」、Summary 第 1 条改为已完成、Verification 表填实测值）。
+
 > **未使用 CI，验收全部来自本地命令**：全程未读取任何 CI 运行结果或 PR 检查状态；每项声明对应一条本地命令 + 退出码，存档于 `.planning/module-registry-completeness-202612/EVIDENCE.md`。
 >
 > **P1 (out of scope)**：
