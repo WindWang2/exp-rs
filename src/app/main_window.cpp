@@ -512,8 +512,12 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
         for ( const sicnu::data::Diagnostic &diagnostic : written.diagnostics() )
           details.append( QStringLiteral( "[%1] %2" )
                             .arg( diagnostic.code, diagnostic.message ) );
-        qWarning( "autosave: SICNU data catalog not embedded: %s",
-                  qUtf8Printable( details.join( QLatin1Char( '\n' ) ) ) );
+        // UI3-02-F12: the autosave copy is the recovery artifact — a catalog
+        // that silently failed to embed would resurface as data loss after a
+        // crash, so the failure must reach the notification center, not only
+        // the log.
+        notifyAutosaveIssue( tr( "SICNU data catalog not embedded in the autosave copy (the recovery copy will not restore it):\n%1" )
+                               .arg( details.join( QLatin1Char( '\n' ) ) ) );
       }
     } );
   QObject::disconnect( project, &QgsProject::writeProject, this,

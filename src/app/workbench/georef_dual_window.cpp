@@ -550,14 +550,21 @@ void GeorefDualWindow::onToggleSwipeComparison(bool enabled)
         return;
     if (enabled && !mSwipeTool) {
         mSwipeTool = new SwipeMapTool(mReferenceCanvas);
-        if (mSourceLayer)
-            static_cast<SwipeMapTool*>(mSwipeTool.data())->setBaseLayer(mSourceLayer);
-        if (mReferenceLayer)
-            static_cast<SwipeMapTool*>(mSwipeTool.data())->setCompareLayer(mReferenceLayer);
     }
     if (enabled) {
-        if (mSwipeTool)
+        if (mSwipeTool) {
+            // UI3-03-F03: re-apply the current source/reference layers on
+            // every enable. The tool is created once, so layers loaded after
+            // the first enable (the old layer's QPointer cleared) left the
+            // swipe showing the stale layer — or nothing after it was
+            // deleted.
+            auto *swipe = static_cast<SwipeMapTool*>(mSwipeTool.data());
+            if (mSourceLayer)
+                swipe->setBaseLayer(mSourceLayer);
+            if (mReferenceLayer)
+                swipe->setCompareLayer(mReferenceLayer);
             mReferenceCanvas->setMapTool(mSwipeTool);
+        }
     } else if (mSwipeTool) {
         mReferenceCanvas->unsetMapTool(mSwipeTool);
     }

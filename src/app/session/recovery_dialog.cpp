@@ -204,7 +204,12 @@ void RecoveryDialog::onRecover()
       sicnu::geo::atomic_fs::reservedStagedPathFor( target.toStdString() ) );
     if ( !QFile::copy( sidecarCopy, staged ) )
     {
-      QFile::remove( staged );
+      // UI3-02-F16: a leftover staged file on a read-only/locked path must
+      // be reported, not silently leaked (the recovery target itself stays
+      // untouched either way).
+      if ( !QFile::remove( staged ) )
+        qWarning( "recovery: staged copy could not be removed: %s",
+                  qUtf8Printable( staged ) );
       QMessageBox::warning( this, tr( "Session recovery" ),
                             tr( "Cannot copy the autosave copy to:\n%1" ).arg( target ) );
       return;
@@ -216,7 +221,11 @@ void RecoveryDialog::onRecover()
     }
     catch ( const std::exception &e )
     {
-      QFile::remove( staged );
+      // UI3-02-F16: same as above — report an unremovable staged leftover
+      // instead of leaking it silently.
+      if ( !QFile::remove( staged ) )
+        qWarning( "recovery: staged copy could not be removed: %s",
+                  qUtf8Printable( staged ) );
       QMessageBox::warning( this, tr( "Session recovery" ),
                             tr( "Cannot copy the autosave copy to:\n%1\n%2" )
                               .arg( target, QString::fromUtf8( e.what() ) ) );

@@ -512,6 +512,10 @@ QgsFeatureList QgsClipboard::transformedCopyOf( const QgsCoordinateReferenceSyst
     const QgsCoordinateTransform ct = QgsCoordinateTransform( crs(), destCRS, QgsProject::instance() );
 
     QgsDebugMsgLevel( u"transforming clipboard."_s, 2 );
+    // UI3-02-F06: pasting source-CRS coordinates into the destination layer
+    // is a silent spatial misplacement. The #2316 idiom (keep pasting the
+    // rest instead of aborting) stays, but the failures must not be silent.
+    int failedTransforms = 0;
     for ( QgsFeatureList::iterator iter = featureList.begin(); iter != featureList.end(); ++iter )
     {
       QgsGeometry g = iter->geometry();
@@ -527,8 +531,16 @@ QgsFeatureList QgsClipboard::transformedCopyOf( const QgsCoordinateReferenceSyst
       }
       catch ( QgsCsException & )
       {
+        ++failedTransforms;
         QgsDebugMsgLevel( u"clipboard feature transform failed; pasting untransformed geometry"_s, 2 );
       }
+    }
+    if ( failedTransforms > 0 )
+    {
+      if ( QgsMessageBar *bar = QgisApp::instance()->messageBar() )
+        bar->pushMessage( tr( "Clipboard transform failed" ),
+                          tr( "%n feature(s) kept their source-CRS coordinates and may be misplaced.", nullptr, failedTransforms ),
+                          Qgis::MessageLevel::Warning );
     }
   }
 

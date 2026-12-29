@@ -122,8 +122,16 @@ void CrossSectionWidget::extractProfile(const QgsPointXY &start, const QgsPointX
                                 const double dy = ey - sy;
                                 const double length = std::sqrt(dx * dx + dy * dy);
                                 constexpr int kMaxProfileSamples = 10000;
-                                const int steps = std::clamp(static_cast<int>(std::ceil(length)), 2,
-                                                             kMaxProfileSamples);
+                                // UI3-03-F05: ceil of a transect longer than
+                                // INT_MAX pixels overflows the double->int
+                                // cast (UB) before std::clamp could bound it.
+                                // Bound in the double domain, then narrow.
+                                const double ceilSteps = std::ceil(length);
+                                const int steps = std::clamp(
+                                    ceilSteps >= static_cast<double>( kMaxProfileSamples )
+                                        ? kMaxProfileSamples
+                                        : static_cast<int>( std::max( 2.0, ceilSteps ) ),
+                                    2, kMaxProfileSamples );
 
                                 values.resize(steps);
                                 distances.resize(steps);

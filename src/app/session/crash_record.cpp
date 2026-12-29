@@ -315,14 +315,39 @@ std::string CrashRecord::buildLivePayload( const std::vector<CrashRecordEntry> &
     taskArray.append( item );
   }
 
-  std::string bytes;
-  bytes.reserve( 64 );
-  bytes += "\"notifications\":";
-  bytes += Json::writeString( builder, notes );
-  bytes += ",\"tasks\":";
-  bytes += Json::writeString( builder, taskArray );
-  if ( bytes.size() >= kLivePayloadBytes )
-    bytes.resize( kLivePayloadBytes - 1 ); // build-time bounded; honest clamp.
+  // UI3-02-F15: a byte clamp here cuts the fragment mid-JSON, so the crash
+  // snapshot written by the handler fails to parse and the recent
+  // notification / task diagnostics this payload exists to carry are lost.
+  // Entries are individually unbounded (title/detail strings), so drop
+  // newest entries until the fragment fits; with every entry dropped the
+  // fragment is structurally minimal and always fits, so the loop
+  // terminates with well-formed JSON by construction.
+  const auto render = [&]( size_t noteKeep, size_t taskKeep ) {
+    Json::Value notesDoc( Json::arrayValue );
+    for ( size_t i = 0; i < noteKeep; ++i )
+      notesDoc.append( notes[ static_cast<Json::ArrayIndex>( i ) ] );
+    Json::Value tasksDoc( Json::arrayValue );
+    for ( size_t i = 0; i < taskKeep; ++i )
+      tasksDoc.append( taskArray[ static_cast<Json::ArrayIndex>( i ) ] );
+    std::string doc;
+    doc.reserve( 64 );
+    doc += "\"notifications\":";
+    doc += Json::writeString( builder, notesDoc );
+    doc += ",\"tasks\":";
+    doc += Json::writeString( builder, tasksDoc );
+    return doc;
+  };
+  size_t noteKeep = notes.size();
+  size_t taskKeep = taskArray.size();
+  std::string bytes = render( noteKeep, taskKeep );
+  while ( bytes.size() >= kLivePayloadBytes && ( noteKeep > 0 || taskKeep > 0 ) )
+  {
+    if ( noteKeep > 0 )
+      --noteKeep;
+    else
+      --taskKeep;
+    bytes = render( noteKeep, taskKeep );
+  }
   return bytes;
 }
 
