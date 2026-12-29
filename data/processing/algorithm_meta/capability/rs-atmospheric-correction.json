@@ -127,6 +127,7 @@
     },
     "limitations" : 
     [
+      "Gain/bias apply to method dn_to_radiance only (resolved from product metadata MTL/MTD when omitted; explicit values always win there). dos1/dos2 run in TOA-reflectance space and refuse explicit gain/bias.",
       "Gain/bias are resolved from product metadata (MTL/MTD) when omitted; explicit values always win."
     ],
     "modality" : 
