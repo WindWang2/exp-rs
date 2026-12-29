@@ -156,7 +156,7 @@ TEST_CASE( "export disambiguates case-folded name collisions",
     // scenario cannot exist — skip honestly instead of failing.
     std::error_code eqEc;
     if ( fs::equivalent( lower, upper, eqEc ) || eqEc )
-        return;
+        SKIP( "case-insensitive host: a.tif and A.tif resolve to one file" );
 
     const std::vector<sicnu::outputs::OutputRecord> records = {
         makeRecord( "exec-case-1", "asset-case-1", lower, 512 ),

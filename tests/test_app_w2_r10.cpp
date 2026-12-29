@@ -45,10 +45,6 @@ TEST_CASE( "wave-2 R10 source contracts: agent/app/core guards stay in place",
   REQUIRE( georef.contains( QStringLiteral( "if (enabled) {\n        if (!mSwipeTool)" ) ) );
   REQUIRE( !georef.contains( QStringLiteral( "if (enabled && !mSwipeTool)" ) ) );
 
-  // X-UI-07-F05: the exit wait is bounded (10 s) instead of unbounded.
-  const QString scanPool = readSource( "/src/app/widgets/rs_scan_pool.cpp" );
-  REQUIRE( scanPool.contains( QStringLiteral( "m_pool.waitForDone( 10'000 /* ms */ )" ) ) );
-
   // UI3-03-F05: the profile step count is clamped in the DOUBLE domain
   // before the int conversion (a > INT_MAX-pixel transect used to make the
   // float→int conversion undefined) and non-finite lengths fold to the
@@ -129,4 +125,56 @@ TEST_CASE( "wave-2 R10 source contracts: agent/app/core guards stay in place",
   // url.resolved against the style URL.
   const QString vtUtils = readSource( "/src/core/vectortile/qgsvectortileutils.cpp" );
   REQUIRE( vtUtils.contains( QStringLiteral( "url.resolved( sprite" ) ) );
+}
+
+// ---------------------------------------------------------------------------
+// R13 source contracts — the items that were deferred behind #3002 and came
+// back into scope once it merged. Each pin fails if the guard is removed.
+// ---------------------------------------------------------------------------
+
+TEST_CASE( "wave-2 R13 source contracts: agent/app guards stay in place",
+           "[app][w2][r13][contract]" )
+{
+  auto readSource = []( const char *relative ) {
+    QFile file( QString( CMAKE_SOURCE_DIR ) + QString::fromUtf8( relative ) );
+    REQUIRE( file.open( QIODevice::ReadOnly ) );
+    return QString::fromUtf8( file.readAll() );
+  };
+
+  // AG3-02-F06: raster/vector inspect execute on a worker (QtConcurrent)
+  // and complete on the keeper thread; the outputs tools stay synchronous.
+  const QString toolHost = readSource( "/src/agent/runtime/agent_tool_host.cpp" );
+  const qsizetype inspectGate = toolHost.indexOf(
+    QStringLiteral( "id == QLatin1String( \"spatial:raster_inspect\" ) || id == QLatin1String( \"spatial:vector_inspect\" )" ) );
+  REQUIRE( inspectGate >= 0 );
+  const qsizetype asyncRun = toolHost.indexOf(
+    QStringLiteral( "watcher->setFuture( QtConcurrent::run( [tool = *spatial, args] { return tool->execute( args ); } ) );" ),
+    inspectGate );
+  REQUIRE( asyncRun > inspectGate );
+  REQUIRE( asyncRun < toolHost.indexOf( QStringLiteral( "const auto outcome = ( *spatial )->execute( args );" ), inspectGate ) );
+
+  // UI3-02-F09: a malformed uncertainty sidecar is surfaced, not swallowed.
+  const QString obiaWindow = readSource( "/src/app/obia/rs_obia_main_window.cpp" );
+  REQUIRE( obiaWindow.contains( QStringLiteral( "Uncertainty sidecar ignored (%1)" ) ) );
+  REQUIRE( !obiaWindow.contains( QStringLiteral( "uncertainties, segmentClasses );\n            }\n            else") ) );
+
+  // UI3-02-F12: a sidecar written without the data catalog is reported.
+  const QString mainWindow = readSource( "/src/app/main_window.cpp" );
+  REQUIRE( mainWindow.contains( QStringLiteral( "bool catalogEmbedded = true;" ) ) );
+  REQUIRE( mainWindow.contains( QStringLiteral( "The autosave copy was written WITHOUT the SICNU data catalog" ) ) );
+
+  // UI3-03-F02: the ROI worker never dereferences the widget — the epoch is
+  // shared state captured by value.
+  const QString roiWidget = readSource( "/src/app/widgets/roi_statistics_widget.cpp" );
+  const QString roiHeader = readSource( "/src/app/widgets/roi_statistics_widget.h" );
+  REQUIRE( roiHeader.contains( QStringLiteral( "std::shared_ptr<std::atomic<uint64_t>> m_requestEpoch" ) ) );
+  REQUIRE( roiWidget.contains( QStringLiteral( "epoch->load() != reqId" ) ) );
+  REQUIRE( !roiWidget.contains( QStringLiteral( "!self || *self->m_requestEpoch != reqId) {" ) ) );
+
+  // UI3-03-F06: pixel corners are clamped in the double domain before the
+  // int conversion (the old path cast an out-of-range double — UB — and
+  // clamped the wrapped value).
+  REQUIRE( roiWidget.contains( QStringLiteral( "const auto clampToRaster = []( double value, int size )" ) ) );
+  REQUIRE( !roiWidget.contains( QStringLiteral( "static_cast<int>(std::floor(pxMin))" ) ) );
+  REQUIRE( !roiWidget.contains( QStringLiteral( "static_cast<int>(std::ceil(pxMax))" ) ) );
 }

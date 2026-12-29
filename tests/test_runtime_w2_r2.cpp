@@ -93,11 +93,12 @@ TEST_CASE( "EN-20-F09: an adversarial partition hits the checked buffer gate",
 }
 
 // ---------------------------------------------------------------------------
-// EN-21-F06 — ModelSessionPool is not copyable (owning raw Impl*)
+// EN-21-F06 / EN-38-F02 — ModelSessionPool is not copyable (owning raw
+// Impl*); both checklist rows name the same gpu_plane.h copy operations.
 // ---------------------------------------------------------------------------
 
-TEST_CASE( "EN-21-F06: the GPU session pool cannot be copied",
-           "[runtime][w2][EN-21-F06]" )
+TEST_CASE( "EN-21-F06 / EN-38-F02: the GPU session pool cannot be copied",
+           "[runtime][w2][EN-21-F06][EN-38-F02]" )
 {
   static_assert(
     !std::is_copy_constructible_v<sicnu::runtime::gpu::ModelSessionPool>,

@@ -63,6 +63,9 @@ TEST_CASE( "wave-2 R9 source contracts: experiment guards stay in place",
     const QString exporter = readSource( "/src/experiment/reproduction_bundle.cpp" );
     REQUIRE( exporter.contains( QStringLiteral( "copiedDigest" ) ) );
     REQUIRE( exporter.contains( QStringLiteral( "changed during export" ) ) );
+    // Review correction: the per-payload metadata pins the COPY's digest too
+    // (it used to re-state the pre-copy source hash).
+    REQUIRE( exporter.contains( QStringLiteral( "copiedDigestByRelPath.value( relPath, digest )" ) ) );
 
     // EN-27-F07: the duplicate-ingest twin scan is no longer capped at 10.
     const QString importer = readSource( "/src/experiment/reproduction_bundle_import.cpp" );

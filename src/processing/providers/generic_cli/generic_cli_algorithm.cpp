@@ -265,7 +265,12 @@ QStringList GenericCliAlgorithm::buildArgs( const QVariantMap &parameters,
         // to an empty string must not survive as an empty argv element — the
         // child receives a bogus positional and some launchers mis-parse an
         // empty argv slot. Same warning contract as the unresolved drop.
-        if (arg.isEmpty()) {
+        // Only a template element that WAS a single placeholder counts — a
+        // literal "" in the template (an intentional empty argument such as
+        // --sep "") stays an empty argv element as written.
+        static const QRegularExpression kSinglePlaceholder(
+            QStringLiteral("^\\{[A-Za-z_][A-Za-z0-9_.]*\\}$"));
+        if (arg.isEmpty() && kSinglePlaceholder.match(argVal.toString()).hasMatch()) {
             if (feedback)
                 feedback->pushWarning(QObject::tr("Skipping argument that resolved to an empty value"));
             continue;
@@ -527,9 +532,19 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
         proc.waitForReadyRead(100);
         QByteArray output = proc.readAllStandardOutput();
         appendBounded(capturedStdout, output);
-        appendBounded(capturedStderr, proc.readAllStandardError());
+        // EN-08-F15: the channels are separate, so stderr no longer rides
+        // the stdout stream — forward it live as before (GDAL/OTB report
+        // progress and warnings there), while the captured copy keeps
+        // feeding the failure diagnostics.
+        QByteArray errors = proc.readAllStandardError();
+        appendBounded(capturedStderr, errors);
         if (!output.isEmpty()) {
             QString msg = QString::fromUtf8(output);
+            if (feedback) feedback->pushInfo(msg);
+            QgsMessageLog::logMessage(msg, "generic_cli", Qgis::MessageLevel::Info);
+        }
+        if (!errors.isEmpty()) {
+            QString msg = QString::fromUtf8(errors);
             if (feedback) feedback->pushInfo(msg);
             QgsMessageLog::logMessage(msg, "generic_cli", Qgis::MessageLevel::Info);
         }

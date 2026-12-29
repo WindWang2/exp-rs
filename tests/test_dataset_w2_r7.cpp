@@ -15,6 +15,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QtGlobal>
 
@@ -167,6 +168,55 @@ TEST_CASE( "EN-25-F10: fold-method manifests keep their fold domain",
     }
     // In-domain folds still parse.
     REQUIRE( SplitManifest::fromJson( base ).has_value() );
+}
+
+// ---------------------------------------------------------------------------
+// EN-25-F10 (review correction): the leave-one-*-out family numbers one fold
+// per distinct grouping key and never touches foldCount — six scenes yield
+// folds 0..5 with the default foldCount of 5. The config-derived ceiling
+// used to refuse those manifests as "assignment fold out of domain", so every
+// persisted leave-one-out split read back as a corrupt row.
+// ---------------------------------------------------------------------------
+
+TEST_CASE( "EN-25-F10: leave-one-out manifests number folds past foldCount",
+           "[dataset][w2][r7][EN-25-F10]" )
+{
+    SplitConfig config;
+    config.method = SplitMethod::LeaveOneSceneOut;
+    QVector<SplitInput> inputs;
+    for ( int i = 0; i < 6; ++i )
+    {
+        SplitInput in;
+        in.sampleId = QStringLiteral( "s%1" ).arg( i );
+        in.sceneId = QStringLiteral( "scene-%1" ).arg( i );
+        inputs.append( in );
+    }
+    const auto generated = SplitEngine::generate( config, QStringLiteral( "version-1" ), inputs );
+    REQUIRE( generated.has_value() );
+    REQUIRE( generated->config().foldCount == 5 );
+    QSet<int> folds;
+    for ( const SplitAssignment &assignment : generated->assignments() )
+        folds.insert( assignment.fold );
+    REQUIRE( folds.size() == 6 );
+
+    // The engine's own output must read back (dataset_store_splits persists
+    // manifests through toJson/fromJson).
+    const auto reread = SplitManifest::fromJson( generated->toJson() );
+    REQUIRE( reread.has_value() );
+    REQUIRE( reread->assignments().size() == 6 );
+
+    // The ceiling for this family is the assignment count: a fold that names
+    // no key is still out of domain.
+    QJsonObject json = generated->toJson();
+    QJsonArray assignments = json.value( QStringLiteral( "assignments" ) ).toArray();
+    QJsonObject first = assignments.at( 0 ).toObject();
+    first.insert( QStringLiteral( "fold" ), 6 );
+    assignments.replace( 0, first );
+    json.insert( QStringLiteral( "assignments" ), assignments );
+    const auto refused = SplitManifest::fromJson( json );
+    REQUIRE( !refused.has_value() );
+    REQUIRE( refused.diagnostics().first().message ==
+             QStringLiteral( "assignment fold out of domain" ) );
 }
 
 // ---------------------------------------------------------------------------

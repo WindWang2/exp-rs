@@ -66,15 +66,25 @@ TEST_CASE( "EN-40-F04: non-number calibration coefficients reject the model",
 // out of the int domain — the window is refused instead of wrapping.
 // ---------------------------------------------------------------------------
 
-TEST_CASE( "EN-40-F05: out-of-int pixel windows are refused, not wrapped",
+TEST_CASE( "EN-40-F05: out-of-int pixel windows are clamped in the double domain, not wrapped",
            "[analysis][w2][r8][EN-40-F05]" )
 {
     // 1e-9 m pixels over a huge extent: inverted corners land far beyond
-    // 2^31 in pixel space.
+    // 2^31 in pixel space. The extent covers the whole raster, so the
+    // double-domain clamp yields exactly the raster window — never a
+    // wrapped bogus window, and never a silently dropped overlap.
     double gt[6] = { 0.0, 1e-9, 0.0, 0.0, 0.0, 1e-9 };
     QgsRectangle extent( 0.0, 0.0, 1.0e12, 1.0e12 );
     const RsPixelWindow window = rsMapExtentToPixelWindow( extent, gt, 1000, 1000 );
-    REQUIRE_FALSE( window.valid );
+    REQUIRE( window.valid );
+    REQUIRE( window.x0 == 0 );
+    REQUIRE( window.y0 == 0 );
+    REQUIRE( window.x1 == 1000 );
+    REQUIRE( window.y1 == 1000 );
+
+    // A finite extent entirely off the raster clamps to an empty window.
+    QgsRectangle offRaster( -5.0e9, -5.0e9, -4.0e9, -4.0e9 );
+    REQUIRE_FALSE( rsMapExtentToPixelWindow( offRaster, gt, 1000, 1000 ).valid );
 
     // Control: a sane extent/window still produces a valid, clamped window.
     double sane[6] = { 500000.0, 10.0, 0.0, 4000000.0, 0.0, -10.0 };

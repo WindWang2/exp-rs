@@ -197,20 +197,33 @@ QMap<quint32, int> RsRoiLabeler::labelByMajority( const RsSegmentMap &segMap,
         // EN-30-F18: the coverage rasterizer materializes every pixel as a
         // QSet node — a training polygon spanning tens of millions of pixels
         // blew up memory before any vote was counted. Refuse up front on a
-        // georeferenced-envelope estimate past the budget (tile the scene or
-        // downsample the segment map instead).
+        // georeferenced coverage estimate past the budget (tile the scene or
+        // downsample the segment map instead). The estimate is the smaller
+        // of the envelope span and area + perimeter (in pixel units): a thin
+        // diagonal strip across a scene touches a few thousand pixels, not
+        // its whole envelope, so the envelope alone over-refused it.
         {
-            QgsRectangle envelope = qg.boundingBox();
-            const double pixelSpanX = std::abs( envelope.width() / gt[1] );
-            const double pixelSpanY = std::abs( envelope.height() / gt[5] );
             constexpr double kMaxCoveragePixels = 100.0e6; // ~0.8 GB of QSet nodes
-            if ( pixelSpanX * pixelSpanY > kMaxCoveragePixels )
+            const QgsRectangle envelope = qg.boundingBox();
+            const double pixelWidth = std::abs( gt[1] );
+            const double pixelHeight = std::abs( gt[5] );
+            const double envelopePixels =
+                std::abs( envelope.width() / gt[1] ) * std::abs( envelope.height() / gt[5] );
+            const double shapePixels =
+                qg.area() / ( pixelWidth * pixelHeight ) +
+                qg.length() / std::min( pixelWidth, pixelHeight ) + 4.0;
+            const double coveragePixels =
+                ( std::isfinite( shapePixels ) && shapePixels >= 0.0 )
+                    ? std::min( envelopePixels, shapePixels )
+                    : envelopePixels;
+            if ( !( coveragePixels <= kMaxCoveragePixels ) ) // also refuses NaN / inf
             {
                 GDALClose( vecDs );
                 return fail( QStringLiteral(
                     "labelByMajority: training polygon covers ~%1 pixels (budget %2) —"
                     " tile the scene or downsample the segment map" )
-                                 .arg( qulonglong( pixelSpanX * pixelSpanY ) )
+                                 .arg( qulonglong( std::isfinite( coveragePixels )
+                                                       ? std::min( coveragePixels, 1.0e18 ) : 0.0 ) )
                                  .arg( qulonglong( kMaxCoveragePixels ) ) );
             }
         }

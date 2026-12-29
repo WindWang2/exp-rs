@@ -810,6 +810,15 @@ RsTrainingDataResult RsTrainingDataExtraction::extractFromVector(
     {
       classId = OGR_F_GetFieldAsInteger( feat, fieldIdx );
     }
+    else if ( classFieldType == OFTInteger64 )
+    {
+      // A plain SQL INTEGER column reads back as Integer64 (GPKG through
+      // the sqlite driver); the old unconditional GetFieldAsInteger accepted
+      // it, so it must keep counting — within the int class-id range only.
+      const GIntBig v = OGR_F_GetFieldAsInteger64( feat, fieldIdx );
+      if ( v >= 1 && v <= std::numeric_limits<int>::max() )
+        classId = static_cast<int>( v );
+    }
     else if ( classFieldType == OFTReal )
     {
       const double v = OGR_F_GetFieldAsDouble( feat, fieldIdx );

@@ -823,7 +823,7 @@ bool RsPostProcess::polygonize( const QString &labelRasterPath, const QString &v
 
   // Write to a sibling temp dataset first and rename over the target on
   // success, so a failed polygonize never destroys the previous output (#285).
-  // Preserve extension (e.g. .tmp~.shp / .tmp~.gpkg) so OGR drivers treat
+  // Preserve extension (e.g. .tmp~<pid>.shp / .tmp~<pid>.gpkg) so OGR drivers treat
   // the path as a standard dataset file rather than creating a directory (#404).
   const QFileInfo fi( vectorPath );
   // EN-30-F14: process-unique staged path (see saveLabelRaster).

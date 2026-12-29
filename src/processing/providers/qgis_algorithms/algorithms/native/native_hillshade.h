@@ -21,10 +21,10 @@
 
 #include "processing/gdal/staged_raster_output.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <algorithm>
 
 class QgsHillshadeAlgorithm : public QgsProcessingAlgorithm
 {

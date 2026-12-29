@@ -469,6 +469,54 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
             DiagnosticSeverity::Error } );
     };
 
+    // EN-25-F04 (review correction): under crossSplitOnly a same-side pair is
+    // never a finding, so it is not enumerated at all — the work budget counts
+    // EXAMINED pairs, and a legitimately single-side group (every patch of a
+    // scene in Train) costs O(n) instead of refusing the audit at n²/2 skips.
+    // Every cross-side pair is emitted once, normalised to (lower, higher)
+    // group position like the full scan. Without crossSplitOnly every pair is
+    // examined.
+    const auto forEachPair = [&]( const QVector<int> &indices,
+                                  const std::function<bool( int, int )> &examine ) {
+        if ( !config.crossSplitOnly )
+        {
+            for ( int a = 0; a < indices.size(); ++a )
+                for ( int b = a + 1; b < indices.size(); ++b )
+                    if ( !examine( a, b ) )
+                        return;
+            return;
+        }
+        QHash<int, QVector<int>> bySide;
+        QVector<int> sideOfPosition( indices.size() );
+        for ( int a = 0; a < indices.size(); ++a )
+        {
+            const AuditSample &sample = samples.at( indices.at( a ) );
+            const int side = foldBased ? sample.fold : static_cast<int>( sample.role );
+            // A fold-based sample without a fold never crosses (crossSplit).
+            sideOfPosition[a] = ( foldBased && sample.fold < 0 ) ? -1 : side;
+            if ( sideOfPosition[a] >= 0 )
+                bySide[side].append( a );
+        }
+        QList<int> sides = bySide.keys();
+        std::sort( sides.begin(), sides.end() );
+        for ( int a = 0; a < indices.size(); ++a )
+        {
+            const int sideA = sideOfPosition.at( a );
+            if ( sideA < 0 )
+                continue;
+            for ( const int side : sides )
+            {
+                if ( side == sideA )
+                    continue;
+                const QVector<int> &others = bySide.constFind( side ).value();
+                const auto first = std::lower_bound( others.cbegin(), others.cend(), a );
+                for ( auto it = first; it != others.cend(); ++it )
+                    if ( !examine( std::min( a, *it ), std::max( a, *it ) ) )
+                        return;
+            }
+        }
+    };
+
     // --- exact duplicates (hash map) ---------------------------------------
     if ( enabled( QStringLiteral( "exact_duplicate" ) ) )
     {
@@ -481,26 +529,18 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
         for ( auto it = byDigest.constBegin(); it != byDigest.constEnd() && !pairCapExceeded && !pairScanExceeded; ++it )
         {
             const QVector<int> &indices = it.value();
-            for ( int a = 0; a < indices.size() && !pairCapExceeded && !pairScanExceeded; ++a )
-            {
-                for ( int b = a + 1; b < indices.size(); ++b )
-                {
-                    // Skipped pairs consume the budget too: with
-                    // crossSplitOnly, an all-same-role group would otherwise
-                    // scan n²/2 pairs with the cap never seeing a comparison
-                    // (F-S-dataset-03-02's hash-check twin).
-                    if ( !consumePairBudget() )
-                        break;
-                    const AuditSample &left = samples.at( indices.at( a ) );
-                    const AuditSample &right = samples.at( indices.at( b ) );
-                    if ( config.crossSplitOnly && !crossSplit( left, right, foldBased ) )
-                        continue;
-                    QJsonObject evidence;
-                    evidence.insert( QStringLiteral( "digest" ), it.key() );
-                    if ( !addBoundedFinding( LeakageKind::ExactDuplicate, left, right, evidence ) )
-                        break;
-                }
-            }
+            // Every examined pair consumes the work budget: the hash checks
+            // are the quadratic twins of the temporal/spatial scans
+            // (F-S-dataset-03-02).
+            forEachPair( indices, [&]( int a, int b ) {
+                if ( !consumePairBudget() )
+                    return false;
+                QJsonObject evidence;
+                evidence.insert( QStringLiteral( "digest" ), it.key() );
+                return addBoundedFinding( LeakageKind::ExactDuplicate,
+                                          samples.at( indices.at( a ) ),
+                                          samples.at( indices.at( b ) ), evidence );
+            } );
         }
     }
 
@@ -519,25 +559,15 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
         for ( auto it = byKey.constBegin(); it != byKey.constEnd() && !pairCapExceeded && !pairScanExceeded; ++it )
         {
             const QVector<int> &indices = it.value();
-            for ( int a = 0; a < indices.size() && !pairCapExceeded && !pairScanExceeded; ++a )
-            {
-                for ( int b = a + 1; b < indices.size(); ++b )
-                {
-                    // Budget consumed per examined pair (see exact_duplicate):
-                    // crossSplitOnly skips must not be free, or an all-
-                    // same-role key group scans n²/2 pairs unbounded.
-                    if ( !consumePairBudget() )
-                        break;
-                    const AuditSample &left = samples.at( indices.at( a ) );
-                    const AuditSample &right = samples.at( indices.at( b ) );
-                    if ( config.crossSplitOnly && !crossSplit( left, right, foldBased ) )
-                        continue;
-                    QJsonObject evidence;
-                    evidence.insert( QStringLiteral( "key" ), it.key() );
-                    if ( !addBoundedFinding( kind, left, right, evidence ) )
-                        break;
-                }
-            }
+            forEachPair( indices, [&]( int a, int b ) {
+                if ( !consumePairBudget() )
+                    return false;
+                QJsonObject evidence;
+                evidence.insert( QStringLiteral( "key" ), it.key() );
+                return addBoundedFinding( kind,
+                                          samples.at( indices.at( a ) ),
+                                          samples.at( indices.at( b ) ), evidence );
+            } );
         }
     };
 

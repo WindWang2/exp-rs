@@ -18,21 +18,37 @@
 #include "dataset/sample.h"
 #include "dataset/split.h"
 
+#include <json/json.h>
+
+#include <gdal.h>
+#include <gdal_priv.h>
+
 #include "geospatial/common.h"
+#include "geospatial/cog/cog_batch.h"
+#include "geospatial/doctor/data_doctor.h"
+#include "geospatial/doctor/data_doctor_batch.h"
+#include "geospatial/doctor/env_doctor.h"
+#include "geospatial/fabric/catalog_service.h"
+#include "geospatial/products/cn_product_metadata.h"
 #include "geospatial/raster/raster_reader.h"
 #include "geospatial/raster/raster_writer.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QString>
 #include <QTemporaryDir>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace sicnu::dataset;
@@ -201,13 +217,16 @@ TEST_CASE( "EN-25-F03: schema validate rejects the classes fromJson would reject
 }
 
 // ---------------------------------------------------------------------------
-// EN-25-F04: the hash-keyed pair checks consume the comparison budget — an
-// all-same-role key group with crossSplitOnly=true used to scan n²/2 pairs
-// (24.5M here) with the cap never seeing a comparison, returning a clean
-// report after minutes of wasted work. It is now a typed refusal.
+// EN-25-F04: the hash-keyed pair checks are bounded by the comparison
+// budget. Under crossSplitOnly a same-side pair is never a finding, so it is
+// not enumerated at all: a 7000-patch single-scene group costs O(n) and
+// audits clean (the review-corrected shape — counting the skipped n²/2 pairs
+// refused a legitimate dataset), while the same group WITHOUT crossSplitOnly
+// examines every pair and is refused by the scan cap instead of scanning a
+// subset. Real cross-split leakage is still detected, by role and by fold.
 // ---------------------------------------------------------------------------
 
-TEST_CASE( "EN-25-F04: same-scene audit with crossSplitOnly is budget-bounded",
+TEST_CASE( "EN-25-F04: same-scene audit is bounded and single-side groups audit clean",
            "[dataset][w2][r6][EN-25-F04]" )
 {
     LeakageAuditConfig config;
@@ -225,11 +244,21 @@ TEST_CASE( "EN-25-F04: same-scene audit with crossSplitOnly is budget-bounded",
         sample.role = SplitRole::Train;
         samples.append( sample );
     }
-    const auto refused = LeakageAuditor::audit(
+    // Every patch in Train: nothing crosses, so nothing is examined.
+    const auto clean = LeakageAuditor::audit(
         QStringLiteral( "v" ), QString(), samples, config );
+    REQUIRE( clean.has_value() );
+    REQUIRE( clean.value().isClean() );
+
+    // Without crossSplitOnly every pair IS a finding candidate: the scan cap
+    // bounds the work (typed refusal, never a scanned subset).
+    LeakageAuditConfig allPairs = config;
+    allPairs.crossSplitOnly = false;
+    const auto refused = LeakageAuditor::audit(
+        QStringLiteral( "v" ), QString(), samples, allPairs );
     REQUIRE( !refused.has_value() );
     REQUIRE( refused.diagnostics().first().code ==
-             QStringLiteral( "dataset.leakage_pair_scan_cap" ) );
+             QStringLiteral( "dataset.leakage_pair_cap" ) );
 
     // Control: the check still detects real cross-split leakage when the
     // evidence is mixed-role (and stays far below every cap).
@@ -247,6 +276,25 @@ TEST_CASE( "EN-25-F04: same-scene audit with crossSplitOnly is budget-bounded",
         QStringLiteral( "v" ), QString(), mixed, config );
     REQUIRE( detected.has_value() );
     REQUIRE( !detected.value().isClean() );
+    // Every Train×Test pair is a finding: 10 × 10.
+    REQUIRE( detected.value().findings().size() == 100 );
+
+    // Fold-based manifests cross by fold, not by role: two folds of 10 (all
+    // Train) yield 100 findings; a sample without a fold never crosses.
+    QVector<AuditSample> folded;
+    for ( int i = 0; i < 21; ++i )
+    {
+        AuditSample sample;
+        sample.input.sampleId = QStringLiteral( "f%1" ).arg( i );
+        sample.sceneId = QStringLiteral( "folded-scene" );
+        sample.role = SplitRole::Train;
+        sample.fold = ( i < 20 ) ? ( i % 2 ) : -1;
+        folded.append( sample );
+    }
+    const auto foldDetected = LeakageAuditor::audit(
+        QStringLiteral( "v" ), QString(), folded, config );
+    REQUIRE( foldDetected.has_value() );
+    REQUIRE( foldDetected.value().findings().size() == 100 );
 }
 
 // ---------------------------------------------------------------------------
@@ -491,7 +539,9 @@ TEST_CASE( "EN-18-F08: resampled reads refuse output past the read budget",
     }
     catch ( const sicnu::geo::GeoError &error )
     {
-        refusedTyped = error.code() == sicnu::geo::ErrorCode::InvalidArgument;
+        // A budget refusal is typed ResourceExhausted (review correction),
+        // not an argument error.
+        refusedTyped = error.code() == sicnu::geo::ErrorCode::ResourceExhausted;
     }
     REQUIRE( refusedTyped );
 
@@ -499,6 +549,268 @@ TEST_CASE( "EN-18-F08: resampled reads refuse output past the read budget",
     const std::vector<double> small = reader.readWindowResampled(
         { 1 }, { 0, 0, 16, 12 }, 16, 12, 0, sicnu::geo::OverviewPolicy::Nearest, "nearest" );
     REQUIRE( small.size() == 16 * 12 );
+}
+
+// ---------------------------------------------------------------------------
+// Review-closure regressions (gate 3): fixed items whose first disposition
+// had no case naming the id. Behavioural where the trigger is injectable;
+// source pins where it is not (Windows code pages, library exceptions).
+// ---------------------------------------------------------------------------
+
+TEST_CASE( "EN-18-F02: a zero-band source is refused typed, never dereferenced",
+           "[io][raster][w2][r6][EN-18-F02]" )
+{
+    // A VRT without bands is refused by GDAL at OPEN time (typed OpenFailed),
+    // so the empty default-band expansion can never reach front(); the
+    // explicit guard in readWindowResampled stays as defence in depth for a
+    // provider that ever reports bandCount == 0. Either way: typed, no UB.
+    QTemporaryDir dir;
+    const std::string vrtPath = ( std::filesystem::path( dir.path().toStdString() ) / "noband.vrt" ).string();
+    {
+        std::ofstream vrt( vrtPath, std::ios::binary | std::ios::trunc );
+        REQUIRE( vrt.is_open() );
+        vrt << "<VRTDataset rasterXSize=\"8\" rasterYSize=\"8\"></VRTDataset>";
+    }
+    bool refusedTyped = false;
+    try
+    {
+        sicnu::geo::RasterReader reader = sicnu::geo::RasterReader::open( vrtPath );
+        // If a provider ever opens it, the read must still refuse typed.
+        sicnu::geo::RasterWindow whole;
+        whole.width = 8;
+        whole.height = 8;
+        static_cast<void>( reader.readWindowResampled(
+            {}, whole, 8, 8, 0, sicnu::geo::OverviewPolicy::Nearest, "nearest" ) );
+    }
+    catch ( const sicnu::geo::GeoError &error )
+    {
+        refusedTyped = error.code() == sicnu::geo::ErrorCode::OpenFailed
+                       || error.code() == sicnu::geo::ErrorCode::InvalidArgument;
+    }
+    REQUIRE( refusedTyped );
+}
+
+TEST_CASE( "EN-16-P3-8: a throwing COG batch progress callback does not terminate the process",
+           "[io][cog][w2][r6][EN-16-P3-8]" )
+{
+    // Pre-fix the exception escaped a bare std::thread (std::terminate).
+    // Nonexistent local paths fail fast, so progress still fires.
+    std::atomic<int> progressCalls{ 0 };
+    const std::vector<sicnu::geo::CogBatchItem> items = sicnu::geo::validateCogBatch(
+        { "/nonexistent/w2-en-16-p3-8-a.tif", "/nonexistent/w2-en-16-p3-8-b.tif" },
+        sicnu::geo::CogBatchOptions{}, {},
+        [&] ( int, int ) {
+            ++progressCalls;
+            throw std::runtime_error( "EN-16-P3-8 progress boom" );
+        } );
+    CHECK( items.size() == 2 );
+    CHECK( progressCalls.load() >= 1 );
+}
+
+TEST_CASE( "EN-16-P3-5: a cancelled-before-examined doctor item still carries a findings array",
+           "[io][doctor][w2][r6][EN-16-P3-5]" )
+{
+    const std::vector<sicnu::geo::DoctorBatchItem> items = sicnu::geo::runBatch(
+        { "/nonexistent/w2-a.tif", "/nonexistent/w2-b.tif" }, sicnu::geo::DoctorBatchOptions{},
+        [] ( const std::string & ) { return true; } );
+    REQUIRE( items.size() == 2 );
+    for ( const sicnu::geo::DoctorBatchItem &item : items )
+    {
+        CHECK( item.state == "cancelled" );
+        // Every other path returns an array; consumers iterate uniformly.
+        CHECK( item.report.findings.isArray() );
+        CHECK( item.report.findings.empty() );
+    }
+}
+
+TEST_CASE( "EN-16-P3-15: concurrent environment probes never clean up each other's write probe",
+           "[io][doctor][w2][r6][EN-16-P3-15]" )
+{
+    // Two probeWritable calls in one process used to share one file name
+    // (pid only); each removed the other's probe and reported a spurious
+    // "temp directory not writable". Pre-fix this failed intermittently.
+    std::atomic<int> tempOk{ 0 };
+    std::atomic<int> tempError{ 0 };
+    std::vector<std::thread> threads;
+    for ( int t = 0; t < 4; ++t )
+    {
+        threads.emplace_back( [&] {
+            for ( int round = 0; round < 3; ++round )
+            {
+                const sicnu::geo::envcheck::EnvDoctorReport report = sicnu::geo::envcheck::runEnvironmentDoctor();
+                for ( const Json::Value &finding : report.checks )
+                {
+                    if ( finding["check"].asString() != "fs.temp" )
+                        continue;
+                    if ( finding["severity"].asString() == "ok" )
+                        ++tempOk;
+                    else
+                        ++tempError;
+                }
+            }
+        } );
+    }
+    for ( std::thread &thread : threads )
+        thread.join();
+    CHECK( tempOk.load() == 12 );
+    CHECK( tempError.load() == 0 );
+
+    QFile source( QString( CMAKE_SOURCE_DIR ) + QStringLiteral( "/src/geospatial/doctor/env_doctor.cpp" ) );
+    REQUIRE( source.open( QIODevice::ReadOnly ) );
+    const QString text = QString::fromUtf8( source.readAll() );
+    CHECK( text.contains( QStringLiteral( "probeSerial.fetch_add" ) ) );
+}
+
+TEST_CASE( "EN-16-P3-4: aliasing a cancel predicate while workers poll it stays well-defined",
+           "[io][fabric][w2][r6][EN-16-P3-4]" )
+{
+    // Pre-fix the shared_ptr swap raced the worker's raw read of mPredicate
+    // (a torn pointer under TSAN); the smoke runs the interleaving.
+    sicnu::geo::CancelToken token;
+    std::atomic<bool> stop{ false };
+    std::thread worker( [&] {
+        while ( !stop.load() )
+            static_cast<void>( token.cancelled() );
+    } );
+    for ( int i = 0; i < 2000; ++i )
+    {
+        token.aliasPredicate( [i] { return i % 2 == 0; } );
+        static_cast<void>( token.cancelled() );
+    }
+    stop.store( true );
+    worker.join();
+    token.aliasPredicate( [] { return true; } );
+    REQUIRE( token.cancelled() );
+    token.aliasPredicate( [] { return false; } );
+    REQUIRE_FALSE( token.cancelled() );
+    token.cancel();
+    REQUIRE( token.cancelled() );
+
+    QFile source( QString( CMAKE_SOURCE_DIR ) + QStringLiteral( "/src/geospatial/fabric/catalog_service.h" ) );
+    REQUIRE( source.open( QIODevice::ReadOnly ) );
+    const QString text = QString::fromUtf8( source.readAll() );
+    CHECK( text.contains( QStringLiteral( "std::atomic_store( &mPredicate" ) ) );
+    CHECK( text.contains( QStringLiteral( "std::atomic_load( &mPredicate )" ) ) );
+}
+
+TEST_CASE( "EN-16-P3-7: a Classification-role band without a palette is a resampling risk — that band only",
+           "[io][doctor][w2][r6][EN-16-P3-7]" )
+{
+    // The canonical classifier (resamplingCategoryFor) counts the
+    // "Classification" role as categorical; the retired inline heuristic
+    // (palette / QA / SceneClassification) did not — the doctor stayed silent.
+    // The classifier is dataset-level, so the per-band finding must ask it
+    // about one band at a time: a mixed raster used to flag every band.
+    QTemporaryDir dir;
+    const std::string tif = ( std::filesystem::path( dir.path().toStdString() ) / "mixed.tif" ).string();
+    GDALAllRegister(); // the case must stand alone (ctest runs it filtered)
+    GDALDatasetH ds = GDALCreate( GDALGetDriverByName( "GTiff" ), tif.c_str(), 16, 16, 3, GDT_Byte, nullptr );
+    REQUIRE( ds != nullptr );
+    GDALSetMetadataItem( GDALGetRasterBand( ds, 2 ), "SICNU_BAND_ROLE", "Classification", nullptr );
+    std::vector<unsigned char> row( 16, 3 );
+    for ( int b = 1; b <= 3; ++b )
+        for ( int r = 0; r < 16; ++r )
+            REQUIRE( GDALRasterIO( GDALGetRasterBand( ds, b ), GF_Write, 0, r, 16, 1, row.data(), 16, 1,
+                                   GDT_Byte, 0, 0 ) == CE_None );
+    GDALClose( ds );
+
+    const sicnu::geo::DoctorReport report = sicnu::geo::runDoctor( tif );
+    std::vector<std::string> flagged;
+    for ( const Json::Value &finding : report.findings )
+        if ( finding["check"].asString() == "resampling_risk" )
+            flagged.push_back( finding["message"].asString() );
+    REQUIRE( flagged.size() == 1 );
+    CHECK( flagged.front().rfind( "Band 2 is categorical", 0 ) == 0 );
+}
+
+TEST_CASE( "EN-17-F09: a bare relative image name finds its co-located RPC sibling",
+           "[io][products][w2][r6][EN-17-F09]" )
+{
+    // Pre-fix the sibling probe bailed out on a name without a parent.
+    QTemporaryDir dir;
+    const QString rpb = dir.filePath( QStringLiteral( "img.rpb" ) );
+    {
+        QFile f( rpb );
+        REQUIRE( f.open( QIODevice::WriteOnly ) );
+        f.write( "rpc", 3 );
+    }
+    const QString previousCwd = QDir::currentPath();
+    REQUIRE( QDir::setCurrent( dir.path() ) );
+    const std::string located = sicnu::geo::cnLocateRpcFile( "", "img.tif" );
+    REQUIRE( QDir::setCurrent( previousCwd ) );
+    CHECK( located == rpb.toStdString() );
+}
+
+TEST_CASE( "EN-39-F07: the exprs package re-exports model() in __all__",
+           "[python][sdk][w2][r6][EN-39-F07]" )
+{
+    // `from exprs import *` and `exprs.model` must both work — model() was
+    // public API (documented in models.py) but never re-exported.
+    QString python;
+    for ( const char *candidate : { "python3", "python" } )
+    {
+        QProcess probe;
+        probe.start( candidate, { QStringLiteral( "-c" ), QStringLiteral( "import sys" ) } );
+        if ( probe.waitForStarted( 5000 ) && probe.waitForFinished( 5000 ) && probe.exitStatus() == QProcess::NormalExit )
+        {
+            python = QString::fromUtf8( candidate );
+            break;
+        }
+    }
+    if ( python.isEmpty() )
+    {
+        SKIP( "no python interpreter on this host" );
+    }
+    QProcess process;
+    process.setProcessChannelMode( QProcess::MergedChannels );
+    const QString script = QStringLiteral(
+        "import sys; sys.path.insert(0, r'%1'); import exprs; "
+        "assert 'model' in exprs.__all__, exprs.__all__; "
+        "assert callable(exprs.model); ns = {}; exec('from exprs import *', ns); "
+        "assert callable(ns['model']); print('EN-39-F07 ok')" )
+                               .arg( QString::fromUtf8( CMAKE_SOURCE_DIR ) + QStringLiteral( "/src/python/sdk" ) );
+    process.start( python, { QStringLiteral( "-I" ), QStringLiteral( "-c" ), script } );
+    REQUIRE( process.waitForStarted( 5000 ) );
+    REQUIRE( process.waitForFinished( 30000 ) );
+    INFO( QString::fromUtf8( process.readAll() ).toStdString() );
+    CHECK( process.exitStatus() == QProcess::NormalExit );
+    CHECK( process.exitCode() == 0 );
+}
+
+TEST_CASE( "wave-2 review contracts: geospatial guards from the closure pass stay in place",
+           "[io][w2][r6][contract]" )
+{
+    auto readSource = []( const char *relative ) {
+        QFile file( QString( CMAKE_SOURCE_DIR ) + QString::fromUtf8( relative ) );
+        REQUIRE( file.open( QIODevice::ReadOnly ) );
+        return QString::fromUtf8( file.readAll() );
+    };
+
+    // EN-16-P3-2: the write-only timeIndices vector is gone (orphan cleanup).
+    const QString chunkPlan = readSource( "/src/geospatial/fabric/chunk_plan.cpp" );
+    CHECK_FALSE( chunkPlan.contains( QStringLiteral( "timeIndices" ) ) );
+
+    // EN-17-F03: jsoncpp's own depth guard is folded into (false, error).
+    const QString finalize = readSource( "/src/geospatial/io/finalize_manifest.cpp" );
+    CHECK( finalize.contains( QStringLiteral( "catch ( const Json::Exception &e )" ) ) );
+
+    // EN-17-F10: the GDAL nodata out-param is a success flag, not a boolean.
+    const QString profiles = readSource( "/src/geospatial/formats/format_profiles.cpp" );
+    CHECK( profiles.contains( QStringLiteral( "if ( hasNoData == 1 )" ) ) );
+
+    // EN-18-F03: non-Geo library exceptions from a truncated manifest.safe
+    // still yield the one usable report per product.
+    const QString registry = readSource( "/src/geospatial/products/product_registry.cpp" );
+    CHECK( registry.contains( QStringLiteral( "EN-18-F03" ) ) );
+    CHECK( registry.contains( QStringLiteral( "catch ( const std::exception &error )" ) ) );
+
+    // EN-18-F05: Content-Length / range totals parse digit-only bytes.
+    const QString validator = readSource( "/src/geospatial/remote/remote_source_validator.cpp" );
+    CHECK( validator.count( QStringLiteral( "find_first_not_of( \"0123456789\" )" ) ) == 2 );
+
+    // EN-18-F06: the cwd is narrowed UTF-8 end to end (no ANSI code page).
+    const QString sensor = readSource( "/src/geospatial/products/sensor_profile.cpp" );
+    CHECK( sensor.contains( QStringLiteral( "pathToUtf8( fs::current_path( cwdEc ) )" ) ) );
 }
 
 // ---------------------------------------------------------------------------

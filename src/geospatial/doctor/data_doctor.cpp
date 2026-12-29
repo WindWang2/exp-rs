@@ -393,8 +393,12 @@ DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &optio
       // them; surface the risk wherever a categorical band is declared.
       // EN-16-P3-7: the canonical classifier (grid_descriptor's
       // resamplingCategoryFor) is the single criterion — the inline
-      // palette/QA/role heuristic here diverged from it.
-      if ( resamplingCategoryFor( meta ) == ResamplingCategory::Categorical )
+      // palette/QA/role heuristic here diverged from it. It classifies a
+      // whole dataset, so ask it about THIS band alone: a dataset-level
+      // answer repeated per band flagged every band of a mixed raster.
+      RasterMetadata bandMeta = meta;
+      bandMeta.bands.assign( 1, band );
+      if ( resamplingCategoryFor( bandMeta ) == ResamplingCategory::Categorical )
         addFinding( report.findings, "resampling_risk", "warning",
                     "Band " + std::to_string( band.index ) + " is categorical (palette/QA/classification); "
                     "any resampling or COG production must use nearest neighbour" );

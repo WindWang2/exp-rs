@@ -7,6 +7,7 @@
 #include <gdal.h>
 #include <gdal_priv.h>
 
+#include <QDateTime>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -15,6 +16,8 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTimer>
+
+#include <cstdlib>
 
 #include <QApplication>
 
@@ -338,6 +341,98 @@ TEST_CASE( "EN-29-F06: portable export refuses an occupied output directory",
     refused = refused || w.contains( QStringLiteral( "not empty" ) );
   REQUIRE( refused );
   REQUIRE( !QFile::exists( out.filePath( "inputs.json" ) ) );
+}
+
+// ---------------------------------------------------------------------------
+// EN-28-F03 — a served pool object states the pool file's CURRENT mtime
+// ---------------------------------------------------------------------------
+
+TEST_CASE( "EN-28-F03: lookupExecution reports the pool file's current mtime, not the store snapshot",
+           "[data][w2][EN-28-F03]" )
+{
+  QTemporaryDir root;
+  sicnu::data::ArtifactObjectPool pool;
+  REQUIRE( pool.enable( root.path() ) );
+
+  QTemporaryDir srcDir;
+  const QString src = srcDir.filePath( "object.bin" );
+  {
+    QFile f( src );
+    REQUIRE( f.open( QIODevice::WriteOnly ) );
+    f.write( QByteArray( 64, 'x' ) );
+  }
+  const auto object = pool.put( src, true );
+  REQUIRE( object.has_value() );
+  sicnu::data::PoolExecution exec;
+  exec.declaredOriginal = src;
+  exec.objects.append( *object );
+  exec.payloadJson = QJsonDocument( QJsonObject{ { QLatin1String( "k" ), 1 } } ).toJson();
+  REQUIRE( pool.recordExecution( "beef2", exec ) );
+  const auto before = pool.lookupExecution( "beef2" );
+  REQUIRE( before.has_value() );
+  REQUIRE( before->objects.size() == 1 );
+  const QString poolPath = before->objects.first().poolPath;
+  const qint64 snapshotMsecs = before->objects.first().msecs;
+
+  // A restored/moved pool: the pool file's mtime no longer matches the mtime
+  // recorded at put time (the record is never refreshed).
+  const QDateTime shifted = QDateTime::currentDateTime().addDays( -3 );
+  QFile poolFile( poolPath );
+  REQUIRE( poolFile.open( QIODevice::ReadWrite ) );
+  REQUIRE( poolFile.setFileTime( shifted, QFileDevice::FileModificationTime ) );
+  poolFile.close();
+  const qint64 currentMsecs = QFileInfo( poolPath ).lastModified().toMSecsSinceEpoch();
+  REQUIRE( std::abs( currentMsecs - snapshotMsecs ) > 60'000 );
+
+  const auto after = pool.lookupExecution( "beef2" );
+  REQUIRE( after.has_value() );
+  REQUIRE( after->objects.size() == 1 );
+  CHECK( after->objects.first().msecs == currentMsecs );
+  CHECK( after->objects.first().msecs != snapshotMsecs );
+}
+
+// ---------------------------------------------------------------------------
+// EN-29-F07 — the orphan scan is bounded by the report's diagnostic cap
+// ---------------------------------------------------------------------------
+
+TEST_CASE( "EN-29-F07: the orphan scan is bounded by the diagnostic cap",
+           "[data][w2][EN-29-F07]" )
+{
+  QTemporaryDir dir;
+  sicnu::data::DataManager manager;
+  sicnu::workspace::WorkspaceService service;
+  REQUIRE( service.openStore( dir.filePath( "gov.db" ) ) );
+  service.bindDataManager( &manager );
+
+  // Twelve run-less, producer-less results: every one is an orphan.
+  for ( int i = 0; i < 12; ++i )
+  {
+    sicnu::workspace::ResultRecord orphan;
+    orphan.id = sicnu::workspace::ResultId::generate();
+    orphan.header.name = QStringLiteral( "orphan %1" ).arg( i );
+    REQUIRE( service.store().upsertResult( orphan ).operator bool() );
+  }
+  REQUIRE( service.store().orphanResults( -1 ).size() == 12 );
+  // Store level: the limit is honoured (the validator leans on it).
+  CHECK( service.store().orphanResults( 8 ).size() == 8 );
+
+  sicnu::workspace::WorkspaceValidator validator( manager, service );
+  sicnu::workspace::ValidationOptions options;
+  options.maxDiagnostics = 7;
+  const sicnu::workspace::ValidationReport report = validator.validateProject( options );
+  int orphanDiagnostics = 0;
+  for ( const auto &diag : report.diagnostics )
+    orphanDiagnostics += ( diag.code == QLatin1String( "result.orphan" ) ) ? 1 : 0;
+  CHECK( orphanDiagnostics <= options.maxDiagnostics );
+  CHECK( report.truncated );
+
+  // Source pin: the validator must ask the store for at most cap + 1 rows —
+  // materializing a six-figure backlog to emit the first N is the defect.
+  QFile source( QString( CMAKE_SOURCE_DIR ) + QStringLiteral( "/src/data/governance/workspace_validator.cpp" ) );
+  REQUIRE( source.open( QIODevice::ReadOnly ) );
+  const QString text = QString::fromUtf8( source.readAll() );
+  CHECK( text.contains( QStringLiteral( "orphanResults( options.maxDiagnostics + 1 )" ) ) );
+  CHECK_FALSE( text.contains( QStringLiteral( "m_service.orphanResults()" ) ) );
 }
 
 // ---------------------------------------------------------------------------

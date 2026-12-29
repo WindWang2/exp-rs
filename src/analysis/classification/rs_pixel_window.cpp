@@ -49,14 +49,17 @@ RsPixelWindow rsMapExtentToPixelWindow( const QgsRectangle &extent,
   // EN-40-F05: a tiny pixel size or an extreme canvas zoom can push the
   // inverted corners far outside the representable int range — the direct
   // cast used to wrap into garbage that survived the clamp as a bogus
-  // window. Geometry that far off the grid intersects nothing: return the
-  // invalid window instead of casting.
+  // window. Finite corners are clamped in the DOUBLE domain (an extent far
+  // larger than the raster still intersects it); only a non-finite corner
+  // (singular transform) yields the invalid window.
   constexpr double kPixelGuard = 1.0e9; // well under the 2^31 int bound
   if ( !std::isfinite( minPx ) || !std::isfinite( maxPx )
-       || !std::isfinite( minPy ) || !std::isfinite( maxPy )
-       || std::fabs( minPx ) > kPixelGuard || std::fabs( maxPx ) > kPixelGuard
-       || std::fabs( minPy ) > kPixelGuard || std::fabs( maxPy ) > kPixelGuard )
+       || !std::isfinite( minPy ) || !std::isfinite( maxPy ) )
     return out;
+  minPx = std::clamp( minPx, 0.0, std::min( kPixelGuard, static_cast<double>( W ) ) );
+  maxPx = std::clamp( maxPx, 0.0, std::min( kPixelGuard, static_cast<double>( W ) ) );
+  minPy = std::clamp( minPy, 0.0, std::min( kPixelGuard, static_cast<double>( H ) ) );
+  maxPy = std::clamp( maxPy, 0.0, std::min( kPixelGuard, static_cast<double>( H ) ) );
 
   int x0 = static_cast<int>( std::floor( minPx ) );
   int y0 = static_cast<int>( std::floor( minPy ) );

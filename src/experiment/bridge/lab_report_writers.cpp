@@ -3,6 +3,8 @@
 
 #include "lab_report.h"
 
+#include "geospatial/util/atomic_fs.h"
+
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -679,9 +681,14 @@ Result<QStringList> writeLabReportFiles( const QJsonObject &document, const QStr
     };
     for ( int i = 0; i < targets.size(); ++i )
     {
-        const QString stagedPath = targets.at( i ) + QStringLiteral( ".tmp~" );
+        // Process-unique staging leaf (pid + counter + entropy): a fixed
+        // ".tmp~" name let two report writers in one directory clobber each
+        // other's staged generation. Text mode keeps the platform's line
+        // endings exactly as the single-phase writer produced them.
+        const QString stagedPath = QString::fromStdString(
+            sicnu::geo::atomic_fs::reservedStagedPathFor( targets.at( i ).toStdString() ) );
         QFile stagedFile( stagedPath );
-        if ( !stagedFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+        if ( !stagedFile.open( QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text ) )
             return stageFailure( QStringLiteral( "cannot stage" ), targets.at( i ),
                                  stagedFile.errorString() );
         const QByteArray bytes = payloads.at( i ).toUtf8();
@@ -707,8 +714,11 @@ Result<QStringList> writeLabReportFiles( const QJsonObject &document, const QStr
     QStringList written;
     for ( int i = 0; i < targets.size(); ++i )
     {
-        QFile::remove( targets.at( i ) );
-        if ( !QFile::rename( stagedPaths.at( i ), targets.at( i ) ) )
+        // Replace in place: removing the target first opened a window in
+        // which a failed rename left NO report at all (the adjacent comment
+        // promises complete generations only).
+        if ( !sicnu::geo::atomic_fs::renameReplaceQuiet( stagedPaths.at( i ).toStdString(),
+                                                         targets.at( i ).toStdString() ) )
         {
             // A rename that fails mid-group leaves a MIXED set (some new,
             // some old generations). Name it — every file on disk is at

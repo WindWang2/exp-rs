@@ -36,13 +36,7 @@ RsScanPool::~RsScanPool()
     // one. Nothing may start a scan once destruction has begun.
     m_activeGeneration.store( std::numeric_limits<quint64>::max(),
                               std::memory_order_release );
-    // X-UI-07-F05: the wait is bounded — a scan stuck in non-returning
-    // external I/O (a hung GDAL driver, an unplugged network mount) used to
-    // wedge process exit indefinitely. After the deadline, destruction
-    // fails closed: the in-flight task is abandoned rather than keeping the
-    // whole application hostage, and the generation gate above guarantees
-    // no NEW scan starts.
-    m_pool.waitForDone( 10'000 /* ms */ );
+    m_pool.waitForDone();
 }
 
 RsScanPool &RsScanPool::instance()

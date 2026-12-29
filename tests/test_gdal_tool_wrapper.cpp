@@ -7,6 +7,7 @@
 #include "qgsexception.h"
 
 #include "processing/providers/gdal_tools/gdal_tool_wrapper.h"
+#include "processing/providers/gdal_tools/algorithms/gdal_dem.h"
 #include "processing/providers/otb_tools/otb_tool_wrapper.h"
 #include <processing/qgsprocessingparameters.h>
 #include <qgsapplication.h>
@@ -485,4 +486,36 @@ TEST_CASE( "GDAL wrapper keeps a published staged FileDestination and rewrites o
 #else
     CHECK( recorded == input.toLocal8Bit() );
 #endif
+}
+
+// ---------------------------------------------------------------------------
+// EN-08-F12 (wave-2 R11, behavioural twin of the r11 pin): gdal_dem refuses
+// a non-positive / non-numeric SCALE and ZFACTOR instead of silently
+// dropping the flag, and the advertised parameter minimum says so.
+// ---------------------------------------------------------------------------
+
+class TestableGdalDem : public GdalDemAlgorithm {
+public:
+    TestableGdalDem() { initAlgorithm(); }
+    QStringList args(const QVariantMap &parameters)
+    {
+        QgsProcessingContext context;
+        return buildArgs(parameters, context, nullptr);
+    }
+};
+
+TEST_CASE("EN-08-F12: gdal_dem refuses non-positive SCALE/ZFACTOR and advertises a positive minimum",
+          "[gdal][wrapper][w2][EN-08-F12]")
+{
+    TestableGdalDem dem;
+    for (const QString &key : {QStringLiteral("SCALE"), QStringLiteral("ZFACTOR")}) {
+        for (const QVariant &bad : {QVariant(0.0), QVariant(-1.0), QVariant("abc")}) {
+            QVariantMap parameters;
+            parameters.insert(key, bad);
+            REQUIRE_THROWS_AS(dem.args(parameters), QgsProcessingException);
+        }
+        const auto *number = dynamic_cast<const QgsProcessingParameterNumber *>(dem.parameterDefinition(key));
+        REQUIRE(number != nullptr);
+        REQUIRE(number->minimum() > 0.0);
+    }
 }

@@ -69,7 +69,12 @@ TEST_CASE( "wave-2 R11 processing contracts stay in place",
   {
     const std::string cli = readSource( "/src/processing/providers/generic_cli/generic_cli_algorithm.cpp" );
     REQUIRE( cli.find( "QProcess::SeparateChannels" ) != std::string::npos );
+    // Review correction: only a single-placeholder element may drop; a
+    // literal "" template argument stays an argv element, and stderr keeps
+    // flowing live to the feedback/log as it did under MergedChannels.
+    REQUIRE( cli.find( "kSinglePlaceholder.match(argVal.toString()).hasMatch()" ) != std::string::npos );
     REQUIRE( cli.find( "Skipping argument that resolved to an empty value" ) != std::string::npos );
+    REQUIRE( cli.find( "forward it live as before" ) != std::string::npos );
     REQUIRE( cli.find( "n.toHtmlEscaped()" ) != std::string::npos );
     REQUIRE( cli.find( "cmd.toHtmlEscaped()" ) != std::string::npos );
   }

@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -690,6 +691,7 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
         QDir dataDir( dir.filePath( QStringLiteral( "data" ) ) );
         const bool hadPreexistingDataDir = dataDir.exists();
         QSet<QString> copiedRelPaths;
+        QHash<QString, QString> copiedDigestByRelPath; // EN-27-F06: digest of the COPY
         QStringList newlyCopiedRelPaths;
         QStringList payloadChecksums;
         qint64 copiedBytes = 0;
@@ -766,6 +768,7 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
                             .arg( cand.path ) );
                 }
                 copiedRelPaths.insert( relPath );
+                copiedDigestByRelPath.insert( relPath, copiedDigest );
                 newlyCopiedRelPaths.append( relPath );
                 // The budget and metadata pin the COPY (the source may have
                 // changed size mid-export — EN-27-F06).
@@ -779,7 +782,13 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
             entry.insert( QStringLiteral( "role" ), cand.role );
             entry.insert( QStringLiteral( "original_path" ), cand.path );
             entry.insert( QStringLiteral( "bundle_path" ), relPath );
-            entry.insert( QStringLiteral( "sha256" ), digest );
+            // EN-27-F06: a copied payload is pinned by the digest of the bytes
+            // actually in the bundle (they may differ from the source hash
+            // when the source changed mid-export); only a de-duplicated
+            // candidate that was never re-copied falls back to its own hash,
+            // which is the content-addressed name it shares.
+            entry.insert( QStringLiteral( "sha256" ),
+                          copiedDigestByRelPath.value( relPath, digest ) );
             // The metadata pins the copy's actual size (EN-27-F06).
             entry.insert( QStringLiteral( "size_bytes" ),
                           copiedRelPaths.contains( relPath )

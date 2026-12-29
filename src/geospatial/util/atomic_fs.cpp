@@ -844,6 +844,16 @@ void publishStagedGroup( const std::string &stagedMainPath, const std::string &t
 
   // Auto-recover any leftover journal from previous interrupted runs
   recoverDatasetGroup( targetMainPath );
+  // EN-19-F03: a rollback that could not complete keeps its uncommitted
+  // journal (and every unrestored backup) for a retry — the stale-backup
+  // sweep below would otherwise consume the only copies that retry needs and
+  // the new journal would overwrite the kept one. Refuse instead.
+  if ( hasUncommittedPublishJournal( targetMainPath ) )
+  {
+    throw GeoError( ErrorCode::IoError,
+                    "group publish: a previous interrupted publish of " + targetMainPath +
+                      " could not be recovered; its journal was kept for a retry" );
+  }
 
   // One suffix table for the pair: conditional entries are keyed on both
   // main extensions, so the staged and target vectors are index-aligned even

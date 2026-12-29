@@ -4,9 +4,11 @@
 
 #include "sicnu_logging.h"
 #include "data/tool_path_manager.h"
+#include "processing/framework/worker_process_guard.h"
 
 #include <gdal.h>
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QHash>
 #include <QObject>
@@ -187,6 +189,10 @@ RsSegmenterResult RsOtbSegmenter::segment(
 
     QProcess proc;
     proc.setProcessChannelMode( QProcess::MergedChannels );
+    // EN-40-F02: OTB spawns helpers of its own; a kill of the direct child
+    // alone would leave the tree writing. Contain the tree.
+    sicnu::processing::WorkerProcessGuard containment;
+    containment.attach( proc );
     proc.start( program, args );
 
     if ( !proc.waitForStarted( 5000 ) )
@@ -194,14 +200,29 @@ RsSegmenterResult RsOtbSegmenter::segment(
         result.errorMessage = QObject::tr( "Failed to start OTB Segmentation: %1" ).arg( proc.errorString() );
         return result;
     }
+    containment.armAfterStart( proc );
 
+    // EN-30-F15 / EN-40-F02: an OTB process that hangs (waiting on an
+    // unreachable input or network mount, or deadlocked) used to block the
+    // caller forever when the user did not cancel. Same wall-clock budget as
+    // the OTB tool wrapper (otb_tool_wrapper.cpp) — a hung run ends as a
+    // typed timeout, never an unbounded wait.
+    QElapsedTimer watchdog;
+    watchdog.start();
+    constexpr qint64 kMaxRuntimeMs = 60 * 60 * 1000;
     while ( proc.state() == QProcess::Running )
     {
         if ( isCanceled && isCanceled() )
         {
-            proc.kill();
-            proc.waitForFinished( 3000 );
+            containment.terminateTree( proc );
             result.errorMessage = QObject::tr( "OTB segmentation canceled" );
+            return result;
+        }
+        if ( watchdog.elapsed() > kMaxRuntimeMs )
+        {
+            containment.terminateTree( proc );
+            result.errorMessage = QObject::tr( "OTB Segmentation timed out after %1 s and was terminated." )
+                                      .arg( kMaxRuntimeMs / 1000 );
             return result;
         }
         proc.waitForReadyRead( 100 );
@@ -265,14 +286,18 @@ RsSegmenterResult RsOtbSegmenter::segment(
     }
 
     // Void contract: declared-sentinel regions must not survive as fake
-    // objects (R5 NoData audit). Best-effort — a failed relabel pass is
-    // logged, it does not discard a successful segmentation.
+    // objects (R5 NoData audit). EN-30-F16: a relabel pass that fails
+    // (source unreadable, transient I/O, grid mismatch) fails the run —
+    // returning ok with void regions still labelled as objects would hand
+    // the caller exactly the fake objects the contract forbids, and the
+    // only log line was invisible to the pipeline.
     if ( !relabelAllVoidSegments( result.segMap, rasterPath ) )
     {
-        SICNU_LOG_WARN( SicnuLogTags::Segmentation,
-                           QStringLiteral( "RsOtbSegmenter: void relabel skipped "
-                                           "(input unreadable or grid mismatch): %1" )
-                             .arg( rasterPath ) );
+        result.errorMessage = QObject::tr( "OTB segmentation succeeded but the void relabel pass "
+                                           "failed (input unreadable or grid mismatch): %1" )
+                                  .arg( rasterPath );
+        result.segMap = RsSegmentMap();
+        return result;
     }
 
     result.ok = true;

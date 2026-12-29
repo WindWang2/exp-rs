@@ -135,8 +135,10 @@ void FeaturePart::extractCoords( const GEOSGeometry *geom )
 
   // initialize coordinate arrays
   deleteCoords();
-  x.resize( nbPoints );
-  y.resize( nbPoints );
+  // VD-01-F01: GEOSGetNumCoordinates_r answers -1 on error — a negative
+  // count must never reach resize().
+  x.resize( std::max( nbPoints, 0 ) );
+  y.resize( std::max( nbPoints, 0 ) );
 
 #if GEOS_VERSION_MAJOR > 3 || ( GEOS_VERSION_MAJOR == 3 && GEOS_VERSION_MINOR >= 10 )
   GEOSCoordSeq_copyToArrays_r( geosctxt, coordSeq, x.data(), y.data(), nullptr, nullptr );

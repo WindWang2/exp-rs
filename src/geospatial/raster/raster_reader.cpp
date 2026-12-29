@@ -653,7 +653,9 @@ std::vector<double> RasterReader::readWindowResampled( const std::vector<int> &b
     details["dst_height"] = dstHeight;
     details["bands"] = static_cast<Json::UInt64>( effectiveBands.size() );
     details["max_elements"] = static_cast<Json::UInt64>( kMaxResampledElements );
-    throw GeoError( ErrorCode::InvalidArgument,
+    // A budget refusal is a resource condition, not a caller-contract
+    // violation — the same large request succeeds on a host with the budget.
+    throw GeoError( ErrorCode::ResourceExhausted,
                     "readWindowResampled: requested output exceeds the read budget",
                     details );
   }

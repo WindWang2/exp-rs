@@ -368,4 +368,3 @@ TEST_CASE( "EN-23-F09: every child of a failing group is validated",
     REQUIRE( invertedReports == 2u );
     REQUIRE( result.errors.size() == 2u );
 }
-

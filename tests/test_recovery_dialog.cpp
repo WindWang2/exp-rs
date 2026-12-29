@@ -322,7 +322,7 @@ TEST_CASE( "recovery dialog: 丢弃 that cannot delete the sidecar is refused",
     }
   } lock( sidecarDir );
   if ( AutosaveStore::clearSidecar( project ) )
-    return; // root (or an ACL) bypasses the permission denial: scenario cannot be built here
+    SKIP( "root (or an ACL) bypasses the permission denial: scenario cannot be built here" );
 
   TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Crashed, project ) );
 

@@ -111,7 +111,9 @@ TEST_CASE( "EN-26-F14: negative persisted seeds are refused",
            "[experiment][w2][r8][EN-26-F14]" )
 {
     const BenchmarkResult a = makeCompletedResult( QStringLiteral( "A" ), QStringLiteral( "d" ) );
+    // The gist's document: a bare negative "seed" with no seed_hex twin.
     QJsonObject json = a.toJson();
+    json.remove( QStringLiteral( "seed_hex" ) );
     json.insert( QStringLiteral( "seed" ), -1 );
     const auto refused = BenchmarkResult::fromJson( json );
     REQUIRE_FALSE( refused.has_value() );
@@ -129,6 +131,26 @@ TEST_CASE( "EN-26-F14: negative persisted seeds are refused",
     }
     REQUIRE( ok.has_value() );
     REQUIRE( ok.value().seed() == 42 );
+
+    // Review correction: a top-bit seed is negative as a QJson number, so it
+    // only round-trips through seed_hex — toJson's own output must always
+    // read back, while the bare negative number (no hex twin) stays refused.
+    BenchmarkResult high = a;
+    high.setSeed( Q_UINT64_C( 0xFFFFFFFFFFFFFFFF ) );
+    const QJsonObject highJson = high.toJson();
+    REQUIRE( highJson.value( QStringLiteral( "seed" ) ).toInteger() == -1 );
+    REQUIRE( highJson.value( QStringLiteral( "seed_hex" ) ).toString() == QStringLiteral( "ffffffffffffffff" ) );
+    const auto highBack = BenchmarkResult::fromJson( highJson );
+    REQUIRE( highBack.has_value() );
+    REQUIRE( highBack.value().seed() == Q_UINT64_C( 0xFFFFFFFFFFFFFFFF ) );
+    QJsonObject noHex = highJson;
+    noHex.remove( QStringLiteral( "seed_hex" ) );
+    REQUIRE_FALSE( BenchmarkResult::fromJson( noHex ).has_value() );
+    QJsonObject badHex = highJson;
+    badHex.insert( QStringLiteral( "seed_hex" ), QStringLiteral( "zz" ) );
+    const auto refusedHex = BenchmarkResult::fromJson( badHex );
+    REQUIRE_FALSE( refusedHex.has_value() );
+    REQUIRE( refusedHex.diagnostics().first().message.contains( QStringLiteral( "seed_hex" ) ) );
 }
 
 // ---------------------------------------------------------------------------
@@ -183,9 +205,18 @@ TEST_CASE( "wave-2 R8 source contracts: experiment guards stay in place",
     REQUIRE( incomparable > divergent );
 
     // EN-26-F08: the lab-report triple stages + renames (rewrite-safety).
+    // Review correction: the staged leaf is process-unique and phase 2
+    // REPLACES the target in place — a remove-then-rename left no report at
+    // all when the rename failed. Text mode keeps the platform line endings.
     const QString writers = readSource( "/src/experiment/bridge/lab_report_writers.cpp" );
-    REQUIRE( writers.contains( QStringLiteral( ".tmp~" ) ) );
-    REQUIRE( writers.contains( QStringLiteral( "QFile::rename" ) ) );
+    // X-DATA-01-F05: the same region (lab_report_writers.cpp:655-703) — the
+    // sibling set is staged in full before any target is touched.
+    REQUIRE( writers.contains( QStringLiteral( "Phase 1 stages every payload beside its target" ) ) );
+    REQUIRE( writers.contains( QStringLiteral( "atomic_fs::reservedStagedPathFor" ) ) );
+    REQUIRE( writers.contains( QStringLiteral( "atomic_fs::renameReplaceQuiet" ) ) );
+    REQUIRE( writers.contains( QStringLiteral( "QIODevice::Truncate | QIODevice::Text" ) ) );
+    REQUIRE( !writers.contains( QStringLiteral( "QFile::rename" ) ) );
+    REQUIRE( !writers.contains( QStringLiteral( "QFile::remove( targets.at( i ) )\n" ) ) );
 
     // EN-26-F09: uint64 parameters above 2^53 hash from exact decimal text.
     const QString evidenceSource = readSource( "/src/experiment/debugger/evidence_source.cpp" );

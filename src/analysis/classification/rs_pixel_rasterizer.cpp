@@ -232,18 +232,22 @@ bool RsPixelRasterizer::rasterizeEach( const QgsGeometry &geom,
     // EN-30-F20: a near-singular/heavily-rotated geotransform (or huge map
     // coordinates) can throw a bbox corner far outside the representable
     // int range — the direct int cast used to wrap into garbage values that
-    // survived the clamp as a bogus window. Geometry that far outside the
-    // grid covers no pixel: return the empty success instead of casting.
+    // survived the clamp as a bogus window. Finite corners are clamped in
+    // the DOUBLE domain (a polygon far larger than the grid still covers
+    // it — dropping it would silently lose training coverage); only a
+    // non-finite corner (singular transform) means "no pixel".
     constexpr double kCoordinateGuard = 1.0e9; // well under the 2^31 int bound
-    const double colMin = *std::min_element( cols, cols + 4 );
-    const double colMax = *std::max_element( cols, cols + 4 );
-    const double rowMin = *std::min_element( rows, rows + 4 );
-    const double rowMax = *std::max_element( rows, rows + 4 );
+    double colMin = *std::min_element( cols, cols + 4 );
+    double colMax = *std::max_element( cols, cols + 4 );
+    double rowMin = *std::min_element( rows, rows + 4 );
+    double rowMax = *std::max_element( rows, rows + 4 );
     if ( !std::isfinite( colMin ) || !std::isfinite( colMax )
-         || !std::isfinite( rowMin ) || !std::isfinite( rowMax )
-         || std::fabs( colMin ) > kCoordinateGuard || std::fabs( colMax ) > kCoordinateGuard
-         || std::fabs( rowMin ) > kCoordinateGuard || std::fabs( rowMax ) > kCoordinateGuard )
+         || !std::isfinite( rowMin ) || !std::isfinite( rowMax ) )
         return succeed( true );
+    colMin = std::clamp( colMin, -1.0, std::min( kCoordinateGuard, static_cast<double>( W ) ) );
+    colMax = std::clamp( colMax, -1.0, std::min( kCoordinateGuard, static_cast<double>( W ) ) );
+    rowMin = std::clamp( rowMin, -1.0, std::min( kCoordinateGuard, static_cast<double>( H ) ) );
+    rowMax = std::clamp( rowMax, -1.0, std::min( kCoordinateGuard, static_cast<double>( H ) ) );
 
     int col0 = static_cast<int>( std::floor( colMin ) ) - 1;
     int col1 = static_cast<int>( std::ceil( colMax ) ) + 1;
