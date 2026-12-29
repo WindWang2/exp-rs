@@ -92,6 +92,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     repo = args.repo.resolve()
+    # Gate subprocesses run with cwd=REPO, so a relative --build resolves
+    # against REPO there; resolve it the same way here for the pre-check below.
+    build_dir = None
+    if args.build is not None:
+        build_dir = Path(args.build)
+        if not build_dir.is_absolute():
+            build_dir = repo / build_dir
     if not (repo / "cmake" / "modules.json").is_file():
         print(f"phase_gates: not a registry repo (no cmake/modules.json under {repo})",
               file=sys.stderr)
@@ -109,20 +116,20 @@ def main(argv: list[str] | None = None) -> int:
     # phase3-7 gates, which fail closed on missing artifacts) — refuse that
     # row up front instead of reporting a green row that verified nothing.
     includes_refused = (
-        args.build is not None
-        and not (Path(args.build) / "compile_commands.json").is_file()
+        build_dir is not None
+        and not (build_dir / "compile_commands.json").is_file()
     )
     for stem, supports_build, supports_repo, timeout in selected:
         static_extra = ["--repo", str(repo)] if supports_repo else []
         rows.append(run_row(stem, static_extra, timeout))
-        if args.build is not None and supports_build:
+        if build_dir is not None and supports_build:
             if stem == "check_module_includes" and includes_refused:
                 rows.append({"name": stem, "mode": "build", "argv": "",
                              "exit": 1, "seconds": 0.0, "ok": False,
-                             "head": f"refused: compile_commands.json missing in {args.build}",
+                             "head": f"refused: compile_commands.json missing in {build_dir}",
                              "tail": ""})
                 continue
-            build_extra = ["--build", str(args.build)]
+            build_extra = ["--build", str(build_dir)]
             if supports_repo:
                 build_extra = ["--repo", str(repo), *build_extra]
             rows.append(run_row(stem, build_extra, timeout))

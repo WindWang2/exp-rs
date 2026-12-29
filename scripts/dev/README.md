@@ -91,9 +91,12 @@ until that track lands. As of the registry completion (105 sub-targets registere
 the only red row is this `--build` row: 2 upward edges / 7 sites
 (`app_help` → `app_shell`, `processing` → `task_center`) plus
 `platform/digest.cpp` compiled by 9 registered targets. `module_registry` (LABELS FAST) complements
-these gates by validating `cmake/modules.json` coverage of src/** library
-targets at configure time; `include_root_policy` (SLOW) checks per-module
-public-header declarations.
+these gates: it runs `scripts/dev/modules.py check`, which validates
+`cmake/modules.json` coverage of `src/**` library targets against the CMake
+wiring text and the configured link graph. The configure-time check in
+`cmake/SicnuModules.cmake` covers only STATIC / SHARED / MODULE / INTERFACE
+libraries, so coverage of `OBJECT` sub-targets is enforced by `module_registry`
+alone. `include_root_policy` (SLOW) checks per-module public-header declarations.
 
 ## Tests
 
