@@ -846,3 +846,30 @@ TEST_CASE( "a surviving restore journal moves stranded originals back into the c
     REQUIRE( !fs::exists( dir.filePath( "r.tif" ).toStdString() ) );
     REQUIRE( !fs::exists( coldDir + "/.archive-journal.json" ) );
 }
+
+// EN-06-F04: a record whose metadata size is unknown (sizeBytes <= 0) must
+// contribute its REAL on-disk size — the plan reports the statted bytes in
+// both totalBytes and the per-row result, and the batch budget sees them
+// (the old code counted unknowns as zero, so a batch of unknown-size files
+// could sail past the 2 GiB cap unseen).
+TEST_CASE( "archive sizes unknown-size records from disk in the plan",
+           "[outputs][retention_archive][w2-r11]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    std::vector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( dir, "task-1", "asset-a", "a.tif", "AAA" ) );
+    sicnu::outputs::OutputRecord unknown =
+        makeRecord( dir, "task-2", "asset-b", "b.tif", "BBBBBB" );
+    unknown.sizeBytes = 0; // metadata lost — the archive must stat the file
+    records.push_back( unknown );
+
+    const sicnu::outputs::ArchiveResult result =
+        sicnu::outputs::archiveOutputs( records, makeRequest( dir ), ledgerPathFor( dir ) );
+    REQUIRE( result.ok );
+    REQUIRE( result.totalBytes == 9 ); // 3 known + 6 statted from disk
+    REQUIRE( result.archived.size() == 2 );
+    // The plan row carries the STATTED size, not a misleading 0.
+    REQUIRE( result.archived[0].bytes == 3 );
+    REQUIRE( result.archived[1].bytes == 6 );
+}

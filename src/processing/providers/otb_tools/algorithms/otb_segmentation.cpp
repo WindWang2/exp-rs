@@ -102,7 +102,7 @@ QStringList OtbSegmentationAlgorithm::buildArgs(const QVariantMap &parameters,
         args << "-filter.meanshift.spatialr"
              << QString::number(parameters.value("SPATIAL_RADIUS").toInt());
         args << "-filter.meanshift.ranger"
-             << QString::number(parameters.value("RANGE_RADIUS").toDouble(), 'f', 2);
+             << QString::number(parameters.value("RANGE_RADIUS").toDouble(), 'g', 15); // EN-08-F16: round-trip precision, not a 0.01 snap
         args << "-filter.meanshift.minsize"
              << QString::number(parameters.value("MIN_REGION_SIZE").toInt());
         args << "-filter.meanshift.maxiter"

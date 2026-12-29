@@ -48,6 +48,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPropertyAnimation>
+#include <QSaveFile>
 #include <QString>
 #include <QTextStream>
 #include <QVersionNumber>
@@ -1210,9 +1211,14 @@ void QgsExpressionBuilderWidget::exportUserExpressions_pressed()
   settings.setValue( u"lastExportExpressionsDir"_s, saveFileInfo.absolutePath(), QgsSettings::App );
 
   QJsonDocument exportJson = mExpressionTreeView->exportUserExpressions();
-  QFile jsonFile( saveFileName );
+  // VD-10-F05: atomic write behind a commit gate — QSaveFile stages the file
+  // beside the target and rename-publishes it, so a disk-full / quota /
+  // flush failure surfaces in commit() (the old unchecked close() swallowed
+  // it) and a failed or interrupted export never leaves a torn JSON over
+  // the user's previous export.
+  QSaveFile jsonFile( saveFileName );
 
-  if ( !jsonFile.open( QFile::WriteOnly | QIODevice::Truncate ) )
+  if ( !jsonFile.open( QIODevice::WriteOnly ) )
   {
     QMessageBox::warning( this, tr( "Export user expressions" ), tr( "Error while creating the expressions file." ) );
     return;
@@ -1227,7 +1233,11 @@ void QgsExpressionBuilderWidget::exportUserExpressions_pressed()
     return;
   }
 
-  jsonFile.close();
+  if ( !jsonFile.commit() )
+  {
+    QMessageBox::warning( this, tr( "Export user expressions" ), tr( "Error while writing the expressions file." ) );
+    return;
+  }
 }
 
 void QgsExpressionBuilderWidget::importUserExpressions_pressed()

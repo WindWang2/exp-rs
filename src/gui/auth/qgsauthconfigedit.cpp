@@ -35,6 +35,12 @@ using namespace Qt::StringLiterals;
 
 QgsAuthConfigEdit::QgsAuthConfigEdit( QWidget *parent, const QString &authcfg, const QString &dataprovider )
   : QDialog( parent )
+  // VD-09-F08: the generated Ui base holds its widget pointers UNINITIALIZED
+  // (uic emits no initializers) and the auth-disabled / config-not-loaded
+  // branch below never runs setupUi() — the `if ( buttonBox )` probe there
+  // read an indeterminate pointer. Value-initializing the base zeroes every
+  // widget pointer first, so the probe is a real null check.
+  , Ui::QgsAuthConfigEdit()
   , mAuthCfg( authcfg )
   , mDataProvider( dataprovider )
 

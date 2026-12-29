@@ -4,6 +4,8 @@
 #include <processing/qgsprocessingparameters.h>
 #include <qgsrasterlayer.h>
 
+#include <cmath>
+
 void GdalProximityAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
     addInputRasterLayerParameter("INPUT", "Input raster layer");
@@ -35,7 +37,17 @@ QStringList GdalProximityAlgorithm::buildArgs(const QVariantMap &parameters,
     QStringList args;
 
     if (parameters.contains("MAX_DISTANCE") && !parameters.value("MAX_DISTANCE").toString().isEmpty()) {
-        double maxDist = parameters.value("MAX_DISTANCE").toDouble();
+        bool ok = false;
+        const double maxDist = parameters.value("MAX_DISTANCE").toDouble(&ok);
+        // EN-08-F12: non-numeric or negative MAX_DISTANCE used to fall into
+        // the `> 0` flag gate and vanish silently — the run then measured to
+        // the GDAL default with no trace of the requested value. Explicit
+        // garbage now refuses; 0 stays legal (it equals the GDAL default).
+        if (!ok || !std::isfinite(maxDist) || maxDist < 0.0) {
+            throw QgsProcessingException(
+                QObject::tr("MAX_DISTANCE must be a finite value of zero or greater (got '%1')")
+                    .arg(parameters.value("MAX_DISTANCE").toString()));
+        }
         if (maxDist > 0) {
             args << "-maxdist" << QString::number(maxDist);
         }

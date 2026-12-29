@@ -28,7 +28,10 @@ QStringList OtbLsmsAlgorithm::buildArgs(const QVariantMap &parameters,
     QStringList args;
     args << "-in" << rasterLayerSource(parameters.value("INPUT"));
     args << "-spatialr" << QString::number(parameters.value("SPATIAL_RADIUS").toInt());
-    args << "-ranger" << QString::number(parameters.value("RANGE_RADIUS").toDouble(), 'f', 2);
+    // EN-08-F16: full double round-trip precision — the 2-decimal format
+    // silently snapped the spectral range radius to a 0.01 grid (a
+    // calibrated 0.005 reached OTB as "0.00").
+    args << "-ranger" << QString::number(parameters.value("RANGE_RADIUS").toDouble(), 'g', 15);
     args << "-minsize" << QString::number(parameters.value("MIN_REGION_SIZE", 100).toInt());
     args << "-out" << parameters.value("OUTPUT").toString();
 

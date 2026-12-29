@@ -748,8 +748,10 @@ void QgsLayoutHtmlWidget::mMaxDistanceSpinBox_valueChanged( double val )
   if ( !mHtml )
     return;
   mHtml->beginCommand( tr( "Change Page Break Distance" ), QgsLayoutMultiFrame::UndoHtmlBreakDistance );
+  // VD-05-F03: no second loadHtml() here — setMaxBreakDistance already
+  // recalculated the frame sizes, and the extra cache-bypassing load
+  // re-downloaded a URL page just to apply a page-break distance.
   mHtml->setMaxBreakDistance( val );
-  mHtml->loadHtml();
   mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::htmlEditorChanged()
@@ -757,6 +759,8 @@ void QgsLayoutHtmlWidget::htmlEditorChanged()
   if ( !mHtml || !mHtmlEditor )
     return;
   mHtml->beginCommand( tr( "Change HTML" ), QgsLayoutMultiFrame::UndoHtmlSource );
+  // setHtml() only stores the text (no reload inside), so this load IS the
+  // refresh — it renders manual HTML without touching the network cache.
   mHtml->setHtml( mHtmlEditor->text() );
   mHtml->loadHtml();
   mHtml->endCommand();
@@ -767,8 +771,11 @@ void QgsLayoutHtmlWidget::mUserStylesheetCheckBox_toggled( bool checked )
   if ( !mHtml )
     return;
   mHtml->beginCommand( tr( "Toggle User Stylesheet" ) );
+  // VD-05-F03: no second loadHtml() — setUserStylesheetEnabled already ran
+  // loadHtml( true ); the extra default-arg load bypassed the cache and
+  // fetched the URL page a second time (nested fetch inside the checkbox
+  // handler's event loop).
   mHtml->setUserStylesheetEnabled( checked );
-  mHtml->loadHtml();
   mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mRadioManualSource_clicked( bool checked )
@@ -856,6 +863,18 @@ void QgsLayoutHtmlWidget::setGuiElementValues()
     const bool isUrl = ( mHtml->contentMode() == QgsLayoutItemHtml::Url );
     mRadioUrlSource->setChecked( isUrl );
     mRadioManualSource->setChecked( !isUrl );
+    // VD-05-F04: programmatic setChecked() fires toggled(), never clicked(),
+    // so the mode-switch handlers that sync the editor enabled states do not
+    // run while this widget is (re)populated for an existing item — URL mode
+    // left the manual-HTML editor editable (and its edits silently dead),
+    // manual mode left the URL field mutable. Sync explicitly, mirroring the
+    // two radio handlers.
+    if ( mHtmlEditor )
+      mHtmlEditor->setEnabled( !isUrl );
+    if ( mUrlLineEdit )
+      mUrlLineEdit->setEnabled( isUrl );
+    if ( mFileToolButton )
+      mFileToolButton->setEnabled( isUrl );
   }
   if ( mEmptyFrameCheckBox )
     mEmptyFrameCheckBox->setChecked( mFrame->hidePageIfEmpty() );

@@ -169,6 +169,31 @@ std::string uniqueSuffix()
   return std::to_string( counter.fetch_add( 1 ) ) + "-" + std::to_string( tid ) + "-" + std::to_string( now );
 }
 
+/// EN-06-F06: collision keys are CASE-FOLDED — on Windows (and any
+/// case-insensitive filesystem) `a.tif` and `A.tif` are one name, and a
+/// case-sensitive set let the second export silently overwrite the first.
+/// ASCII-only fold: file names here are the caller's bytes; the fold is a
+/// collision heuristic, not a locale operation.
+std::string foldNameKey( const std::string &name )
+{
+  std::string folded = name;
+  for ( char &c : folded )
+  {
+    const unsigned char u = static_cast<unsigned char>( c );
+    if ( u >= 'A' && u <= 'Z' )
+      c = static_cast<char>( u - 'A' + 'a' );
+  }
+  return folded;
+}
+
+/// Reserve @p name in the (case-folded) used-names set; false when the name
+/// — under any casing — is already taken. The ORIGINAL bytes stay in the
+/// returned file name; only the key is folded.
+bool reserveName( std::set<std::string> &usedNames, const std::string &name )
+{
+  return usedNames.insert( foldNameKey( name ) ).second;
+}
+
 /// File name inside the export: base name of the source, disambiguated with
 /// the assetId when two records collide on one name. Traversal-safe: the
 /// result is a single path component — "." / ".." / separators never pass.
@@ -185,7 +210,7 @@ std::string exportFileNameFor( const OutputRecord &record, std::set<std::string>
   // records this disambiguated file name.
   if ( name == "manifest.json" )
     usedNames.insert( name );
-  if ( !usedNames.insert( name ).second )
+  if ( !reserveName( usedNames, name ) )
   {
     const size_t dot = name.rfind( '.' );
     const std::string stem = dot == std::string::npos ? name : name.substr( 0, dot );
@@ -194,7 +219,7 @@ std::string exportFileNameFor( const OutputRecord &record, std::set<std::string>
     // UUID-asset collisions are practically impossible; still, keep the
     // loop bounded instead of silently writing one file over another.
     int attempt = 1;
-    while ( ( name == "manifest.json" || !usedNames.insert( name ).second ) && attempt < 100 )
+    while ( ( name == "manifest.json" || !reserveName( usedNames, name ) ) && attempt < 100 )
       name = record.assetId + "-" + stem + "-" + std::to_string( attempt++ ) + ext;
   }
   return name;
@@ -1301,6 +1326,21 @@ ExportResult exportOutputsToDirectoryCore( const std::vector<OutputRecord> &reco
           continue;
         }
       }
+      else
+      {
+        // EN-06-F09: an Archived record whose (executionId, assetId) is
+        // absent from the supplied ledger (corruption, older ledger version,
+        // partial write) must NOT fall through to a direct export of
+        // record.path — that silently skipped cold-copy verification and
+        // shipped bytes nobody vouched for. Same "failed" contract as the
+        // verification failure above.
+        entry.ok = false;
+        entry.status = "failed";
+        entry.error = "archived record has no ledger entry — cold copy unresolvable";
+        result.failed++;
+        result.entries.push_back( std::move( entry ) );
+        continue;
+      }
     }
 
     std::error_code fileEc;
@@ -1417,7 +1457,7 @@ ExportResult exportOutputsToDirectoryCore( const std::vector<OutputRecord> &reco
         // prefix first, then a bounded "-N" loop so even a second collision
         // cannot silently overwrite a previously delivered file.
         std::string renamed = *converted;
-        if ( !usedNames.insert( renamed ).second )
+        if ( !reserveName( usedNames, renamed ) )
         {
           // `renamed` collided: re-reserve under the assetId prefix with the
           // same bounded "-N" loop exportFileNameFor uses — even a second
@@ -1430,7 +1470,7 @@ ExportResult exportOutputsToDirectoryCore( const std::vector<OutputRecord> &reco
           for ( int attempt = 1; attempt < 100 && !reserved; ++attempt )
           {
             if ( renamed != "manifest.json" )
-              reserved = usedNames.insert( renamed ).second;
+              reserved = reserveName( usedNames, renamed );
             if ( !reserved )
               renamed = record.assetId + "-" + stem + "-" + std::to_string( attempt ) + ext;
           }
@@ -1447,7 +1487,7 @@ ExportResult exportOutputsToDirectoryCore( const std::vector<OutputRecord> &reco
           fs::rename( staging / *converted, staging / renamed, renameEc );
           if ( renameEc )
           {
-            usedNames.erase( renamed );
+            usedNames.erase( foldNameKey( renamed ) );
             entry.ok = false;
             entry.status = "failed";
             entry.error = "conversion failed: name collision: " + renameEc.message();

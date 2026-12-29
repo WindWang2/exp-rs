@@ -41,10 +41,25 @@ QStringList GdalDemAlgorithm::buildArgs(const QVariantMap &parameters,
     QString mode = modes.value(modeIndex, "hillshade");
     args << mode;
 
+    // EN-08-F12: a provided SCALE/ZFACTOR outside its domain used to be
+    // silently DROPPED (the flag-skip gate doubled as validation), so the
+    // product was written at the un-exaggerated default while the run
+    // reported success with the requested value. Explicit garbage now
+    // refuses; 1.0 legitimately skips the flag (it IS the default).
     const double scale = parameters.value("SCALE", 1.0).toDouble();
+    if (parameters.contains("SCALE") && !parameters.value("SCALE").toString().isEmpty()
+        && (!std::isfinite(scale) || scale <= 0.0))
+        throw QgsProcessingException(
+            QObject::tr("SCALE must be a finite value greater than zero (got '%1')")
+                .arg(parameters.value("SCALE").toString()));
     if (std::isfinite(scale) && scale > 0.0 && scale != 1.0)
         args << "-s" << QString::number(scale, 'g', 15);
     const double zFactor = parameters.value("ZFACTOR", 1.0).toDouble();
+    if (parameters.contains("ZFACTOR") && !parameters.value("ZFACTOR").toString().isEmpty()
+        && (!std::isfinite(zFactor) || zFactor <= 0.0))
+        throw QgsProcessingException(
+            QObject::tr("ZFACTOR must be a finite value greater than zero (got '%1')")
+                .arg(parameters.value("ZFACTOR").toString()));
     if (std::isfinite(zFactor) && zFactor > 0.0 && zFactor != 1.0)
         args << "-z" << QString::number(zFactor, 'g', 15);
 

@@ -26658,3 +26658,18 @@ set_target_properties(test_app_w2_r10 PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_app_w2_r10 TIMEOUT 120)
+# wave-2 R11: processing/source-contract pins (parameter validation, report
+# writes, OTB precision, export/archive guards, HTML-frame stub). Qt-free.
+add_executable(test_processing_w2_r11 test_processing_w2_r11.cpp)
+target_link_libraries(test_processing_w2_r11 PRIVATE
+  Catch2::Catch2WithMain
+)
+target_include_directories(test_processing_w2_r11 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_processing_w2_r11 PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+set_target_properties(test_processing_w2_r11 PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_w2_r11 TIMEOUT 120)

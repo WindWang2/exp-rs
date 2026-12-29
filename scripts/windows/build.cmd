@@ -173,7 +173,15 @@ if not "%LGRC%"=="0" (
   >> "%LGDIR%\SUMMARY.txt" echo --- error/failed lines ---
   findstr /n /r /c:"error:" /c:"FAILED:" /c:"failed" /c:"CMake Error" "%LGDIR%\run.log" >> "%LGDIR%\SUMMARY.txt"
   >> "%LGDIR%\SUMMARY.txt" echo --- last 20 lines ---
-  for /f "delims=" %%L in ('powershell -NoProfile -Command "Get-Content -Tail 20 '%LGDIR%\run.log'"') do >> "%LGDIR%\SUMMARY.txt" echo %%L
+  rem X-EN-03-F02: the log dir used to be percent-expanded straight into a
+  rem PowerShell single-quoted literal - a ' in the log path (a legal Windows
+  rem directory character, e.g. a repo under C:\Users\O'Brien) broke out of
+  rem the literal and injected script. The value now travels through the
+  rem environment, the same pattern as build_offline_bundle.cmd
+  rem :check-runtime: PowerShell reads it as data and no character in it
+  rem can alter the command line.
+  set "R22_LOG_DIR=%LGDIR%"
+  for /f "delims=" %%L in ('powershell -NoProfile -Command "Get-Content -Tail 20 (Join-Path $env:R22_LOG_DIR run.log)"') do >> "%LGDIR%\SUMMARY.txt" echo %%L
   echo build.cmd: FAILED ^(%LGNAME%^) - see %LGDIR%\SUMMARY.txt 1>&2
 )
 exit /b %LGRC%
@@ -199,7 +207,11 @@ exit /b 1
 
 :cache_line
 set "CV="
-for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "$m=Select-String -Path '%BDIR%\CMakeCache.txt' -Pattern '^%~1:[A-Z]*=(.*)$' | Select-Object -Last 1; if($m){$m.Matches[0].Groups[1].Value}"`) do set "CV=%%V"
+rem X-EN-03-F02: same environment transport for the build dir (see the
+rem failure-summary tail in :run_logged) - a ' in --build-dir used to break
+rem out of the single-quoted literal here as well.
+set "R22_CACHE_DIR=%BDIR%"
+for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "$m=Select-String -Path (Join-Path $env:R22_CACHE_DIR CMakeCache.txt) -Pattern '^%~1:[A-Z]*=(.*)$' | Select-Object -Last 1; if($m){$m.Matches[0].Groups[1].Value}"`) do set "CV=%%V"
 if "%CV%"=="" (
   echo   [missing] %~1
   set "MISSING=1"

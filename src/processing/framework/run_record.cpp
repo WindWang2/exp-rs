@@ -46,12 +46,23 @@ std::string jsonTypeName( const Json::Value &value )
   return "unknown";
 }
 
-/// Compact numeric summary text: exact integers (jsoncpp stores whole
-/// numbers as doubles too, so the integral check runs on the double value
-/// directly — the isInt64() early-outs were dead for parsed JSON) and
-/// shortest round-trip doubles (asString() expands to 17-digit precision).
+/// Compact numeric summary text: exact integers — an integer-backed jsoncpp
+/// value (directly constructed or parsed from an integral token this jsoncpp
+/// kept exact) prints from its 64-bit integer, NEVER through double: the old
+/// asDouble()-first path silently rounded >2^53 parameters (9007199254740993
+/// printed as 9007199254740992, flipping a history re-run's parameters).
+/// Values jsoncpp stored as doubles take the shortest round-trip path
+/// (asString() expands to 17-digit precision); the 2^53 integral gate stays
+/// for that path because beyond it the double no longer distinguishes
+/// consecutive integers. isInt64()/isUInt64() on double-backed values are
+/// only true when the double is EXACTLY representable, so the early-outs
+/// never print a value the caller did not have.
 std::string numericText( const Json::Value &value )
 {
+  if ( value.isInt64() )
+    return std::to_string( value.asInt64() );
+  if ( value.isUInt64() )
+    return std::to_string( value.asUInt64() );
   const double d = value.asDouble();
   if ( std::isfinite( d ) && d == std::floor( d )
        && std::fabs( d ) <= 9007199254740992.0 )
