@@ -1101,3 +1101,8 @@ r6_dev.cmd
 !.planning/foundation-fast-suite-last-mile-202612/
 .planning/foundation-fast-suite-last-mile-202612/*
 !.planning/foundation-fast-suite-last-mile-202612/*.md
+
+# p2p3-inline-a-agent-app-vendored-202612 track (GOAL 03: agent/app/vendored 三张清单从未认领的 39 条 P2/P3) planning notes (markdown only).
+!.planning/p2p3-inline-a-agent-app-vendored-202612/
+.planning/p2p3-inline-a-agent-app-vendored-202612/*
+!.planning/p2p3-inline-a-agent-app-vendored-202612/*.md
