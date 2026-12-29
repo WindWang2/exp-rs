@@ -60,8 +60,15 @@ TEST_CASE( "W4-42 fusion quality aggregates valid bands and writes JSON-safe nul
 
 TEST_CASE( "W4-42 geometric transforms expose real conditioning", "[w4-42][processing][source-contract]" )
 {
+  // EN-01-F02 (PR #3005): the similarity/rigid solve reported the source
+  // second-moment eigen-ratio as its condition number, so the model gate
+  // (conditionNumber > 1e14) rejected exactly the collinear transects
+  // those models fit exactly. The shipped contract: the similarity/rigid
+  // rung reports a neutral 1 (point degeneracy is refused at the
+  // t <= 1e-300 guard instead) and the REAL conditioning lives in the
+  // affine ladder's own normal-equation solves.
   requireSourceContract( "src/processing/algorithms/geometric_transform.cpp",
-    { "centered source second moments", "lambdaMax / lambdaMin" } );
+    { "result.conditionNumber = 1.0;", "result.conditionNumber = std::max(kappa, kappaY);" } );
 }
 
 TEST_CASE( "W4-42 GCP triangulation cavity edges are counted not pairwise scanned", "[w4-42][processing][source-contract]" )
