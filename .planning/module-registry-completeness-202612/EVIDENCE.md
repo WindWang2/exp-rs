@@ -264,6 +264,13 @@ Duplicate-compiled registered src/ files: 1
 | 8 三份审查、P0/P1 = 0 | **达成** | REVIEW_LOG RV-1…RV-4；grep = 0 |
 | 9 不可判定词 = 0 | **达成** | grep = 0 |
 
+## 退出记录（runbook 第 6–7 步，2026-12-29）
+
+| # | 声明 | 命令 | 退出码 / 结果 |
+| --- | --- | --- | --- |
+| X-1 | push | `git push -u origin zcode/module-registry-completeness-202612` | exit 0；`* [new branch]`（本地分支此前从未推送） |
+| X-2 | 建 PR | `gh pr create --base master --head zcode/module-registry-completeness-202612 --title "build: 模块注册表补全（108 个未登记的 OBJECT 子目标）与 Phase 3–7 门禁的常设化" --body-file .planning/module-registry-completeness-202612/PR_BODY.md` | exit 0；https://github.com/WindWang2/exp-rs/pull/3018 。**未合并；未读取任何检查状态。** worktree 保留至合入 |
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | # | 发现 | 归属 |
