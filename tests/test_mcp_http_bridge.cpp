@@ -14,11 +14,13 @@
 #include <QDeadlineTimer>
 #include <cstdio>
 #include <QEventLoop>
+#include <QFile>
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 
 #include <cstring>
 #include <string>
@@ -612,4 +614,139 @@ TEST_CASE( "close tolerates a still-registered overflow connection without an id
     REQUIRE( waitUntil( [&] { return accepted > 1; } ) );
     CHECK( bridge.port() == 0 ); // close() ran inside the overflow accept window
     bridge.close();              // close stays safe to invoke again
+}
+
+namespace
+{
+
+/// Writes an owner-only token file (the McpHttpAuth::loadFromFile contract:
+/// a 0644 default-umask file would be refused by the bridge outright).
+QString writeTokenFile( QTemporaryDir &dir, const QByteArray &token )
+{
+    const QString path = dir.filePath( "token.hex" );
+    QFile file( path );
+    REQUIRE( file.open( QIODevice::WriteOnly ) );
+    file.write( token + "\n" );
+    file.close();
+    REQUIRE( file.setPermissions( QFile::ReadOwner | QFile::WriteOwner ) );
+    return path;
+}
+
+} // namespace
+
+TEST_CASE( "bearer token gate: one uniform 401 envelope, duplicates refused, canary never echoed",
+           "[mcp_http_bridge][auth]" )
+{
+    ensureApp();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QByteArray token = QByteArrayLiteral(
+        "5a1c9e7b3f2d48069ec41a75b0d8f23e91ac57bd6042ef8913d7c6a0b9e4f528" );
+    const QString tokenPath = writeTokenFile( dir, token );
+
+    McpHttpBridge bridge;
+    McpHttpBridge::Options options;
+    options.tokenSource = tokenPath;
+    bridge.setOptions( options );
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0 ) );
+
+    const QByteArray initializeBody = QByteArrayLiteral(
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" );
+
+    // missing Authorization → the single uniform 401 envelope
+    const HttpReply missing =
+        httpRequest( bridge.port(), postRequest( "/mcp", initializeBody ), 5000, true );
+    REQUIRE( missing.status == 401 );
+    REQUIRE( missing.header( "WWW-Authenticate" ) == "Bearer" );
+    REQUIRE( missing.header( "Connection" ) == "close" );
+    REQUIRE( missing.body.contains( "unauthorized" ) );
+
+    // wrong token (single byte off) / wrong scheme / duplicated header →
+    // byte-identical envelope, never distinguishing the cause
+    const HttpReply wrong = httpRequest(
+        bridge.port(),
+        postRequest( "/mcp", initializeBody,
+                     { { "Authorization", "Bearer " + token.left( token.size() - 2 ) + "00" } } ),
+        5000, true );
+    const HttpReply scheme =
+        httpRequest( bridge.port(),
+                     postRequest( "/mcp", initializeBody, { { "Authorization", "Basic " + token } } ),
+                     5000, true );
+    const HttpReply duplicated = httpRequest(
+        bridge.port(),
+        postRequest( "/mcp", initializeBody,
+                     { { "Authorization", "Bearer " + token }, { "Authorization", "Bearer " + token } } ),
+        5000, true );
+    REQUIRE( wrong.status == 401 );
+    REQUIRE( wrong.body == missing.body );
+    REQUIRE( scheme.status == 401 );
+    REQUIRE( scheme.body == missing.body );
+    REQUIRE( duplicated.status == 401 );
+    REQUIRE( duplicated.body == missing.body );
+
+    // canary discipline (gate 2): no token bytes in any header or body
+    for ( const HttpReply *reply : { &missing, &wrong, &scheme, &duplicated } )
+    {
+        REQUIRE( !reply->rawHeaders.contains( token ) );
+        REQUIRE( !reply->body.contains( token ) );
+        REQUIRE( !reply->rawHeaders.contains( token.left( 16 ) ) );
+        REQUIRE( !reply->body.contains( token.left( 16 ) ) );
+    }
+
+    // the correct token passes the gate and reaches normal routing
+    const HttpReply good = httpRequest(
+        bridge.port(), postRequest( "/mcp", initializeBody, { { "Authorization", "Bearer " + token } } ) );
+    REQUIRE( good.status == 200 );
+    REQUIRE( !good.header( "Mcp-Session-Id" ).isEmpty() );
+}
+
+TEST_CASE( "non-loopback binding unlocks only with a token source; loopback clients keep working",
+           "[mcp_http_bridge][auth]" )
+{
+    ensureApp();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QByteArray token = QByteArrayLiteral(
+        "7c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d" );
+    const QString tokenPath = writeTokenFile( dir, token );
+    const QByteArray initializeBody = QByteArrayLiteral(
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" );
+
+    // without a token source the historical typed refusal stands
+    McpHttpBridge refused;
+    QString bindError;
+    REQUIRE( !refused.listen( QHostAddress::AnyIPv4, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "token" ) );
+
+    // with a token source the wildcard binding is accepted and a loopback
+    // client (this test only ever connects 127.0.0.1) works end to end
+    McpHttpBridge bridge;
+    McpHttpBridge::Options options;
+    options.tokenSource = tokenPath;
+    bridge.setOptions( options );
+    REQUIRE( bridge.listen( QHostAddress::AnyIPv4, 0 ) );
+    const HttpReply wildcard = httpRequest(
+        bridge.port(), postRequest( "/mcp", initializeBody, { { "Authorization", "Bearer " + token } } ) );
+    REQUIRE( wildcard.status == 200 );
+    REQUIRE( !wildcard.header( "Mcp-Session-Id" ).isEmpty() );
+
+    // IPv6 wildcard (skipped when the host lacks IPv6 — environment fact)
+    McpHttpBridge v6;
+    v6.setOptions( options );
+    if ( !v6.listen( QHostAddress::AnyIPv6, 0 ) )
+        SKIP( "IPv6 is not available on this host" );
+    QTcpSocket v6Client;
+    v6Client.connectToHost( QHostAddress::LocalHostIPv6, v6.port() );
+    REQUIRE( waitUntil( [&] { return v6Client.state() == QAbstractSocket::ConnectedState; }, 2000 ) );
+    const QByteArray request = postRequest( "/mcp", initializeBody,
+                                            { { "Authorization", "Bearer " + token } } );
+    v6Client.write( request );
+    v6Client.flush();
+    QByteArray received;
+    REQUIRE( waitUntil( [&] {
+        received += v6Client.readAll();
+        return received.contains( "200 OK" ) || received.contains( "401" );
+    } ) );
+    REQUIRE( received.contains( "200 OK" ) );
+    REQUIRE( !received.contains( token ) );
 }

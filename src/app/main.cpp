@@ -170,6 +170,11 @@ int main(int argc, char *argv[])
     bool mcpMode = false;
     bool mcpHttpMode = false;
     unsigned mcpHttpPort = 0;
+    // --mcp-http transport options (ADR 0222). Defaults keep the historical
+    // loopback / no-auth / single-session posture byte for byte.
+    QString mcpHttpHost = QStringLiteral( "127.0.0.1" );
+    QString mcpHttpTokenFile;
+    int mcpHttpMaxSessions = mcphttp::kMaxSessionsDefault;
     bool toolQueryMode = false;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--mcp") == 0) {
@@ -199,6 +204,51 @@ int main(int argc, char *argv[])
                 return EXIT_FAILURE;
             }
             mcpHttpPort = static_cast<unsigned>(parsedPort);
+        }
+        else if (strcmp(argv[i], "--mcp-http-host") == 0) {
+            // Bind address (ADR 0222): a literal IPv4/IPv6 address only —
+            // hostnames are never resolved, so a name that would resolve to
+            // loopback cannot widen the binding silently. A non-loopback
+            // address requires --mcp-http-token-file; the bridge refuses the
+            // missing item at listen time with a typed message.
+            if (i + 1 >= argc) {
+                std::fputs("usage: sicnu_geo_rs --mcp-http-host <literal IPv4/IPv6 address>\n", stderr);
+                return EXIT_FAILURE;
+            }
+            mcpHttpHost = QString::fromLatin1(argv[++i]);
+        }
+        else if (strcmp(argv[i], "--mcp-http-token-file") == 0) {
+            // Opt-in bearer auth (ADR 0222): the token is read from an
+            // owner-only file at listen time, never from argv (argv is
+            // readable by the same user through /proc).
+            if (i + 1 >= argc) {
+                std::fputs("usage: sicnu_geo_rs --mcp-http-token-file <path>\n", stderr);
+                return EXIT_FAILURE;
+            }
+            mcpHttpTokenFile = QString::fromLatin1(argv[++i]);
+        }
+        else if (strcmp(argv[i], "--mcp-http-max-sessions") == 0) {
+            // Session capacity (ADR 0222): 1 = the historical single session.
+            // Digits only, the same discipline as the port — no sign, padding
+            // or coercion is silently accepted.
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "usage: sicnu_geo_rs --mcp-http-max-sessions <1..%d>\n",
+                             mcphttp::kMaxSessionsCeiling);
+                return EXIT_FAILURE;
+            }
+            const QString countText = QString::fromLatin1(argv[++i]);
+            bool digitsOnly = !countText.isEmpty();
+            for (const QChar c : countText)
+                digitsOnly = digitsOnly && c.isDigit();
+            bool countOk = digitsOnly;
+            const unsigned long parsedCount = digitsOnly ? countText.toULong(&countOk) : 0;
+            if (!countOk || parsedCount < 1
+                || parsedCount > static_cast<unsigned long>( mcphttp::kMaxSessionsCeiling )) {
+                std::fprintf(stderr, "sicnu_geo_rs: --mcp-http-max-sessions expects a value in 1..%d\n",
+                             mcphttp::kMaxSessionsCeiling);
+                return EXIT_FAILURE;
+            }
+            mcpHttpMaxSessions = static_cast<int>(parsedCount);
         }
         else if (strcmp(argv[i], "--export-tools") == 0
                  || strcmp(argv[i], "--export-openai-tools") == 0
@@ -446,8 +496,19 @@ int main(int argc, char *argv[])
             // dependency injection at the host, not a new authority in the
             // bridge.
             McpHttpBridge bridge;
-            bridge.server()->setDataManager( mcpDataManager.get() );
-            bridge.server()->setAgentOpsDriver( sicnu::agent::productionAgentOpsDriver() );
+            // ADR 0222: every session owns a fresh McpServer instance, so
+            // the two headless dependencies the stdio start() would install
+            // ride the per-instance hook — applied to the primary instance
+            // now and to each instance a later session creates (dependency
+            // injection at the host, not a new authority in the bridge).
+            bridge.setServerSetup( [&]( McpServer *server ) {
+                server->setDataManager( mcpDataManager.get() );
+                server->setAgentOpsDriver( sicnu::agent::productionAgentOpsDriver() );
+            } );
+            McpHttpBridge::Options httpOptions;
+            httpOptions.tokenSource = mcpHttpTokenFile;
+            httpOptions.maxSessions = mcpHttpMaxSessions;
+            bridge.setOptions( httpOptions );
             ProcessingJobAdapter::registerProcessingJobExecutor();
             // Same provider the stdio start() installs (mcp_server.cpp — the
             // verbatim twin), so MCP sessions persist run records per
@@ -460,11 +521,13 @@ int main(int argc, char *argv[])
               return service->storePath().toStdString();
             } );
             QString bindError;
-            // Loopback only — the bridge refuses any other address in the
-            // API itself; this entry passes 127.0.0.1 explicitly.
-            if ( !bridge.listen( QHostAddress::LocalHost,
+            // Loopback by default (ADR 0222). A non-loopback literal binds only
+            // with a token source and a hostname is refused without resolution
+            // — both enforced inside the bridge's listen(), the single binding
+            // path; every refusal names the missing item on stderr.
+            if ( !bridge.listen( mcpHttpHost,
                                  static_cast<quint16>( mcpHttpPort ), &bindError ) ) {
-                std::fputs( "sicnu_geo_rs: --mcp-http could not bind loopback: ", stderr );
+                std::fputs( "sicnu_geo_rs: --mcp-http could not start: ", stderr );
                 std::fputs( bindError.toUtf8().constData(), stderr );
                 std::fputs( "\n", stderr );
                 result = EXIT_FAILURE;
