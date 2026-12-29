@@ -978,13 +978,32 @@ TEST_CASE( "x-ag-01-p3-5: llm settings status colors come from design tokens", "
 {
     const QByteArray raw = sourceFile( "src/agent/llm_settings_dialog.cpp" );
     const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    const QByteArray tokensRaw = sourceFile( "src/app/design_tokens.h" );
+    const std::string tokens( tokensRaw.constData(), static_cast<size_t>( tokensRaw.size() ) );
     // Hardcoded hex status colors bypass the token system (no dark-theme
     // tracking), and the in-progress probe must not re-match translated text.
     REQUIRE( source.find( "#0284c7" ) == std::string::npos );
     REQUIRE( source.find( "#16a34a" ) == std::string::npos );
     REQUIRE( source.find( "#dc2626" ) == std::string::npos );
     REQUIRE( source.find( "#d97706" ) == std::string::npos );
-    REQUIRE( source.find( "statusOk( SicnuUi::Tokens::themeIsDark" ) != std::string::npos );
+    // #2993 moved the token lookup into file-local helpers to break the
+    // agent(L4) -> app_shell(L5) upward include. The contract survives as a
+    // two-sided pin: the helpers track the theme exactly the way the token
+    // header does, and every status RGB must be present on BOTH sides — a
+    // recolor on either side alone turns this red.
+    REQUIRE( source.find( "pal.color( QPalette::Window ).lightness() < 128" ) != std::string::npos );
+    REQUIRE( source.find( "llmStatusRunning( this )" ) != std::string::npos );
+    REQUIRE( source.find( "llmStatusOk( this )" ) != std::string::npos );
+    REQUIRE( source.find( "llmStatusError( this )" ) != std::string::npos );
+    REQUIRE( source.find( "llmStatusWarn( this )" ) != std::string::npos );
+    for ( const char *rgb : { "0x4D, 0xA3, 0xE0", "0x09, 0x69, 0xDA", "0x3D, 0xCF, 0x6A",
+                              "0x1A, 0x7F, 0x37", "0xF0, 0x71, 0x67", "0xC9, 0x37, 0x2C",
+                              "0xE0, 0xA4, 0x58", "0x8C, 0x5B, 0x00" } )
+    {
+        INFO( rgb );
+        REQUIRE( source.find( rgb ) != std::string::npos );
+        REQUIRE( tokens.find( rgb ) != std::string::npos );
+    }
     REQUIRE( source.find( "contains(tr(\"Testing\"))" ) == std::string::npos );
     REQUIRE( source.find( "m_testInFlight" ) != std::string::npos );
 }
