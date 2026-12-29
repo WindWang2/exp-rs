@@ -63,7 +63,12 @@ TEST_CASE( "Exit path: GUI and MCP tails share the shutdown pair", "[teardown][r
   std::fclose( f );
 
   const std::string tc = "sicnu::TaskCenter::instance().shutdown();";
-  const std::string je = "sicnu::jobs::JobEngine::instance().shutdown();";
+  // X-UI-07-F03 (PR #3011): shutdown() now returns the count of workers
+  // stuck past its join deadline, and both interactive tails must gate the
+  // teardown on it — the JobEngine call only appears in the fail-closed
+  // `if ( … > 0 )` shape (a bare fire-and-forget call would silently tear
+  // down Qt/plugin state underneath a live worker: the #177 UAF shape).
+  const std::string je = "sicnu::jobs::JobEngine::instance().shutdown() > 0";
   const auto countOf = [ & ]( const std::string &needle ) {
     size_t pos = 0;
     int count = 0;

@@ -27,13 +27,25 @@
 
 ### 突变检查记录（R1–R2 回填）
 
-（待回填：每条 fixed-test 的"源码临时回退 → 测试失败 → 还原 → 测试通过"）
+**条 1（QSaveFile 契约，2026-12-30）**
+1. 突变：`src/app/dialogs/data_doctor_dialog.cpp:403` `QSaveFile out( filePath );` → `QFile out( filePath ); // MUTATION-CHECK`（文本级回退，源契约测试直接读文件文本，无需重编译产品）
+2. 运行 `./tests/test_app_wave5_review2739_pins` → **FAILED**（`1 failed`，:103 needle 失配）
+3. 还原（`git diff --stat` 空 = 逐字节一致）
+4. 重跑 → **All tests passed (30 assertions in 5 test cases)**
+
+**条 5（shutdown pair fail-closed 形态，2026-12-30）**
+1. 突变：`src/app/main.cpp` MCP tail `if ( …shutdown() > 0 )` → `if ( …shutdown() /* MUTATION */ > -100 )`（一个 tail 的 fail-closed 门失效 → needle 计数 1 < 2）
+2. 运行 `./tests/test_exit_path_contracts_r4` → **FAILED**（`test_exit_path_contracts_r4.cpp:85` = je 计数 REQUIRE，`3/4 test cases`）
+3. 还原（`git diff --stat` 空 = 逐字节一致）
+4. 重跑 + `ctest -R 'wave5 #2725: data doctor|^Exit path: GUI and MCP tails' -j1` → **100% tests passed out of 2**
 
 ### 轮次表
 
 | 轮 | 条目 | 处置 | 验证 | commit |
 | --- | --- | --- | --- | --- |
-| （待回填） | | | | |
+| R1（预置） | 3a+3b | `fixed-source`（`src/agent/widgets/download_center_widget.cpp`，DECISIONS D-9） | 176 assertions 全绿；ctest 2/2 | `65bd085a00` |
+| R1 | 1 | `fixed-test`（needle → QSaveFile + cancelWriting/commit 三点收紧；标题 QFile→QSaveFile） | 二进制 30 assertions 全绿 + 突变检查 ✓ | （本次） |
+| R1 | 5 | `fixed-test`（je needle → `shutdown() > 0` fail-closed 形态，tc 不动） | 17 assertions 全绿 + 突变检查 ✓ | （本次） |
 
 ## OUT_OF_SCOPE 节
 
