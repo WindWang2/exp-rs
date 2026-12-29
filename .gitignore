@@ -1091,3 +1091,8 @@ r6_dev.cmd
 !.planning/outputs-mcp-http-sessions-auth-202612/
 .planning/outputs-mcp-http-sessions-auth-202612/*
 !.planning/outputs-mcp-http-sessions-auth-202612/*.md
+
+# module-registry-completeness-202612 track planning notes (markdown only; logs stay local).
+!.planning/module-registry-completeness-202612/
+.planning/module-registry-completeness-202612/*
+!.planning/module-registry-completeness-202612/*.md

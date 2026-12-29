@@ -53,6 +53,51 @@ summary otherwise. All git access is read-only except `new_worktree.py`
 (created via `git branch` + `git worktree add`) and the fetch inside
 `preflight.py --fetch` / `new_worktree.py`.
 
+## Standing gates (常设门禁)
+
+The per-phase componentization gates are wired as a standing CTest entry:
+`ctest -R '^phase_gates$' -j1` (LABELS SLOW, TIMEOUT 300) runs
+`tests/test_phase_gates.py`, which executes each gate below once statically
+(works on a clean checkout) and — where supported — once against the build
+tree (`--build`; build.ninja / compile_commands.json exist right after
+configure, no build needed). It prints one summary row per execution and
+exits non-zero if any row fails; failures are never swallowed. A single gate
+can be run alone:
+
+```bash
+python3 tests/test_phase_gates.py --only check_phase4_domains
+python3 tests/test_phase_gates.py --build .build/linux-dev   # + build-graph rows
+python3 tests/test_phase_gates.py --list                     # gate names
+```
+
+| Gate | Checks | On failure look at |
+|---|---|---|
+| `check_domain_targets.py` | Phase 2 split (agent / analysis / data): 100% TU coverage, 0 duplicates, `sicnu_agent_core` GUI/app include + link isolation, 9 `domain_*` targets | the `[<group>]` error list → split source lists in `src/<group>/CMakeLists.txt` |
+| `check_phase3_assembly.py` | Phase 3 split (plugins_framework, suitability, dataset, workflow, assembly): 74 TUs, 0 duplicates, 0 GUI leaks in headless targets, 0 SQLite leaks in dataset core/qa, feature-flags manifest (`--build`) | the `[<lib>/<subtarget>] file:line` entries → flagged source or the CMake source variables |
+| `check_phase4_domains.py` | Phase 4 split (verification, experiment, science_context, help, faultlab, experiment_studio): 22 OBJECT / 106 TUs, PIC + isolation guards, parent 0 direct `.cpp`, Ninja targets (`--build`) | script's `SPLITS` table vs `src/<lib>/CMakeLists.txt` |
+| `check_phase5_domains.py` | Phase 5 split (teaching_admin, preflight, planner, contracts, recipes, agentbench, repair_planner, grader, autonomy): 28 OBJECT / 86 TUs + guards + Ninja (`--build`) | same pattern |
+| `check_phase6_heavy_domains.py` | Phase 6 heavy splits (geospatial, operators, app/classification, app/georeferencer): 19 OBJECT / 301 TUs, `domain_*` targets, shell bootstrap wiring, Ninja (`--build`) | script's `SPLIT_SPECS` / `EXPECTED_DOMAIN_TARGETS` vs the CMake files |
+| `check_phase7_display_cli.py` | Phase 7 (8 `rs_gui_*` + cli / study / explain / experiment debugger / verify_adapters): 21 OBJECT, AUTOMOC orphan-rule tokens, `domain_headless_all` purity, Ninja + object outputs (`--build`) | `src/gui/CMakeLists.txt` or the script's `CORE_CLI_SPLITS` table |
+| `check_module_includes.py` | Upward cross-layer `#include` leaks + header-SCC report + duplicate-compiled registered sources (`--build` attributes TUs via compile_commands.json) | the leak list maps module pair → `file:line`; the static mode under-approximates (single-module directories only), treat the `--build` row as authoritative |
+
+Note: `check_module_includes.py` reports header SCC cycles as information only —
+they never affect its exit code (upward leaks and duplicate-compiled sources do).
+
+Exit codes across the gates: `0` pass, `1` violations, `2` refused. A row
+that is red on a given master is a pre-existing violation, not a driver bug:
+it is inventoried (with owner) in the owning track's
+`.planning/<track>/BASELINE.md` "主干真实违规" table, and the gate stays red
+until that track lands. As of the registry completion (105 sub-targets registered)
+the only red row is this `--build` row: 2 upward edges / 7 sites
+(`app_help` → `app_shell`, `processing` → `task_center`) plus
+`platform/digest.cpp` compiled by 9 registered targets. `module_registry` (LABELS FAST) complements
+these gates: it runs `scripts/dev/modules.py check`, which validates
+`cmake/modules.json` coverage of `src/**` library targets against the CMake
+wiring text and the configured link graph. The configure-time check in
+`cmake/SicnuModules.cmake` covers only STATIC / SHARED / MODULE / INTERFACE
+libraries, so coverage of `OBJECT` sub-targets is enforced by `module_registry`
+alone. `include_root_policy` (SLOW) checks per-module public-header declarations.
+
 ## Tests
 
 ```bash

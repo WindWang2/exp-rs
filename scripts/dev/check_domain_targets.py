@@ -139,7 +139,7 @@ def check_agent_headless(repo: Path, core_cpps: list[str], agent_cmake: str, err
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--repo", default=".", help="Repository root")
+    ap.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]), help="Repository root")
     args = ap.parse_args()
     repo = Path(args.repo).resolve()
     errors: list[str] = []
