@@ -39,9 +39,12 @@ SPLIT_SPECS: List[Dict[str, object]] = [
     {
         "cmake": "src/processing/CMakeLists.txt",
         "parent": "sicnu_processing",
-        "expected_tu_count": 260,
+        # 260->259, framework 31->30: 0ea2d21528 (#3002) moved
+        # contracts/scientific_contracts.cpp out of rs_processing_framework;
+        # the expectations were frozen by #3015 before that landed.
+        "expected_tu_count": 259,
         "subtargets": {
-            "rs_processing_framework": 31,
+            "rs_processing_framework": 30,
             "rs_processing_algorithms": 75,
             "rs_processing_algorithms_sar": 23,
             "rs_processing_algorithms_temporal": 18,
@@ -72,9 +75,11 @@ SPLIT_SPECS: List[Dict[str, object]] = [
     {
         "cmake": "src/app/CMakeLists.txt",
         "parent": "sicnu_geo_rs_shell",
-        "expected_tu_count": 245,
+        # 245->246, core 19->20: c5e19aad9d (2026-12-29, MCP HTTP transport)
+        # added src/agent/mcp_http_auth.cpp (+2 headers) to rs_app_shell_core.
+        "expected_tu_count": 246,
         "subtargets": {
-            "rs_app_shell_core": 19,
+            "rs_app_shell_core": 20,
             "rs_app_shell_workbench": 34,
             "rs_app_shell_dialogs": 41,
             "rs_app_shell_maptools": 32,
