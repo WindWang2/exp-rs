@@ -23,11 +23,11 @@
 - 触发器可测性：Linux 宿主 `/proc/meminfo`、`/proc/loadavg` 均可读 → 两个降速触发器**可测**，非 "not-executed" 情形。
 
 - **重建（rebase 到 `8251370945` 之后，#3002 变更 873 文件）**：`cmake --preset linux-dev` → exit 0；`cmake --build --preset linux-dev` → **exit 0，4077/4077**（`/tmp/fsm-build2.log`）；采样峰值 **RSS 23% / load 8.47**（16 核，阈值 24）→ 未触发 -j1。
-- **增量构建（R1b/R2/R3 后）**：`cmake --build --preset linux-dev --target test_app_swarm_w4_21 test_mixed_swarm_w4_34` → exit 0（7 步，含 CMakeLists 变更触发的 re-configure）。
+- **增量构建（R1 的 LABELS 变更 + R2/R3 后）**：`cmake --build --preset linux-dev --target test_app_swarm_w4_21 test_mixed_swarm_w4_34` → exit 0（7 步，含 CMakeLists 变更触发的 re-configure）。
 
 ## FAST_SUITE — 基线全量（本 track 的唯一一次有效基线）
 
-### attempt-1（01:34，infra-refused，未成为运行）
+### attempt-1（01:38:07–01:40:21，infra-refused，未成为运行；时间按 `/tmp/fsm-suite-baseline*.log` 文件 birth 修正，原记 01:34 为估计值）
 
 `discover()` 的 `ctest -N` 在解析 `tests/test_execution_plane_7-b12d07c_tests.cmake:31` 时报 "Function missing ending ')' … unterminated bracket" → exit 2。根因 = **本 track 自致的并发写竞态**：构建后 673+ 个 `*_tests.cmake` 旧于二进制，ctest 首次枚举时惰性重跑 `catch_discover_tests_impl` 并重写（`SicnuCatchAddTests.cmake` 机制）；同一时刻本 track 的夹具预验证实验（/tmp 镜像，其 `.build` 为指向真实构建树的符号链接）正并发运行 `ctest -N`，写中被读。
 
@@ -36,7 +36,7 @@
 `QT_QPA_PLATFORM=offscreen python3 scripts/dev/run_fast_suite.py` → exit 1，脚本自报 `13180 passed / 14 failed / 50 skipped`，6631.5 s。**事后核验证明该自报数不可采信为基线**：
 
 - **核验方法**：逐块比对 `chunk-NN.meta.json` 的发现名单（`numbers`/`names`）与 `chunk-NN.log` 中 ctest 实际执行的 `Test #N: <name>`。
-- **结果**：chunk 00–41 共 0 条错位；**chunk 42 自 #8609 起、chunk 43–66 全部**按错位索引执行——发现名单与实际执行名 **4667 条不一致**。
+- **结果**：chunk 00–41 共 0 条错位；**chunk 42 自 #8609 起、chunk 43–66 全部**按错位索引执行——发现名单与实际执行名 **4693 条不一致**（= 13244 − 8551 个 #8609 之前的人口条目；审查 #1 复算修正，原记 4667 漏计了 26 条无空白前导的 `***Failed`/`***Skipped` 行——与本 track 比对脚本早期同一个正则缺陷）。
 - **根因**（取证链）：
   1. 当前注册表比 attempt-2 发现名单多 **14 条**：`test_guided_workflow_sync` 的 6 条（lab02/LabSpec 卡片，new-index 8609–8614）+ `test_classification_postprocess` 的 8 条（new-index 8676–8683）。发现名单中**既无这 14 条、也无 `_NOT_BUILT`/`_DISCOVERY_FAILED` 占位**——这两个二进制在发现时贡献了 0 条。
   2. 这两个二进制的 `*_tests.cmake` mtime = **01:43:39 / 01:43:43**，恰在 attempt-2 启动的头几秒；分块执行期间（01:47–03:35）构建树只被写了 8 个无害数据文件，**零** `*_tests.cmake` / `CTestTestfile.cmake` 重写。
@@ -44,17 +44,17 @@
   4. 注册表现在稳定：连续两次 `ctest -N -LE "SLOW|LONG_RUN|tier=platform"` 均为 **13258** 条，`binaries newer than their tests.cmake: 0`。
 - **后果**（以稳定注册表为准，`executed unique 13243` vs 人口 13258）：
   - **48 条从未运行**（人口内）：#11303、#11339–11340、#11504–11515（索引置换造成的空洞）；#13270–13384 尾部 33 条（超出套件 max-index 13370 的位移尾部）——**含 #3016 清单的 `test_xui02_theme_scaling_bypass`（#13336）、`module_registry`（#13376）、`ci_gate_scripts`（#13378）**。
-  - **34 条标签泄漏**（人口外、按错位索引被执行）：`test_r28_t02_closed_loop`、`test_r29_t02_chains`、`test_python_agent_mvp`×10、`python_gui`×2、`visible_rows`、`test_whittaker_smooth` 等 7 条、`test_challenger_m3_*_harness`×2、`test_edit_roi_semantics`/`test_edit_index`、`launcher_parity_conformance`、`test_r29_t01_evaluation_bench`、`test_pi_p4_real_model`、`platform_tier_*`×6。
+  - **34 条标签泄漏**（人口外、按错位索引被执行）：`test_r28_t02_closed_loop`、`test_r29_t02_chains`、`test_python_agent_mvp`×9、`python_gui`×2、`visible_rows`、`test_whittaker_smooth` 等 6 条、`test_challenger_m3_*_harness`×2、`test_edit_roi_semantics`/`test_edit_index`、`launcher_parity_conformance`、`test_r29_t01_evaluation_bench`、`test_pi_p4_real_model`、`platform_tier_*`×6。
   - 对 attempt-2 自报 14 条失败的影响：**`launcher_parity_conformance` 是泄漏测试**（人口外，标签属 SLOW），其失败不属 fast suite；其余 13 条均在人口内、在错位索引上真实运行并真实失败（日志名为实跑名），**结果有效**。
   - chunk 42–55 虽错位，但该区间（new-index < 11303）人口内每条恰好执行一次、零泄漏 → 结果有效。
 
 ### attempt-3（10:28 起，块级重跑 `--chunks 42-66`，非第二次全量）
 
-- 依据 #3016 先例（"块级重跑（脚本 `--chunks` resume 语义，非第二次全量）"）。新分块（13258 → 67 块）下 chunk 00–41 ↔ idx 8258 之前 ↔ 旧/新注册表逐条相同（位移起点 #8609 在其后）→ 保留 attempt-2 的 0–41 结果；**chunk 42–66 按稳定注册表重跑**，meta/log 覆盖。
+- 依据 #3016 先例（"块级重跑（脚本 `--chunks` resume 语义，非第二次全量）"）。新分块（13258 → 67 块）下 chunk 00–41 ↔ idx #1–8457 ↔ 全部位于位移起点 #8609 之前 → 旧/新注册表逐条相同→ 保留 attempt-2 的 0–41 结果；**chunk 42–66 按稳定注册表重跑**，meta/log 覆盖。
 - 启动前核验：`pgrep -af "ctest|run_fast_suite|ninja|cmake --build"` → 无（exit 1）；load 1.80 / 16 核；RSS 21%。
 - **基线 = attempt-2[chunk 00–41] ⊕ attempt-3[chunk 42–66]**，两者注册表一致。
 - **结果**：`--chunks 42-66` → exit 1；聚合 **`TOTAL: 13258 / 13201 passed / 17 failed / 40 skipped / 0 not run`**（6541.6 s）；`categories: {"product-baseline": 17}`；`test_name_coverage` / `ctest_index_coverage` = True/True。
-- **采信前核验**（本 track 自写脚本，对全部 67 块）：meta 名单 vs 日志实名 **13258 条、0 错位、0 缺失**；never-ran = **0**；label-leak = **0**；状态计数 Passed 13200 / Skipped 40 / Failed 17（按名去重后 13257，注册表内有一个重名）。
+- **采信前核验**（本 track 自写脚本，对全部 67 块）：meta 名单 vs 日志实名 **13258 条、0 错位、0 缺失**；never-ran = **0**；label-leak = **0**；状态计数 Passed 13200 / Skipped 40 / Failed 17（按名去重后 13257，重名 = `Stage vocabulary is closed` ×2）。**审查 #1 独立复算全部一致**（含 14/48/34 与 00–41 拼接口径）。注：`summary.json` 的 `test_name_coverage`/`ctest_index_coverage` 标志**不构成有效性证据**（attempt-2 的两标志同样为 True——脚本比的是发现名单 vs meta，不比日志），有效性仅由上述 meta-vs-log 核验建立。
 - 17 条失败清单、断言原文与分流 → BASELINE §2。
 
 ### 对 R8（收尾全量）的硬约束（由本节取证导出）
@@ -112,6 +112,7 @@
 | R1 | 清单 #3、#5 | 夹具补 git 仓库 + `LABELS SLOW` | `bash tests/test_local_gate_semantics.sh` → **19 passed / 0 failed, exit 0**；`ctest -R '^test_local_gate_semantics$' -j1` → 1/1 Passed（2.10 s）；`ctest -R '^test_buildci_swarm_w6b_55::' -j1` → **10/10**；`grep -A6 'NAME test_local_gate_semantics' tests/CMakeLists.txt | grep -c 'LABELS SLOW'` → 1 | `ea19940625` |
 | R2 | 清单 #1 | needle → 双文件同步钉 | `ctest -R 'llm settings status colors\|expression line edits validate' -j1` → **2/2**；整二进制 `^test_app_swarm_w4_21::\|^test_mixed_swarm_w4_34::` → **120/120** | `8e4fed1e10` |
 | R3 | 清单 #2 | needle → 真实现 | 同 R2 的 2/2 与 120/120 | `cb5411fffb` |
-| R4 | 清单 #4 + find_lupdate | 基线 5→2；`is_file()` 检查 | `ctest -R '^test_xui02_theme_scaling_bypass$' -j1` → 1/1 Passed；checker 四路径：dangling `$LUPDATE` → **exit 2**（无 traceback）、有效 env → 0 PASS、未设 → 0 PASS、`--selftest` → PASS | `1f30ba4e24` |
+| R4 | 清单 #4 + find_lupdate | 基线 5→2；`is_file()` 检查 | `ctest -R '^test_xui02_theme_scaling_bypass$' -j1` → 1/1 Passed；`python3 -I tools/X-UI-02/check_theme_scaling_bypass.py` → exit 0 `PASS — 27 baseline bypasses pinned, zero drift`；独立重数（checker 同款正则 over `rs_georef_flowchart_widget.cpp`）→ `stylesheet_font actual = 2`（setStyleSheet 6 处，6 行窗口内含 `font(-size)?\s*:` 仅 L69/L132）；checker 四路径：dangling `$LUPDATE` → **exit 2**（无 traceback）、有效 env → 0 PASS、未设 → 0 PASS、`--selftest` → PASS | `1f30ba4e24` |
 | R5 | 清单 #7 | 期望对齐 skip 契约 | `ctest -R '^ci_gate_scripts$' -j1` → 1/1 Passed；`python3 -m unittest tests.test_ci_gate_scripts` → **Ran 13 tests, OK** | `b9514c22f8` |
 | R6 | 基线余 12 条定向复验（新基点） | 只读复验 | 正则见下 → **10 failed / 4 passed**：9 条范围外新红 + `module_registry` 仍红；`r23_e_merge_registration_integrity` **Passed**（base-drift 伪影关闭） | — |
+| R7 | Phase 6/7 审查修复 | 封对抗缺口（#2 P2×2、P3×4）+ 夹具加固 | 重建 2 目标 exit 0；source-pin 2/2；整二进制 120/120；**自测 20/20**（+`github: PASS`）；ci_gate_scripts 13/13；find_lupdate 裸名 → 0 / dangling → 2 / selftest PASS；**突变测试**：M1 极性对调 → FAIL(9/10)、M2 仅改 `Dark::ok` → FAIL 点名(27/28)、M3 对照改 `accentHover` → PASS、M4 回退常真桩 → FAIL(7/8)，还原后全绿、树干净 | `e5829166bd` |

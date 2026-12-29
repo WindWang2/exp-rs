@@ -2,17 +2,17 @@
 
 > 内循环协议：① 取清单条目 → ② 定向复现归因 → ③ 确认 oracle 不变（测试侧）→ ④ 最小修复 → ⑤ `ctest -R '<目标>' -j1`（QT_QPA_PLATFORM=offscreen）→ ⑥ commit → ⑦ EVIDENCE.md 轮次表。全量只跑两次（Phase 0 基线 / R8 收尾）。
 
-## Phase 0（进行中 → 收口条件）
+## Phase 0（已完成）
 
 1. ✅ fetch + SHA + log → BASELINE §0
 2. ✅ gh 登录态 + open PR 比对 → BASELINE §0、D-2
 3. ✅ 前序记录读取（#3016 / #2917 / #2993 / residuals）
-4. ⏳ configure（exit 0 已记）+ 全图构建（后台，60s 采样）
-5. ⏳ 基线全量（build 完成后，pristine 树上跑）→ BASELINE §2
+4. ✅ configure exit 0 + 全图构建 exit 0（12185/12185，RSS 峰 21%）
+5. ✅ 基线全量（attempt-2[00–41]⊕attempt-3[42–66]，13258/13201/17/40）→ BASELINE §2；事故取证 → EVIDENCE FAST_SUITE、D-9
 6. ✅ 逐条定向复现 + source-pin 提交先后 → BASELINE §3
 7. ✅ 自测失败定位 → BASELINE §3.1
 8. ✅ 翻译新鲜度现状 + find_lupdate 复现 → BASELINE §4
-9. ⏳ 首次 commit（.gitignore 白名单 + GOAL/BASELINE/PLAN/DECISIONS/EVIDENCE/REVIEW_LOG/PR_BODY）
+9. ✅ 首次 commit（rebase 后 `6e074e9bdf`）
 
 ## R1 — WP-A 门禁自测（条目 3 + 5）
 
@@ -64,7 +64,7 @@ Phase 0 基线 summary.json 中超出 §1 清单的失败：逐条归因 → 归
 2. `docs/development/master-residuals.md` 追加本 track 小节（每条：状态/根因/用例名/复现命令；open=0）。
 3. 存在性断言两条 + `bash scripts/local-gate.sh --fast`（exit 0）。
 4. PR_BODY 两张表（处置表 + 未通过表）；commit 规划档案；push；`gh pr create`（不 merge，不读检查）。
-5. Phase 6：3 只读子代理（基线审计已由主代理内联完成于 Phase 0；#2 对抗审查、#3 Standards 审查）→ REVIEW_LOG.md。
+5. Phase 6：3 只读子代理并行（#1 = Phase 0 基线**独立复核**（D-12）；#2 对抗审查；#3 Standards/Completion-gate 审查）→ REVIEW_LOG.md；Phase 7 修复 → `e5829166bd`。
 
 ## 风险与对策
 

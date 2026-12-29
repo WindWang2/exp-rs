@@ -150,7 +150,7 @@
 
 # GOAL 02 · 全量快速套件最后一段——7 条处置台账（foundation-fast-suite-last-mile-202612）
 
-> **用途**：#3016（foundation-residual-red-zero）收尾全量剩余的 7 条（#3016 PR_BODY「未通过」表全部行）+ 1 条随附清偿（`find_lupdate()` 环境错误契约）——共 8 行；另附基线全量暴露的 10 条范围外新红的归属登记（未处置）。
+> **用途**：#3016（foundation-residual-red-zero）收尾全量剩余的 7 条（#3016 PR_BODY「未通过」表全部行）+ 1 条随附清偿（`find_lupdate()` 环境错误契约）——共 8 行；另附基线全量暴露的 10 条范围外新红的归属登记（9 条 `deferred-owned-by-<owner>`、1 条 `closed-as-passing`；本 track 写范围之外未修复）。
 > **读法**：全部结论出自本机实测（无 CI 证据）；命令 + 退出码在 `.planning/foundation-fast-suite-last-mile-202612/EVIDENCE.md`，裁决在 `DECISIONS.md`（D-1…D-12），失败原文在 `BASELINE.md` §2/§3。行内「复验」均指 rebase 后基点 `8251370945` 上的 worktree 根目录 `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R '<注册名>' -j1`。
 > **基线注记**：基线全量在 `dec0e3d243` 测得（**13258 / 13201 passed / 17 failed / 40 skipped**；有效运行 = attempt-2[chunk 00–41] ⊕ attempt-3[chunk 42–66]，取证链见 EVIDENCE `FAST_SUITE`）。套件期间 #3002 合入，修复轮前 rebase 到 `8251370945`（D-10）；新基点上 17 条逐条**定向**复验，未再跑全量（收尾全量另记）。
 > **注册名注记**：GOAL Completion gate 的字面命令 `ctest -R '^test_buildci_swarm_w6b_55$'` 与 `'^test_theme_selector_parity$'` 均为**空匹配 + exit 0（假绿）**——两者按 Catch2 TEST_CASE 名注册（`test_buildci_swarm_w6b_55::…`、`test_theme_selector_parity::Theme: …`）；本表命令一律为真实注册名（D-11）。
@@ -159,8 +159,8 @@
 
 | # | 项 | 基线 | 处置 | 状态 | 复验 | 剩余缺口 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `test_app_swarm_w4_21::x-ag-01-p3-5: llm settings status colors come from design tokens`（source-pin） | 红（`:987` needle `statusOk( SicnuUi::Tokens::themeIsDark` 缺失） | #2993（`10d5063ba8`，晚于 needle 的 `23f3d7ae9f`）有意把令牌取色改为文件局部辅助函数以解 agent(L4)→app_shell(L5) 向上 include；实测 `llmDialogThemeIsDark` ≡ `themeIsDark`、8 个状态 RGB 与 `design_tokens.h` 逐值一致 → needle 更新为**双文件同步钉**（主题跟踪契约 + 4 个辅助函数在用 + 8 个 RGB 两侧同时存在；比旧单机制 needle 更强）（D-4） | `fixed-test` | `-R 'llm settings status colors'` → 2/2（与 #2 合跑）；整二进制 `^test_app_swarm_w4_21::` + `^test_mixed_swarm_w4_34::` → 120/120 | 无 |
-| 2 | `test_mixed_swarm_w4_34::expression line edits validate for real…`（source-pin） | 红（`:34` needle `parserError() const { return true; }` 缺失） | #2908（`632f50d087`，晚于 needle 的 `0aa7f5f425`）有意以 `QgsExpression::hasParserError()` 真实现替换常真保守桩 → needle 改钉定义行 + `return exp.hasParserError();`；用例名尾段同步、前缀 `expression line edits validate` 保留（D-5） | `fixed-test` | 同 #1 | 无 |
+| 1 | `test_app_swarm_w4_21::x-ag-01-p3-5: llm settings status colors come from design tokens`（source-pin） | 红（`:987` needle `statusOk( SicnuUi::Tokens::themeIsDark` 缺失） | #2993（`10d5063ba8`，晚于 needle 的 `23f3d7ae9f`）有意把令牌取色改为文件局部辅助函数以解 agent(L4)→app_shell(L5) 向上 include；实测 `llmDialogThemeIsDark` ≡ `themeIsDark`、8 个状态 RGB 与 `design_tokens.h` 逐值一致 → needle 更新为**双文件同步钉**（主题跟踪契约 + 4 个辅助函数在用 + 8 个 RGB 两侧同时存在；比旧单机制 needle 更强）（D-4） | `fixed-test` | `-R 'llm settings status colors'` → 2/2（与 #2 合跑）；整二进制 `^test_app_swarm_w4_21::` + `^test_mixed_swarm_w4_34::` → 120/120；突变：极性对调 → FAIL、仅改 `Dark::ok` → FAIL（点名）、对照改 `accentHover` → PASS | 无 |
+| 2 | `test_mixed_swarm_w4_34::expression line edits validate for real…`（source-pin） | 红（`:34` needle `parserError() const { return true; }` 缺失） | #2908（`632f50d087`，晚于 needle 随文件引入的 `80ee411448`）有意以 `QgsExpression::hasParserError()` 真实现替换常真保守桩 → needle 改钉定义行 + `return exp.hasParserError();`；用例名尾段同步、前缀 `expression line edits validate` 保留（D-5） | `fixed-test` | 同 #1；突变：回退常真桩 → FAIL（7/8） | 无 |
 | 3 | `test_buildci_swarm_w6b_55::minute-scale direct add_test gates carry explicit slow tier labels`（登记表） | 红（`:301` `nonSlowLabels` 唯一违规 = `test_local_gate_semantics`） | `tests/CMakeLists.txt` 该 `add_test`（TIMEOUT 600）`LABELS FAST` → `LABELS SLOW`；fast suite 以 `-LE SLOW\|LONG_RUN\|tier=platform` 选取，该自测随之退出 fast 人口、由定向 gate 承担（D-7） | `fixed-registration` | `-R '^test_buildci_swarm_w6b_55::'` → **10/10**（含 #13118） | 无 |
 | 4 | `test_xui02_theme_scaling_bypass`（棘轮基线） | 红（`rs_georef_flowchart_widget.cpp: stylesheet_font shrank 5 -> 2 — debt repaid!`） | 债务已由 `src/app/georeferencer/rs_georef_flowchart_widget.cpp` 的既有改动还清，基线未同步 → `tools/X-UI-02/baseline.json` 该条 5 → 2（仅下调；独立重数 = 2） | `fixed-test`（棘轮基线数据） | `-R '^test_xui02_theme_scaling_bypass$'` → 1/1；`check_theme_scaling_bypass.py` → `PASS — 27 baseline bypasses pinned, zero drift` | 无 |
 | 5 | `test_local_gate_semantics`（门禁自测） | 红（`BAD pass path exits 0 (got 1)`，18/19） | #2990（`89161e7377`，晚于夹具）给 github 步加 fail-closed（#2975：`origin/master` 不可解析即 FAIL）；夹具沙箱非 git 仓库 → 必红。`scripts/local-gate.sh` 语义正确、**零触碰**；夹具补 `git init` + 基线提交 + `refs/remotes/origin/master` → HEAD（hooksPath 隔离）（D-6） | `fixed-fixture` | 直跑 `bash tests/test_local_gate_semantics.sh` → **19 passed / 0 failed**；`-R '^test_local_gate_semantics$'` → 1/1 | 无 |
@@ -170,16 +170,18 @@
 
 **open = 0**。翻译新鲜度在本机基线 PASS（`unfinished=0, new messages=0`，24754 = 24754）→ 无条目可补、`.ts` 零触碰；#3014 记录的 4 条消息已由此前主干补译清偿。
 
-## 范围外新红（基线全量暴露，仅登记归属，本 track 未处置）
+## 范围外新红（基线全量暴露；已登记归属，本 track 写范围之外未修复）
 
-| 用例 | 失败摘要 | 归属 |
-| --- | --- | --- |
-| `test_app_wave5_review2739_pins::wave5 #2725: data doctor export…` | `QFile out( filePath );` needle 缺失 | outputs-phase5（`3cd71d0665` 改 `data_doctor_dialog.cpp` 为 QSaveFile） |
-| `test_preflight::Dynamic estimates reflect actual working sets` | `est["basis"] == ""` | preflight owner（`5df691737a`） |
-| `test_download_center_restore::re-export never overwrites…` / `::cleanup removes only product-marked…` | `REQUIRE_FALSE( QFileInfo::exists(…) )` → `!true` | outputs-phase5（`3cd71d0665`） |
-| `D8 drift: derived sidecar fields match live descriptors` | `committed["capability"] != derived` | derived-data owner |
-| `Exit path: GUI and MCP tails share the shutdown pair` | `countOf( je ) = 0`（钉 `src/app/main.cpp`） | app owner（`82e6254aaa`） |
-| `perf observatory verify: O6 baselines before all runs` | `report.add(not added and ok_c,` needle 缺失 | scripts owner（`bfcdd5cb2a`） |
-| `test_processing_swarm_w4_42::W4-42 geometric transforms expose real conditioning` | `lambdaMax / lambdaMin` needle 缺失 | processing owner（`1bc4588754`） |
-| `test_i18n_string_audit` | `band_tools.cpp=23 > file cap 20` | processing/i18n owner（`73b8b3657d`） |
-| `r23_e_merge_registration_integrity` | 以活引用 `origin/master` 为基，套件期间 #3002 合入 → 伪红 | **非红**：rebase 后 `Passed`（closed-as-passing） |
+> 这些行在基线清单（`summary.json` 17 条）内，但处置所需文件不在本 track 的 GOAL Write scope → 状态一律 `deferred-owned-by-<owner>`；owner = 被钉源 / 引入提交所在子系统（当前**无活跃 track**，已在 PR_BODY「未通过」表列为待分诊）。
+
+| 用例 | 失败摘要 | 归属 | 状态 |
+| --- | --- | --- | --- |
+| `test_app_wave5_review2739_pins::wave5 #2725: data doctor export…` | `QFile out( filePath );` needle 缺失 | outputs-phase5（`3cd71d0665` 改 `data_doctor_dialog.cpp` 为 QSaveFile） | `deferred-owned-by-outputs-phase5` |
+| `test_preflight::Dynamic estimates reflect actual working sets` | `est["basis"] == ""` | preflight（`5df691737a`） | `deferred-owned-by-preflight` |
+| `test_download_center_restore::re-export never overwrites…` / `::cleanup removes only product-marked…` | `REQUIRE_FALSE( QFileInfo::exists(…) )` → `!true` | outputs-phase5（`3cd71d0665`） | `deferred-owned-by-outputs-phase5` |
+| `D8 drift: derived sidecar fields match live descriptors` | `committed["capability"] != derived` | derived-data | `deferred-owned-by-derived-data` |
+| `Exit path: GUI and MCP tails share the shutdown pair` | `countOf( je ) = 0`（钉 `src/app/main.cpp`） | app shell（`82e6254aaa`） | `deferred-owned-by-app-shell` |
+| `perf observatory verify: O6 baselines before all runs` | `report.add(not added and ok_c,` needle 缺失 | scripts（`bfcdd5cb2a`） | `deferred-owned-by-scripts` |
+| `test_processing_swarm_w4_42::W4-42 geometric transforms expose real conditioning` | `lambdaMax / lambdaMin` needle 缺失 | processing（`1bc4588754`） | `deferred-owned-by-processing` |
+| `test_i18n_string_audit` | `band_tools.cpp=23 > file cap 20` | processing/i18n（`73b8b3657d`） | `deferred-owned-by-processing-i18n` |
+| `r23_e_merge_registration_integrity` | 以活引用 `origin/master` 为基（lost = base − head）；套件期间 #3002 **新增** `test_verify_forwarding_removed`（`2941ef0cf2`），旧基点 HEAD 缺它 → 报 lost | **非红**：rebase 后 `Passed` | `closed-as-passing` |

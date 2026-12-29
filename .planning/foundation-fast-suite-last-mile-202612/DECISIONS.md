@@ -50,17 +50,17 @@
 
 ## D-9 基线全量的 attempt 组成（attempt-1 拒绝 / attempt-2 部分无效 / attempt-3 块级重跑）
 
-- 事实链见 EVIDENCE `FAST_SUITE`：attempt-1 被并发 ctest 写竞态拒绝；attempt-2 的发现 ctest 读到两份被截断的 `*_tests.cmake`（本 track 自己的镜像实验 ctest PID 2750899 从未被杀），注册表在分块执行时比发现名单多 14 条 → chunk 42–66 按错位索引执行（48 漏跑 / 34 标签泄漏 / 4667 错位）；chunk 00–41 零错位。
+- 事实链见 EVIDENCE `FAST_SUITE`：attempt-1 被并发 ctest 写竞态拒绝；attempt-2 的发现 ctest 读到两份被截断的 `*_tests.cmake`（本 track 自己的镜像实验 ctest PID 2750899 从未被杀），注册表在分块执行时比发现名单多 14 条 → chunk 42–66 按错位索引执行（48 漏跑 / 34 标签泄漏 / **4693** 错位——审查 #1 复算修正，原记 4667 漏计了 26 条无空白前导的 Failed/Skipped 行）；chunk 00–41 零错位。
 - 选项：(a) 整体重跑（第 3 次全量启动，违背"只跑两次"且 attempt-2 的 0–41 本就有效）；(b) 只重跑受影响块 `--chunks 42-66`（#3016 先例："块级重跑，非第二次全量"）。
 - **取 (b)**。采信前以自写脚本对全部 67 块做 meta-vs-log 逐条比对（13258 / 0 错位 / 0 漏跑 / 0 泄漏）作为门槛。基线 = attempt-2[00–41] ⊕ attempt-3[42–66]，两者注册表一致。
 - **自责记录**：两次事故均为本 track 自致（并发实验 + 误判进程已清）。R8 的硬约束（预热 -N ×2、独占、逐 pid 核对命令行、事后核验）由此导出。
 
 ## D-10 #3002 在套件期间合入 → 修复轮前 rebase（基点 `dec0e3d243` → `8251370945`）
 
-- 事实：收基线时 `git fetch` 发现 #3002 已合入（873 文件），与本 track 写范围重叠仅 `.gitignore`、`tests/CMakeLists.txt`，**未触碰任何被钉文件**（逐文件 diff 为空）。
+- 事实：收基线时 `git fetch` 发现 #3002 已合入（873 文件），与本 track 写范围重叠仅 `.gitignore`、`tests/CMakeLists.txt`；**本 track 清单 7 条的被钉文件逐文件 diff 为空**。范围外新红的被钉/测试文件中 `src/app/main.cpp`、`src/processing/algorithms/geometric_transform.cpp`、`tests/test_preflight.cpp` 有 include 路径调整（`0ea2d21528`/`8e2832d97a`），未触 needle 行——R6 定向复验仍红且症状相同（审查 #1 修正措辞）。
 - 选项：(a) 留在旧基点做完修复再 rebase；(b) 立即 rebase。
 - **取 (b)**：修复在将合并的目标 master 上验证；避免收尾时的大冲突；`.gitignore` 冲突两侧白名单均保留（#3015/#3002 同款处置）。rebase 中本 track 的冲突解析脚本把 `>>>>>>>` 行并入了自己的块（切片终点算到 marker 之后），以 fix-forward 提交 `ea12f48d1b` 删除；`git diff origin/master -- .gitignore` 现为恰好本 track 的 4 行。
-- 影响：基线（17 failed）在旧基点测得；修复与收尾在新基点。新基点上以**定向** ctest 复验 17 条（不跑全量）：9 条范围外新红 + `module_registry` 仍红，`r23_e_merge_registration_integrity` 转绿（它以 `--base origin/master` 活引用比对，#3002 删除 `test_verify_forwarding_removed` 使其在旧基点上为伪红）→ 该条 **closed-as-passing**。
+- 影响：基线（17 failed）在旧基点测得；修复与收尾在新基点。新基点上以**定向** ctest 复验 17 条（不跑全量）：9 条范围外新红 + `module_registry` 仍红，`r23_e_merge_registration_integrity` 转绿（它以 `--base origin/master` 活引用比对（lost = base − head），#3002 **新增** `test_verify_forwarding_removed`（`2941ef0cf2`）、旧基点 HEAD 缺它 → 报 lost 而为伪红（审查 #1 修正方向））→ 该条 **closed-as-passing**。
 
 ## D-11 GOAL Completion gate 的字面 ctest 正则有两处空匹配（假绿）
 
@@ -70,3 +70,11 @@
 ## D-12 子代理 #1（Phase 0 基线审计）由主代理内联完成后，再以只读子代理独立复核
 
 - Phase 0 的清单复现与 source-pin 提交先后由主代理内联完成（BASELINE §3）。为满足"三份独立审查"，子代理 #1 的职责调整为**独立复核 Phase 0 基线与 D-9 取证链**（重跑 meta-vs-log 核验、核对 attempt-2 失效归因、核对 7 条清单的复现结论），只读。
+
+## D-13 台账纳入范围外新红，并给出集合内状态（审查 #3 P2）
+
+- 事实：GOAL Autonomy default 2/6 规定"清单之外的新红 → 记入 EVIDENCE OUT_OF_SCOPE 并写明归属，不处理"；但 Completion gate 4 要求"台账覆盖**基线清单内每一条**，状态均在集合内"。基线 `summary.json` 的 17 条包含 9 条范围外新红，二者在字面上冲突。
+- 选项：(a) 台账只列 #3016 的 7 条（gate 4 词法通过、语义有 9 条无状态）；(b) 台账以独立子表纳入这 9 条，状态记 `deferred-owned-by-<owner>`。
+- **取 (b)**：`deferred-owned-by-<track>` 正是 GOAL 为"在清单内但归他人"预留的状态（`module_registry` 为先例）。owner 取被钉源 / 引入提交所在子系统；**当前无活跃 track 拥有它们**，PR_BODY「未通过」表明确列为待分诊——不以状态词掩盖"未修复"的事实。`r23_e_merge_registration_integrity` 复验为绿 → `closed-as-passing`。
+- 状态词归一：BASELINE 曾写 `fixed-baseline`（不在集合内）→ 台账与 BASELINE 统一为 `fixed-test`（棘轮基线是测试侧 oracle 数据，产品零触碰）。
+- 精度修正（审查 #1）：source-pin #2 的 needle `parserError() const { return true; }` 随测试文件创建于 `80ee411448`（2026-12-09），`0aa7f5f425`（12-24）只替换了相邻的 `isExpressionValid` 针、该行为上下文；源侧 #2908（12-27）晚于 needle **18 天**（原记"3 天"有误，结论不变）。

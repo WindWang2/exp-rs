@@ -45,7 +45,7 @@
 
 ## 2. 基线全量（Phase 0.5；基点 `dec0e3d243`）
 
-- 有效运行 = **attempt-2[chunk 00–41] ⊕ attempt-3[chunk 42–66]**（注册表一致；attempt-1/2 的无效原因与取证链全文见 EVIDENCE `FAST_SUITE` 节）。核验：meta 名单 vs 日志实名 **13258 条 0 错位**；never-ran = 0；label-leak = 0；`test_name_coverage` / `ctest_index_coverage` 均 True。
+- 有效运行 = **attempt-2[chunk 00–41] ⊕ attempt-3[chunk 42–66]**（注册表一致；attempt-1/2 的无效原因与取证链全文见 EVIDENCE `FAST_SUITE` 节）。核验：meta 名单 vs 日志实名 **13258 条 0 错位**；never-ran = 0；label-leak = 0。（`summary.json` 的 `test_name_coverage`/`ctest_index_coverage` 标志不构成有效性证据，见 EVIDENCE。）
 - **TOTAL: 13258 / 13201 passed / 17 failed / 40 skipped / 0 not run**（chunk 墙钟合计 6541.6 s）。
 - `summary.json` 失败清单（17 条）与分流：
 
@@ -63,15 +63,15 @@
 | 10 | 61 | `test_processing_swarm_w4_42::W4-42 geometric transforms expose real conditioning` | `:28` needle 缺失 | 新红 | OUT_OF_SCOPE：source-pin 钉 `src/processing/algorithms/geometric_transform.cpp`，`1bc4588754`（2026-12-27 EN-01-F21）改写了 "lambdaMax / lambdaMin" |
 | 11 | 65 | `test_buildci_swarm_w6b_55::minute-scale direct add_test gates carry explicit slow tier labels` | `:301 CHECK( nonSlowLabels.isEmpty() )` | **清单 #3** | fixed-registration（R1） |
 | 12 | 66 | `test_i18n_string_audit` | `GATE FAIL: nonui_zh[src/processing/algorithms/band_tools.cpp]=23 > file cap 20` | 新红 | OUT_OF_SCOPE：`band_tools.cpp` 由 `73b8b3657d`（2026-12-27 EN-01-F10）增至 23 条非 UI 中文串，超文件上限 |
-| 13 | 66 | `test_xui02_theme_scaling_bypass` | `stylesheet_font shrank 5 -> 2 — debt repaid!` | **清单 #4** | fixed-baseline（R4） |
+| 13 | 66 | `test_xui02_theme_scaling_bypass` | `stylesheet_font shrank 5 -> 2 — debt repaid!` | **清单 #4** | fixed-test（棘轮基线数据；R4） |
 | 14 | 66 | `test_local_gate_semantics` | `BAD pass path exits 0 (got 1)` | **清单 #5** | fixed-fixture（R1，D-6） |
-| 15 | 66 | `r23_e_merge_registration_integrity` | `registration lost vs origin/master: target 'test_verify_forwarding_removed' … not at HEAD` | 新红（伪影） | **base-drift 伪影**：套件运行期间 #3002 合入（`2941ef0cf2` 删除该目标），测试以 `--base origin/master` 活引用比对 → rebase 后复验，预期 closed-as-passing |
+| 15 | 66 | `r23_e_merge_registration_integrity` | `registration lost vs origin/master: target 'test_verify_forwarding_removed' … not at HEAD` | 新红（伪影） | **base-drift 伪影**：套件运行期间 #3002 合入（`2941ef0cf2` **新增** `test_verify_forwarding_removed`；lost = base − head，旧基点 HEAD 缺它即报 lost）→ rebase 后复验 **Passed** → closed-as-passing |
 | 16 | 66 | `module_registry` | `library target 'rs_analysis_classification' … is not in any module` | **清单 #6** | deferred-owned-by-01（`zcode/module-registry-completeness-202612`） |
 | 17 | 66 | `ci_gate_scripts` | `test_model_lifecycle_without_locked_node_modules_is_not_executed` 期望 `not-executed`，实际 `PASS (included per GOAL 05 WP C)` | **清单 #7** | fixed-test（R5，D-3） |
 
 - **清单覆盖**：#3016 的 7 条在有效基线中**全部复现为红**（attempt-2 漏跑的 xui02 / module_registry / ci_gate_scripts 由 attempt-3 补齐）。
 - **新红 10 条**：9 条为其他已合入 PR 的 source-pin / 夹具 / 棘轮漂移（文件均在本 track 写范围之外）→ OUT_OF_SCOPE；1 条（#15）为 base-drift 伪影。
-- **基线后事件**：套件结束后 `git fetch` 发现 **#3002 已合入**（`origin/master` = `8251370945`，较基点 873 文件变更；与本 track 写范围重叠仅 `.gitignore`、`tests/CMakeLists.txt`，未触碰任何被钉文件）→ 按 runbook 第 3 步在修复轮前 rebase，重建后对 17 条做**定向**复验（不再跑全量）。
+- **基线后事件**：套件结束后 `git fetch` 发现 **#3002 已合入**（`origin/master` = `8251370945`，较基点 873 文件变更；与本 track 写范围重叠仅 `.gitignore`、`tests/CMakeLists.txt`；本 track 清单 7 条的被钉文件逐文件 diff 为空；范围外红的 `main.cpp`/`geometric_transform.cpp`/`test_preflight.cpp` 仅 include 路径调整、未触 needle）→ 按 runbook 第 3 步在修复轮前 rebase，重建后对 17 条做**定向**复验（不再跑全量）。
 
 ## 3. 逐条定向复现（Phase 0.6/0.7，套件前完成）
 
@@ -135,7 +135,7 @@ semantics self-test: 18 passed, 1 failed
   "parserError() const { return true; }",
   ```
 - 提交先后：
-  - 测试侧：`0aa7f5f425 2026-12-24 fix(gui): validate expression builder input for real instead of rejecting everything (#2826)`（needle 引入）。
+  - 测试侧：needle `parserError() const { return true; }` 随文件创建于 `80ee411448 2026-12-09`（`0aa7f5f425 2026-12-24 #2826` 只替换相邻的 `isExpressionValid` 针，该行为上下文——审查 #1 修正）。
   - 源码侧：`632f50d087 2026-12-27 fix(gui): resolve GUI/UI issues #2905-#2912`（**晚于测试**），其中 #2908："implement QgsExpressionBuilderWidget::parserError() in antigravity_codeeditor_stubs.cpp using QgsExpression::hasParserError()"。现状 `:905-911`：
     ```cpp
     bool QgsExpressionBuilderWidget::parserError() const
@@ -158,7 +158,7 @@ semantics self-test: 18 passed, 1 failed
   X-UI-02 FAIL — 1 drift(s):
     ✗ src/app/georeferencer/rs_georef_flowchart_widget.cpp: stylesheet_font shrank 5 -> 2 — debt repaid! update tools/X-UI-02/baseline.json in the same commit
   ```
-- baseline.json 自注："shrinkage means debt was repaid (UPDATE the baseline in the same commit)" → **fixed-baseline**：该文件条目 5 → 2（仅下调方向），复跑 PASS。
+- baseline.json 自注："shrinkage means debt was repaid (UPDATE the baseline in the same commit)" → **fixed-test**（棘轮基线数据）：该文件条目 5 → 2（仅下调方向），复跑 PASS。
 
 ### 3.6 ci_gate_scripts
 
@@ -183,5 +183,5 @@ semantics self-test: 18 passed, 1 failed
 
 - preset 实名 = `linux-dev`（GOAL 文中 `build-dev` 为陈旧名；`CMakePresets.json` 与 AGENTS.md 均为 `linux-dev`）。
 - `cmake --preset linux-dev`（worktree 冷配置）→ **exit 0**（/tmp/fsm-configure.log）。
-- 全图构建 `cmake --build --preset linux-dev`（-j2 预设上限 + 60s RSS/LOAD 采样，`/tmp/fsm-build.log`、`/tmp/fsm-build-monitor.log`）→ 结果待补。
+- 全图构建 `cmake --build --preset linux-dev`（-j2 预设上限 + 60s RSS/LOAD 采样，`/tmp/fsm-build.log`、`/tmp/fsm-build-monitor.log`）→ **exit 0，12185/12185**（`/tmp/fsm-build.log`；60s 采样 105 样本，RSS 峰 21%，load 峰 4.12）。
 - 开工时点：load 1.53/16 核、RSS 17%（64 GB）—— 未触发降速阈值。
