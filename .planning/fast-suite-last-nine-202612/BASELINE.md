@@ -189,6 +189,31 @@ $ gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName
 ## 7. 基线命令与构建状态
 
 - `cmake --preset linux-dev`（worktree）→ exit 0
-- `cmake --build --preset linux-dev`（`CMAKE_BUILD_PARALLEL_LEVEL=2`）→ 后台运行中（R1 前完成后回填 exit code）
-- 资源：load 10.95（16 核阈值 24，未触发 -j1）；另有一并发 track（exp-rs-swarm-p2p3-wave2-202612）在各自 worktree 以 -j2 构建——互不共享构建目录。
-- `ctest` 纪律：同一构建树同时只一个 ctest；全部 `QT_QPA_PLATFORM=offscreen`、`-j1`。
+- 定向构建 9 target（DECISIONS D-7）→ exit 0（3562 ninja 边，含 qgis_core/processing/app 依赖闭包）
+- 定向基线运行数字（2026-12-30 捕获，全文 `.planning/fast-suite-last-nine-202612/baseline_run.log`）：
+
+| # | `ctest -N -R` 匹配数 | 运行结果 | 失败断言原文 |
+| --- | --- | --- | --- |
+| 1 | 1（Test #3） | Failed 0.01s | `tests/test_app_wave5_review2739_pins.cpp:99 CHECK( text.contains( "QFile out( filePath );" ) )` |
+| 2 | 1（Test #148） | Failed 0.32s | `tests/test_preflight.cpp:258 REQUIRE( est["basis"].asString() == "dynamic" )` |
+| 3a | 1（Test #208） | Failed 0.38s | `tests/test_download_center_restore.cpp:391 REQUIRE_FALSE( QFileInfo::exists( dir ) )` → `!true` |
+| 3b | 1（Test #209） | Failed | `tests/test_download_center_restore.cpp:444 REQUIRE_FALSE( QFileInfo::exists( staging ) )` → `!true` |
+| 4 | 1 | Failed | `tests/test_capability_knowledge.cpp:206 REQUIRE( committed[ "capability" ] == derived )` |
+| 5 | 1（Test #1202） | Failed 0.24s | （countOf(je)==0 → REQUIRE 失败） |
+| 6 | 1（Test #1514） | Failed 0.01s | （needle `report.add(not added and ok_c,` 缺失） |
+| 7 | 1（Test #1602） | Failed 0.02s | （两 needle 缺失） |
+| 8 | 1（Test #1778） | Failed 0.76s | `GATE FAIL: nonui_zh[src/processing/algorithms/band_tools.cpp]=23 > file cap 20` |
+| 9 | 1（Test #579） | **Passed 1.66s** | —（偶发；与 #3019 记录一致） |
+| I3 | `ctest -N -R test_faultlab_params_r8` = 1（`test_faultlab_params_r8_NOT_BUILT` 占位）；`-R 'test_faultlab_params_r8::'` = **0** | — | 二进制不在定向构建清单 → NOT_BUILT；R5 补建后复测 |
+
+- 注册表总条目（构建部分二进制后）= 1833
+- 资源：load 峰 ~11.6（16 核阈值 24，未触发 -j1）；同树单 ctest 纪律生效
+
+## 3.5 产品源候选集合（写范围条款登记）
+
+| 文件 | 现象 | 根因 | 修改 |
+| --- | --- | --- | --- |
+| `src/agent/widgets/download_center_widget.cpp` | 条 3 两用例红：`REQUIRE_FALSE( QFileInfo::exists(…) )` → `!true`（:391/:444） | `260ca76b40`（PR #3013 WP C）`exportDirectoryIsFullyOurs` 用 `QFileInfo::dir()`（=父目录）算 manifest 相对路径 → manifest 被判"file outside the manifest: delivered/manifest.json"→ 完全自有目录永不 replace-in-place/清理；其回归测试因 D-16 从未运行 | `info.dir()` → `QDir( dir )`（一行 + 注释）；DECISIONS D-9；验证 176 assertions 全绿 |
+
+（集合外文件不改。）
+

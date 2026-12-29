@@ -473,7 +473,16 @@ bool DownloadCenterWidget::exportDirectoryIsFullyOurs( const QString &dir, QStri
         }
         if ( !entryInfo.isDir() )
         {
-            const QString relative = info.dir().relativeFilePath( path );
+            // Relative to the EXPORT dir — QFileInfo::dir() is the PARENT
+            // directory of @p dir, so a manifest inside a recorded
+            // subdirectory read as "delivered/manifest.json", never matched
+            // the bare "manifest.json" skip below, and every fully-ours
+            // destination was classified foreign (the re-export
+            // "replace in place" and staging-cleanup actions silently
+            // degraded to the sibling path; caught by the WP-C tests that
+            // D-16 had blocked from running). QDir(dir) resolves against
+            // the export dir itself.
+            const QString relative = QDir( dir ).relativeFilePath( path );
             if ( relative == QLatin1String( "manifest.json" ) )
                 continue; // the manifest itself is ours
             if ( !manifestDeclares( manifest, relative ) )

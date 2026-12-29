@@ -19,6 +19,8 @@
 
 资源记录：构建期 load 10.95（16 核，阈值 24）→ 维持 `-j2`；RSS 触发条件未触发（未达 70%）；同树单 ctest 纪律生效。
 
+构建策略（DECISIONS D-7）：全图 28,846 边的全量构建于 23:35 停止（`TaskStop`，ninja 增量无损失），改定向构建 9 个 target（8 个测试二进制 + `capability_knowledge_tool`）。`local-gate --fast` 的 build 步按自身白名单构建受影响 target（scripts/local-gate.sh:121-135），不依赖全图。
+
 ### 定向基线运行数字（构建完成后回填）
 
 （待回填）
