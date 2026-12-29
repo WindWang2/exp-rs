@@ -8,7 +8,9 @@
 #include "experiment/benchmark_compare.h"
 #include "experiment/benchmark_runner.h"
 #include "experiment/capsule/capsule_io.h"
+#include "experiment/comparison_ext.h"
 #include "experiment/evaluation.h"
+#include "dataset/dataset_ids.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -16,6 +18,7 @@
 #include <QTemporaryDir>
 
 #include <cmath>
+#include <optional>
 
 using namespace sicnu::experiment;
 
@@ -163,10 +166,14 @@ TEST_CASE( "wave-2 R8 source contracts: experiment guards stay in place",
         return QString::fromUtf8( file.readAll() );
     };
 
-    // EN-26-F06: missing/invalid support under an ACTIVE support gate is
-    // insufficient EVIDENCE (the -1 lookup no longer passes silently).
+    // EN-26-F06: ABSENT support under an ACTIVE support gate is insufficient
+    // EVIDENCE (the -1 lookup no longer passes silently), while
+    // present-but-malformed support keeps the F-S-experiment-01-06
+    // disclosure contract. Behaviour in the EN-26-F06 case below.
     const QString comparisonExt = readSource( "/src/experiment/comparison_ext.cpp" );
-    REQUIRE( comparisonExt.contains( "familySupportA < 0 || familySupportA < minTestClassSupport" ) );
+    REQUIRE( comparisonExt.contains( "familySupportA < 0 && !invalidReportedA" ) );
+    REQUIRE( comparisonExt.contains( "invalidSupportA.contains( supportLeaf )" ) );
+    REQUIRE( !comparisonExt.contains( "familySupportA < 0 || familySupportA < minTestClassSupport" ) );
 
     // EN-26-F07: the timeline entry names the primary divergence first.
     const QString timeline = readSource( "/src/experiment/debugger/timeline_model.cpp" );
@@ -199,4 +206,80 @@ TEST_CASE( "wave-2 R8 source contracts: experiment guards stay in place",
     // EN-27-F05: dropped run artifacts are named during portable export.
     REQUIRE( bundle.contains( QStringLiteral( "does not exist" ) ) );
     REQUIRE( bundle.contains( QStringLiteral( "cannot hash %1 (%2)" ) ) );
+}
+
+// EN-26-F06: an ABSENT support value under an ACTIVE support gate is
+// insufficient evidence (the -1 lookup used to pass silently); a
+// present-but-malformed value keeps the F-S-experiment-01-06 contract
+// (disclosed as an invalid_support note, gate untouched); with the gate
+// off nothing is flagged.
+TEST_CASE( "EN-26-F06: absent support cannot pass an active support gate",
+           "[experiment][comparison][w2-r8]" )
+{
+    EvaluationProtocol protocol;
+    protocol.setDatasetVersionId( sicnu::dataset::DatasetVersionId::generate().toString() );
+    protocol.setSplitManifestId( QStringLiteral( "split-manifest" ) );
+    protocol.setSubset( QStringLiteral( "test" ) );
+
+    MetricRecord a;
+    MetricRecord b;
+    a.protocol = protocol;
+    b.protocol = protocol;
+
+    // "support" absent → -1 with no disclosure; "support" malformed → -1
+    // WITH an invalid_support note (the wave-1 contract).
+    const auto metrics = []( double value, const std::optional<double> &support ) {
+        QJsonObject cls{ { QStringLiteral( "f1" ), value } };
+        if ( support )
+            cls.insert( QStringLiteral( "support" ), *support );
+        return QJsonObject{
+            { QStringLiteral( "per_class" ),
+              QJsonObject{ { QStringLiteral( "water" ), cls } } }
+        };
+    };
+    const auto notesOf = []( const PairedRunSummary &s ) {
+        return s.notes.join( QLatin1Char( '\n' ) );
+    };
+
+    // 1. Absent on both sides, gate active → insufficient, no note.
+    a.metrics = metrics( 0.4, std::nullopt );
+    b.metrics = metrics( 0.6, std::nullopt );
+    PairedRunSummary s = pairedRunComparison( a, b, nullptr, 30 );
+    REQUIRE( s.deltas.size() == 1 );
+    CHECK( s.deltas.first().supportA == -1 );
+    CHECK( s.deltas.first().supportB == -1 );
+    CHECK( s.deltas.first().insufficientSupport );
+    CHECK_FALSE( notesOf( s ).contains( QStringLiteral( "invalid_support" ) ) );
+
+    // 2. Gate off (threshold 0) → the flag is never raised.
+    s = pairedRunComparison( a, b, nullptr, 0 );
+    REQUIRE( s.deltas.size() == 1 );
+    CHECK_FALSE( s.deltas.first().insufficientSupport );
+
+    // 3. Absent on ONE side only → that side cannot prove the threshold.
+    a.metrics = metrics( 0.4, 100.0 );
+    b.metrics = metrics( 0.6, std::nullopt );
+    s = pairedRunComparison( a, b, nullptr, 30 );
+    REQUIRE( s.deltas.size() == 1 );
+    CHECK( s.deltas.first().supportA == 100 );
+    CHECK( s.deltas.first().supportB == -1 );
+    CHECK( s.deltas.first().insufficientSupport );
+
+    // 4. Present but malformed (negative / non-integer): disclosed by note,
+    //    NOT raised as insufficient support (F-S-experiment-01-06).
+    a.metrics = metrics( 0.4, -1.5 );
+    b.metrics = metrics( 0.6, 1e300 );
+    s = pairedRunComparison( a, b, nullptr, 30 );
+    REQUIRE( s.deltas.size() == 1 );
+    CHECK( s.deltas.first().supportA == -1 );
+    CHECK( s.deltas.first().supportB == -1 );
+    CHECK_FALSE( s.deltas.first().insufficientSupport );
+    CHECK( notesOf( s ).contains( QStringLiteral( "invalid_support:" ) ) );
+
+    // 5. Present and below the threshold → insufficient (unchanged rule).
+    a.metrics = metrics( 0.4, 5.0 );
+    b.metrics = metrics( 0.6, 40.0 );
+    s = pairedRunComparison( a, b, nullptr, 30 );
+    REQUIRE( s.deltas.size() == 1 );
+    CHECK( s.deltas.first().insufficientSupport );
 }

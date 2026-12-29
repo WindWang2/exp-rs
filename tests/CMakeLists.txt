@@ -26579,15 +26579,15 @@ add_test(NAME test_p2p3_scripts_build_w1_wordcount
   COMMAND ${Python_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/test_p2p3_scripts_build_w1_wordcount.py)
 
 # OCR deep-audit P2/P3 wave-2 (swarm-p2p3-wave2-202612) regression lanes.
-sicnu_add_test(test_data_w2_r2 TIMEOUT 300)
+sicnu_add_test(test_data_w2_r2 TIMEOUT 300 TEST_PREFIX "test_data_w2_r2::")
 target_link_libraries(test_data_w2_r2 PRIVATE SQLite::SQLite3)
-sicnu_add_test(test_runtime_w2_r2 TIMEOUT 300)
+sicnu_add_test(test_runtime_w2_r2 TIMEOUT 300 TEST_PREFIX "test_runtime_w2_r2::")
 target_link_libraries(test_runtime_w2_r2 PRIVATE sicnu_runtime)
 # wave-2 R6: dataset contract guards + raster read budget + source pins.
 sicnu_add_io_test(test_w2_r6 TIMEOUT 300)
 target_link_libraries(test_w2_r6 PRIVATE Sicnu::dataset SQLite::SQLite3)
 # wave-2 R7: leakage/split manifest guards + diff probe + corrupt-row naming.
-sicnu_add_test(test_dataset_w2_r7 TIMEOUT 300)
+sicnu_add_test(test_dataset_w2_r7 TIMEOUT 300 TEST_PREFIX "test_dataset_w2_r7::")
 target_link_libraries(test_dataset_w2_r7 PRIVATE Sicnu::dataset SQLite::SQLite3)
 # wave-2 R7: analysis typed guards + source-contract pins.
 add_executable(test_analysis_w2_r7 test_analysis_w2_r7.cpp)
@@ -26612,12 +26612,12 @@ target_compile_definitions(test_analysis_w2_r7 PRIVATE CMAKE_SOURCE_DIR="${CMAKE
 set_target_properties(test_analysis_w2_r7 PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
-sicnu_discover_tests(test_analysis_w2_r7 TIMEOUT 300)
+sicnu_discover_tests(test_analysis_w2_r7 TIMEOUT 300 TEST_PREFIX "test_analysis_w2_r7::")
 # wave-2 R8: benchmark comparability/seed/capsule guards + experiment pins.
-sicnu_add_test(test_experiment_w2_r8 TIMEOUT 300)
+sicnu_add_test(test_experiment_w2_r8 TIMEOUT 300 TEST_PREFIX "test_experiment_w2_r8::")
 target_link_libraries(test_experiment_w2_r8 PRIVATE Sicnu::experiment Sicnu::experiment_capsule Sicnu::dataset SQLite::SQLite3)
 # wave-2 R9: legacy-seed typing + export/import/replay/replay-store pins.
-sicnu_add_test(test_experiment_w2_r9 TIMEOUT 300)
+sicnu_add_test(test_experiment_w2_r9 TIMEOUT 300 TEST_PREFIX "test_experiment_w2_r9::")
 target_link_libraries(test_experiment_w2_r9 PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 # wave-2 R8: analysis numeric/JSON guards + source-contract pins.
 add_executable(test_analysis_w2_r8 test_analysis_w2_r8.cpp)
@@ -26641,7 +26641,7 @@ target_compile_definitions(test_analysis_w2_r8 PRIVATE CMAKE_SOURCE_DIR="${CMAKE
 set_target_properties(test_analysis_w2_r8 PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
-sicnu_discover_tests(test_analysis_w2_r8 TIMEOUT 300)
+sicnu_discover_tests(test_analysis_w2_r8 TIMEOUT 300 TEST_PREFIX "test_analysis_w2_r8::")
 # wave-2 R10: agent/app/core source-contract pins (UI lifecycle, vendored
 # label engine, exit-time waits).
 add_executable(test_app_w2_r10 test_app_w2_r10.cpp)
@@ -26657,7 +26657,7 @@ target_compile_definitions(test_app_w2_r10 PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOU
 set_target_properties(test_app_w2_r10 PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
-sicnu_discover_tests(test_app_w2_r10 TIMEOUT 120)
+sicnu_discover_tests(test_app_w2_r10 TIMEOUT 120 TEST_PREFIX "test_app_w2_r10::")
 # wave-2 R11: processing/source-contract pins (parameter validation, report
 # writes, OTB precision, export/archive guards, HTML-frame stub). Qt-free.
 add_executable(test_processing_w2_r11 test_processing_w2_r11.cpp)
@@ -26672,4 +26672,4 @@ target_compile_definitions(test_processing_w2_r11 PRIVATE CMAKE_SOURCE_DIR="${CM
 set_target_properties(test_processing_w2_r11 PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
-sicnu_discover_tests(test_processing_w2_r11 TIMEOUT 120)
+sicnu_discover_tests(test_processing_w2_r11 TIMEOUT 120 TEST_PREFIX "test_processing_w2_r11::")

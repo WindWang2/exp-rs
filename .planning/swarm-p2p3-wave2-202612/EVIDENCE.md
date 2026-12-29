@@ -427,3 +427,30 @@ R11 回归（本地 QT_QPA_PLATFORM=offscreen，`ninja -j2` 构建，sicnu_geo_r
 - 邻域：test_provider_algorithm_adapter (52/5)、test_gdal_tool_wrapper (44/8)、test_generic_cli_manifest (40/4)、test_run_record_store (10131/11)、test_run_record_export (157/13)、test_output_export_convert (137/10)、test_output_export_split_resume (58/7)、test_output_retention (68/10)、test_output_archived_read (188/8)、test_export_archive (73/5)、test_processing_swarm_p2_cli (20/2)、test_mixed_swarm_w4_78 (170/19)、test_mixed_swarm_w1_39 (23/4)、test_codeeditor_stubs (22/2) 全绿
 - 测试侧返工记录（均为夹具/pin 笔误，产品代码未因此改动）：lsms pin 空格与源文件风格不符；"no ledger entry" 用例的导出目标与源目录重叠被既有 InvalidDestination 防护正确拒绝（源移入子目录）；VD-05 pin 应按调用而非单词计（注释里也含 loadHtml）
 - **R10 → R11 期间的三条更正**（详见 DECISIONS D-11/D-15/D-16 与 UI3-03-F05）：qgsvectorlayerproperties / qgsauthconfigedit 并非上游原样；X-EN-03-F03 不属 needs-product-track；UI3-02-F16 与 UI3-03-F05 并非 already-fixed / not-reproduced——四条均在核验原始文本与当前代码后改为 fixed / wontfix+路由，相应修复与测试已落地
+
+### R12（尾片 2 条）— 逐条处置
+
+| 编号 | 位置 | 状态 | 证据 |
+|---|---|---|---|
+| X-TE-01-F05 | tests/test_georef_window_rpc_mode.cpp ensureApp | already-fixed | cc7e16da51（已在基线内："xcut X-TE batch: test-trustworthiness findings … F05"）：ensureApp() 设 pid 唯一 organization + `QStandardPaths::setTestModeEnabled(true)`，面板经默认 QSettings 的写入落在 pid 专属 scratch 域（in-code 注释引 X-TE-01-F05）；`git merge-base --is-ancestor cc7e16da51 dec0e3d243` 退出码 0 |
+| EN-32-F02 | tools/sample_foundry.cpp verifyDirectory | fixed | manifest `files[].name` 须为输出目录内的纯文件名（isPlainManifestName：非空、无 / 或反斜杠、非 ./..、无盘符形式），否则整份 manifest 拒绝："file entry escapes the output directory"（校验器本就非递归扫描，生成器从不记录带分隔符的名字）。**先跑红**：stash 修复后 test_sample_fixtures::"verifyDirectory refuses manifest entries that escape the output directory [EN-32-F02]" 在 `../<dir>-outside.tif`（真实 bytes/sha256 + 重算 self_fingerprint）下 `outcome.ok == true`——目录外文件被接受并背书；**再跑绿**：恢复修复后 29/29（26147 断言），绝对路径形式同样拒绝，files_checked == 0 |
+
+R12 回归：./test_sample_fixtures → All tests passed (26147 assertions in 29 test cases)；`ctest --preset linux-dev -R '_w2_' -E '_NOT_BUILT' -j1` → 100% tests passed out of 53。
+
+### Phase 5 — 全量定向回归（本地 QT_QPA_PLATFORM=offscreen）
+
+**门禁 `ctest -R '_w2_'`**：首跑 Total Tests 33，其中仅 10 条真实用例（test_w2_r6::），其余 23 条是旧 swarm track 的 `_NOT_BUILT` 门控占位——R2/R7–R11 的 9 条专属 lane 以裸用例名注册、不含 `_w2_`，门禁选不到（D-22）。补 `TEST_PREFIX "<lane>::"` 并重新 configure 后：52 条真实用例 → **100% tests passed**（9.47 s）；R8 lane 新增 EN-26-F06 行为用例后 53 条 → **100% tests passed**（11.20 s）。
+
+**79 条已构建 lane 串行直跑**（每条二进制全部用例，等价 -j1；逐 lane 结果见下）：
+
+- 74/79 全绿（含全部 `_w2_` 专属 lane 与各轮邻域 lane）。
+- `test_teaching_fake_grader_cli` exit=2 —— 不是测试 lane，是供 test_teaching_admin_core 使用的假 CLI 夹具（直接运行打印用法退出），排除。
+- `test_app_swarm_w4_21` 110/111 —— 唯一失败 x-ag-01-p3-5 是 wave-1 源码 pin，读取 `src/agent/llm_settings_dialog.cpp`（GOAL 硬排除文件，本 track 零改动，与 origin/master 字节一致且 origin/master 版本同样不含被 pin 文本）→ **基线既有漂移**，不属本 track。
+- `test_experiment_swarm_w4_29` 21/22 → **本 track 回归（已修）**：R8 的 EN-26-F06 实现把"存在但无效"的 support 也标为 insufficientSupport，违反 wave-1 契约 F-S-experiment-01-06（无效值以 `invalid_support:` 备注披露、不触发门）。更正为仅标记**缺失**（D-20），补 5 子场景行为测试；复跑 22/22（151 断言）。
+- `test_experiment_evaluation` 33/34 → **夹具对齐（D-21a）**：EN-27-F03 身份门要求 bundle 与 run 的 algorithm/dataset/split/params 指纹一致，而该用例的重放 run 未清空 datasetVersionId（被导出的 run 已清空）。对齐夹具并新增"数值相同但数据集绑定不同 → 不是复现（identity pins differ）"断言；复跑 34/34（615 断言）。
+- `test_classification_pipeline` 24/26 → **夹具对齐（D-21b）**：EN-30-F05 使"主 sidecar 缺失但 `.last-good` 存活"正常加载（清单修复的本意），该用例只删主文件即断言 ModelSidecarMissing / Int32。对齐为同时删除 `.last-good`，并新增"只删主文件 → 正常加载并产出"断言；复跑 26/26（263 断言）。
+- `test_sample_fixtures` 在首轮尚未构建（`_NOT_BUILT`）；R12 构建后 29/29。
+
+修正后复跑：test_experiment_w2_r8 53 断言/6 用例、test_experiment_swarm_w4_29 151/22、test_experiment_evaluation 615/34、test_classification_pipeline 263/26、test_sample_fixtures 26147/29 全绿；sicnu_geo_rs 随 comparison_ext.cpp 变更重链通过。
+
+**契约翻转声明**（与 R6 的 EN-19-F03 同类）：EN-26-F06 / EN-27-F03 / EN-30-F05 三条修复改变了既有被测行为；本 track 依据清单原文判定清单一侧正确（缺失 support 不能证明阈值达成；不同输入的相同指标不是复现；last-good 恢复不得被 QFile::exists 预判挡住），并保留 wave-1 已明确测试的 F-S-experiment-01-06 披露契约不变。若产品侧认为旧行为才是契约，这三条应改判 needs-product-track。

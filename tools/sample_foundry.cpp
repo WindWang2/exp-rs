@@ -1393,6 +1393,30 @@ Outcome generate( const Options &options, GenerateResult *result )
   return okOut();
 }
 
+namespace
+{
+
+/// True for a plain file name INSIDE one directory: non-empty, no path
+/// separators, not "." / "..", no drive-letter form (absolute on Windows).
+/// The generator only ever records such names.
+bool isPlainManifestName( const std::string &name )
+{
+  if ( name.empty() || name == "." || name == ".." )
+    return false;
+  if ( name.find_first_of( "/\\" ) != std::string::npos ||
+       name.find( '\0' ) != std::string::npos )
+    return false;
+  if ( name.size() >= 2 && name[ 1 ] == ':' )
+  {
+    const char drive = name[ 0 ];
+    if ( ( drive >= 'A' && drive <= 'Z' ) || ( drive >= 'a' && drive <= 'z' ) )
+      return false;
+  }
+  return true;
+}
+
+} // namespace
+
 Outcome verifyDirectory( const std::string &out_dir, VerifyReport *report )
 {
   if ( report )
@@ -1435,6 +1459,16 @@ Outcome verifyDirectory( const std::string &out_dir, VerifyReport *report )
       return fail( "verify", "malformed file entry in " + std::string( kManifestName ) );
     }
     const std::string name = entry["name"].asString();
+    // EN-32-F02: a manifest entry names a file INSIDE the output directory.
+    // A traversal ("../outside.tif") or an absolute path used to be joined
+    // onto out_dir (the absolute form silently replaces it) and the verifier
+    // then hashed — and vouched for — a file outside the directory it was
+    // asked to verify. Refuse the manifest outright: the generator never
+    // records a separator-bearing name (the unlisted-file scan below is
+    // non-recursive for the same reason).
+    if ( !isPlainManifestName( name ) )
+      return fail( "verify", std::string( kManifestName ) +
+                                ": file entry escapes the output directory: '" + name + "'" );
     if ( have_prev && !( prev_name < name ) )
       addProblem( "files not sorted by name near '" + name + "'" );
     if ( !listed.emplace( name, &entry ).second )
