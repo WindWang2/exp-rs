@@ -568,7 +568,12 @@ std::vector<AgentTool> AgentToolCatalog::searchTools( const SearchQuery &query )
 
     if ( !wantedModalities.empty() )
     {
-      bool allMatched = true;
+      // AG3-02-F12: the search_tools schema (meta_protocol_tools) and the
+      // host parse layer (AG3-02-F11) define `modalities` as ANY-of — a tool
+      // matches when any wanted facet is evidenced anywhere on it. The old
+      // AND-combination required every facet at once and dropped single-
+      // modality tools from "optical,sar" searches.
+      bool anyMatched = false;
       for ( const auto &wanted : wantedModalities )
       {
         bool modMatch = containsIgnoreCase( tool.name, wanted )
@@ -598,13 +603,13 @@ std::vector<AgentTool> AgentToolCatalog::searchTools( const SearchQuery &query )
             }
           }
         }
-        if ( !modMatch )
+        if ( modMatch )
         {
-          allMatched = false;
+          anyMatched = true;
           break;
         }
       }
-      if ( !allMatched )
+      if ( !anyMatched )
         continue;
     }
     if ( !query.bandRoles.empty() )

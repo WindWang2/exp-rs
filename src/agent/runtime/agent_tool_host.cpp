@@ -108,6 +108,20 @@ bool readDiscovery( const QString &id )
   return ids.contains( id );
 }
 
+// AG3-02-F06: the OCR deep audit names these surfaces as GUI-thread heavy IO
+// when the copilot session executes them inline. All of them are path-based
+// GDAL/OGR tools (no QgsProject / layer-tree access), so they can run on the
+// QtConcurrent worker like the python-approval snapshot path; light
+// discovery surfaces stay inline.
+bool heavySpatialTool( const QString &id )
+{
+  static const QSet<QString> ids = {
+    QStringLiteral( "spatial:raster_inspect" ), QStringLiteral( "spatial:vector_inspect" ),
+    QStringLiteral( "spatial:geometric_registration" ), QStringLiteral( "asset:export" )
+  };
+  return ids.contains( id );
+}
+
 // Outputs management track (GOAL 05): the generated-outputs WRITE family is
 // admitted to the copilot catalog and execution routing but stays
 // approval-gated (never in readDiscovery — needsApproval's default-true
@@ -900,6 +914,28 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
       if ( const auto spatial = spatial_tools::SpatialToolRegistry::instance().find( id.toStdString() );
            spatial && ( readDiscovery( id ) || spatialOutputsWrite( id ) ) )
       {
+        // AG3-02-F06: the heavy path-based surfaces run off the GUI thread
+        // (same idiom as the python-approval snapshot above); the result is
+        // delivered through the same complete() call, so the caller-visible
+        // document is unchanged.
+        if ( heavySpatialTool( id ) )
+        {
+          auto *watcher = new QFutureWatcher<spatial_tools::SpatialToolResult>( keeper );
+          QObject::connect( watcher, &QFutureWatcher<spatial_tools::SpatialToolResult>::finished, keeper,
+                            [ self, run, call, watcher ]() {
+                              watcher->deleteLater();
+                              if ( call->terminal || run->cancelling ) return;
+                              const auto outcome = watcher->result();
+                              QJsonObject result = toQt( outcome.toJson() );
+                              result.insert( QStringLiteral( "status" ), outcome.success ? QStringLiteral( "success" ) : QStringLiteral( "error" ) );
+                              if ( !outcome.success ) result.insert( QStringLiteral( "errorMessage" ), QString::fromStdString( outcome.error ) );
+                              self->complete( run, call, result );
+                            } );
+          watcher->setFuture( QtConcurrent::run( [ spatialTool = *spatial, args ]() {
+            return spatialTool->execute( args );
+          } ) );
+          return;
+        }
         const auto outcome = ( *spatial )->execute( args );
         QJsonObject result = toQt( outcome.toJson() );
         result.insert( QStringLiteral( "status" ), outcome.success ? QStringLiteral( "success" ) : QStringLiteral( "error" ) );
