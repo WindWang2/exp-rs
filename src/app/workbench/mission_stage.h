@@ -31,6 +31,8 @@
  ***************************************************************************/
 #pragma once
 
+#include "help/mission_task_status.h" // MissionTaskStatus (sunk declaration)
+
 #include <QHash>
 #include <QJsonObject>
 #include <QString>
@@ -73,15 +75,9 @@ QVector<MissionStage> missionStages();
 // Task status
 // ---------------------------------------------------------------------------
 
-enum class MissionTaskStatus
-{
-    Pending,   ///< accepted, not started
-    Running,   ///< handed to TaskCenter / workflow / pipeline run
-    Succeeded, ///< completed and verified
-    Failed,    ///< completed with an error; retryable
-    Canceled,  ///< stopped by the user; resumable
-    Stale      ///< its inputs/outputs no longer resolve (deleted/renamed refs)
-};
+// MissionTaskStatus lives in help/mission_task_status.h (sunk declaration,
+// included above) so the help-layer selection-snapshot contract can carry it
+// without including an app_shell header.
 
 const char *missionTaskStatusKey( MissionTaskStatus status );
 std::optional<MissionTaskStatus> missionTaskStatusFromKey( const QString &key );

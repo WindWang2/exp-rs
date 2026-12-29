@@ -30,19 +30,13 @@ public:
 
   /**
    * Normalizes an executable directory into the installation prefix.
-   * POSIX installs place the executable in `<prefix>/bin`, while QGIS expects
-   * `<prefix>` so pkgDataPath becomes `<prefix>/share` rather than
-   * `<prefix>/bin/share`. In build trees the executable directory is already
-   * the prefix candidate and is returned unchanged.
+   * The pure logic lives in sicnu::processing::prefixPathForApplicationDir
+   * (operators/framework/runtime_paths.h) — single owner of the logic, so
+   * the CLI bootstrap never reaches up into this app header.
    */
   static QString prefixPathForApplicationDir( const QString &applicationDirPath )
   {
-    const QString normalized = QDir::cleanPath( applicationDirPath );
-    if ( normalized == QLatin1String( "/bin" ) )
-      return QStringLiteral( "/" );
-    if ( normalized.endsWith( QLatin1String( "/bin" ) ) )
-      return normalized.left( normalized.size() - 4 );
-    return normalized;
+    return sicnu::processing::prefixPathForApplicationDir( applicationDirPath );
   }
 
   /**

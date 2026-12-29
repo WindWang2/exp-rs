@@ -39,7 +39,7 @@
 #include <memory>
 
 #include <qgsapplication.h>
-#include "app/app_paths.h"
+#include "operators/framework/runtime_paths.h" // install prefix (sunk; was app/app_paths.h)
 
 using namespace sicnu::cli;
 namespace operators = sicnu::operators;
@@ -322,7 +322,8 @@ int main(int argc, char *argv[])
     // Bootstrap QgsApplication on main thread before JobEngine workers can log
     // (issue #365: first QgsMessageLog from worker lazily constructs
     // QgsApplication::members() off main thread → Q_ASSERT → SIGABRT).
-    QgsApplication::setPrefixPath(AppPaths::prefixPath(), true);
+    QgsApplication::setPrefixPath(
+        sicnu::processing::prefixPathForApplicationDir( QCoreApplication::applicationDirPath() ), true);
     QgsApplication::initQgis();
 
     // The shutdown guard is constructed only AFTER initQgis: its destructor
@@ -360,7 +361,9 @@ int main(int argc, char *argv[])
     {
         exprs::PluginRegistryOptions pluginOptions;
         pluginOptions.appDir = QCoreApplication::applicationDirPath().toStdString();
-        pluginOptions.installDataDir = ( AppPaths::prefixPath() + "/share/exp-rs" ).toStdString();
+        pluginOptions.installDataDir =
+            ( sicnu::processing::prefixPathForApplicationDir( QCoreApplication::applicationDirPath() )
+              + "/share/exp-rs" ).toStdString();
         sicnu::plugins::PluginRuntimeHost::instance().bootstrap( pluginOptions );
     }
 

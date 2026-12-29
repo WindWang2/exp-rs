@@ -10,7 +10,7 @@
 #pragma once
 
 #include "help/availability_facts.h"
-#include "workbench/selection_context.h"
+#include "help/selection_snapshot.h" // sunk contract (was app/workbench/selection_context.h)
 
 #include <QString>
 

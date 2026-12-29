@@ -83,4 +83,22 @@ inline QString resolveRuntimeDataPath( const QString &relativePath )
     return dir.absoluteFilePath( relativePath );
 }
 
+/// Normalize an executable directory into the installation prefix (sunk from
+/// app/app_paths.h: the CLI bootstrap needs the prefix without an upward
+/// include into the app layer — same inverted-dependency discipline as
+/// resolveRuntimeDataPath above).
+/// POSIX installs place the executable in `<prefix>/bin`, while QGIS expects
+/// `<prefix>` so pkgDataPath becomes `<prefix>/share` rather than
+/// `<prefix>/bin/share`. In build trees the executable directory is already
+/// the prefix candidate and is returned unchanged.
+inline QString prefixPathForApplicationDir( const QString &applicationDirPath )
+{
+    const QString normalized = QDir::cleanPath( applicationDirPath );
+    if ( normalized == QLatin1String( "/bin" ) )
+        return QStringLiteral( "/" );
+    if ( normalized.endsWith( QLatin1String( "/bin" ) ) )
+        return normalized.left( normalized.size() - 4 );
+    return normalized;
+}
+
 } // namespace sicnu::processing
