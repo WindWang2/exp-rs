@@ -178,3 +178,14 @@ LOCAL_GATE_EXIT=0
  M tests/CMakeLists.txt
  M tests/test_task_center_seam.cpp
 ```
+
+## 收尾（runbook 5–7）
+
+| 步骤 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 5 | 存在性断言两条命令（最终提交树复跑） | 0 / 0 | 均无输出 |
+| 5 | `bash scripts/local-gate.sh --fast`（最终提交树 `ef804ce14b`） | **0** | configure/build/ctest/node/translations/words/github 七步 PASS |
+| 3 | `git fetch origin && git rebase origin/master` | 0 | 分支已是最新（origin/master = `08653f39d8`，未前进） |
+| 6 | `git push -u origin zcode/standing-gates-green-202612` | 0 | `[new branch]`，无 hook/BLOCKED |
+| 7 | `gh pr create --base master --head zcode/standing-gates-green-202612 --title "build: 常设门禁转绿 —— Phase 8 门禁入汇总、模块图补全（cli / suitability）、包含方向与摘要的单一归属" --body-file .planning/standing-gates-green-202612/PR_BODY.md` | 0 | **https://github.com/WindWang2/exp-rs/pull/3021**（未合并；未读取任何检查状态） |
+| 8 | `git diff --name-only origin/master -- .github` | 0 | 无输出 |
