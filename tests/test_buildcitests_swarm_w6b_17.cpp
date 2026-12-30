@@ -32,12 +32,19 @@ TEST_CASE( "Catch discovery placeholder script writes semicolons losslessly [R1-
   // The placeholder script is handed to file(WRITE) as ONE quoted argument
   // (an unquoted expansion list-joins its semicolons into a corrupt
   // fragment). Since GOAL-02 I1 it lands on a per-caller staging file that
-  // is renamed over the registry, so a concurrent ctest never reads a
-  // half-written placeholder; the quoting contract rides along unchanged.
+  // is published over the registry by rename, so a concurrent ctest never
+  // reads a half-written placeholder; the quoting contract rides along
+  // unchanged. The publish goes through _sicnu_publish because this wrapper
+  // runs inside ctest's include processing: a rename must report failure
+  // (RESULT) instead of raising, which would abort the whole run. Both
+  // unquoted forms are forbidden: a direct one beside the staged publish
+  // would still corrupt the registry (review 2-E1).
   CHECK( text.contains( QStringLiteral( "file(WRITE \"${_ctest_file}.tmp.${_SICNU_stage_id}\" \"${_placeholder_script}\")" ) ) );
   CHECK_FALSE( text.contains( QStringLiteral( "file(WRITE \"${_ctest_file}.tmp.${_SICNU_stage_id}\" ${_placeholder_script})" ) ) );
   CHECK_FALSE( text.contains( QStringLiteral( "file(WRITE \"${_ctest_file}\" \"${_placeholder_script}\")" ) ) );
-  CHECK( text.contains( QStringLiteral( "file(RENAME \"${_ctest_file}.tmp.${_SICNU_stage_id}\" \"${_ctest_file}\")" ) ) );
+  CHECK_FALSE( text.contains( QStringLiteral( "file(WRITE \"${_ctest_file}\" ${_placeholder_script})" ) ) );
+  CHECK( text.contains( QStringLiteral( "_sicnu_publish(\"${_ctest_file}.tmp.${_SICNU_stage_id}\" \"${_ctest_file}\")" ) ) );
+  CHECK( text.contains( QStringLiteral( "file(RENAME \"${FROM}\" \"${TO}\" RESULT _sicnu_publish_rc)" ) ) );
 }
 
 TEST_CASE( "Catch discovery wrapper is configured before inclusion [R1-build-ci-tests-P3-17]",

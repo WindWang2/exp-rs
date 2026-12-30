@@ -69,6 +69,16 @@ TEST_CASE( "W4-42 geometric transforms expose real conditioning", "[w4-42][proce
   // affine ladder's own normal-equation solves.
   requireSourceContract( "src/processing/algorithms/geometric_transform.cpp",
     { "result.conditionNumber = 1.0;", "result.conditionNumber = std::max(kappa, kappaY);" } );
+  // Two-sided (EN-01-F02): both needles above also exist in the pre-fix
+  // source (the Translation rung), so a verbatim revert would leave them
+  // green. The retired eigen-ratio conditioning — this case's original
+  // needles — is pinned as absent, and the neutral 1 must appear on both
+  // the similarity and the Translation rung (review 1-2).
+  const QString text = repoSource( "src/processing/algorithms/geometric_transform.cpp" );
+  REQUIRE_FALSE( text.isEmpty() );
+  CHECK_FALSE( text.contains( QString::fromLatin1( "lambdaMax / lambdaMin" ) ) );
+  CHECK_FALSE( text.contains( QString::fromLatin1( "centered source second moments" ) ) );
+  CHECK( text.count( QString::fromLatin1( "result.conditionNumber = 1.0;" ) ) >= 2 );
 }
 
 TEST_CASE( "W4-42 GCP triangulation cavity edges are counted not pairwise scanned", "[w4-42][processing][source-contract]" )

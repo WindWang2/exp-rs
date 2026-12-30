@@ -625,8 +625,10 @@ TEST_CASE( "ObiaMainWindow: busy admission covers an in-flight rehydration (_ocr
     // free — the worker is deterministically QUEUED (a queued future still
     // reports isRunning(), verified on this Qt build), busy stays up, and
     // the admission asserts below hold without sleeps, waits, or
-    // RUN_SERIAL. Opening the gate lets the chain settle through the mock
-    // features executor.
+    // RUN_SERIAL. FIFO is the Qt implementation's behaviour (same-priority
+    // queue, no priority used here; Qt 6.12.1 qtconcurrentrunbase.h),
+    // not a documented contract. Opening the gate lets the chain settle
+    // through the mock features executor.
     // The gate is shared_ptr-owned and opened exactly once: a blocker still
     // QUEUED behind work left over from an earlier case may start after this
     // case has unwound (assertion failure) and must then find a live

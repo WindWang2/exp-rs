@@ -19,6 +19,58 @@
 
 include("@SICNU_CATCH_ADD_TESTS_UPSTREAM@")
 
+# Publish a registry in one step: move FROM over TO. The rename is what
+# makes concurrent discovery safe (a reader sees the old or the new file,
+# never a torn one), but it must never be the thing that kills a ctest run:
+# this wrapper runs inside ctest's include processing, where a raised error
+# aborts the whole run. Windows refuses to replace a file that a concurrent
+# ctest reader has open (sharing violation), so a refused rename degrades
+# loudly and without raising: keep the complete previous registry (never
+# truncate it under the reader), or — on first publication, when there is no
+# previous one — copy the staged bytes in place. RESULT/COPY_FILE need CMake
+# >= 3.21 (the presets already demand 3.25); an older toolchain keeps the
+# plain raising rename.
+function(_sicnu_publish FROM TO)
+  if(CMAKE_VERSION VERSION_LESS 3.21)
+    file(RENAME "${FROM}" "${TO}")
+    return()
+  endif()
+  file(RENAME "${FROM}" "${TO}" RESULT _sicnu_publish_rc)
+  if(_sicnu_publish_rc STREQUAL "0")
+    return()
+  endif()
+  if(IS_DIRECTORY "${TO}")
+    # Never a registry of ours: touch nothing rather than fail inside ctest.
+    message(WARNING
+      "SicnuCatchAddTests: refusing to publish '${FROM}' onto the directory "
+      "'${TO}'; the staging file was left in place.")
+    return()
+  endif()
+  if(EXISTS "${TO}")
+    # A refused replace means a concurrent reader holds the destination.
+    # Its previous content is complete (same binary, same cases); the next
+    # staleness check rediscovers when it is genuinely out of date.
+    file(REMOVE "${FROM}")
+    message(WARNING
+      "SicnuCatchAddTests: atomic publish of '${TO}' was refused "
+      "(${_sicnu_publish_rc}); the previous complete registry stays in place.")
+    return()
+  endif()
+  # First publication: COPY_FILE reports instead of raising (missing source,
+  # unwritable destination).
+  file(COPY_FILE "${FROM}" "${TO}" RESULT _sicnu_copy_rc)
+  file(REMOVE "${FROM}")
+  if(_sicnu_copy_rc STREQUAL "0")
+    message(WARNING
+      "SicnuCatchAddTests: atomic publish of '${TO}' was refused "
+      "(${_sicnu_publish_rc}); the registry was written in place instead.")
+  else()
+    message(WARNING
+      "SicnuCatchAddTests: '${TO}' could not be published "
+      "(${_sicnu_copy_rc}); no registry was written.")
+  endif()
+endfunction()
+
 # Redefining a CMake command leaves the previous definition callable as
 # `_<name>`, so after the include above `_catch_discover_tests_impl` is the
 # stock Catch2 implementation (re-including this file per test binary keeps
@@ -136,7 +188,7 @@ function(catch_discover_tests_impl)
       # ctest's include processing aborts the whole run).
       string(RANDOM LENGTH 12 ALPHABET "0123456789abcdef" _SICNU_stage_id)
       file(WRITE "${_ctest_file}.tmp.${_SICNU_stage_id}" "${_placeholder_script}")
-      file(RENAME "${_ctest_file}.tmp.${_SICNU_stage_id}" "${_ctest_file}")
+      _sicnu_publish("${_ctest_file}.tmp.${_SICNU_stage_id}" "${_ctest_file}")
       return()
     endif()
   endif()
@@ -194,6 +246,10 @@ function(catch_discover_tests_impl)
       endif()
     endif()
     set(_SICNU_lock_rc "not-attempted")
+    # RESULT_VARIABLE only covers the timeout; a lock file that cannot be
+    # created (registry directory missing or unwritable) still raises — the
+    # same class as the upstream registry write in that state, which fails
+    # identically, so no degraded path is added for it.
     file(LOCK "${_SICNU_ctest_file}.lock" TIMEOUT "${_SICNU_lock_timeout}"
       RESULT_VARIABLE _SICNU_lock_rc)
     if(_SICNU_lock_rc STREQUAL "0")
@@ -295,7 +351,7 @@ function(catch_discover_tests_impl)
       # with one rename: readers see the previous registry or the complete
       # stamped one, never the unstamped or half-written intermediate.
       file(APPEND "${_SICNU_ctest_file}.inflight" "${_stamp}")
-      file(RENAME "${_SICNU_ctest_file}.inflight" "${_SICNU_ctest_file}")
+      _sicnu_publish("${_SICNU_ctest_file}.inflight" "${_SICNU_ctest_file}")
     endif()
     file(LOCK "${_SICNU_ctest_file}.lock" RELEASE)
   else()

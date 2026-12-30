@@ -95,7 +95,7 @@ TEST_CASE( "wave5 #2725: data doctor export warns on failure and writes via QSav
   // non-ASCII paths through the narrow ANSI code page) staged atomically:
   // bytes land via a write/flush that is cancelWriting() on failure and
   // commit() (a rename) on success, so a torn report can never replace a
-  // complete previous one (X-EN-04 idiom; outputs-phase5 #3013 moved the
+  // complete previous one (X-EN-04 idiom; 13300e82aa / PR #3011 moved the
   // writer off plain QFile).
   CHECK( text.contains( QStringLiteral( "Failed to write the report." ) ) );
   CHECK( text.contains( QStringLiteral( "!exportReport( file, QStringLiteral( \"json\" ) )" ) ) );
