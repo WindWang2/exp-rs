@@ -20,9 +20,9 @@
 #include <string>
 
 namespace {
-using sicnu::digest::sha256Hex;
-using sicnu::repair::jsonToString;
+using sicnu::digest::sha256Hex; // wrapper gone: the authority is sicnu::digest
 }
+using namespace sicnu::repair;
 
 namespace {
 

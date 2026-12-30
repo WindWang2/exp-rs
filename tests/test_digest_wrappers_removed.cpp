@@ -14,12 +14,15 @@
 #include "platform/digest.h"
 
 #ifdef __has_include
-static_assert( !__has_include( "planner/sha256_util.h" ),
-               "planner digest wrapper must stay deleted (sicnu::digest is the only surface)" );
-static_assert( !__has_include( "preflight/sha256.h" ),
-               "preflight digest wrapper must stay deleted (sicnu::digest is the only surface)" );
-static_assert( !__has_include( "repair_planner/repair_sha256.h" ),
-               "repair_planner digest wrapper must stay deleted (sicnu::digest is the only surface)" );
+#if __has_include( "planner/sha256_util.h" )
+#error "planner digest wrapper must stay deleted (sicnu::digest is the only surface)"
+#endif
+#if __has_include( "preflight/sha256.h" )
+#error "preflight digest wrapper must stay deleted (sicnu::digest is the only surface)"
+#endif
+#if __has_include( "repair_planner/repair_sha256.h" )
+#error "repair_planner digest wrapper must stay deleted (sicnu::digest is the only surface)"
+#endif
 #endif
 
 #include <string>

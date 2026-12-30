@@ -25,15 +25,16 @@
 namespace
 {
 
+int fake_argc = 1;
+char fake_argv0[] = "test_command_surface_seam";
+char *fake_argv[] = { fake_argv0, nullptr };
+
 QCoreApplication *ensureApp()
 {
   static QApplication *app = nullptr;
-  static int fake_argc = 1;
-  static char fake_argv[] = "test_command_surface_seam";
-  static char *fake_argv_ptr = fake_argv;
   // QApplication (not the core variant): projections construct QActions.
   if ( !app && !QCoreApplication::instance() )
-    app = new QApplication( fake_argc, fake_argv_ptr );
+    app = new QApplication( fake_argc, fake_argv );
   return QCoreApplication::instance();
 }
 

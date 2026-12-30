@@ -166,6 +166,7 @@ TEST_CASE( "digest: every remaining entry point agrees with the authority", "[di
   // The repo fingerprint form (16-char prefix, former fingerprint16 /
   // shortDigest wrappers) stays pinned by tests/test_digest_wrappers_removed.cpp
   // and tests/test_scientific_planner_vocab.cpp.
+  const std::string input = bytesOfLength( 77 );
   // Streaming hex entry (grader used hexDigest(), lab used finalizeHex()).
   sicnu::digest::Sha256 stream;
   stream.update( input );
