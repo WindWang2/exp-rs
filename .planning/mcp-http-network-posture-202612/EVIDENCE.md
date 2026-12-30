@@ -114,3 +114,15 @@ r48 调试修复记录：轮换内容必须真正移除旧令牌（原稿误留 
 | `git diff --name-only origin/master -- src \| sort` | 6 文件（gate 8：仅 mcp_http_* × 5 + main.cpp） |
 | `rg -n 'mcp-http-allowed-origin' docs/headless/README.md docs/agent/mcp-resources.md \| wc -l` | **3**（两文件各 ≥ 1，gate 7） |
 | `git diff origin/master -- tests/test_mcp_http_bridge.cpp` / `-- …sessions` | 均为空（既有用例零改动，gate 1） |
+
+### Phase 7 复核修复后终态验证（2026-12-30）
+
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| `cmake --build --preset linux-dev --target <全部 mcp_http 目标 + sicnu_geo_rs>`（-32003 切换后） | 0 | 全部重编 |
+| `QT_QPA_PLATFORM=offscreen ctest -j1 -R '<五家族>'` | 0 | **100% passed out of 62** |
+| `node --test pi/test/r48_http_network_posture_e2e.test.mjs` | 0 | pass 3 / fail 0 / **skipped 0** |
+| `node --test pi/test/no_drift.test.mjs` | 0 | exit 0 |
+| `python3 -I scripts/pi_p4_acceptance.py --row mcp_http_network_posture` | 0 | passed (1/1) |
+| `python3 -I scripts/pi_p4_acceptance.py --preflight --json` | 0 | 行 verdict=passed、missing=[]、checks 1 passed（与 gate 6 一致） |
+| `git fetch origin && git rebase origin/master` | 0 | 无上游漂移（08653f39d8） |
