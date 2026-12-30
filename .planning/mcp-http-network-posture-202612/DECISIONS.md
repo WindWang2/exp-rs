@@ -51,3 +51,35 @@
 
 - `probe_host` 增加一条二进制探测 `sicnu_geo_rs`（`_first_executable([build_dir / "sicnu_geo_rs"])`）；`partial_row_check_definitions()` 新增 `mcp_http_network_posture` 行（runner = `_node_bridge_runner(["pi/test/r48_http_network_posture_e2e.test.mjs"], [用例名])`，负例 = `embedded-hostile` 空证据过滤器——node-test 已被 `run_harness_negative_experiment` 原生支持）；`preflight_rows.rows()` yield 该行（verdict 记录值 + `missing` 由二进制探测实时计算）。`--row mcp_http_network_posture` 与 `--preflight --json` 两条路径由此同时可用。
 - 依据：GOAL Completion gate 6/7、Work package E；BASELINE §7（脚本结构盘点）。
+
+## D-9 单行文件的回落语义（WP A 实现期裁定）
+
+- **事实**：既有测试钉死了单行文件的两类拒绝措辞——`"fifteen bytes!!"`（15 B，含空格）→ `minimum token length`；`"abcdef ghijkl mnop"`（18 B，含空格）→ `whitespace`。两例同为"带空格的单行"，按 token/scope 拆分后一个败在长度、一个败在关键字，**任何单一解析顺序都无法同时命中旧措辞**。
+- **裁定**：单行文件先按行文法严格解析 `<token> [full|read-only]`——**成功** → 安装该令牌与作用域（`token read-only` 单行由此合法）；**任何失败** → 整体回落 `installToken(整文件)`，旧拒绝措辞逐字保留（可接受的输入集不缩小，旧语义零漂移）。多行文件逐行走行文法；空行报 `contains an empty line (interior whitespace)`（兼容既有 `token\n\n` → `whitespace` 断言）。行内检查顺序：token 字节契约**先于** scope 关键字（`short-but-fine` → 长度错误优先）。
+- 依据：GOAL Autonomy default #1"单行文件语义逐字不变"；既有 `test_mcp_http_auth` 全部 9 用例零改动通过（实测）。
+
+## D-10 只读令牌的通知处置：静默丢弃（202），生命周期不受影响
+
+- **事实**：`m_initialized` 由 `initialize` 请求本身置位（`mcp_server.cpp:816`）；`notifications/initialized` 只打日志（:886）；`notifications/cancelled` 写取消表（写状态）。MCP 规范禁止应答通知。
+- **裁定**：只读会话中，清单外**通知**静默丢弃（202 无响应体 + 一条 `transportRejected` 备注）；清单外**请求**（带 id）→ HTTP 200 + JSON-RPC `kReadOnlyToolErrorCode`（id 回显）。丢弃 `notifications/initialized` 不影响任何后续请求（初始化门在 `-32002` 检查里放行 `notifications/*` 且 `m_initialized` 由 initialize 置位）；丢弃 `notifications/cancelled` 是有意 fail-closed（取消是写操作，只读客户端无任务可取消）。
+- 依据：GOAL Autonomy default #2；MCP 规范（通知不产生响应）；BASELINE §3（工具/方法依据）。
+
+## D-11 每客户端会话上限：0 哨兵 = 跟随总会话上限（默认姿态零改动）
+
+- **选项**：(a) Options 默认 `= maxSessions` 值拷贝（入口未传旗标时随全局）；(b) `0` 哨兵 = "跟随全局"，显式 `1..64` 才启用按来源检查。
+- **取舍**：**(b)**。默认 `0` 下**跳过**按来源检查（全局容量检查保持原位置与原消息 `session capacity reached`——默认姿态逐字）；显式设置后，同一来源超限时 503 `session capacity reached for this origin`。若采用 (a)，默认下每来源检查与全局检查重复触发，语义等同但消息路径多一条，且 `Options` 拷贝时机引入耦合。
+- **来源键**：`Session.peerAddress` 在 initialize 时由连接的 `socket->peerAddress().toString()` 记录；`0.0.0.0`/`::` 通配绑定时 peer 仍是各客户端的源地址，键不受绑定价影响。测试用 `127.0.0.1` vs `127.0.0.2` 模拟两个来源（Linux 全 127/8 本机可达，无暴露面）。
+- 依据：GOAL Autonomy default #1（默认等于会话总上限）；Completion gate 4。
+
+## D-12 节流的实现形状：排队 401，绝不阻塞事件循环
+
+- **事实**：桥是单线程事件循环（工具处理器可能跑嵌套循环）。同步 sleep 会让被节流的攻击者把**整个服务器**拖住——节流本身成为 DoS 放大器。
+- **裁定**：`McpHttpThrottle`（Qt-free，注入时钟，序列 0/100/200/400/800/1600/2000/2000…，上限 `kAuthThrottleMaxMs = 2000`）在鉴权失败时计算延迟；延迟 > 0 的 401 经 `QTimer::singleShot(delay, socket, …)` 排队应答（上下文绑定 socket → 连接死亡自动取消；回调内 `m_connections.contains` 卫护悬垂）。第一次失败延迟 0 → 与 #3017 wire 行为逐字相同。节流状态以 socket peer 地址为键（不解析 `X-Forwarded-For`；TCP 握手使源地址伪造不可行）；状态表 > 1024 来源时先淘汰空闲 > 60 s 的条目，仍超则清空（清空只是让节流序列重启，永不把合法用户永久锁在门外——对抗审查 #2 的"节流反噬"关注点）。
+- 依据：GOAL Autonomy default #2（注入时钟、上限 2 秒）、Completion gate 4；BASELINE §4。
+
+## D-13 WP-D 的门禁分层复核与 wire 落点（补充 D-2）
+
+- 入口级（`main.cpp`）：旗标值校验（可见 ASCII、`scheme://host[:port]` 形状、无 path/query/userinfo/通配/非法端口、IPv6 须方括号）+ "非回环 host + 令牌来源"才接受（回环 + 无令牌 → gate 5 的启动拒绝；回环 + 令牌 → 同样拒绝——旗标面向远程客户端）。
+- 桥级（`listen()`）：清单非空 ⇔ 令牌来源（无鉴权的 CORS 清单拒绝）。
+- wire 级：清单配置后 Origin 按 **RFC 6454 序列化结果的精确字节比较**（大小写敏感、尾斜杠不匹配、缺省端口不折叠、`null` 不匹配）；匹配 → `Access-Control-Allow-Origin: <该 Origin>` + `Vary: Origin`（POST/GET-SSE/DELETE 响应统一追加）；不匹配 → 既有 403 形状（无 ACAO）；OPTIONS 预检仅在**清单已配置**时于鉴权**之前**应答（浏览器预检不带凭据），204 + Allow-Methods/Headers/Max-Age；**任何响应都不含 `Access-Control-Allow-Credentials`**。无清单时全部路径与 #3017 逐字相同（含 OPTIONS 405）。
+- 依据：GOAL Autonomy defaults #1/#2、Completion gate 5；MCP 规范 Security Warning（BASELINE §5）。

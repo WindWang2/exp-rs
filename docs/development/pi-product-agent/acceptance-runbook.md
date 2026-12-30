@@ -60,6 +60,7 @@ RSS>70% 或 load>1.5×核数时降 `-j1`；禁 `-j$(nproc)`）。
 | 离线/搬迁 | 同上探针（搬迁/PATH 隔离/冷启动段）；Windows 形态 `pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir … -TestBuildDir …` | `.path_isolated: true`、系统 node/npm/python 未找到、搬迁路径含空格+中文 | 同上 |
 | 依赖/许可 | `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` | 25/25 OK（receipt/recipe/补丁 hash/notices 三级链） | unittest 输出 |
 | 回归 | `python scripts/pi_p4_acceptance.py --row regression`；桥接 e2e 仍可单独跑 `node --test pi/test/r46_c_e2e_pi_1_12.test.mjs`（需 `pi/node_modules` 与 `surface_mcp_host`） | 行报告 6/6 passed（Native runtime、surface/no-drift、wait/cancel 桥接、Python GUI 交付、双语 visible facts）；e2e 2/2（resolved+rejected） | `build-logs/pi-acceptance/rows/regression.json` 与各 Node log |
+| MCP HTTP 网络形态（network-posture，ADR 0223） | `python3 scripts/pi_p4_acceptance.py --row mcp_http_network_posture`（或单独 `node --test pi/test/r48_http_network_posture_e2e.test.mjs`；需 `.build/linux-dev/sicnu_geo_rs` 存在，缺失时该行如实 `not-executed`） | exit 0；r48 三个用例全过、无跳过项——多行令牌文件（full + read-only）各自连通、清单外 `tools/call` 得类型化 `-32001` 且会话保持、改写令牌文件后新令牌即收且旧令牌 2 秒宽限后 401、每客户端上限 1 时第二个会话 503、回环姿态给 `--mcp-http-allowed-origin` 启动即拒（stderr 含 non-loopback） | `build-logs/pi-acceptance/rows/mcp_http_network_posture.json` |
 | （跨行）默认切换判定 | 仅记录，不执行：方案 §10 要求 **Windows 发布可见交付证据 + P4 accepted** 双条件 | 满足双条件前 `default-flip: not-executed`，默认保持 Native（`agent_copilot_dock_widget.cpp` 组合框回退值不改） | EVIDENCE `default-flip` 节 |
 
 ### 1.1 P4 真实云端变量与获取方式
