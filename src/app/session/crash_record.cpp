@@ -323,7 +323,7 @@ std::string CrashRecord::buildLivePayload( const std::vector<CrashRecordEntry> &
   // first) until the fragment fits; with every entry dropped the fragment
   // is structurally minimal and always fits, so the loop terminates with
   // well-formed JSON by construction.
-  const auto render = [&]( size_t noteKeep, size_t taskKeep ) {
+  const auto render = [ & ]( size_t noteKeep, size_t taskKeep ) {
     Json::Value notesDoc( Json::arrayValue );
     for ( size_t i = 0; i < noteKeep; ++i )
       notesDoc.append( notes[ static_cast<Json::ArrayIndex>( i ) ] );

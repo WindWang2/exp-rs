@@ -6,8 +6,8 @@
 #include <QVector>
 
 #include <atomic>
-#include <memory>
 #include <cstdint>
+#include <memory>
 
 class QTableWidget;
 class QPushButton;
@@ -75,7 +75,7 @@ private:
     // the widget is destroyed, so the worker-side read can never touch a
     // dead object (the old QPointer-guarded deref had a use-after-free
     // window); the atomic keeps the read itself race-free.
-    std::shared_ptr<std::atomic<uint64_t>> m_requestEpoch { std::make_shared<std::atomic<uint64_t>>( 0 ) };
+    std::shared_ptr<std::atomic<uint64_t>> m_requestEpoch { std::make_shared<std::atomic<uint64_t>>(0) };
     // #797: scan-pool generation of the in-flight request (canceled in the
     // destructor so the bounded pool stops reading GDAL sources for a dead
     // widget).

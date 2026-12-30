@@ -253,7 +253,8 @@ void RoiStatisticsWidget::computeStatistics()
     const quint64 scanGeneration = sicnu::app::RsScanPool::instance().nextGeneration( this );
     m_scanGeneration = scanGeneration;
     QPointer<RoiStatisticsWidget> self = this;
-    sicnu::app::RsScanPool::instance().pool().start([self, epoch = m_requestEpoch, source, bandCount, roiWkt, roiStatistics, layerExtent, reqId, scanGeneration]() {
+    sicnu::app::RsScanPool::instance().pool().start([self, epoch = m_requestEpoch, source, bandCount, roiWkt,
+                                                     roiStatistics, layerExtent, reqId, scanGeneration]() {
         QVector<BandStats> stats(bandCount);
         QString error;
 

@@ -1,8 +1,8 @@
 // test_a2_w2.cpp — goal-03 p2p3-inline-a OCR deep-audit A2 items
 // (summary issue #2857, never-claimed remainder). Each TEST_CASE name carries
-// the checklist id. The session-lane cases link Sicnu::session_core only;
-// cases needing the app shell get their own explicit targets later in this
-// track.
+// the checklist id. This binary links Sicnu::session_core only: the crash
+// payload case is behavioral, every other case is a source contract over the
+// app TUs (the shell objects they guard are not drivable from this lane).
 //
 // Dispositions encoded here:
 //   UI3-02-F15  fixed — the live crash payload drops oldest notification /
@@ -59,6 +59,16 @@ sicnu::app::session::CrashRecordEntry makeNote( int index, size_t detailBytes )
     note.detail = std::string( detailBytes, 'x' ) + " #" + std::to_string( index );
     note.atMs = 1700000000000LL + index;
     return note;
+}
+
+/// Non-overlapping occurrence count of a needle in a source text.
+size_t countOccurrences( const std::string &text, const std::string &needle )
+{
+    size_t n = 0;
+    for ( size_t pos = text.find( needle ); pos != std::string::npos;
+          pos = text.find( needle, pos + needle.size() ) )
+        ++n;
+    return n;
 }
 
 /// The handler embeds the fragment verbatim between a record header ending
@@ -209,12 +219,13 @@ TEST_CASE( "UI3-02-F16: recovery failure paths check the staged-copy cleanup res
     // Both failure branches (copy failed, publish threw) report an unremovable
     // staged leftover — and only when a leftover actually exists: a failed
     // copy that created no file must not raise a spurious warning (review F2).
+    // One cleanup helper, defined after the staged path and called on both
+    // failure branches (copy failed, publish threw).
     const std::string guarded = "if ( QFileInfo::exists( staged ) && !QFile::remove( staged ) )";
-    const size_t first = text.find( guarded );
-    REQUIRE( first != std::string::npos );
-    const size_t second = text.find( guarded, first + 10 );
-    REQUIRE( second != std::string::npos );
-    REQUIRE( text.find( guarded, second + 10 ) == std::string::npos );
+    REQUIRE( countOccurrences( text, guarded ) == 1 );
+    REQUIRE( text.find( "const auto dropStaged = [ &staged ] {" ) != std::string::npos );
+    REQUIRE( text.find( guarded ) > text.find( "const auto dropStaged = [ &staged ] {" ) );
+    REQUIRE( countOccurrences( text, "dropStaged();" ) == 2 );
     REQUIRE( text.find( "recovery: staged copy could not be removed" ) != std::string::npos );
     // The unguarded form is gone.
     REQUIRE( text.find( "if ( !QFile::remove( staged ) )" ) == std::string::npos );
@@ -272,7 +283,10 @@ TEST_CASE( "UI3-03-F05: cross-section sample count is bounded before the int nar
 {
     const std::string text = readSource( "src/app/widgets/cross_section_widget.cpp" );
     REQUIRE( text.find( "UI3-03-F05" ) != std::string::npos );
-    REQUIRE( text.find( "ceilSteps >= static_cast<double>( kMaxProfileSamples )" ) != std::string::npos );
+    REQUIRE( text.find( "ceilSteps >= static_cast<double>(kMaxProfileSamples)" ) != std::string::npos );
+    // The ternary already yields a value inside [2, kMaxProfileSamples]: no
+    // redundant outer clamp (review S5).
+    REQUIRE( text.find( "const int steps = std::clamp(" ) == std::string::npos );
     // The unguarded narrow-by-cast is gone.
     REQUIRE( text.find( "static_cast<int>(std::ceil(length))" ) == std::string::npos );
 }

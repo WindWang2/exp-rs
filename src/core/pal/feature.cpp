@@ -2586,12 +2586,6 @@ std::vector< std::unique_ptr< LabelPosition > > FeaturePart::createCandidates( P
   }
   else
   {
-    // exp-rs VD-01-F01: an empty geometry (e.g. an empty GEOS_POINT, which
-    // GEOSisValid_r accepts) leaves the coordinate arrays empty; reading
-    // x[0]/y[0] in the branches below would be UB. A feature with no
-    // coordinates yields no label candidates.
-    if ( x.empty() || y.empty() )
-      return {};
     switch ( type )
     {
       case GEOS_POINT:

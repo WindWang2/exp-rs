@@ -127,11 +127,9 @@ void CrossSectionWidget::extractProfile(const QgsPointXY &start, const QgsPointX
                                 // cast (UB) before std::clamp could bound it.
                                 // Bound in the double domain, then narrow.
                                 const double ceilSteps = std::ceil(length);
-                                const int steps = std::clamp(
-                                    ceilSteps >= static_cast<double>( kMaxProfileSamples )
-                                        ? kMaxProfileSamples
-                                        : static_cast<int>( std::max( 2.0, ceilSteps ) ),
-                                    2, kMaxProfileSamples );
+                                const int steps = ceilSteps >= static_cast<double>(kMaxProfileSamples)
+                                    ? kMaxProfileSamples
+                                    : static_cast<int>(std::max(2.0, ceilSteps));
 
                                 values.resize(steps);
                                 distances.resize(steps);

@@ -521,7 +521,7 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
         // project file that could not include the catalog); no new
         // translatable string is introduced.
         notifyAutosaveIssue( tr( "The project could not include the SICNU data catalog:\n%1" )
-                               .arg( details.join( QLatin1Char( '\n' ) ) ) );
+                             .arg( details.join( QLatin1Char( '\n' ) ) ) );
       }
     } );
   QObject::disconnect( project, &QgsProject::writeProject, this,

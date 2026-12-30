@@ -192,7 +192,7 @@
 
 分支基线 `origin/master = 08653f39d8`（2026-12-29，含 #3019）。内嵌清单 39 条逐一处置：
 
-**fixed 13 / already-fixed 24 / wontfix-with-reason 1 / needs-product-track 1**（deferred 0；回归用例 `test_a1_w2` / `test_a2_w2` / `test_a3_w2`，用例名含清单编号）。
+**fixed 12 / already-fixed 25 / wontfix-with-reason 1 / needs-product-track 1**（deferred 0；回归用例 `test_a1_w2` / `test_a2_w2` / `test_a3_w2`，用例名含清单编号）。
 
 vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp-rs <编号>:` 标注约定（仓库原无约定）。
 
@@ -223,7 +223,7 @@ vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp
 | 23 | UI3-03-F04 | `src/app/workbench/classification_studio_widget.cpp` | wontfix-with-reason | `runMagicWandAt` 全仓仅 tests 调用（git grep：定义 + 头 + `tests/test_classification_studio_widget.cpp` 三处）；`.planning/issues-sweep-20261206/ledgers/W4-23.jsonl` 记其为留待接线的集成缝（拟接 main_window_view.cpp canvas 点击，非本 track 写范围）。删除 ~20 行死代码的收益 < 移除已记录集成缝的风险（DECISIONS D10） |
 | 24 | UI3-03-F05 | `src/app/widgets/cross_section_widget.cpp` | fixed | `test_a2_w2::UI3-03-F05`（源契约钉）。采样数在 double 域封顶后再窄化，ceil > INT_MAX 不再 UB |
 | 25 | UI3-03-F06 | `src/app/widgets/roi_statistics_widget.cpp` | fixed | `test_a2_w2::UI3-03-F06`（源契约钉）。bbox floor/ceil 在 double 域 clamp 后再窄化 |
-| 26 | VD-01-F01 | `src/core/pal/feature.cpp` | fixed | `test_a3_w2::VD-01-F01`（源契约钉）。exp-rs 守卫：坐标数组空 → 无候选（空 GEOS_POINT 直访 x[0]/y[0] 的 UB 消除） |
+| 26 | VD-01-F01 | `src/core/pal/feature.cpp` | already-fixed | `test_a3_w2::VD-01-F01`（行为级，公开 PAL API）。清单路径（空 GEOS_POINT 注册到 Layer）在 HEAD 被 `Layer::registerFeature` 的 `GEOSisEmpty_r` 守卫挡住（096194d98c）；用例同时显示空点带 1 个 NaN 坐标（`getNumPoints()==1`），"空数组读 x[0]" 的 UB 前提对点不成立。本 track 初版加在 `createCandidates` 的守卫不触发该场景，已撤回（D20） |
 | 27 | VD-01-F02 | `src/core/pal/geomfunction.cpp` | already-fixed | `test_a3_w2::VD-01-F02`（行为级：共线四边形 reorder 返回 false，无越界） |
 | 28 | VD-02-F01 | `src/core/plugin_host.cpp` | already-fixed | `test_a3_w2::VD-02-F01`（源契约钉：同名即 reportPluginFailure + false，不覆盖属主条目） |
 | 29 | VD-02-F02 | `src/core/proj/qgscoordinatereferencesystem.cpp` | already-fixed | `test_a3_w2::VD-02-F02`（源契约钉：PJ_TYPE_DERIVED_PROJECTED_CRS 的三处使用均在 `PROJ_VERSION ≥ 9.2` 条件内） |
@@ -240,4 +240,4 @@ vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp
 
 **open = 1**（UI3-02-F13，needs-product-track：两读法见 DECISIONS.md D9）。
 
-备注：VD-04-F02 由子代理读码结论 already-fixed **改判 fixed**——行为级钉住在 HEAD 复现 "nan"，前一批只挡住了 long-long cast 域的 UB。
+备注：两处改判均由行为级用例驱动——VD-04-F02 由 already-fixed **改判 fixed**（HEAD 上复现 "nan"，前一批只挡住了 long-long cast 域的 UB）；VD-01-F01 由 fixed **改判 already-fixed**（清单路径已被前一批 `registerFeature` 守卫挡住，且空点带 1 个 NaN 坐标、UB 前提不成立）。

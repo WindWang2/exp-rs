@@ -26580,8 +26580,9 @@ add_test(NAME test_p2p3_scripts_build_w1_wordcount
 
 # Goal-03 p2p3-inline-a (OCR deep-audit A1 remainder): pins/completions for
 # AG3-* items; cases carry the checklist id in the TEST_CASE name. Fat-lane
-# macro (sicnu_add_test) because the cases drive the full catalog/tool-host
-# surface; GDAL + jsoncpp ride separately as in the narrow lane.
+# macro (sicnu_add_test) because the cases drive the tool catalog search and
+# the spatial-tool registry; GDAL + jsoncpp ride separately as in the narrow
+# lane.
 sicnu_add_test(test_a1_w2 TIMEOUT 300 TEST_PREFIX "test_a1_w2::")
 sicnu_link_jsoncpp(test_a1_w2)
 target_link_libraries(test_a1_w2 PRIVATE GDAL::GDAL)

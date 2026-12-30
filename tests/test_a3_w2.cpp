@@ -6,10 +6,12 @@
 // `// exp-rs <checklist id>: <reason>` (recorded in DECISIONS.md).
 //
 // Dispositions encoded here:
-//   VD-01-F01  fixed — createCandidates refuses coordinate-less features
-//                     (empty GEOS_POINT is GEOS-valid but leaves x/y empty);
-//                     pinned as a source contract (pal internals are not
-//                     drivable from the test lane without a labeling engine).
+//   VD-01-F01  already-fixed — the checklist's path (empty GEOS_POINT
+//                     registered on a pal::Layer) is rejected by
+//                     Layer::registerFeature's GEOSisEmpty_r guard
+//                     (096194d98c); behavioral through the public PAL API,
+//                     which also shows the "empty arrays" premise does not
+//                     hold for points (one NaN coordinate).
 //   VD-01-F02  already-fixed — reorderPolygon rejects the collinear quad
 //                     before convexHull[2] is addressed; behavioral.
 //   VD-02-F01  already-fixed — a Python plugin whose metadata name matches a
@@ -44,8 +46,17 @@
 //                     count; source contract.
 #include <catch2/catch_test_macros.hpp>
 
+#include "labeling/qgslabelfeature.h"
+#include "pal/feature.h"
 #include "pal/geomfunction.h"
+#include "pal/labelposition.h"
+#include "pal/layer.h"
+#include "pal/pal.h"
 #include "qgis.h"
+#include "geometry/qgsgeos.h"
+#include "qgsgeometry.h"
+#include "qgsrectangle.h"
+#include "qgsrendercontext.h"
 #include "qobjectuniqueptr.h"
 
 #include <QMetaObject>
@@ -73,23 +84,38 @@ std::string readSource( const char *relative )
 
 } // namespace
 
-TEST_CASE( "VD-01-F01: createCandidates refuses coordinate-less features before addressing x[0]",
+TEST_CASE( "VD-01-F01: an empty GEOS_POINT never reaches candidate creation through the layer API (behavioral)",
            "[a3][VD-01-F01]" )
 {
-    const std::string text = readSource( "src/core/pal/feature.cpp" );
-    // The exp-rs guard sits between the fixed-position branch and the
-    // geometry switch; an empty GEOS_POINT (GEOSisValid accepts it) must
-    // yield no candidates instead of reading empty vectors.
-    REQUIRE( text.find( "exp-rs VD-01-F01" ) != std::string::npos );
-    const size_t guardPos = text.find( "if ( x.empty() || y.empty() )" );
-    REQUIRE( guardPos != std::string::npos );
-    const size_t switchPos = text.find( "switch ( type )", guardPos );
-    REQUIRE( switchPos != std::string::npos );
-    // The guard is inside createCandidates, before the GEOS_POINT branches
-    // that address x[0]/y[0].
-    const size_t pointBranch = text.find( "createCandidatesAtOrderedPositionsOverPoint( x[0]", guardPos );
-    REQUIRE( pointBranch != std::string::npos );
-    REQUIRE( pointBranch > guardPos );
+    // The checklist's repro: a QgsLabelFeature with an empty GEOS_POINT and
+    // a non-empty label size, registered on a labelling layer, then
+    // extracted; it claims Util::unmulti keeps the empty point, GEOSisValid
+    // accepts it, and candidate creation then reads x[0]/y[0] on EMPTY
+    // coordinate arrays. Two facts measured through the public API:
+    //  (1) pal::Layer::registerFeature already rejects empty parts on this
+    //      branch (GEOSisEmpty_r guard, 096194d98c) — the repro path stops at
+    //      registration;
+    //  (2) the premise "empty arrays" is wrong for points: GEOS gives an
+    //      empty point ONE NaN coordinate (getNumPoints() == 1), so even a
+    //      directly constructed FeaturePart performs no out-of-bounds read.
+    QgsGeometry emptyPoint = QgsGeometry::fromWkt( QStringLiteral( "POINT EMPTY" ) );
+    REQUIRE_FALSE( emptyPoint.isNull() );
+    REQUIRE( emptyPoint.isEmpty() );
+
+    pal::Pal pal;
+    pal::Layer *layer = pal.addLayer( nullptr, QStringLiteral( "empty-point" ),
+                                      Qgis::LabelPlacement::AroundPoint, 0.0, true, true );
+    REQUIRE( layer != nullptr );
+    QgsLabelFeature label( 1, QgsGeos::asGeos( emptyPoint ), QSizeF( 10.0, 10.0 ) );
+    REQUIRE_FALSE( layer->registerFeature( &label ) );   // fact (1)
+    REQUIRE( layer->featureCount() == 0 );
+
+    label.setLayer( layer );  // createCandidates reads layer()->arrangement()
+    geos::unique_ptr emptyGeom = QgsGeos::asGeos( emptyPoint );
+    pal::FeaturePart part( &label, emptyGeom.get() );
+    REQUIRE( part.getNumPoints() == 1 );                 // fact (2): one NaN coordinate
+    std::vector<std::unique_ptr<pal::LabelPosition>> positions;
+    REQUIRE_NOTHROW( positions = part.createCandidates( &pal ) );  // no out-of-bounds read
 }
 
 TEST_CASE( "VD-01-F02: reorderPolygon rejects a fully collinear quad instead of indexing a 2-point hull",
@@ -209,8 +235,6 @@ TEST_CASE( "VD-04-F02: qgsDoubleToString survives an INT_MIN precision without n
     REQUIRE( ok );
     // The exponent is capped at 300: 1.5 rounded onto a 10^300 grid is 0 —
     // a finite, parseable result, never "nan".
-    // 1.5 rounded onto a 10^300 grid is 0 — a finite, parseable result,
-    // never "nan".
     REQUIRE( parsed == 0.0 );
 
     // A moderate negative precision keeps the documented rounding behaviour.

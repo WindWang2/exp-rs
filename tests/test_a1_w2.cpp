@@ -416,7 +416,7 @@ TEST_CASE( "AG3-02-F06: heavy spatial inspection runs off the GUI thread with in
     // of letting Qt6 rethrow it at result() in the finished handler.
     const size_t branch = text.find( "if ( heavySpatialTool( id ) )" );
     REQUIRE( branch != std::string::npos );
-    const size_t branchEnd = text.find( "const auto outcome = ( *spatial )->execute( args );", branch );
+    const size_t branchEnd = text.find( "spatialToolResult( ( *spatial )->execute( args ) )", branch );
     REQUIRE( branchEnd != std::string::npos );
     const std::string dispatch = text.substr( branch, branchEnd - branch );
     REQUIRE( dispatch.find( "QtConcurrent::run(" ) != std::string::npos );

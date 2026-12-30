@@ -120,6 +120,16 @@ bool readDiscovery( const QString &id )
 // stay inline.
 const QString kHeavyWatcherName = QStringLiteral( "agent_tool_host_heavy_spatial" );
 
+/// Caller-visible document of a spatial-tool outcome — shared by the inline
+/// and the offloaded path so the two cannot drift.
+QJsonObject spatialToolResult( const spatial_tools::SpatialToolResult &outcome )
+{
+  QJsonObject result = toQt( outcome.toJson() );
+  result.insert( QStringLiteral( "status" ), outcome.success ? QStringLiteral( "success" ) : QStringLiteral( "error" ) );
+  if ( !outcome.success ) result.insert( QStringLiteral( "errorMessage" ), QString::fromStdString( outcome.error ) );
+  return result;
+}
+
 bool heavySpatialTool( const QString &id )
 {
   static const QSet<QString> ids = {
@@ -934,7 +944,7 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
           auto *watcher = new QFutureWatcher<HeavyOutcome>( keeper );
           watcher->setObjectName( kHeavyWatcherName );
           QObject::connect( watcher, &QFutureWatcher<HeavyOutcome>::finished, keeper,
-                            [ self, run, call, watcher ]() {
+                            [self, run, call, watcher]() {
                               watcher->deleteLater();
                               if ( call->terminal || run->cancelling ) return;
                               auto [ outcome, threw ] = watcher->result();
@@ -944,12 +954,9 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
                                                                         AgentToolHost::tr( "Native tool dispatch failed." ) ) );
                                 return;
                               }
-                              QJsonObject result = toQt( outcome.toJson() );
-                              result.insert( QStringLiteral( "status" ), outcome.success ? QStringLiteral( "success" ) : QStringLiteral( "error" ) );
-                              if ( !outcome.success ) result.insert( QStringLiteral( "errorMessage" ), QString::fromStdString( outcome.error ) );
-                              self->complete( run, call, result );
+                              self->complete( run, call, spatialToolResult( outcome ) );
                             } );
-          watcher->setFuture( QtConcurrent::run( [ spatialTool = *spatial, args ]() -> HeavyOutcome {
+          watcher->setFuture( QtConcurrent::run( [spatialTool = *spatial, args]() -> HeavyOutcome {
             try
             {
               return { spatialTool->execute( args ), false };
@@ -961,11 +968,7 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
           } ) );
           return;
         }
-        const auto outcome = ( *spatial )->execute( args );
-        QJsonObject result = toQt( outcome.toJson() );
-        result.insert( QStringLiteral( "status" ), outcome.success ? QStringLiteral( "success" ) : QStringLiteral( "error" ) );
-        if ( !outcome.success ) result.insert( QStringLiteral( "errorMessage" ), QString::fromStdString( outcome.error ) );
-        complete( run, call, result );
+        complete( run, call, spatialToolResult( ( *spatial )->execute( args ) ) );
         return;
       }
       QString error;
