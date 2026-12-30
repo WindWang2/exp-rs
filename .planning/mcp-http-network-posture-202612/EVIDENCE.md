@@ -126,3 +126,5 @@ r48 调试修复记录：轮换内容必须真正移除旧令牌（原稿误留 
 | `python3 -I scripts/pi_p4_acceptance.py --row mcp_http_network_posture` | 0 | passed (1/1) |
 | `python3 -I scripts/pi_p4_acceptance.py --preflight --json` | 0 | 行 verdict=passed、missing=[]、checks 1 passed（与 gate 6 一致） |
 | `git fetch origin && git rebase origin/master` | 0 | 无上游漂移（08653f39d8） |
+
+| `bash scripts/local-gate.sh --fast`（复核修复后重跑） | **0** | 七步全 PASS（configure / build / ctest 59 / node / translations / words / github） |
