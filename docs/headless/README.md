@@ -123,6 +123,9 @@ The desktop binary `sicnu_geo_rs` is the MCP server host. Two transports:
 | `… --mcp-http-token-file <path>` | — | opt-in bearer auth: the token file must be owner-only (`chmod 600`), ≤ 4 KiB, ≥ 16 bytes, visible ASCII only; every request then needs `Authorization: Bearer <token>` (uniform 401 otherwise); no hot reload |
 | `SICNU_MCP_HTTP_TOKEN=<token>` | — | the second token source (exactly one of file / env): same byte contract, weaker because the environment is same-user readable; both given, or a set-but-empty variable, is a startup usage error |
 | `… --mcp-http-max-sessions <n>` | — | session capacity 1..64 (default 1 = the historical single session); 503 past the capacity; idle sessions reaped only when > 1 (30 min default idle ceiling) |
+| `… --mcp-http-token-grace <seconds>` | — | rotation grace (network-posture, ADR 0223): seconds a token keeps authenticating after a token-FILE rotation removed it (default 300; 0 = none); the file re-reads automatically — no restart; consecutive 401s per origin are throttled (0/100/200/400/800/1600/2000 ms, capped 2 s) |
+| `… --mcp-http-max-sessions-per-client <n>` | — | per-client session ceiling (network-posture): how many concurrent sessions ONE origin address may hold (1..64); default = no per-client limit beyond the global capacity; a refused second session answers 503 `session capacity reached for this origin` |
+| `… --mcp-http-allowed-origin <origin>` | — | repeatable remote Origin allow-list (network-posture): exact `scheme://host[:port]` matches; accepted only with a NON-loopback `--mcp-http-host` AND a token source, else startup refuses; matched requests get `Access-Control-Allow-Origin` + `Vary: Origin` (never `Allow-Credentials`), CORS preflight `OPTIONS` answered; unlisted origins stay 403 |
 
 `--mcp-http` announces the resolved port as one JSON line on stdout as soon
 as the listener is up:

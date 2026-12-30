@@ -45,7 +45,7 @@ Enforcement philosophy:
 | 13 | COG batch / remote reports | `src/geospatial/cog/cog_batch.cpp`, `cog_remote.cpp` | report export uses `ResourceUri::display()` (was: raw URL, #2850) | — | PR #2864 |
 | 14 | ops session channel autonomy gate | `src/agent_ops/operations_coordinator.cpp` | the wire `domain` (and its `"research"` default — both model-reachable) never scopes the gate: the channel has no teacher credential, so its callers stay on the research surface; the policy comes from an explicitly injected `Dependencies::autonomyPolicy` or, when untouched, from the installed course policy in `AutonomyPolicyHolder` (was: frozen research-default policy + wire domain — a lab student could re-scope out of the structural rule, #2760) | — | this track |
 | 15 | Harness execution gate (reference implementation) | `src/agent/harness/plan_tools.cpp` (`decideToolExecutionImpl`) | role normalized + teacher credential required; domain host-derived; policy = course layer + credentialed session/labspec layers | — | pre-existing |
-| 16 | MCP HTTP listener (INBOUND) | `src/agent/mcp_http_bridge.cpp` (+ `mcp_http_auth.cpp`) | The only inbound listener in the table. Binds `127.0.0.1` BY DEFAULT; a non-loopback binding is accepted ONLY with a loaded bearer-token source (`--mcp-http-token-file` / `SICNU_MCP_HTTP_TOKEN` ⇄ address guard in `listen()`, typed startup failure either way). Hostnames are never resolved (literal IPv4/IPv6 only — a resolve-to-loopback rebinding shape cannot form); `0.0.0.0` / `::` count as non-loopback. Origin header validated per the MCP spec MUST; `Authorization: Bearer` enforced on every request when configured (uniform 401, constant-time compare, duplicate `Authorization` refused); the token never reaches logs or error bodies. PLAINTEXT HTTP — transport encryption is a reverse-proxy concern (ADR 0222 §7). Full posture: section below | 8 MiB body (413); 16 KiB headers (431); 16 concurrent connections (503); sessions ≤ `--mcp-http-max-sessions` (1..64, default 1; 503 `session capacity reached` at full); SSE server backlog 4 MiB; token file ≤ 4 KiB + owner-only permissions + ≥ 16 bytes | outputs-mcp-http-sessions-auth-202612 (ADR 0222) |
+| 16 | MCP HTTP listener (INBOUND) | `src/agent/mcp_http_bridge.cpp` (+ `mcp_http_auth.cpp`) | The only inbound listener in the table. Binds `127.0.0.1` BY DEFAULT; a non-loopback binding is accepted ONLY with a loaded bearer-token source (`--mcp-http-token-file` / `SICNU_MCP_HTTP_TOKEN` ⇄ address guard in `listen()`, typed startup failure either way). Hostnames are never resolved (literal IPv4/IPv6 only — a resolve-to-loopback rebinding shape cannot form); `0.0.0.0` / `::` count as non-loopback. Origin header validated per the MCP spec MUST — with `--mcp-http-allowed-origin` (non-loopback + token only) the check is an exact serialized-origin allow-list answering CORS headers (never `Allow-Credentials`), otherwise the fixed loopback shape. `Authorization: Bearer` enforced on every request when configured (uniform 401, constant-time compare, duplicate `Authorization` refused); per-token scopes (`read-only` = fixed six methods + inspection-tool `tools/call`, typed `-32001` refusals); token files rotate WITHOUT restart (mtime/size probe ≤ 1/s per origin; removed tokens keep a configurable grace, then 401); consecutive 401s per origin throttle 0..2000 ms; per-client session ceiling and per-origin connection slots (503 + `Retry-After`); the token never reaches logs or error bodies. PLAINTEXT HTTP — transport encryption is a reverse-proxy concern (ADR 0222 §7, ADR 0223). Full posture: section below | 8 MiB body (413); 16 KiB headers (431); 16 concurrent connections (503 + `Retry-After`), ≤ 8 per origin; sessions ≤ `--mcp-http-max-sessions` (1..64, default 1) and ≤ `--mcp-http-max-sessions-per-client` per origin when set (both 503); SSE server backlog 4 MiB; token file ≤ 4 KiB + owner-only permissions + ≤ 64 lines + ≥ 16 bytes/token | outputs-mcp-http-sessions-auth-202612 (ADR 0222) + mcp-http-network-posture-202612 (ADR 0223) |
 
 ## MCP HTTP transport (inbound listener — entry 16, ADR 0222)
 
@@ -85,10 +85,22 @@ posture; ADR 0222 leaves it byte-identical.
    (residual R4).
 4. Set `--mcp-http-max-sessions` to the number of concurrent clients you
    actually have; idle sessions are reaped after 30 min only when > 1.
-5. Treat the token like a password: rotation is a restart (no hot
-   reload); it never appears in logs, error responses or diagnostic
-   bundles (the bundle's `bearer-token` and `secret-assignment`
-   redaction rules cover a log line that ever carried one).
+5. Treat the token like a password: rotation no longer needs a restart
+   (ADR 0223) — edit the token file and the server re-reads it (probed at
+   most once per origin per second; removed tokens keep authenticating
+   for `--mcp-http-token-grace` seconds, default 300, then 401). It never
+   appears in logs, error responses or diagnostic bundles (the bundle's
+   `bearer-token` and `secret-assignment` redaction rules cover a log
+   line that ever carried one).
+6. (ADR 0223) Hand VIEW-ONLY clients a `read-only` token: append
+   `<token> read-only` lines to the token file — the fixed surface
+   (initialize / ping / tools/list / resources/*) plus the allow-listed
+   inspection tools; everything else answers typed `-32001` and the
+   session survives.
+7. (ADR 0223) For browser-form clients on a remote bind, pass
+   `--mcp-http-allowed-origin <scheme://host[:port]>` per client origin
+   (exact matches; preflight answered; no `Allow-Credentials`). The flag
+   is refused on loopback or tokenless starts.
 
 ## Process-level layers (defense in depth)
 

@@ -164,6 +164,20 @@ bytes). The variable is ignored on the stdio path — the default behavior
 is unchanged. Without the variable the bridge sends no `Authorization`
 header at all, and a token-gated server answers 401.
 
+Network-posture additions (ADR 0223): the server-side token file may carry
+MULTIPLE lines — `<token>` (full) or `<token> <scope>` with scope `full` /
+`read-only` — and rotates WITHOUT a server restart (removed tokens keep
+working for the server's `--mcp-http-token-grace` seconds, then 401). A
+read-only token drives the inspection surface (`tools/list`,
+`resources/read`, the allow-listed `spatial:*_inspect` / `list_models`
+tools); anything else answers the server's typed JSON-RPC `-32001` error
+which the bridge surfaces like any server-originated error while the
+session stays usable. The client contract is unchanged: point
+`EXP_RS_MCP_HTTP_TOKEN_FILE` at a file containing the ONE token line that
+client should present. `pi/test/r48_http_network_posture_e2e.test.mjs`
+drives the real entry across scopes, rotation, per-client caps and the
+origin-flag refusal (honest skip when the binary is not built).
+
 Known shape differences over HTTP (all deliberate, documented): the bridge
 opens **no SSE channel**, so server→client push (`resources/updated`) is
 dropped server-side with a note and consumers fall back to polling — the
