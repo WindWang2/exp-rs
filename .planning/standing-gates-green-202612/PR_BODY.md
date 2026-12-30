@@ -8,6 +8,7 @@ build: 常设门禁转绿 —— Phase 8 门禁入汇总、模块图补全（cli
 2. **算法契约头的长期归宿**（#3002 §6 已记）：独立的低层契约模块仍付阙如。
 3. **`composed_objects` 的文本启发式**（#3002 §6 已记）：门禁对 OBJECT 组合的读取不求值 `if()`。
 4. **`test_build_wiring_drift` 的 oracle 语义**：基线（`08653f39d8` 干净树实测）已全绿（103 断言 / 12 用例 / 0 失败）——#3015 披露的 rule-11 缺陷已在此前的 track 修复；本 track 保持 0 失败。
+5. **`test_preflight::Dynamic estimates reflect actual working sets (QUAC / mosaic)` 在主干上即红**：`:258 REQUIRE( est["basis"] == "dynamic" )` 实得 `""`——`6cfb85b94f`（2026-12-27，EN-10-F16）把 QUAC 改为 256×256 分块估算、有意不再输出 `basis`，测试期望未随之更新；已登记于 `docs/development/master-residuals.md:181`（`deferred-owned-by-preflight`）。两文件在本 PR 的 diff 为 0 行；属 preflight 所有者，本 PR 不修。本 PR 跑的 preflight/planner/repair/verify-chain/scheduler3 家族 210 条中 209 通过、唯一失败即此条。
 
 ## 红项 → 处置 → 证据
 
@@ -48,8 +49,23 @@ build: 常设门禁转绿 —— Phase 8 门禁入汇总、模块图补全（cli
 4. **摘要单一归属**：`sicnu_digest` 单目标；三份包装头删除、全部调用方直呼 `sicnu::digest`；`tests/test_digest_wrappers_removed.cpp`（`__has_include` 三钉 + 指纹行为）。
 5. **文档**：`docs/architecture/module-map.md`（`modules.py graph --format markdown` 再生成）、`docs/repo-layout.md`（126→132 子目标、204→211 owned、excluded 叙述、platform 行）、`scripts/dev/README.md`（Phase 8 行 + 红行清零叙述）、`docs/adr/0218-single-digest-and-verify-core.md`（末尾"后续"段一行）。
 
-**验收（逐条对应 Completion gate）**：见 PR 顶部声明与 `.planning/standing-gates-green-202612/EVIDENCE.md`（每条 = 本地命令 + 退出码）。关键数字：`phase_gates` 15/15 行绿 exit 0；`check_module_includes --build` exit 0（向上 0 / 重复 0）；`module_registry` exit 0（library_targets=214）；三份包装头不存在、三路径 grep 无匹配；`test_task_center_seam` / `test_digest_wrappers_removed` / `test_digest_unification` / `test_command_surface_seam` 全绿；`test_build_wiring_drift` 0 失败（基线同为 0）；全量构建 `-j2` exit 0；`git diff --name-only origin/master -- .github` 空。
+**验收（逐条对应 Completion gate；全部为本地命令的实际退出码，原文见 EVIDENCE.md Phase 5）**：
+
+| Gate | 命令 | 结果 |
+| --- | --- | --- |
+| 1 | `ctest -N -R '^phase_gates$'` → 匹配 1；`QT_QPA_PLATFORM=offscreen ctest -R '^phase_gates$' -j1` | **exit 0，OK: 15/15 rows passed**；`check_phase8_processing_shell` static/build 两行在列、均 0 |
+| 2 | 同一汇总中 `check_module_includes` 两行；`python3 scripts/dev/check_module_includes.py --build .build/linux-dev` | 均 exit 0：**Upward cross-layer #include leaks: 0 / Duplicate-compiled registered src/ files: 0** |
+| 3 | `ctest -N -R '^module_registry$'` → 1；`ctest -R '^module_registry$' -j1`；`modules.py check`；`modules.py includes` | 全部 exit 0：library_targets=214、link_edges=996；`excluded_targets` 恰 4 条；6 个子目标各出现且仅出现一次；`violating_directives=0 violating_pairs=0` |
+| 4 | configure；全量构建 `cmake --build --preset linux-dev`（-j2） | exit 0 / **exit 0（`[1783/1783]`）**；10 模块链接边表见上 |
+| 5 | `test ! -e`×3；`git grep -n -E '…' -- src tests`；`ctest -N -R 'test_digest_unification\|test_digest_wrappers_removed'` → 8 | exit 0 / src 零匹配（tests 仅 `__has_include` 负钉）/ 运行 **100% passed (8/8)** |
+| 6 | `ctest -N -R 'test_task_center_seam'` → 2 | 运行 **100% passed (2/2)**；GOAL 点名的两个 `.cpp` 零 diff（实际点位见 D-003） |
+| 7 | `ctest -N -R '^(build wiring drift\|wiring oracle rules)'` → 12（`test_build_wiring_drift` 的 12 个用例名不带 token） | **100% passed，0 失败 = 基线 0 失败** |
+| 8 | `bash scripts/local-gate.sh --fast`；`git diff --name-only origin/master -- .github` | **exit 0**（configure/build/ctest/node/translations/words/github 七步 PASS）/ 无输出 |
+| 9 | `grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` | 0 |
+| 10 | 不可判定词 grep | 0 |
+
+其余被改目标的既有套件：faultlab/grader/science_context/verify_core 145/145、help 家族 3/3、cli/lab/phase 冒烟 83/83、command_surface_seam 3/3，全部 exit 0。
 
 tests/CMakeLists.txt 除追加三个测试注册行外，还把 `test_fixture_digest_crypto` 夹具的内置 digest.cpp 改为链接共享目标（D-014；保证全图单编译点，超出"只追加注册行"的 letter，已记账）。
 
-**验收数字于 WP E 收口时按实际命令退出码填入**；全量构建因共享卷满（ENV-1…ENV-5）在重试窗口内收口。
+过程备注：全量构建曾被共享卷满（`/home/kevin/projects` 100%）打断两次，宿主重启后（卷可用 471G）一次收口为 exit 0（EVIDENCE ENV-1…ENV-7）。

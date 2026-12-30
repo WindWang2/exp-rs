@@ -74,35 +74,38 @@ TEST_CASE( "TaskResourceBudget2 admits against per-dimension caps", "[task_cente
   TaskResourceBudget2 budget( limits );
 
   const auto now = std::chrono::steady_clock::now();
+  // A request stamped "now" is fresh: not aged, so a Batch candidate faces
+  // the interactive reserve. (A default-constructed submitStamp is epoch,
+  // which agedPriority() reads as infinitely old — i.e. protected.)
+  const auto fresh = [&now]( LatencyClass cls, unsigned int weight ) {
+    ResourceRequest r = requestOf( cls, weight );
+    r.submitStamp = now;
+    return r;
+  };
 
-  SECTION( "nothing running: any candidate admits (never-starve base)" )
+  SECTION( "interactive reserve bounds only fresh non-interactive candidates" )
   {
     ResourceUsage running;
-    CHECK( budget.canLaunch( running, requestOf( LatencyClass::Batch, 100 ), now ) );
+    running.diskReadWeight = 80; // 80% of the disk-read lane in use
+    // Reserve defaults to 25%: non-protected candidates face cap-25 = 75,
+    // so 80 + 10 does not fit; Interactive admits against the full cap.
+    CHECK( !budget.canLaunch( running, fresh( LatencyClass::Batch, 10 ), now ) );
+    CHECK( budget.canLaunch( running, fresh( LatencyClass::Interactive, 10 ), now ) );
   }
 
   SECTION( "absolute dimensions gate on the cap, zero-cap dimension is unlimited" )
   {
     ResourceUsage running;
     running.cpuThreads = 3;
-    ResourceRequest r = requestOf( LatencyClass::Batch, 0 );
+    ResourceRequest r = fresh( LatencyClass::Batch, 0 );
     r.cpuThreads = 2; // 3 + 2 > cap 4
     CHECK( !budget.canLaunch( running, r, now ) );
     r.cpuThreads = 1; // 3 + 1 == cap 4
     CHECK( budget.canLaunch( running, r, now ) );
     running.ramMb = 999;
-    ResourceRequest bigRam = requestOf( LatencyClass::Batch, 0 );
+    ResourceRequest bigRam = fresh( LatencyClass::Batch, 0 );
     bigRam.ramMb = 2; // ram cap reached
     CHECK( !budget.canLaunch( running, bigRam, now ) );
-  }
-
-  SECTION( "interactive reserve bounds only non-protected candidates" )
-  {
-    ResourceUsage running;
-    running.diskReadWeight = 80; // 80% of the disk-read lane in use
-    // Reserve defaults to 25%: non-protected candidates face cap-25 = 75.
-    CHECK( !budget.canLaunch( running, requestOf( LatencyClass::Batch, 10 ), now ) );
-    CHECK( budget.canLaunch( running, requestOf( LatencyClass::Interactive, 10 ), now ) );
   }
 
   SECTION( "aging promotes a batch candidate into the protected lane" )
@@ -113,5 +116,16 @@ TEST_CASE( "TaskResourceBudget2 admits against per-dimension caps", "[task_cente
     stale.submitStamp = now - std::chrono::milliseconds( 3 * 5000 ); // 3 promotions
     stale.priority = 2; // aged to <= 0 → protected lane
     CHECK( budget.canLaunch( running, stale, now ) );
+  }
+
+  SECTION( "nothing running: the reserve still bounds fresh batch work (never-starve is the caller's)" )
+  {
+    ResourceUsage running;
+    CHECK( budget.canLaunch( running, fresh( LatencyClass::Batch, 50 ), now ) );
+    // 100 > cap-25: TaskResourceBudget2 itself does NOT admit this — the
+    // never-starve rule ("always admit when nothing is running") lives at
+    // the caller (see the fitsWeight note in the header).
+    CHECK( !budget.canLaunch( running, fresh( LatencyClass::Batch, 100 ), now ) );
+    CHECK( budget.canLaunch( running, fresh( LatencyClass::Interactive, 100 ), now ) );
   }
 }

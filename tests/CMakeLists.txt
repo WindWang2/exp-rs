@@ -26596,7 +26596,7 @@ target_include_directories(test_task_center_seam PRIVATE
 target_compile_definitions(test_task_center_seam PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-sicnu_discover_tests(test_task_center_seam)
+sicnu_discover_tests(test_task_center_seam TEST_PREFIX "test_task_center_seam::")
 
 # app_help command-surface seam: CommandRegistry implements
 # CommandSurfaceSeam; the help layer's read API + availability callback ride
@@ -26605,9 +26605,10 @@ add_executable(test_command_surface_seam
   test_command_surface_seam.cpp
 )
 set_target_properties(test_command_surface_seam PROPERTIES AUTOMOC ON)
-target_link_libraries(test_command_surface_seam PRIVATE
-  test_fixture_workbench_shell
-)
+# Same shape as test_ux_guidance_corpus: help_gui carries the app-side
+# CommandHelpSource the fact-mapping case exercises. Fixture LAST so
+# single-pass archive resolution sees the help libraries' undefined
+# workbench symbols before the archive that satisfies them.
 target_link_libraries(test_command_surface_seam PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -26615,12 +26616,16 @@ target_link_libraries(test_command_surface_seam PRIVATE
   Qt6::Widgets
   qgis_core
   qgis_gui
+  Sicnu::help
+  Sicnu::help_adapters
+  Sicnu::help_gui
+  test_fixture_workbench_shell
 )
 target_include_directories(test_command_surface_seam PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_command_surface_seam)
+sicnu_discover_tests(test_command_surface_seam TEST_PREFIX "test_command_surface_seam::")
 
 # standing-gates-green-202612: the last three digest wrappers (planner /
 # preflight / repair_planner) are gone — pin the absence and the surviving
@@ -26636,4 +26641,4 @@ target_include_directories(test_digest_wrappers_removed PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_digest_wrappers_removed)
+sicnu_discover_tests(test_digest_wrappers_removed TEST_PREFIX "test_digest_wrappers_removed::")

@@ -46,3 +46,15 @@
 | 3 | P3 | test_task_center_seam 第二用例超严格最小钉面 | D-016 已记，justified | justified |
 | 3 | ✅ | 四准则 3.1/3.3/3.2 合规；gate 3/9/10 与两条存在性断言静态全绿；证据正则复跑除 gate 5 letter 外全部一致（214/996、0/0、0 泄漏 0 重复、`__has_include` 钉 -N=2、`test_task_center_seam` -N=1） | — | — |
 
+
+## 审查后的构建暴露项（非审查发现；全量构建/ctest 实测，均属本 track 自己新增或改写的行）
+
+| 来源 | 级别 | 发现 | 处置 | 状态 |
+| --- | --- | --- | --- | --- |
+| 全量构建 | P1 | 5 个测试 TU 编译错误（input 声明误删、`RepairAction` 依赖 using-directive、`vocab` 别名误改、`__has_include` 用于预处理指令外、`ensureApp` 签名） | commit `f0ff75f11c`（D-025） | fixed |
+| 全量链接 | P1 | `test_command_surface_seam` 缺 `CommandHelpSource`（在 `sicnu_help_gui`） | 链接照 `test_ux_guidance_corpus` 形态，fixture 置末（D-023） | fixed |
+| ctest -N | P1 | 三个新测试未带 `TEST_PREFIX` → gate 5/6 正则匹配 0 | 三行注册补 `TEST_PREFIX "test_x::"`（D-022） | fixed |
+| ctest 运行 | P2 | `TaskResourceBudget2` 行为用例的"reserve 限制"期望写错（默认 `submitStamp` 被读成已老化） | 用例改为显式新鲜/老化请求，钉真实语义（D-026） | fixed |
+| ctest 运行 | 基线红 | `test_preflight::Dynamic estimates…`（`6cfb85b94f` 引入，`master-residuals.md:181` 已登记） | 不修，PR_BODY P1(out of scope) #5（D-027） | documented |
+
+最终树：P0 = 0，P1 = 0 open（`grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` → 0）。
