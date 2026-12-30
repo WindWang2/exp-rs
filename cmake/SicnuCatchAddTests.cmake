@@ -129,9 +129,14 @@ function(catch_discover_tests_impl)
       endforeach()
       # Publish atomically (GOAL-02 I1): a concurrent ctest may include this
       # registry file at any moment; rename(2) replaces it in one step so a
-      # reader never sees a half-written fragment.
-      file(WRITE "${_ctest_file}.tmp" "${_placeholder_script}")
-      file(RENAME "${_ctest_file}.tmp" "${_ctest_file}")
+      # reader never sees a half-written fragment. This path runs BEFORE the
+      # discovery lock, so the staging name must be unique per caller — a
+      # fixed "<file>.tmp" lets two concurrent placeholders truncate each
+      # other's staging file and fail the second rename (an error inside
+      # ctest's include processing aborts the whole run).
+      string(RANDOM LENGTH 12 ALPHABET "0123456789abcdef" _SICNU_stage_id)
+      file(WRITE "${_ctest_file}.tmp.${_SICNU_stage_id}" "${_placeholder_script}")
+      file(RENAME "${_ctest_file}.tmp.${_SICNU_stage_id}" "${_ctest_file}")
       return()
     endif()
   endif()
@@ -147,9 +152,10 @@ function(catch_discover_tests_impl)
   #      so a killed ctest cannot wedge the tree (the leftover lock FILE is
   #      inert; the next acquisition simply relocks it);
   #   2. redirect upstream's write to a scratch file no reader includes,
-  #      then publish via write-tmp + rename — a concurrent reader of the
-  #      real registry therefore sees either the previous complete file or
-  #      the new complete file, never a torn one;
+  #      append the env birth-stamp to that scratch, then publish it with a
+  #      single rename — a concurrent reader of the real registry therefore
+  #      sees either the previous complete file or the new complete stamped
+  #      file, never a torn or unstamped intermediate;
   #   3. degrade to the stock direct write (with a loud warning) when the
   #      lock is not acquired within the budget — status-quo race surface
   #      instead of a wedged or emptied registry.
@@ -157,9 +163,13 @@ function(catch_discover_tests_impl)
   set(_SICNU_test_list "")
   set(_SICNU_next_file FALSE)
   set(_SICNU_next_list FALSE)
+  # A registry path is never an all-caps keyword: an empty value dropped by
+  # the list expansion can put the NEXT keyword in the value slot, and that
+  # must not be mistaken for a file to lock and redirect.
   foreach(_arg IN LISTS ARGN)
     if(_SICNU_next_file)
-      if(NOT _SICNU_ctest_file AND NOT "${_arg}" STREQUAL "")
+      if(NOT _SICNU_ctest_file AND NOT "${_arg}" STREQUAL ""
+         AND NOT "${_arg}" MATCHES "^[A-Z_]+$")
         set(_SICNU_ctest_file "${_arg}")
       endif()
       set(_SICNU_next_file FALSE)
@@ -200,25 +210,24 @@ function(catch_discover_tests_impl)
   # Expanding ARGV as a list drops empty arguments and splits literal
   # semicolons. Build a call with one bracket-quoted argument per original
   # argument, choosing a delimiter which cannot occur in that value. Under
-  # the lock, the value of the first real CTEST_FILE keyword is redirected
-  # to the scratch path: upstream writes there, the stamp stage below
-  # publishes the real registry atomically.
+  # the lock, the argument carrying the registry path — the first non-empty
+  # value after a CTEST_FILE keyword, which is exactly the value upstream
+  # ends up using: its own `${ARGN}` expansion drops the empty trailing
+  # `CTEST_FILE [==[]==]` Catch2 appends, leaving a dangling keyword that
+  # keeps the earlier value (probed on this CMake) — is redirected to the
+  # scratch path by VALUE, not by position, so no keyword/empty ordering can
+  # divert it. The stamp stage below publishes the real registry atomically
+  # from the scratch.
   set(_forward "_catch_discover_tests_impl(")
   if(ARGC GREATER 0)
     math(EXPR _last "${ARGC} - 1")
-    set(_SICNU_redirect_next FALSE)
     set(_SICNU_redirected FALSE)
     foreach(_index RANGE 0 ${_last})
       set(_value "${ARGV${_index}}")
-      if(_SICNU_locked AND _SICNU_redirect_next AND NOT _SICNU_redirected
-         AND NOT "${_value}" STREQUAL "")
+      if(_SICNU_locked AND NOT _SICNU_redirected AND NOT "${_value}" STREQUAL ""
+         AND "${_value}" STREQUAL "${_SICNU_ctest_file}")
         set(_value "${_SICNU_ctest_file}.inflight")
         set(_SICNU_redirected TRUE)
-      endif()
-      if(_SICNU_locked AND "${_value}" STREQUAL "CTEST_FILE")
-        set(_SICNU_redirect_next TRUE)
-      else()
-        set(_SICNU_redirect_next FALSE)
       endif()
       set(_equals "=")
       string(FIND "${_value}" "]${_equals}]" _closing)
@@ -245,9 +254,10 @@ function(catch_discover_tests_impl)
   # flat properties would be replaced, so the fragment is the single source
   # of truth for discovery-time env.
   #
-  # Under the I1 lock the stamp is folded into the atomic publication: the
-  # scratch file upstream wrote is stamped in memory and swapped in via one
-  # rename, so a concurrent reader never observes the unstamped intermediate.
+  # Under the I1 lock the stamp is folded into the atomic publication: it
+  # is appended to the scratch file upstream wrote, and the scratch is then
+  # renamed over the registry in one step, so a concurrent reader never
+  # observes the unstamped intermediate.
   set(_ctest_file "${_SICNU_ctest_file}")
   set(_test_list "${_SICNU_test_list}")
   set(_stamp "")
@@ -281,10 +291,11 @@ function(catch_discover_tests_impl)
         "SicnuCatchAddTests: upstream discovery wrote no scratch registry "
         "(${_SICNU_ctest_file}.inflight); the previous registry stays in place.")
     else()
-      file(READ "${_SICNU_ctest_file}.inflight" _SICNU_registry)
-      file(WRITE "${_SICNU_ctest_file}.tmp" "${_SICNU_registry}${_stamp}")
-      file(RENAME "${_SICNU_ctest_file}.tmp" "${_SICNU_ctest_file}")
-      file(REMOVE "${_SICNU_ctest_file}.inflight")
+      # Stamp the scratch (only this lock holder touches it), then publish
+      # with one rename: readers see the previous registry or the complete
+      # stamped one, never the unstamped or half-written intermediate.
+      file(APPEND "${_SICNU_ctest_file}.inflight" "${_stamp}")
+      file(RENAME "${_SICNU_ctest_file}.inflight" "${_SICNU_ctest_file}")
     endif()
     file(LOCK "${_SICNU_ctest_file}.lock" RELEASE)
   else()

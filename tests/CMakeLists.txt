@@ -21169,9 +21169,11 @@ endif()
 # registries inside every ctest process; concurrent ctests on one tree raced
 # writers/readers and burned two full-suite baselines. SicnuCatchAddTests now
 # serializes generation behind a lock and publishes atomically; this harness
-# races two full `ctest -N` processes for 20 rounds as the executable proof.
+# takes a serial baseline, then races two full `ctest -N` processes for 20
+# rounds and requires both lists to equal that baseline byte for byte.
 # SLOW tier: it must never overlap another ctest on the same build tree
-# (single-ctest rule), and 20 rounds of full discovery is hour-scale.
+# (single-ctest rule), and it performs 21 full discovery passes — 146 s on a
+# tree with 30 built test binaries, budgeted for a fully built one.
 if(UNIX)
   add_test(NAME test_catch_discovery_concurrency
     COMMAND bash "${CMAKE_SOURCE_DIR}/tests/test_catch_discovery_concurrency.sh" "${CMAKE_BINARY_DIR}")

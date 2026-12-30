@@ -29,6 +29,7 @@
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QThreadPool>
+#include <memory>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QAbstractButton>
@@ -618,18 +619,32 @@ TEST_CASE( "ObiaMainWindow: busy admission covers an in-flight rehydration (_ocr
     // QtConcurrent GLOBAL pool; on a warm page cache the 4000x4000 read can
     // finish before the assertions below run, so the "in-flight rehydration
     // refuses admission" contract was only *usually* observable. Occupy
-    // every pool thread with a semaphore-gated task: the worker is then
-    // deterministically QUEUED (a queued future still reports isRunning(),
-    // verified on this Qt build), busy stays up, and the admission asserts
-    // below hold without sleeps, waits, or RUN_SERIAL. Release the gate and
-    // the chain settles through the mock features executor. The scope guard
-    // releases even on assertion failure so no blocker can outlive the case.
-    QSemaphore rehydrateGate;
+    // every pool thread with a semaphore-gated task: the pool queue is FIFO,
+    // so the worker (enqueued after the blockers) cannot start until every
+    // blocker has started, and with maxThreadCount() blockers no thread is
+    // free — the worker is deterministically QUEUED (a queued future still
+    // reports isRunning(), verified on this Qt build), busy stays up, and
+    // the admission asserts below hold without sleeps, waits, or
+    // RUN_SERIAL. Opening the gate lets the chain settle through the mock
+    // features executor.
+    // The gate is shared_ptr-owned and opened exactly once: a blocker still
+    // QUEUED behind work left over from an earlier case may start after this
+    // case has unwound (assertion failure) and must then find a live
+    // semaphore with a permit left for it — never a dangling stack
+    // reference, never a permanent block.
+    auto rehydrateGate = std::make_shared<QSemaphore>();
     QThreadPool *const pool = QThreadPool::globalInstance();
     const int poolThreads = pool->maxThreadCount();
     for ( int i = 0; i < poolThreads; ++i )
-        pool->start( [&rehydrateGate] { rehydrateGate.acquire(); } );
-    const auto releaseGate = qScopeGuard( [&] { rehydrateGate.release( poolThreads ); } );
+        pool->start( [rehydrateGate] { rehydrateGate->acquire(); } );
+    bool gateOpened = false;
+    const auto openGate = qScopeGuard( [&] {
+        if ( !gateOpened )
+        {
+            gateOpened = true;
+            rehydrateGate->release( poolThreads );
+        }
+    } );
 
     REQUIRE( RsObiaWindowTestAccess::startRehydrate(
         window, RsObiaMainWindow::PendingOp::Segmentation, false ) );
@@ -644,7 +659,8 @@ TEST_CASE( "ObiaMainWindow: busy admission covers an in-flight rehydration (_ocr
 
     // In-flight contract asserted; let the worker (and the chained mock
     // features task it triggers) run by opening the pool gate.
-    rehydrateGate.release( poolThreads );
+    gateOpened = true;
+    rehydrateGate->release( poolThreads );
 
     // Once rehydration (and its chained mock features) settles, busy clears.
     REQUIRE( sicnu_test::waitUntil( [&] { return !window.isBusy(); }, 20000,

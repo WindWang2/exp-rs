@@ -29,8 +29,15 @@ TEST_CASE( "Catch discovery placeholder script writes semicolons losslessly [R1-
   const QString text = repoText( QStringLiteral( "cmake/SicnuCatchAddTests.cmake" ) );
   REQUIRE_FALSE( text.isEmpty() );
 
-  CHECK( text.contains( QStringLiteral( "file(WRITE \"${_ctest_file}\" \"${_placeholder_script}\")" ) ) );
-  CHECK_FALSE( text.contains( QStringLiteral( "file(WRITE \"${_ctest_file}\" ${_placeholder_script})" ) ) );
+  // The placeholder script is handed to file(WRITE) as ONE quoted argument
+  // (an unquoted expansion list-joins its semicolons into a corrupt
+  // fragment). Since GOAL-02 I1 it lands on a per-caller staging file that
+  // is renamed over the registry, so a concurrent ctest never reads a
+  // half-written placeholder; the quoting contract rides along unchanged.
+  CHECK( text.contains( QStringLiteral( "file(WRITE \"${_ctest_file}.tmp.${_SICNU_stage_id}\" \"${_placeholder_script}\")" ) ) );
+  CHECK_FALSE( text.contains( QStringLiteral( "file(WRITE \"${_ctest_file}.tmp.${_SICNU_stage_id}\" ${_placeholder_script})" ) ) );
+  CHECK_FALSE( text.contains( QStringLiteral( "file(WRITE \"${_ctest_file}\" \"${_placeholder_script}\")" ) ) );
+  CHECK( text.contains( QStringLiteral( "file(RENAME \"${_ctest_file}.tmp.${_SICNU_stage_id}\" \"${_ctest_file}\")" ) ) );
 }
 
 TEST_CASE( "Catch discovery wrapper is configured before inclusion [R1-build-ci-tests-P3-17]",
