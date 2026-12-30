@@ -29,7 +29,6 @@
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QThreadPool>
-#include <memory>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QAbstractButton>
@@ -37,6 +36,8 @@
 #include <QThread>
 #include <QTimer>
 #include <QToolBar>
+
+#include <memory>
 
 #include <gdal.h>
 

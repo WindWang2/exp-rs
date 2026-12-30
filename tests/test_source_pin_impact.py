@@ -10,12 +10,17 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+# Importing the checker must not leave scripts/dev/__pycache__/ in the source
+# tree (the I2 pollution shape) when run without -B, e.g. as the completion
+# gate's literal `python3 -m unittest` command (review 3-11).
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts" / "dev"))
 import check_source_pin_impact as cpi  # noqa: E402
 
@@ -377,6 +382,106 @@ class CliTest(unittest.TestCase):
             self.assertEqual(out.stdout.strip(), "")   # never a fragment with a non-zero exit
             self.assertIn("2 unmapped source(s)", out.stderr)
             self.assertIn("UNMAPPED   tests/test_nb.cpp", out.stderr)
+
+
+class GateMergeTest(unittest.TestCase):
+    """The ctest-step merge in scripts/local-gate.sh (work package D): a
+    sandboxed copy of the gate, a fake checker under scripts/dev/ and a fake
+    ctest first on PATH — no build tree, no real ctest. Each case asserts the
+    -R selection the gate hands to ctest and the exit code it reports."""
+
+    GATE = Path(cpi.__file__).resolve().parent.parent / "local-gate.sh"
+    SKIP = "configure,build,node,translations,words,github"
+    DEFAULT = ("test_run_record|test_run_record_store|test_run_history|test_run_rerun|"
+               "test_run_history_cross_project|test_run_record_export|cli_history_export|"
+               "cli_history|test_theme_selector_parity")
+    FAKE_CHECKER = (
+        "import os, sys\n"
+        "with open(os.path.join(os.environ['SBX'], 'checker-args.txt'), 'a') as fh:\n"
+        "    fh.write(' '.join(sys.argv[1:]) + '\\n')\n"
+        "sys.stdout.write(os.environ.get('FAKE_PIN_STDOUT', ''))\n"
+        "sys.stderr.write(os.environ.get('FAKE_PIN_STDERR', ''))\n"
+        "sys.exit(int(os.environ.get('FAKE_PIN_RC', '0')))\n")
+    FAKE_CTEST = "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$SBX/ctest-args.txt\"\necho 'Test #1: fake'\n"
+    REPORT = ("pin-impact: 1 changed pinned file(s); 2 test(s) selected "
+              "(2 resolved, 0 not-built placeholder(s)); 0 unmapped source(s)\n")
+
+    def _sandbox(self, tmp: str) -> Path:
+        root = Path(tmp)
+        (root / "scripts" / "dev").mkdir(parents=True)
+        (root / "bin").mkdir()
+        (root / "no-hooks").mkdir()
+        shutil.copy(self.GATE, root / "scripts" / "local-gate.sh")
+        (root / "scripts" / "dev" / "check_source_pin_impact.py").write_text(self.FAKE_CHECKER)
+        ctest = root / "bin" / "ctest"
+        ctest.write_text(self.FAKE_CTEST)
+        ctest.chmod(0o755)
+        git = ["git", "-C", str(root), "-c", "user.email=t@example.invalid", "-c", "user.name=t",
+               "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={root / 'no-hooks'}"]
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"],
+                     ["update-ref", "refs/remotes/origin/master", "HEAD"]):
+            subprocess.run(git + args, check=True, capture_output=True)
+        return root
+
+    def _gate(self, root: Path, *extra: str, **fake: str):
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        env.update(PATH=f"{root / 'bin'}:/usr/bin:/bin", SBX=str(root), **fake)
+        return subprocess.run(
+            ["bash", str(root / "scripts" / "local-gate.sh"), "--fast", "--skip", self.SKIP, *extra],
+            capture_output=True, text=True, env=env, cwd=root)
+
+    @staticmethod
+    def _selections(root: Path) -> list:
+        """The -R value of every ctest invocation, in order."""
+        lines = (root / "ctest-args.txt").read_text().splitlines()
+        # the run invocation appends --output-on-failure after the regex
+        return [line.split(" -R ", 1)[1].split(" --output-on-failure", 1)[0] for line in lines]
+
+    def test_fragment_is_merged_after_the_default_families(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._sandbox(tmp)
+            out = self._gate(root, FAKE_PIN_STDOUT="test_pins::a|test_pins::b", FAKE_PIN_STDERR=self.REPORT)
+            self.assertEqual(out.returncode, 0, out.stderr + out.stdout)
+            self.assertEqual(self._selections(root), [f"{self.DEFAULT}|test_pins::a|test_pins::b"] * 2)
+            self.assertIn(self.REPORT.strip(), out.stdout)   # summary line echoed
+            self.assertRegex(out.stdout, r"(?m)^\[gate\] ctest\s+PASS$")
+
+    def test_checker_receives_the_merge_base_as_diff_ref(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._sandbox(tmp)
+            self._gate(root, FAKE_PIN_STDOUT="test_pins::a", FAKE_PIN_STDERR=self.REPORT)
+            head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
+                                  check=True, capture_output=True, text=True).stdout.strip()
+            self.assertEqual(
+                (root / "checker-args.txt").read_text().splitlines(),
+                [f"--root {root} --build-dir {root}/.build/linux-dev --diff {head} --tests"])
+
+    def test_nonzero_checker_exit_revokes_the_ctest_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._sandbox(tmp)
+            for rc in (3, 4, 2):
+                (root / "ctest-args.txt").unlink(missing_ok=True)
+                out = self._gate(root, FAKE_PIN_RC=str(rc), FAKE_PIN_STDERR="UNMAPPED   tests/x.cpp (target t)\n")
+                self.assertNotEqual(out.returncode, 0, f"rc={rc}: gate must fail")
+                self.assertEqual(self._selections(root), [self.DEFAULT] * 2, f"rc={rc}: no fragment may ride along")
+                self.assertIn(f"pin-impact: checker exit {rc}", out.stdout)
+                self.assertIn("ctest PASS revoked", out.stdout)
+                self.assertRegex(out.stdout, r"(?m)^\[gate\] ctest\s+FAIL$")
+
+    def test_empty_fragment_leaves_the_selection_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._sandbox(tmp)
+            out = self._gate(root, FAKE_PIN_STDOUT="")
+            self.assertEqual(out.returncode, 0, out.stderr + out.stdout)
+            self.assertEqual(self._selections(root), [self.DEFAULT] * 2)
+
+    def test_explicit_tests_bypasses_the_checker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._sandbox(tmp)
+            out = self._gate(root, "--tests", "test_only::case")
+            self.assertEqual(out.returncode, 0, out.stderr + out.stdout)
+            self.assertFalse((root / "checker-args.txt").exists())
+            self.assertEqual(self._selections(root), ["test_only::case"] * 2)
 
 
 if __name__ == "__main__":

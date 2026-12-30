@@ -479,8 +479,8 @@ bool DownloadCenterWidget::exportDirectoryIsFullyOurs( const QString &dir, QStri
             // the bare "manifest.json" skip below, and every fully-ours
             // destination was classified foreign (the re-export
             // "replace in place" and staging-cleanup actions silently
-            // degraded to the sibling path; caught by the WP-C tests that
-            // D-16 had blocked from running). QDir(dir) resolves against
+            // degraded to the sibling path; surfaced by the same change's
+            // regression tests once they ran). QDir(dir) resolves against
             // the export dir itself.
             const QString relative = QDir( dir ).relativeFilePath( path );
             if ( relative == QLatin1String( "manifest.json" ) )

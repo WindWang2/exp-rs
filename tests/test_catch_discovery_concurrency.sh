@@ -30,6 +30,8 @@ ROUNDS="${ROUNDS:-20}"
 case "$ROUNDS" in
   *[!0-9]*|0|"") echo "FAIL: ROUNDS must be a positive integer (got '$ROUNDS')" >&2; exit 2 ;;
 esac
+# "00" passes the pattern above but numbers zero rounds (review 3-13).
+if [ "$ROUNDS" -lt 1 ]; then echo "FAIL: ROUNDS must be >= 1 (got '$ROUNDS')" >&2; exit 2; fi
 TMPDIR_CONC="$(mktemp -d "${TMPDIR:-/tmp}/catch-discovery-conc.XXXXXXXX")"
 # A signal must not orphan the two ctest children (they would keep racing on
 # the tree after the harness is gone); the tree itself self-heals — the next
@@ -44,7 +46,9 @@ list_registries() { # every generated Catch2 registry in this build tree
   find . -name '*_tests.cmake' -o -name '*_tests-*.cmake' 2>/dev/null | grep -v '\.lock$'
 }
 list_names() { # the ctest -N lines that must be stable
-  # ctest indents each entry by two spaces ("  Test #7: name").
+  # ctest indents each entry by two spaces ("  Test #7: name"). Sorted, so the
+  # comparison is order-insensitive: a torn registry changes WHICH names
+  # exist, never their order.
   grep -E '^ *Test +#[0-9]+: ' "$1" | sed -E 's/^ *Test +#[0-9]+: //' | LC_ALL=C sort
 }
 

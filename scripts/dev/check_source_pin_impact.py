@@ -30,7 +30,8 @@ Every pinning test source lands in exactly one bucket, so a gap is loud:
 
 Modes / exit codes
   default     human report on stdout; exit 1 when any changed file is pinned
-              (impact exists — run the listed tests), else 0.
+              (impact exists — run the listed tests), exit 4 when the
+              selection is too large for one command line, else 0.
   --tests     stdout = one ctest -R alternation fragment covering every
               RESOLVED name and NOT_BUILT placeholder; stderr = the report.
               exit 0 = fragment usable (possibly empty: no impact);
