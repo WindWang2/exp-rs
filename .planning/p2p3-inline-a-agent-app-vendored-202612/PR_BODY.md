@@ -91,7 +91,8 @@
 - 新套件：`ctest -N -R 'AG3-|UI3-|VD-'` → **37** 个用例（12 + 11 + 14，用例名全部含清单编号）；运行 `100% tests passed out of 37`。
 - 真实红→绿：`tool_shortlist.cpp` / `agent_tool_catalog.cpp` / `crash_record.cpp` 临时还原为 `origin/master` 后，AG3-01-F05、AG3-02-F12、UI3-02-F15 三条行为级用例全部失败（exit 42）；恢复后 37/37。VD-04-F02 的红在 HEAD 代码上实际观察到（输出 "nan"）。
 - 被改文件所属的既有目标：带前缀的 6 个目标 `ctest -N` → 95 → `100% tests passed out of 95`（crash_record 5、recovery_dialog 8、r14_D_vector_edit_honesty 24、core_swarm_w5_01 45、core_swarm_w5_09 6、georef_dual_window_workbench 7）；以 PRE_TEST 无前缀方式注册、无法用 ctest 选中的 6 个二进制直接运行全过（tool_shortlist 7、agent_tool_catalog 10、agent_tool_host 11、roi_statistics_widget 1、georef_dual_window 6、roi_statistics_teardown_r4 3）。
-- `bash scripts/local-gate.sh --fast`：两次（审查前与终态）均七步 PASS，`exit=0`（configure / build / ctest 59 匹配 / node 141 pass 0 fail / translations 24754 = 24754 / words / github）。
+- `bash scripts/local-gate.sh --fast`：三次（审查前、终态、终态重链接复核后）均七步 PASS，`exit=0`（configure / build / ctest 59 匹配 / node 141 pass 0 fail / translations 24754 = 24754 / words / github）。
+- 构建树一致性（终态提交后）：`ninja -n -d explain` 干跑确认无任何已构建输出比真实源文件/头文件旧；13 个仅落后于输入库最后一次链接的输出（含静态链入 `libsicnu_session_core.a` 的既有目标 `test_crash_record`）重链接后（0 次编译），37/37、95/95、直跑 38 用例重跑全过，干跑 "比输入旧" 归零。
 - 翻译新鲜度：本 track 不引入新的可翻译串（两处通知复用既有已翻译消息，见 D18）。
 - 基线红（非本 track）：`test_i18n_string_audit` 的 `band_tools.cpp` nonui_zh 超限，归属 processing/i18n；相关文件相对 `origin/master` 零差异。
 - 三份只读审查（基线审计 / 对抗审查 P0=0 P1=0 P2=1 P3=5 / Standards-Spec P0=0 P1=0 P2=4 P3=7）全部发现已 fixed 或 justified，见 `REVIEW_LOG.md`。

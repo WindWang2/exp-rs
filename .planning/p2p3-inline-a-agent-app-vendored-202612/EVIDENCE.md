@@ -104,7 +104,7 @@ GOAL autonomy defaults 第 3 条要求「每轮一个 commit（`fix(<a1|a2|a3>):
 
 翻译新鲜度（`local-gate` 第 5 步的同一命令）：`python3 scripts/check_translation_freshness.py --repo-root .` → `FRESHNESS GATE: PASS (unfinished=0<= 0, new messages=0)`，tracked 24754 = regenerated 24754（D18 之前曾为 FAIL 24754→24757，恰为本 track 初版 3 条新 `tr()`）。
 
-**`bash scripts/local-gate.sh --fast`（两次，均 exit 0）**
+**`bash scripts/local-gate.sh --fast`（Phase 5 两次均 exit 0；终态重链接后的第三次见「收尾 · 重链接复核」）**
 
 ```
 # 第一轮（HEAD ae48919210）11:04:18 → 11:07:22        # 终态 11:36:30 → 11:38:32
@@ -155,7 +155,7 @@ runbook 第 5–7 步，均在终态代码上执行；终态代码 = HEAD `ae489
 ### 基线与门禁（同源）
 
 - `git fetch origin --prune` → `origin/master = 08653f39d8`（与 Phase 0 基线相同）；`git rev-list --count HEAD..origin/master` = **0** → **无需 rebase**，`resolving-merge-conflicts` 技能未触发。
-- `bash scripts/local-gate.sh --fast` 终态 **exit 0**（「Phase 5 收口」第二列，11:36:30 → 11:38:32）；该次运行之后只有规划文档变化，源码零变化。
+- `bash scripts/local-gate.sh --fast` 终态 **exit 0**（「Phase 5 收口」第二列，11:36:30 → 11:38:32；重链接后的第三次见下文）；该次运行之后只有规划文档变化，源码零变化。
 - 终态 vendored diff：`git diff origin/master --name-only -- src/core src/gui` → 仅 `src/core/qgis.h`；`git diff --quiet origin/master -- src/core/pal/feature.cpp` → 退出码 0（与基线逐字节相同，D20）。
 - `git diff --quiet origin/master -- .github` → 退出码 0（`.github/**` 零改动）。
 
@@ -183,6 +183,26 @@ runbook 第 5–7 步，均在终态代码上执行；终态代码 = HEAD `ae489
 ```
 
 （`src/core/pal/feature.cpp` 的 ` M` 是对本分支早先守卫的撤回，内容等于 `origin/master`。）
+
+### 重链接复核与终态复跑（终态 commit `1b783fd965` 之后）
+
+提交后用 `ninja -n -d explain`（只读干跑）核对构建树与已提交源码的一致性：**没有任何已构建输出比真实源文件/头文件旧**（"输出比输入旧"的边里输入为 `.cpp/.h/.ui/.qrc` 的为 0）。但 11 个已构建输出比其某个输入库的最后一次链接旧：
+
+- `tests/test_crash_record` **静态**链入 `libsicnu_session_core.a`，可执行文件（11:28:14）早于该库最后一次更新（11:35:42）。那次更新对应 `crash_record.cpp` 的最后一次写入，仅为 lambda 捕获的空白对齐（`[&]` → `[ & ]`）；同库的 `tests/test_a2_w2` 当时已重链接（11:35:43），`test_crash_record` 是漏网的既有目标。
+- 其余 10 个（6 个直跑二进制、`test_core_swarm_w5_01/09`、`test_georef_dual_window_workbench`、`libsicnu_core.so`）对 `libsicnu_agent.so` / `libqgis_core.so.1.0.0` 为**动态**链接（`ldd` 确认解析到构建树内 `.so`），运行时加载的已是终态库。
+
+处置：按预设把这 11 个输出重链接（`build-relink.log`：11 步、全部为链接、**0 次编译**、exit 0）；`libsicnu_core.so` 重链接后 `test_recovery_dialog`、`test_r14_D_vector_edit_honesty` 又被标为比它旧 → 再重链接 2 步；第三轮干跑 "比输入旧" = **0**。随后在一致树上重跑（`QT_QPA_PLATFORM=offscreen`、`-j1`、同一构建树一次只跑一个 ctest）：
+
+| 运行（11:56:47 → 11:58:20） | 先验匹配 | 结果 | 退出码 |
+|---|---|---|---|
+| `ctest -R 'AG3-\|UI3-\|VD-' -j1` | Total Tests: 37 | `100% tests passed out of 37` | 0 |
+| `ctest -R <带前缀既有六目标> -j1` | Total Tests: 95 | `100% tests passed out of 95` | 0 |
+| 直跑 6 个二进制 | — | 7 / 10 / 11 / 1 / 6 / 3 用例全过（38） | 0 |
+| `ninja -n -d explain` | — | older-than-input 0；real-source-older 0 | — |
+
+`bash scripts/local-gate.sh --fast` 随后在同一棵树上第三次运行（11:58:31 → 12:00:19，HEAD `1b783fd965`）：七步全 PASS、`matched 59 test(s)`、node `tests 159 pass 141 fail 0 skipped 18`、translations PASS、**`LOCAL-GATE-EXIT:0`**（日志 `local-gate-final2.log`）。其构建步骤 0 次重链接，门禁后干跑 "比输入旧" 仍为 0。汇总行末的 `(0 all passed / 1 failures / 2 usage)` 是脚本固定的退出码图例，三次运行逐字相同，日志中无任何失败标记。
+
+本轮未改任何源码；相对 `1b783fd965` 的后续提交只含本文件。
 
 ### push / PR（runbook 第 6–7 步）
 
