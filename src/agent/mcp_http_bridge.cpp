@@ -11,6 +11,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
+#include <QPointer>
 #include <QVariantMap>
 
 #if !defined( Q_OS_WIN )
@@ -591,10 +592,31 @@ void McpHttpBridge::answerAuthFailure( Connection *connection, long long nowMs )
         return;
     }
     // Queued, never blocking: a throttled attacker must not stall the
-    // event loop for everyone else. The single-shot rides the socket, so
-    // a dying connection cancels it; the membership guard covers the
-    // window where the socket still lives but the Connection is gone.
-    QTimer::singleShot( static_cast<int>( delayMs ), connection->socket, answer );
+    // event loop for everyone else. The single-shot rides the socket (a
+    // destroyed socket cancels it) and resolves the Connection by its
+    // CURRENT socket pointer at fire time — no captured Connection
+    // pointer can dangle across the wait (review #2 F3).
+    QPointer<QTcpSocket> socket( connection->socket );
+    QTimer::singleShot( static_cast<int>( delayMs ), connection->socket,
+                        [this, socket] {
+                            if ( socket.isNull() )
+                                return;
+                            Connection *live = nullptr;
+                            for ( Connection *connection : m_connections )
+                            {
+                                if ( connection->socket == socket )
+                                {
+                                    live = connection;
+                                    break;
+                                }
+                            }
+                            if ( live == nullptr )
+                                return; // the connection died while its 401 waited
+                            finishResponse( live, 401, "Unauthorized", "application/json",
+                                            jsonErrorBody( -32000, "unauthorized" ), false,
+                                            { { QByteArrayLiteral( "WWW-Authenticate" ),
+                                                QByteArrayLiteral( "Bearer" ) } } );
+                        } );
 }
 
 int McpHttpBridge::connectionCountForPeer( const QString &peer ) const
@@ -1237,6 +1259,16 @@ void McpHttpBridge::dispatchJson( Connection *connection, const QByteArray &body
     const bool hasOutcome =
         object.contains( QStringLiteral( "result" ) ) || object.contains( QStringLiteral( "error" ) );
 
+    // client→server response frames (this build never issues server-initiated
+    // requests) are accepted, not dispatched — transport spec: 202. They are
+    // scope-agnostic (review #2 F6: they are not requests, so the read-only
+    // gate must never answer them with a refusal).
+    if ( method.isEmpty() && hasOutcome )
+    {
+        finishResponse( connection, 202, "Accepted", "application/json", QByteArray(), false );
+        return;
+    }
+
     // Read-only scope gate (network-posture WP-A, DECISIONS D-5): runs
     // before any session resolution so the refusal leaks nothing about
     // session existence. Requests get a JSON-RPC error (HTTP 200, id
@@ -1286,14 +1318,6 @@ void McpHttpBridge::dispatchJson( Connection *connection, const QByteArray &body
                             jsonErrorBody( -32600, "session not found" ), false );
             return;
         }
-    }
-
-    // client→server response frames (this build never issues server-initiated
-    // requests) are accepted, not dispatched — transport spec: 202.
-    if ( method.isEmpty() && hasOutcome )
-    {
-        finishResponse( connection, 202, "Accepted", "application/json", QByteArray(), false );
-        return;
     }
 
     if ( isInitialize )

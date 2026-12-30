@@ -103,3 +103,14 @@ r48 调试修复记录：轮换内容必须真正移除旧令牌（原稿误留 
 | 存在性断言（goal-template 两条） | 0/0 | 两条输出均为空（无 MISSING） |
 | `git diff --name-only origin/master -- .github` | - | 无输出（0 文件） |
 | `git diff --name-only origin/master -- src` | - | 仅 `src/agent/mcp_http_{auth,bridge}.{h,cpp}`、`src/agent/mcp_http_limits.h`、`src/app/main.cpp` |
+
+### Phase 7 交叉复核证据（子代理 #3 本机复算，2026-12-30）
+
+| 命令 | 结果 |
+| --- | --- |
+| `ctest -N -R 'test_mcp_http_bridge\|test_mcp_http_auth\|test_mcp_http_sessions\|test_mcp_http_entry'`（.build/linux-dev） | **Total Tests: 51**（gate 1 ≥ 27） |
+| `ctest -N -R 'test_mcp_http_network_posture'` | **Total Tests: 11**（gate 2 ≥ 6） |
+| `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" .planning/…/GOAL.md \| grep -vc "grep -E"` | **0**（gate 10） |
+| `git diff --name-only origin/master -- src \| sort` | 6 文件（gate 8：仅 mcp_http_* × 5 + main.cpp） |
+| `rg -n 'mcp-http-allowed-origin' docs/headless/README.md docs/agent/mcp-resources.md \| wc -l` | **3**（两文件各 ≥ 1，gate 7） |
+| `git diff origin/master -- tests/test_mcp_http_bridge.cpp` / `-- …sessions` | 均为空（既有用例零改动，gate 1） |

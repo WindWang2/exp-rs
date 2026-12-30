@@ -170,6 +170,15 @@ bundles).
 
 ## Known residuals
 
+* **MCP HTTP shared-address fate (ADR 0223):** the listener's per-origin
+  controls (401 throttle, ≤ 8 connection slots, per-client session cap,
+  token-probe pacing) key on the socket peer address. Clients behind one
+  reverse proxy share one address and share fate — an attacker on the
+  same proxy can inflate the shared throttle sequence or hold the
+  per-client session cap open, and an attacker with many source
+  addresses gets fresh budgets per address. Deploy the proxy with its
+  own rate limiting / per-client identity in front (entry 16).
+
 * `network_probe.cpp`'s receive-stage byte cap for the RemoteMap probe is
   owned by open PR #2864 (the parse-side gates of entry 8 land in this track).
 * The mirror index (`src/geospatial/fabric/mirror.cpp`) keys on the

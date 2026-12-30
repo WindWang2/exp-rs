@@ -340,7 +340,7 @@ TEST_CASE( "single-line token file authenticates with the Full scope over the wi
     REQUIRE( !session.isEmpty() );
 
     // a full-scope token's tools/call is NOT scope-gated: a call for a
-    // nonexistent tool reaches the server (unknown-tool error, not -32001)
+    // nonexistent tool reaches the server (unknown-tool error, not the read-only code)
     const HttpReply full = callMethod( fixture.port(), bearer, session, 2, "tools/call",
                                        R"({"name":"no:such_tool","arguments":{}})" );
     REQUIRE( full.status == 200 );

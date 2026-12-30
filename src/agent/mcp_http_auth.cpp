@@ -124,6 +124,8 @@ bool statTokenFile( const std::string &path, McpHttpAuth::FileIdentity *identity
         return false;
     }
     identity->sizeBytes = size;
+    // Full 64-bit FILETIME (100 ns ticks) — sub-second resolution, same
+    // rationale as the POSIX branch above.
     identity->mtimeSeconds =
         ( static_cast<long long>( attributes.ftLastWriteTime.dwHighDateTime ) << 32 )
         | attributes.ftLastWriteTime.dwLowDateTime;
@@ -150,7 +152,10 @@ bool statTokenFile( const std::string &path, McpHttpAuth::FileIdentity *identity
         return false;
     }
     identity->sizeBytes = static_cast<long long>( info.st_size );
-    identity->mtimeSeconds = static_cast<long long>( info.st_mtim.tv_sec );
+    // Nanosecond mtime resolution (review #2 F4): a same-size rewrite
+    // inside one mtime SECOND must still change the fingerprint.
+    identity->mtimeSeconds = static_cast<long long>( info.st_mtim.tv_sec ) * 1000000000LL
+                             + static_cast<long long>( info.st_mtim.tv_nsec );
 #endif
     return true;
 }

@@ -53,11 +53,16 @@ constexpr int kMaxConnectionsPerClient = 8;
 constexpr long long kAuthThrottleMaxMs = 2000;
 
 /// JSON-RPC server-error code answered to a read-only token that names a
-/// method or tool outside its allow-list (DECISIONS D-5: -32000 already
-/// carries transport semantics, -32002 is the MCP "not initialized"
-/// code, -32001 was free). The message names the refused item and the
-/// words "read-only"; the session stays connected.
-constexpr int kReadOnlyToolErrorCode = -32001;
+/// method or tool outside its allow-list (DECISIONS D-5, revised after
+/// review #1: -32000 already carries transport semantics, -32002 is the
+/// MCP "not initialized" code, and -32001 is ALREADY TAKEN by the
+/// mcp_resources "resource missing" typed errors — nine sites that reach
+/// the MCP wire through McpServer::sendError(id, read.errorCode), so a
+/// read-only resources/read miss and a refused tools/call would be
+/// indistinguishable by code). -32003 is unused repo-wide. The message
+/// names the refused item and the words "read-only"; the session stays
+/// connected.
+constexpr int kReadOnlyToolErrorCode = -32003;
 
 /// Tools a read-only token may call through `tools/call` (GOAL Autonomy
 /// default #1). The default list carries ONLY the three tools with a

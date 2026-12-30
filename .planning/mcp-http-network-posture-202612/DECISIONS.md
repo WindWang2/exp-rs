@@ -27,11 +27,12 @@
 - **状态界**：每来源计数表上限 1024 条，超限淘汰最旧（TCP 握手使 IPv4 伪造来源不可行；代理后端我们不解析 `X-Forwarded-For`，永远以 `socket->peerAddress()` 为准——伪造面留待子代理 #2 复核）。
 - 依据：GOAL Autonomy defaults #2/#4、Completion gate 4；BASELINE §4（现状无节流）。
 
-## D-5 只读越权错误码 = `-32001`
+## D-5 只读越权错误码 = `-32003`（复核 #1 后由 -32001 修订）
 
-- **选项**：复用 -32000（transport 杂项）/ -32002（MCP 惯例的 "Server not initialized"，`mcp_server.cpp:781` 已占）/ 新码。
-- **取舍**：新常量 `kReadOnlyToolErrorCode = -32001`（`mcp_http_limits.h`）。-32000 已承载 401/容量/溢出三种语义（8 处），再叠加会让客户端无法区分"被拒因为只读"与"被拒因为容量"；-32002 是既有语义。JSON-RPC 2.0 的 -32000..-32099 为 implementation-defined server error 区间，-32001 合法且空闲（grep 0 命中）。消息含工具名/方法名与 `read-only` 字样；带 id 的请求 → JSON-RPC 错误响应（HTTP 200 + 协议层错误，会话不断开，MCP/JSON-RPC 惯例）；通知（无 id）→ 静默丢弃（规范：通知不产生响应）。
-- 依据：GOAL Autonomy default #2、Work package A；BASELINE §4（错误码占用表）。
+- **选项**：复用 -32000（transport 杂项）/ -32002（MCP 惯例的 "Server not initialized"，`mcp_server.cpp:781` 已占）/ -32001 / -32003。
+- **初裁（已修正）**：`-32001`——Phase 0 的 grep 只覆盖了 `mcp_server.cpp` 与 `mcp_http_bridge.cpp`，漏掉 `src/agent/mcp_resources.cpp` 的 9 处 "resource missing" 类型化错误，它们经 `McpServer::sendError(id, read.errorCode)`（mcp_server.cpp:2034）直达 MCP 线上——只读令牌的 resources/read 未命中与被拒的 tools/call 将同码不可分（仅消息可辨）。
+- **复核 #1（P2-F1）后修订**：新常量 `kReadOnlyToolErrorCode = -32003`（`mcp_http_limits.h`；全仓 0 占用）。-32000 已承载 401/容量/溢出语义；-32002 是既有语义；-32001 归 mcp_resources。消息含工具名/方法名与 `read-only` 字样；带 id 的请求 → JSON-RPC 错误响应（HTTP 200 + 协议层错误，会话不断开）；通知（无 id）→ 静默丢弃（规范：通知不产生响应）。
+- 依据：GOAL Autonomy default #2、Work package A；复核 #1 F1；BASELINE §4（修正后的错误码占用表）。
 
 ## D-6 轮换检测与宽限的形状
 

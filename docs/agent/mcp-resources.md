@@ -292,6 +292,12 @@ sicnu_geo_rs --mcp-http 8765 \
   answer with growing delays (0, 100, 200, 400, 800, 1600, 2000 ms —
   capped at 2 s); one success resets the origin. The wait is queued, so a
   throttled origin cannot stall other clients.
+- **Mixing scopes**: set `--mcp-http-max-sessions` to at least the number
+  of concurrent clients when mixing full and read-only tokens — the
+  default single-session posture's crash recovery (a header-less
+  initialize replaces the lone session) is scope-blind, so with
+  `maxSessions = 1` a read-only viewer could evict the operator's
+  session.
   The token file must be a regular file with owner-only permissions
   (`chmod 600`; a 0644 default-umask file is REFUSED), ≤ 4 KiB, ≥ 16
   bytes after trimming one trailing newline, visible ASCII only (both

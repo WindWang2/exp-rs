@@ -155,6 +155,32 @@ loopback-shaped Origin allow-list.
 - `docs/security/network-boundaries.md` entry row 16 and the MCP HTTP
   section gain the new caps and flags; residual R4 (plaintext) still
   holds — scopes restrict AUTHORITY, not wire visibility.
+- **Shared-address fate (review #2 F1/F2 residual).** The per-origin
+  controls (401 throttle, 8 connection slots, per-client session cap,
+  rotation-probe pacing) key on the SOCKET PEER ADDRESS. Clients behind
+  one reverse proxy share one address and therefore share fate: an
+  attacker on the same proxy can inflate the shared 401 throttle
+  sequence (soft — one legitimate success resets it) or hold the
+  per-client session cap open (hard lockout while it keeps its session
+  alive), and an attacker with MANY addresses (a /8 alias pool, a DHCP
+  pool) gets fresh throttle budgets per address. This is the same trust
+  model as ADR 0222's non-loopback posture (trusted segment / TLS-
+  terminating proxy in front); deployment guidance: put the proxy in
+  front with ITS own rate limiting, or proxy per client identity.
+- **Session ids are the session bearer (review #2 F7 residual).**
+  DELETE / GET-SSE / POST resolve sessions by id only — no peer-address
+  binding. Any authenticated token that LEARNS another principal's
+  session id can end or stream that session. Ids are 256 bits of OS
+  entropy and R4 already concedes plaintext transport, so the exposure
+  is leak-of-id only; peer-binding would break legitimate reconnects
+  and add nothing behind a shared-address proxy.
+- **Single-session zombie recovery is scope-blind (review #2 F8
+  residual).** With `--mcp-http-max-sessions 1` (the default), any
+  header-less `initialize` — including one from a read-only token —
+  replaces the lone session (the #3017 crash-recovery shape, kept
+  byte-identical). Operators mixing full and read-only tokens should
+  set `--mcp-http-max-sessions >= 2` so a viewer cannot evict the
+  operator's session.
 - Follow-up items that remain out of scope (unchanged from the #3017
   list, narrowed only where this ADR decided them): TLS termination,
   OAuth / MCP Resource Server shape, `resources/subscribe` networked

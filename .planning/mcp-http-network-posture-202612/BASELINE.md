@@ -47,9 +47,9 @@ d2da6a2a3e docs(planning): baseline fast suite (attempt-2⊕3, 13258/17 failed) 
 | --- | --- | --- |
 | `spatial:raster_inspect` | `src/agent/spatial_tools/raster_inspect_tool.cpp` | 唯一的 dataset 入口 `GDALDataset::Open(…, GDAL_OF_RASTER \| GDAL_OF_READONLY)`（:216）；只读元数据项 `datasetMetadataItem`（:27/:297）；无 write/create/remove/save/commit 调用 |
 | `spatial:vector_inspect` | `src/agent/spatial_tools/vector_inspect_tool.cpp` | `GDALDataset::Open(…, GDAL_OF_VECTOR \| GDAL_OF_READONLY)`（:331）；`ResetReading`（:89/:168，读游标复位，非写）；失败路径只构造错误结果（:333） |
-| `spatial:list_models` | `src/agent/spatial_tools/model_catalog_tool.cpp` | 纯目录查找（对写形状词 grep 0 命中：无 execute/write/save/store/commit/submit/create/remove/delete/set 调用） |
+| `spatial:list_models` | `src/agent/spatial_tools/model_catalog_tool.cpp` | 内存目录查找 + 命名未命中时 `ModelCatalog::reload()`（`model_catalog.cpp:2632`：目录枚举 + 只读打开 + 解析，无持久写；**【复核 #1 F4 修正】**非初版所述"纯目录查找"——重扫/重哈希为磁盘读与内存缓存变更，仍不落盘） |
 
-**排除裁定**：任何执行算法、导出、显示、提交任务的工具一律不收——工具目录的其余处理器（algorithm_tool_provider、io_tools、workspace_tools、mission_tools 等）至少调用 Task Center / DataManager / workspace 写路径，无一具备"确不写状态"的书面依据。**默认清单 = 上表 3 项，一个不加。**
+**排除裁定**：任何执行算法、导出、显示、提交任务的工具一律不收。**【复核 #1 F2 修正】**初版"其余处理器至少调用 Task Center / DataManager / workspace 写路径"的措辞过强——实测 `explain:step`（读 GuidanceStore/provenance，无持久写）与 `workflow:preflight`（纯内存校验）也无持久写路径；不收它们是**保守欠包含**（安全侧），如需扩充须按同一依据表标准补充书面依据。**默认清单 = 上表 3 项，一个不加。**
 
 ## 4. 现状盘点（Phase 0 第 6 步）
 
@@ -66,7 +66,7 @@ d2da6a2a3e docs(planning): baseline fast suite (attempt-2⊕3, 13258/17 failed) 
 | real entry 测试写法 | 二进制定位：`{repo}/.build/linux-dev/sicnu_geo_rs` → `build-dev` → `build` 候选链，**不经 `EXP_RS_MCP_BIN`**；缺失 → `skip: "sicnu_geo_rs binary missing — NOT_EXECUTED here"`；能力探针：initialize 裸探 200/401，旧行为 → `t.skip("binary predates …")`；`timeout: 120000`；spawn 环境 `QT_QPA_PLATFORM=offscreen` + 独立 HOME/XDG 四件套 + `SICNU_MCP_WORKSPACE` | `pi/test/r47_http_auth.test.mjs:55-64,340-470` |
 | 现有用例数 | `test_mcp_http_bridge` 16、`test_mcp_http_auth` 9、`test_mcp_http_sessions` 6、`test_mcp_http_entry` 11（Catch2 注册名形如 `test_mcp_http_bridge::<case>`，TEST_PREFIX 由 `sicnu_discover_tests` 加） | `tests/CMakeLists.txt:4541-4646,26510` |
 | mcp_http TU 的真实编译位置 | app 侧：`src/app/CMakeLists.txt:328-332`（`rs_app_shell_core` OBJECT 目标，与 `mcp_server.cpp` 同列）；测试侧 `test_fixture_app_shell` 内联（`tests/CMakeLists.txt:18173-18174,18210`）。**本 track 不新增源文件 → 无需任何 CMake 登记行变化**（GOAL 预写的 `src/agent/CMakeLists.txt` 登记条款不触发；#3017 D-15 同款偏差） | 同左 |
-| 错误码占用 | `-32000`（8 处，transport/鉴权/容量）、`-32002`（3 处，Server not initialized）；**`-32001` 空闲** → 只读越权错误码取 `-32001` | `mcp_server.cpp:763-781` 等 |
+| 错误码占用 | `-32000`（transport/鉴权/容量）、`-32002`（Server not initialized）。**【复核 #1 F1 修正】**初版断言"-32001 空闲"基于不完整的 grep（只查了 mcp_server/mcp_http_bridge）——`src/agent/mcp_resources.cpp:282-423` 有 9 处既有的 "resource missing" 类型化错误码 `-32001`，且经 `McpServer::sendError(id, read.errorCode)`（mcp_server.cpp:2034-2038）直达 MCP 线上 → 只读越权码改取 **`-32003`**（全仓 0 占用） | `mcp_resources.cpp`、`mcp_server.cpp:2034` |
 | 时钟 | `m_clock`（QElapsedTimer 单调钟）在 listen 成功时启动，现用于空闲记账——节流/轮换/宽限的"注入时钟"以它为默认，测试可注入假值 | `mcp_http_bridge.h:200-201` |
 
 ## 5. MCP 规范摘录（2025-06-18 Streamable HTTP；Phase 0 第 4 步）

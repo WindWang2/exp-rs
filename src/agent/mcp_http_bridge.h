@@ -237,9 +237,6 @@ private:
     /// Per-origin 401 throttle state (network-posture WP-C, DECISIONS D-4);
     /// Qt-free core in mcp_http_auth, clock injected from m_clock.
     mcphttp::McpHttpThrottle m_throttle;
-    /// Effective per-client session ceiling (network-posture WP-C): 0 in
-    /// the options means "follow maxSessions"; resolved once in listen().
-    int m_effectiveSessionsPerClient = 1;
     Options m_options;
     QHash<QString, Session *> m_sessions;
     QTimer *m_reaper = nullptr;

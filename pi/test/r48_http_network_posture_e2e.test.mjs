@@ -8,7 +8,7 @@
  * Floors (GOAL gates 3/4/5/6, loopback only):
  *   1. per-token scopes: a multi-line token file drives one full and one
  *      read-only client; the read-only client's out-of-surface tools/call
- *      surfaces the typed JSON-RPC -32001 error and its session keeps
+ *      surfaces the typed JSON-RPC read-only error and its session keeps
  *      answering (the bridge survives a refused call);
  *   2. rotation without restart: rewriting the token file flips the
  *      authority — the NEW token is accepted on the first request that
@@ -59,7 +59,6 @@ const appCandidates = [
 const realApp = appCandidates.find((candidate) => candidate && existsSync(candidate)) ?? "";
 
 const JSON_TYPE = { "Content-Type": "application/json", Accept: "application/json" };
-const READ_ONLY_ERROR_CODE = -32001;
 
 const FULL_TOKEN = "7c1e5a93b8d24f60a9c3e17b52d48061a9c5e83f702b4d61893ac5f0e72b4d7c";
 const RO_TOKEN = "2b4d61893ac5f0e72b4d7c1e5a93b8d24f60a9c3e17b52d48061a9c5e83f70";

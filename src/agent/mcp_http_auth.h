@@ -56,9 +56,12 @@ private:
         long long lastFailureMs = -1;
         int consecutive = 0;
     };
-    /// Bounds the per-origin table: entries idle beyond 60 s are dropped;
-    /// past a hard 1024-origin ceiling the table clears (a cleared origin
-    /// simply restarts its sequence).
+    /// Bounds the per-origin table: runs only past a hard 1024-origin
+    /// ceiling — entries idle beyond 60 s are dropped then, and a table
+    /// still over the ceiling clears (a cleared origin simply restarts
+    /// its sequence). Below the ceiling nothing is pruned: per-origin
+    /// state is three small fields and origins are bounded by the
+    /// connection table anyway.
     void prune( long long nowMs );
 
     std::unordered_map<std::string, FailureState> m_states;
@@ -87,6 +90,9 @@ public:
     /// rotates).
     struct FileIdentity
     {
+        /// Nanosecond-resolution mtime (POSIX st_mtim; Windows FILETIME
+        /// 100 ns ticks) — a same-size rewrite inside one second must
+        /// still change the fingerprint (review #2 F4).
         long long mtimeSeconds = -1;
         long long sizeBytes = -1;
         bool valid() const { return mtimeSeconds >= 0; }
