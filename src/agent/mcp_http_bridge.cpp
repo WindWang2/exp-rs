@@ -22,6 +22,7 @@
 #endif
 
 #include <array>
+#include <cstdio>
 #include <exception>
 
 namespace
@@ -42,6 +43,56 @@ QString headerValue( const QList<QPair<QByteArray, QByteArray>> &headers, const 
             return QString::fromLatin1( header.second );
     }
     return QString();
+}
+
+/// Read-only surface membership (network-posture WP-A, DECISIONS D-5).
+template<std::size_t N>
+bool readOnlyListContains( const std::array<std::string_view, N> &list, const QString &value )
+{
+    const QByteArray utf = value.toUtf8();
+    for ( const std::string_view entry : list )
+    {
+        if ( utf == QByteArray( entry.data(), static_cast<int>( entry.size() ) ) )
+            return true;
+    }
+    return false;
+}
+
+/// The read-only gate (network-posture WP-A): empty result = the method is
+/// inside the read-only surface and may dispatch; otherwise the refusal
+/// message naming the item and the words "read-only". `tools/call` is
+/// reachable with a per-tool filter against kReadOnlyTools; every other
+/// method outside kReadOnlyMethods is refused whole (the fixed six-method
+/// surface, GOAL Autonomy default #1).
+QString readOnlyRefusal( const QString &method, const QJsonObject &request )
+{
+    if ( readOnlyListContains( mcphttp::kReadOnlyMethods, method ) )
+        return {};
+    if ( method == QLatin1String( "tools/call" ) )
+    {
+        const QString tool =
+            request.value( QStringLiteral( "params" ) ).toObject()
+                .value( QStringLiteral( "name" ) ).toString();
+        if ( readOnlyListContains( mcphttp::kReadOnlyTools, tool ) )
+            return {};
+        return QStringLiteral( "tool '%1' is not available to a read-only token" ).arg( tool );
+    }
+    return QStringLiteral( "method '%1' is not available to a read-only token" ).arg( method );
+}
+
+/// JSON-RPC error frame with the request's id echoed (the read-only gate
+/// answers HTTP 200 with a protocol-level error and keeps the session —
+/// DECISIONS D-5).
+QByteArray jsonErrorFrameWithId( const QJsonValue &id, int code, const QString &message )
+{
+    QJsonObject frame;
+    frame[QStringLiteral( "jsonrpc" )] = QStringLiteral( "2.0" );
+    frame[QStringLiteral( "id" )] = id;
+    QJsonObject error;
+    error[QStringLiteral( "code" )] = code;
+    error[QStringLiteral( "message" )] = message;
+    frame[QStringLiteral( "error" )] = error;
+    return QJsonDocument( frame ).toJson( QJsonDocument::Compact );
 }
 
 /// The MCP protocol revisions this server actually speaks (spec dates). The
@@ -189,6 +240,21 @@ struct McpHttpBridge::Connection
     QString pendingSession;
     bool pendingHasSession = false;
     bool pendingKeepAlive = false;
+    /// Authority of THIS request's bearer token (network-posture WP-A):
+    /// true when auth is enabled and the token presented on this request
+    /// carries the read-only scope. Never set without auth (the default
+    /// posture never gates).
+    bool pendingReadOnly = false;
+    /// Peer address of the socket (network-posture WP-C): the per-client
+    /// session cap, the per-origin connection slots and the 401 throttle
+    /// all key on it. Captured once at accept time.
+    QString peerAddress;
+    /// CORS headers for THIS request (network-posture WP-D): filled at
+    /// header-parse time when the Origin matches the configured
+    /// allow-list (ACAO + Vary: Origin); finishResponse appends them, the
+    /// SSE head does the same. Empty without a match — a refused origin
+    /// never gets an ACAO.
+    QList<QPair<QByteArray, QByteArray>> corsHeaders;
     QTimer *idleTimer = nullptr;
     /// Session whose SSE stream this connection carries ("" = not a stream).
     QString ownerSession;
@@ -204,6 +270,9 @@ struct McpHttpBridge::Connection
 struct McpHttpBridge::Session
 {
     QString id;
+    /// Origin (socket peer address) that initialized the session — the
+    /// per-client session cap keys on it (network-posture WP-C).
+    QString peerAddress;
     HttpServer *server = nullptr;
     Connection *sseChannel = nullptr;
     qint64 lastActivityMs = 0;
@@ -305,6 +374,24 @@ bool McpHttpBridge::listen( const QHostAddress &address, quint16 port, QString *
         return reject( QStringLiteral( "invalid session capacity: %1 (allowed 1..%2)" )
                            .arg( m_options.maxSessions )
                            .arg( mcphttp::kMaxSessionsCeiling ) );
+    if ( m_options.maxSessionsPerClient != 0
+         && ( m_options.maxSessionsPerClient < mcphttp::kMaxSessionsDefault
+              || m_options.maxSessionsPerClient > mcphttp::kMaxSessionsCeiling ) )
+        return reject( QStringLiteral( "invalid per-client session capacity: %1 (allowed 0 = follow the global capacity, or 1..%2)" )
+                           .arg( m_options.maxSessionsPerClient )
+                           .arg( mcphttp::kMaxSessionsCeiling ) );
+    if ( m_options.tokenGraceMs < 0 )
+        return reject( QStringLiteral( "invalid token grace period: %1 ms (allowed 0..positive ms)" )
+                           .arg( m_options.tokenGraceMs ) );
+    // Origin allow-list ⇄ token source (network-posture WP-D, DECISIONS
+    // D-2): an allow-list without authentication is a meaningless
+    // configuration — the bridge refuses it outright; the CLI entry
+    // additionally requires a non-loopback bind for the flag.
+    if ( !m_options.allowedOrigins.isEmpty() && m_options.tokenSource.isEmpty()
+         && m_options.token.isEmpty() )
+        return reject( QStringLiteral(
+            "an Origin allow-list requires a token source (a token file or an in-memory "
+            "token); the default posture keeps the fixed loopback origin shape" ) );
     if ( m_listener->isListening() )
         return reject( QStringLiteral( "already listening" ) );
     // Token loading happens exactly once per successful listen — no hot
@@ -339,6 +426,11 @@ bool McpHttpBridge::listen( const QHostAddress &address, quint16 port, QString *
     if ( !m_listener->listen( address, port ) )
         return reject( QStringLiteral( "listen failed: %1" ).arg( m_listener->errorString() ) );
     m_auth = loaded;
+    m_auth.setGracePeriodMs( m_options.tokenGraceMs );
+    // The rotation probe only runs for FILE sources (network-posture WP-B);
+    // an in-memory token never rotates.
+    m_tokenFilePath = m_options.tokenSource;
+    m_lastTokenProbeMs.clear();
     m_clock.start();
     // Idle reaping only exists in the multi-session posture (DECISIONS D-4):
     // the default single session is never reaped — the historical
@@ -403,7 +495,8 @@ McpHttpBridge::Session *McpHttpBridge::findSession( const QString &sessionId ) c
     return m_sessions.value( sessionId, nullptr );
 }
 
-McpHttpBridge::Session *McpHttpBridge::createSession( const QString &sessionId )
+McpHttpBridge::Session *McpHttpBridge::createSession( const QString &sessionId,
+                                                      const QString &peerAddress )
 {
     // A fresh McpServer per session, never a recycled one: the server keeps
     // rpc-id keyed cancel tables and an initialized flag with no reset API,
@@ -430,6 +523,7 @@ McpHttpBridge::Session *McpHttpBridge::createSession( const QString &sessionId )
     instance->setResourcesSessionId( sessionId );
     auto *session = new Session();
     session->id = sessionId;
+    session->peerAddress = peerAddress;
     session->server = instance;
     session->lastActivityMs = m_clock.elapsed();
     m_sessions.insert( sessionId, session );
@@ -476,6 +570,76 @@ void McpHttpBridge::reapIdleSessions()
             emit transportRejected( QStringLiteral( "an idle session was reaped after the idle ceiling" ) );
             endSession( session );
         }
+    }
+}
+
+void McpHttpBridge::answerAuthFailure( Connection *connection, long long nowMs )
+{
+    const long long delayMs =
+        m_throttle.authFailureDelayMs( connection->peerAddress.toStdString(), nowMs );
+    const auto answer = [this, connection] {
+        if ( !m_connections.contains( connection ) )
+            return; // the connection died while its 401 waited
+        finishResponse( connection, 401, "Unauthorized", "application/json",
+                        jsonErrorBody( -32000, "unauthorized" ), false,
+                        { { QByteArrayLiteral( "WWW-Authenticate" ),
+                            QByteArrayLiteral( "Bearer" ) } } );
+    };
+    if ( delayMs <= 0 )
+    {
+        answer(); // first failure: wire identical to the #3017 posture
+        return;
+    }
+    // Queued, never blocking: a throttled attacker must not stall the
+    // event loop for everyone else. The single-shot rides the socket, so
+    // a dying connection cancels it; the membership guard covers the
+    // window where the socket still lives but the Connection is gone.
+    QTimer::singleShot( static_cast<int>( delayMs ), connection->socket, answer );
+}
+
+int McpHttpBridge::connectionCountForPeer( const QString &peer ) const
+{
+    int count = 0;
+    for ( const Connection *connection : m_connections )
+    {
+        if ( connection->peerAddress == peer )
+            ++count;
+    }
+    return count;
+}
+
+void McpHttpBridge::maybeReloadTokensForPeer( const QString &peer )
+{
+    if ( m_tokenFilePath.isEmpty() )
+        return;
+    const qint64 now = m_clock.elapsed();
+    const auto probe = m_lastTokenProbeMs.constFind( peer );
+    if ( probe != m_lastTokenProbeMs.constEnd() && now - *probe < 1000 )
+        return; // per-origin pacing: at most one check per second (D-6)
+    m_lastTokenProbeMs[peer] = now;
+    if ( m_lastTokenProbeMs.size() > 4096 )
+        m_lastTokenProbeMs.clear(); // bound the pacing table; a cleared
+                                    // origin simply re-probes on its next
+                                    // request
+    std::string probeError;
+    const mcphttp::McpHttpAuth::ReloadOutcome outcome =
+        m_auth.reloadFromFileIfChanged( m_tokenFilePath.toStdString(), now, &probeError );
+    switch ( outcome )
+    {
+    case mcphttp::McpHttpAuth::ReloadOutcome::Reloaded:
+        emit transportRejected( QStringLiteral(
+            "the token file changed on disk; the new token set is active (grace "
+            "window applies to rotated-away tokens)" ) );
+        break;
+    case mcphttp::McpHttpAuth::ReloadOutcome::SourceInvalid:
+        // keep serving the previous table; the note names the reason and
+        // never carries token bytes
+        emit transportRejected( QStringLiteral(
+            "the token file re-read failed; the previous token set stays active: %1" )
+                                    .arg( QString::fromStdString( probeError ) ) );
+        break;
+    case mcphttp::McpHttpAuth::ReloadOutcome::Unchanged:
+        break;
     }
 }
 
@@ -563,11 +727,16 @@ void McpHttpBridge::onNewConnection()
         QTcpSocket *socket = m_listener->nextPendingConnection();
         if ( socket == nullptr )
             return;
-        // Memory guard: every buffered connection can hold up to
-        // maxBodyBytes (8 MiB), so unbounded accepts would multiply
-        // loopback memory into unbounded RSS. Past the ceiling, answer
-        // 503 and close instead of registering the connection.
-        if ( m_connections.size() >= m_options.maxConnections )
+        // Per-origin slot ceiling first (network-posture WP-C, DECISIONS
+        // D-3): one origin can hold at most kMaxConnectionsPerClient of
+        // the accept table, so a single host cannot squat the whole
+        // pre-auth window. Past it (and past the global table) the
+        // refusal is a 503 with Retry-After and a close.
+        const QString peer = socket->peerAddress().toString();
+        const bool perOriginFull =
+            connectionCountForPeer( peer ) >= mcphttp::kMaxConnectionsPerClient;
+        const bool globalFull = m_connections.size() >= m_options.maxConnections;
+        if ( perOriginFull || globalFull )
         {
             // The overflow connection is registered so its teardown runs
             // through the normal disconnected handler — the socket must
@@ -575,17 +744,23 @@ void McpHttpBridge::onNewConnection()
             // out from under the queued bytes.
             auto *overflow = new Connection();
             overflow->socket = socket;
+            overflow->peerAddress = peer;
             connect( socket, &QTcpSocket::disconnected, this, [this, overflow] {
                 onSocketDisconnected( overflow );
             } );
             m_connections.append( overflow );
+            const QByteArray message =
+                perOriginFull ? "too many concurrent connections from one origin"
+                              : "too many concurrent loopback connections";
             finishResponse( overflow, 503, "Service Unavailable", "application/json",
-                            jsonErrorBody( -32000, "too many concurrent loopback connections" ),
-                            false );
+                            jsonErrorBody( -32000, message.constData() ), false,
+                            { { QByteArrayLiteral( "Retry-After" ),
+                                QByteArrayLiteral( "1" ) } } );
             continue; // write-only connection: no read wiring, no idle timer
         }
         auto *connection = new Connection();
         connection->socket = socket;
+        connection->peerAddress = peer;
         connection->idleTimer = new QTimer( socket );
         connection->idleTimer->setSingleShot( true );
         connect( connection->idleTimer, &QTimer::timeout, this, [this, connection] {
@@ -647,6 +822,10 @@ void McpHttpBridge::finishResponse( Connection *connection, int statusCode, cons
     head += "Content-Length: " + QByteArray::number( body.size() ) + "\r\n";
     head += keepAlive ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
     for ( const auto &header : extraHeaders )
+        head += header.first + ": " + header.second + "\r\n";
+    // CORS headers of the matched origin (network-posture WP-D) — empty
+    // unless an allow-list entry matched this request's Origin
+    for ( const auto &header : connection->corsHeaders )
         head += header.first + ": " + header.second + "\r\n";
     head += "\r\n";
     connection->socket->write( head + body );
@@ -729,20 +908,64 @@ void McpHttpBridge::processBuffer( Connection *connection )
                 headers.append( { line.left( colon ).trimmed(), line.mid( colon + 1 ).trimmed() } );
             }
 
-            // Spec MUST: DNS-rebinding protection.
+            // Spec MUST: DNS-rebinding protection. With a configured
+            // allow-list the match is the EXACT byte comparison of the
+            // serialized origin (network-posture WP-D, GOAL Autonomy
+            // default #2 — case-sensitive, no port folding, `null` never
+            // matches); without one the historical loopback shape applies
+            // verbatim.
             const QString origin = headerValue( headers, "Origin" );
             if ( !origin.isEmpty() )
             {
-                const QString portSuffix = QStringLiteral( ":%1" ).arg( port() );
-                const bool loopbackOrigin =
-                    origin == QStringLiteral( "http://127.0.0.1" ) + portSuffix ||
-                    origin == QStringLiteral( "http://localhost" ) + portSuffix;
-                if ( !loopbackOrigin )
+                bool originAllowed = false;
+                if ( !m_options.allowedOrigins.isEmpty() )
+                {
+                    for ( const QString &candidate : m_options.allowedOrigins )
+                    {
+                        if ( origin == candidate )
+                        {
+                            originAllowed = true;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    const QString portSuffix = QStringLiteral( ":%1" ).arg( port() );
+                    originAllowed =
+                        origin == QStringLiteral( "http://127.0.0.1" ) + portSuffix ||
+                        origin == QStringLiteral( "http://localhost" ) + portSuffix;
+                }
+                if ( !originAllowed )
                 {
                     finishResponse( connection, 403, "Forbidden", "application/json",
                                     jsonErrorBody( -32600, "origin not allowed" ), false );
                     return;
                 }
+                connection->corsHeaders.append(
+                    { QByteArrayLiteral( "Access-Control-Allow-Origin" ), origin.toLatin1() } );
+                connection->corsHeaders.append(
+                    { QByteArrayLiteral( "Vary" ), QByteArrayLiteral( "Origin" ) } );
+            }
+
+            // CORS preflight (network-posture WP-D): answered only when an
+            // allow-list is configured, only for origins that already
+            // passed the check above, and BEFORE authentication — a
+            // browser preflight carries no credentials by design. Without
+            // an allow-list this branch never fires (OPTIONS keeps its
+            // historical 405 shape).
+            if ( method == "OPTIONS" && !m_options.allowedOrigins.isEmpty() )
+            {
+                finishResponse( connection, 204, "No Content", "text/plain", QByteArray(), false,
+                                { { QByteArrayLiteral( "Access-Control-Allow-Methods" ),
+                                    QByteArrayLiteral( "POST, GET, DELETE" ) },
+                                  { QByteArrayLiteral( "Access-Control-Allow-Headers" ),
+                                    QByteArrayLiteral( "Authorization, Content-Type, Accept, "
+                                                       "Mcp-Session-Id, MCP-Protocol-Version, "
+                                                       "Last-Event-ID" ) },
+                                  { QByteArrayLiteral( "Access-Control-Max-Age" ),
+                                    QByteArrayLiteral( "600" ) } } );
+                return;
             }
 
             // ADR 0222: bearer authentication when a token source is
@@ -753,6 +976,11 @@ void McpHttpBridge::processBuffer( Connection *connection )
             // any token bytes (DECISIONS D-3).
             if ( m_auth.enabled() )
             {
+                // Rotation probe first (network-posture WP-B): a request
+                // arriving past the pacing window re-checks the file, so a
+                // freshly rotated token is accepted on the very request
+                // that notices the change.
+                maybeReloadTokensForPeer( connection->peerAddress );
                 int authorizationHeaders = 0;
                 for ( const auto &header : headers )
                 {
@@ -760,21 +988,31 @@ void McpHttpBridge::processBuffer( Connection *connection )
                         ++authorizationHeaders;
                 }
                 bool authorized = false;
+                mcphttp::McpHttpAuth::AuthResult authResult;
                 if ( authorizationHeaders == 1 )
                 {
                     std::string presented;
                     if ( mcphttp::McpHttpAuth::parseBearer(
                              headerValue( headers, "Authorization" ).toStdString(), &presented ) )
-                        authorized = m_auth.tokenMatches( presented );
+                    {
+                        authResult = m_auth.authenticate( presented, m_clock.elapsed() );
+                        authorized = authResult.ok;
+                    }
                 }
                 if ( !authorized )
                 {
-                    finishResponse( connection, 401, "Unauthorized", "application/json",
-                                    jsonErrorBody( -32000, "unauthorized" ), false,
-                                    { { QByteArrayLiteral( "WWW-Authenticate" ),
-                                        QByteArrayLiteral( "Bearer" ) } } );
+                    // Throttled, queued 401 (network-posture WP-C): the
+                    // first failure answers immediately, consecutive ones
+                    // ride the per-origin delay sequence.
+                    answerAuthFailure( connection, m_clock.elapsed() );
                     return;
                 }
+                m_throttle.authSucceeded( connection->peerAddress.toStdString() );
+                connection->pendingReadOnly = authResult.scope == mcphttp::Scope::ReadOnly;
+            }
+            else
+            {
+                connection->pendingReadOnly = false;
             }
 
             const QString protocolVersion = headerValue( headers, "MCP-Protocol-Version" );
@@ -824,6 +1062,7 @@ void McpHttpBridge::processBuffer( Connection *connection )
             connection->pendingSession = sessionHeader;
             connection->pendingHasSession = !sessionHeader.isEmpty();
             connection->pendingKeepAlive = keepAlive;
+
 
             // Session liveness: every authenticated request naming a live
             // session (POST/GET/DELETE alike) pushes its idle clock — the
@@ -932,7 +1171,11 @@ void McpHttpBridge::handleGetSse( Connection *connection )
     head += "HTTP/1.1 200 OK\r\n";
     head += "Content-Type: text/event-stream\r\n";
     head += "Cache-Control: no-store\r\n";
-    head += "Connection: close\r\n\r\n";
+    head += "Connection: close\r\n";
+    // CORS headers of the matched origin (network-posture WP-D)
+    for ( const auto &header : connection->corsHeaders )
+        head += header.first + ": " + header.second + "\r\n";
+    head += "\r\n";
     connection->socket->write( head );
     connection->isSse = true;
     connection->ownerSession = session->id;
@@ -993,6 +1236,35 @@ void McpHttpBridge::dispatchJson( Connection *connection, const QByteArray &body
     const QString method = object.value( QStringLiteral( "method" ) ).toString();
     const bool hasOutcome =
         object.contains( QStringLiteral( "result" ) ) || object.contains( QStringLiteral( "error" ) );
+
+    // Read-only scope gate (network-posture WP-A, DECISIONS D-5): runs
+    // before any session resolution so the refusal leaks nothing about
+    // session existence. Requests get a JSON-RPC error (HTTP 200, id
+    // echoed) and the session stays; notifications are dropped silently
+    // (202 — the spec forbids answering them; a dropped lifecycle/cancel
+    // notification changes no observable protocol state, mcp_server.cpp
+    // sets m_initialized from `initialize` itself).
+    if ( connection->pendingReadOnly )
+    {
+        const QString refusal = readOnlyRefusal( method, object );
+        if ( !refusal.isEmpty() )
+        {
+            const bool isNotification =
+                !object.contains( QStringLiteral( "id" ) ) && !hasOutcome;
+            emit transportRejected( QStringLiteral( "read-only token refused: %1" ).arg( refusal ) );
+            if ( isNotification )
+            {
+                finishResponse( connection, 202, "Accepted", "application/json", QByteArray(),
+                                keepAlive );
+                return;
+            }
+            finishResponse( connection, 200, "OK", "application/json",
+                            jsonErrorFrameWithId( object.value( QStringLiteral( "id" ) ),
+                                                  mcphttp::kReadOnlyToolErrorCode, refusal ),
+                            keepAlive );
+            return;
+        }
+    }
 
     // session rules: initialize may start a session; everything else needs one
     const bool isInitialize = method == QStringLiteral( "initialize" );
@@ -1056,6 +1328,25 @@ void McpHttpBridge::dispatchJson( Connection *connection, const QByteArray &body
                 return;
             }
         }
+        // Per-client capacity (network-posture WP-C): only when explicitly
+        // configured — the default (0) leaves the global capacity as the
+        // single ceiling, byte-identical to the #3017 posture.
+        if ( m_options.maxSessionsPerClient > 0 )
+        {
+            int clientSessions = 0;
+            for ( Session *live : m_sessions )
+            {
+                if ( live->peerAddress == connection->peerAddress )
+                    ++clientSessions;
+            }
+            if ( clientSessions >= m_options.maxSessionsPerClient )
+            {
+                finishResponse( connection, 503, "Service Unavailable", "application/json",
+                                jsonErrorBody( -32000, "session capacity reached for this origin" ),
+                                false );
+                return;
+            }
+        }
         const QString minted = mintSessionId();
         if ( minted.isEmpty() )
         {
@@ -1063,7 +1354,7 @@ void McpHttpBridge::dispatchJson( Connection *connection, const QByteArray &body
                             jsonErrorBody( -32000, "session id entropy unavailable" ), false );
             return;
         }
-        session = createSession( minted );
+        session = createSession( minted, connection->peerAddress );
     }
 
     // Locals only past this point: the dispatch below may run a nested

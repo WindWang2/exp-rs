@@ -19,6 +19,7 @@
 #include <QFontDatabase>
 #include <QIcon>
 #include <QSettings>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QDateTime>
 #include <QLocale>
@@ -121,6 +122,51 @@ static void messageHandler(QtMsgType type, const QMessageLogContext &context, co
     QgsMessageLog::logMessage(msg, tag, level);
 }
 
+// --mcp-http-allowed-origin value check (network-posture track): exact
+// `scheme://host[:port]` serialized-origin shape, printable ASCII, no
+// path/query/userinfo, no wildcard. Returns an empty string when the
+// origin is acceptable, otherwise the startup-refusal reason.
+static QString validateAllowedOrigin(const QString &origin)
+{
+    static const QRegularExpression asciiVisible(QStringLiteral("^[\\x21-\\x7E]+$"));
+    if (origin.isEmpty())
+        return QStringLiteral("--mcp-http-allowed-origin expects a non-empty origin");
+    if (!asciiVisible.match(origin).hasMatch())
+        return QStringLiteral("--mcp-http-allowed-origin refuses non-visible-ASCII bytes "
+                              "(origin withheld)");
+    const int schemeEnd = origin.indexOf(QStringLiteral("://"));
+    if (schemeEnd <= 0)
+        return QStringLiteral("--mcp-http-allowed-origin expects scheme://host[:port] "
+                              "(no scheme separator)");
+    const QString scheme = origin.left(schemeEnd).toLower();
+    if (scheme != QLatin1String("http") && scheme != QLatin1String("https"))
+        return QStringLiteral("--mcp-http-allowed-origin supports http/https schemes only");
+    const QString remainder = origin.mid(schemeEnd + 3);
+    if (remainder.isEmpty())
+        return QStringLiteral("--mcp-http-allowed-origin expects a non-empty host");
+    // no userinfo, no path, no query, no fragment, no wildcard
+    if (remainder.contains(QLatin1Char('@')) || remainder.contains(QLatin1Char('/'))
+        || remainder.contains(QLatin1Char('?')) || remainder.contains(QLatin1Char('#'))
+        || remainder.contains(QLatin1Char('*')))
+        return QStringLiteral("--mcp-http-allowed-origin accepts scheme://host[:port] only "
+                              "(no userinfo, path, query, fragment or wildcard)");
+    QString hostPort = remainder;
+    const int colon = hostPort.lastIndexOf(QLatin1Char(':'));
+    if (colon >= 0) {
+        bool ok = false;
+        const qint64 portValue = hostPort.mid(colon + 1).toLongLong(&ok);
+        if (!ok || portValue < 1 || portValue > 65535)
+            return QStringLiteral("--mcp-http-allowed-origin port must be 1..65535");
+        if (hostPort.left(colon).contains(QLatin1Char(':')))
+            return QStringLiteral("--mcp-http-allowed-origin: wrap an IPv6 host in brackets "
+                                  "(scheme://[host]:port)");
+        hostPort = hostPort.left(colon);
+    }
+    if (hostPort.isEmpty())
+        return QStringLiteral("--mcp-http-allowed-origin expects a non-empty host");
+    return QString();
+}
+
 int main(int argc, char *argv[])
 {
   // Unified trace (Verification 7.0): opt-in via SICNU_TRACE=1 / SICNU_TRACE_DIR;
@@ -175,6 +221,16 @@ int main(int argc, char *argv[])
     QString mcpHttpHost = QStringLiteral( "127.0.0.1" );
     QString mcpHttpTokenFile;
     int mcpHttpMaxSessions = mcphttp::kMaxSessionsDefault;
+    // --mcp-http-token-grace (network-posture track): rotation grace in
+    // seconds; the bridge option carries milliseconds.
+    long long mcpHttpTokenGraceSeconds = 300;
+    // --mcp-http-max-sessions-per-client (network-posture track): 0 =
+    // follow the global capacity (the GOAL default).
+    int mcpHttpMaxSessionsPerClient = 0;
+    // --mcp-http-allowed-origin (network-posture track): repeatable; the
+    // entry accepts the flag only for a NON-loopback bind with a token
+    // source (DECISIONS D-2).
+    QStringList mcpHttpAllowedOrigins;
     bool toolQueryMode = false;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--mcp") == 0) {
@@ -256,6 +312,69 @@ int main(int argc, char *argv[])
             }
             mcpHttpMaxSessions = static_cast<int>(parsedCount);
         }
+        else if (strcmp(argv[i], "--mcp-http-token-grace") == 0) {
+            // Token rotation grace (network-posture track): seconds an
+            // old token keeps authenticating after a token-FILE rotation
+            // removed it. Digits only; 0 = no grace; an absent value is a
+            // usage error like every other --mcp-http-* flag.
+            if (i + 1 >= argc) {
+                std::fputs("usage: sicnu_geo_rs --mcp-http-token-grace <seconds>\n", stderr);
+                return EXIT_FAILURE;
+            }
+            const QString graceText = QString::fromLatin1(argv[++i]);
+            bool digitsOnly = !graceText.isEmpty();
+            for (const QChar c : graceText)
+                digitsOnly = digitsOnly && c.isDigit();
+            bool graceOk = digitsOnly;
+            const unsigned long parsedGrace = digitsOnly ? graceText.toULong(&graceOk) : 0;
+            if (!graceOk || parsedGrace > 86400) {
+                std::fputs("sicnu_geo_rs: --mcp-http-token-grace expects a value in 0..86400 seconds\n",
+                           stderr);
+                return EXIT_FAILURE;
+            }
+            mcpHttpTokenGraceSeconds = static_cast<long long>(parsedGrace);
+        }
+        else if (strcmp(argv[i], "--mcp-http-max-sessions-per-client") == 0) {
+            // Per-client session ceiling (network-posture track): how many
+            // concurrent sessions ONE origin address may hold. Digits only.
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "usage: sicnu_geo_rs --mcp-http-max-sessions-per-client <1..%d>\n",
+                             mcphttp::kMaxSessionsCeiling);
+                return EXIT_FAILURE;
+            }
+            const QString perClientText = QString::fromLatin1(argv[++i]);
+            bool digitsOnly = !perClientText.isEmpty();
+            for (const QChar c : perClientText)
+                digitsOnly = digitsOnly && c.isDigit();
+            bool perClientOk = digitsOnly;
+            const unsigned long parsedPerClient = digitsOnly ? perClientText.toULong(&perClientOk) : 0;
+            if (!perClientOk || parsedPerClient < 1
+                || parsedPerClient > static_cast<unsigned long>( mcphttp::kMaxSessionsCeiling )) {
+                std::fprintf(stderr, "sicnu_geo_rs: --mcp-http-max-sessions-per-client expects a value in 1..%d\n",
+                             mcphttp::kMaxSessionsCeiling);
+                return EXIT_FAILURE;
+            }
+            mcpHttpMaxSessionsPerClient = static_cast<int>(parsedPerClient);
+        }
+        else if (strcmp(argv[i], "--mcp-http-allowed-origin") == 0) {
+            // Remote Origin allow-list entry (network-posture track):
+            // exact `scheme://host[:port]` matches, repeatable. Accepted
+            // only for a NON-loopback bind WITH a token source — checked
+            // after the whole argv parse (the host/token may follow this
+            // flag in any order); anything else is a startup refusal.
+            if (i + 1 >= argc) {
+                std::fputs("usage: sicnu_geo_rs --mcp-http-allowed-origin <scheme://host[:port]>\n",
+                           stderr);
+                return EXIT_FAILURE;
+            }
+            const QString origin = QString::fromLatin1(argv[++i]);
+            const QString originError = validateAllowedOrigin(origin);
+            if (!originError.isEmpty()) {
+                std::fprintf(stderr, "sicnu_geo_rs: %s\n", originError.toUtf8().constData());
+                return EXIT_FAILURE;
+            }
+            mcpHttpAllowedOrigins.append(origin);
+        }
         else if (strcmp(argv[i], "--export-tools") == 0
                  || strcmp(argv[i], "--export-openai-tools") == 0
                  || strcmp(argv[i], "--list-tools") == 0) {
@@ -281,6 +400,24 @@ int main(int argc, char *argv[])
             std::fputs("sicnu_geo_rs: give either --mcp-http-token-file or SICNU_MCP_HTTP_TOKEN, "
                        "not both\n", stderr);
             return EXIT_FAILURE;
+        }
+
+        // Remote Origin allow-list gate (network-posture track, DECISIONS
+        // D-2): the entry-level rule — `--mcp-http-allowed-origin` is
+        // accepted only for a NON-loopback bind WITH a token source. The
+        // wire-level CORS behavior is enforced in the bridge; this gate
+        // keeps the CLI contract tight (a loopback or tokenless start with
+        // an allow-list is a startup refusal naming the missing item).
+        if (!mcpHttpAllowedOrigins.isEmpty()) {
+            const bool loopbackHost = QHostAddress(mcpHttpHost).isLoopback();
+            const bool hasTokenSource = !mcpHttpTokenFile.isEmpty() || !mcpHttpToken.isEmpty();
+            if (loopbackHost || !hasTokenSource) {
+                std::fputs("sicnu_geo_rs: --mcp-http-allowed-origin requires a non-loopback "
+                           "--mcp-http-host and a token source (--mcp-http-token-file or "
+                           "SICNU_MCP_HTTP_TOKEN); the loopback posture keeps its fixed "
+                           "origin allow-list\n", stderr);
+                return EXIT_FAILURE;
+            }
         }
     }
 
@@ -537,6 +674,9 @@ int main(int argc, char *argv[])
             httpOptions.tokenSource = mcpHttpTokenFile;
             httpOptions.token = mcpHttpToken;
             httpOptions.maxSessions = mcpHttpMaxSessions;
+            httpOptions.tokenGraceMs = mcpHttpTokenGraceSeconds * 1000;
+            httpOptions.maxSessionsPerClient = mcpHttpMaxSessionsPerClient;
+            httpOptions.allowedOrigins = mcpHttpAllowedOrigins;
             bridge.setOptions( httpOptions );
             ProcessingJobAdapter::registerProcessingJobExecutor();
             // Same provider the stdio start() installs (mcp_server.cpp — the

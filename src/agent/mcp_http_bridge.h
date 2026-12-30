@@ -35,6 +35,7 @@
 #include <QObject>
 #include <QPair>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 
@@ -70,6 +71,22 @@ public:
         /// historical single session; past the capacity a new initialize
         /// answers 503 (DECISIONS D-7).
         int maxSessions = mcphttp::kMaxSessionsDefault;
+        /// Grace window for tokens rotated away by a token-FILE re-read
+        /// (network-posture WP-B; `--mcp-http-token-grace`, default
+        /// 300 s, 0 = none). In-memory token sources never rotate.
+        long long tokenGraceMs = 300LL * 1000;
+        /// Per-client session ceiling (network-posture WP-C;
+        /// `--mcp-http-max-sessions-per-client`). 0 = follow maxSessions
+        /// (the GOAL default: the per-client ceiling equals the global
+        /// capacity — no extra restriction); 1..kMaxSessionsCeiling caps
+        /// ONE origin's concurrent sessions at that value.
+        int maxSessionsPerClient = 0;
+        /// Remote Origin allow-list (network-posture WP-D;
+        /// `--mcp-http-allowed-origin`, repeatable, exact RFC 6454
+        /// serialized matches). Non-empty REQUIRES a token source
+        /// (listen() refuses otherwise); the loopback-shaped default
+        /// validation applies only while the list is empty.
+        QStringList allowedOrigins;
         /// Per-session idle ceiling for the multi-session reaper; runs
         /// only when maxSessions > 1 (DECISIONS D-4 — the default
         /// single-session posture never reaps).
@@ -169,10 +186,27 @@ private:
     /// session, minted at initialize, destroyed (primary: dormant) at end.
     void wireServer( HttpServer *server );
     Session *findSession( const QString &sessionId ) const;
-    Session *createSession( const QString &sessionId );
+    Session *createSession( const QString &sessionId, const QString &peerAddress );
     void endSession( Session *session );
     void endSession( const QString &sessionId );
     void reapIdleSessions();
+    /// Rotation probe (network-posture WP-B): at most one token-FILE
+    /// re-read per origin per second — a request arriving from @p peer
+    /// triggers the cheap fingerprint check and, when the file changed,
+    /// the full re-read with grace-window bookkeeping. The refusal note
+    /// never carries token bytes.
+    void maybeReloadTokensForPeer( const QString &peer );
+    /// 401 throttle (network-posture WP-C): answers the uniform 401 for a
+    /// failed authentication, delayed by the per-origin throttle sequence
+    /// (0, 100, 200, 400, 800, 1600, 2000, 2000… ms — DECISIONS D-4).
+    /// @p nowMs is the bridge's monotonic clock value; success clears the
+    /// origin's counter. The wait is a queued single-shot on the socket —
+    /// never a blocking sleep (a throttled attacker must not stall the
+    /// event loop for everyone else).
+    void answerAuthFailure( Connection *connection, long long nowMs );
+    /// The per-origin connection-slot count (network-posture WP-C): how
+    /// many live connections @p peer already holds.
+    int connectionCountForPeer( const QString &peer ) const;
     /// Detaches @p connection from whichever session's SSE slot it holds.
     void releaseSseChannel( Connection *connection );
     /// Requests whose bytes arrived while another request was dispatching
@@ -193,6 +227,19 @@ private:
     /// Loaded from Options::tokenSource / Options::token in listen(); empty
     /// = auth off. Only ever written by a SUCCESSFUL listen().
     mcphttp::McpHttpAuth m_auth;
+    /// The file path behind m_auth when the source is a FILE (network-
+    /// posture WP-B); empty for in-memory sources — the rotation probe
+    /// runs only while this is non-empty.
+    QString m_tokenFilePath;
+    /// Peer → last probe time (monotonic ms) for the per-origin re-read
+    /// pacing (DECISIONS D-6).
+    QHash<QString, qint64> m_lastTokenProbeMs;
+    /// Per-origin 401 throttle state (network-posture WP-C, DECISIONS D-4);
+    /// Qt-free core in mcp_http_auth, clock injected from m_clock.
+    mcphttp::McpHttpThrottle m_throttle;
+    /// Effective per-client session ceiling (network-posture WP-C): 0 in
+    /// the options means "follow maxSessions"; resolved once in listen().
+    int m_effectiveSessionsPerClient = 1;
     Options m_options;
     QHash<QString, Session *> m_sessions;
     QTimer *m_reaper = nullptr;

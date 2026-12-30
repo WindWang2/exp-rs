@@ -4644,6 +4644,43 @@ target_include_directories(test_mcp_http_sessions PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_mcp_http_sessions TEST_PREFIX "test_mcp_http_sessions::")
+# Network-posture track (GOAL 04): scopes / no-restart rotation / per-client
+# caps & 401 throttle / remote-origin allow-list contract of the bridge. Same
+# registration shape as test_mcp_http_sessions; loopback sockets only
+# (127.0.0.1 and the whole 127.0.0.0/8 range — never a reachable address).
+add_executable(test_mcp_http_network_posture
+  test_mcp_http_network_posture.cpp
+)
+set_target_properties(test_mcp_http_network_posture PROPERTIES AUTOMOC ON)
+target_link_libraries(test_mcp_http_network_posture PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Network
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  GDAL::GDAL
+  Sicnu::agent_ops
+  test_fixture_app_shell
+  test_fixture_dialog
+)
+if(TARGET sicnu_operators)
+  target_link_libraries(test_mcp_http_network_posture PRIVATE sicnu_operators)
+endif()
+target_link_libraries(test_mcp_http_network_posture PRIVATE jsoncpp)
+target_include_directories(test_mcp_http_network_posture PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_mcp_http_network_posture TEST_PREFIX "test_mcp_http_network_posture::")
 # Track 02 WP B — MCP prompts surface (recipe-catalog projection).
 add_executable(test_mcp_prompts agent/test_mcp_prompts.cpp)
 target_link_libraries(test_mcp_prompts PRIVATE
