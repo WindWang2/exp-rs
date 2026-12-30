@@ -5,7 +5,7 @@
 // track.
 //
 // Dispositions encoded here:
-//   UI3-02-F15  fixed — the live crash payload drops newest notification /
+//   UI3-02-F15  fixed — the live crash payload drops oldest notification /
 //                     task entries until the fragment fits the 32 KiB buffer
 //                     instead of clamping bytes mid-JSON; the fragment is
 //                     well-formed by construction and stays parseable.
@@ -93,10 +93,12 @@ TEST_CASE( "UI3-02-F15: crash live payload stays parseable when entries exceed t
     Json::Value parsed;
     REQUIRE( parsesWhenEmbedded( fragment, &parsed ) );
     REQUIRE( parsed["notifications"].isArray() );
-    // The newest entries were dropped, not the whole diagnostic value: the
-    // payload still carries what fit.
+    // The oldest entries were dropped, not the whole diagnostic value: the
+    // payload still carries the newest diagnostics that fit, in order.
     REQUIRE( parsed["notifications"].size() > 0 );
     REQUIRE( parsed["notifications"].size() < 40u );
+    REQUIRE( parsed["notifications"][0]["title"].asString() == "diagnostic 0" );
+    REQUIRE( parsed["tasks"].isArray() );
 
     // Roundtrip through the publisher keeps the same property.
     sicnu::app::session::CrashRecord::publishLivePayload( fragment );
@@ -153,37 +155,69 @@ TEST_CASE( "UI3-02-F06: clipboard transform failures are counted and reported, n
 {
     const std::string text = readSource( "src/app/qgsclipboard.cpp" );
     REQUIRE( text.find( "UI3-02-F06" ) != std::string::npos );
-    REQUIRE( text.find( "failedTransforms" ) != std::string::npos );
-    REQUIRE( text.find( "pushMessage" ) != std::string::npos );
+    // Failures are counted inside the transform loop and the first reason is kept.
+    const size_t loop = text.find( "catch ( QgsCsException &e )" );
+    REQUIRE( loop != std::string::npos );
+    REQUIRE( text.find( "++failedTransforms;", loop ) != std::string::npos );
+    REQUIRE( text.find( "firstFailure = e.what();", loop ) != std::string::npos );
     // The #2316 degrade-to-paste behaviour is retained (feature stays in the
     // list on transform failure).
     REQUIRE( text.find( "pasting untransformed geometry" ) != std::string::npos );
+    // One message-bar report, built only from existing catalog messages: the
+    // class's own title and the upstream coordinate-transform text carrying
+    // the first reason (a trailing count when more than one failed).
+    const size_t report = text.find( "if ( failedTransforms > 0 )" );
+    REQUIRE( report != std::string::npos );
+    const size_t push = text.find( "bar->pushMessage(", report );
+    REQUIRE( push != std::string::npos );
+    const std::string between = text.substr( report, push - report );
+    REQUIRE( between.find( "QCoreApplication::translate( \"QObject\", \"Transform error caught: %1\" ).arg( firstFailure )" )
+             != std::string::npos );
+    REQUIRE( between.find( "QStringLiteral( \" (%1)\" ).arg( failedTransforms )" ) != std::string::npos );
+    const size_t pushEnd = text.find( ");", push );
+    const std::string call = text.substr( push, pushEnd - push );
+    REQUIRE( call.find( "tr( \"Paste features\" ), detail, Qgis::MessageLevel::Warning" ) != std::string::npos );
 }
 
 TEST_CASE( "UI3-02-F12: a failed catalog embed into the autosave sidecar reaches the notification center",
            "[a2][UI3-02-F12]" )
 {
     const std::string text = readSource( "src/app/main_window.cpp" );
-    const size_t handler = text.find( "autosave: SICNU data catalog not embedded" );
-    REQUIRE( handler == std::string::npos );  // the qWarning-only form is gone
-    const size_t notify = text.find( "SICNU data catalog not embedded in the autosave copy" );
-    REQUIRE( notify != std::string::npos );
-    // Routed through the notification-channel helper, not only the log.
-    const size_t call = text.rfind( "notifyAutosaveIssue", notify );
+    // The sidecar writeProject handler routes the failure through the
+    // notification-channel helper (log + notification center), not only the
+    // log. The message reuses an existing catalog entry — the translation
+    // catalog is outside this track's write scope, and the freshness gate
+    // fails on any new untranslated message.
+    const size_t serializer = text.find( "serializer.write( doc, *m_projectContext )" );
+    REQUIRE( serializer != std::string::npos );
+    const size_t call = text.find( "notifyAutosaveIssue(", serializer );
     REQUIRE( call != std::string::npos );
-    REQUIRE( notify - call < 200 );
+    REQUIRE( call - serializer < 1200 );
+    const size_t reuse = text.find( "The project could not include the SICNU data catalog:", call );
+    REQUIRE( reuse != std::string::npos );
+    REQUIRE( reuse - call < 200 );
+    // The handler ends right after: no other notifyAutosaveIssue call sneaks
+    // in from a later function.
+    REQUIRE( text.find( "UI3-02-F12", serializer ) < call );
 }
 
 TEST_CASE( "UI3-02-F16: recovery failure paths check the staged-copy cleanup result",
            "[a2][UI3-02-F16]" )
 {
     const std::string text = readSource( "src/app/session/recovery_dialog.cpp" );
-    // Both failure branches guard the staged removal.
-    const size_t first = text.find( "recovery: staged copy could not be removed" );
-    REQUIRE( first != std::string::npos );
-    const size_t second = text.find( "recovery: staged copy could not be removed", first + 10 );
-    REQUIRE( second != std::string::npos );
     REQUIRE( text.find( "UI3-02-F16" ) != std::string::npos );
+    // Both failure branches (copy failed, publish threw) report an unremovable
+    // staged leftover — and only when a leftover actually exists: a failed
+    // copy that created no file must not raise a spurious warning (review F2).
+    const std::string guarded = "if ( QFileInfo::exists( staged ) && !QFile::remove( staged ) )";
+    const size_t first = text.find( guarded );
+    REQUIRE( first != std::string::npos );
+    const size_t second = text.find( guarded, first + 10 );
+    REQUIRE( second != std::string::npos );
+    REQUIRE( text.find( guarded, second + 10 ) == std::string::npos );
+    REQUIRE( text.find( "recovery: staged copy could not be removed" ) != std::string::npos );
+    // The unguarded form is gone.
+    REQUIRE( text.find( "if ( !QFile::remove( staged ) )" ) == std::string::npos );
 }
 
 TEST_CASE( "UI3-03-F02: ROI scan workers read the request epoch without dereferencing the widget",
@@ -208,11 +242,29 @@ TEST_CASE( "UI3-03-F03: enabling swipe re-applies the current source/reference l
     const std::string text = readSource( "src/app/workbench/georef_dual_window.cpp" );
     const size_t toggle = text.find( "void GeorefDualWindow::onToggleSwipeComparison" );
     REQUIRE( toggle != std::string::npos );
-    REQUIRE( text.find( "UI3-03-F03", toggle ) != std::string::npos );
-    // The setBaseLayer/setCompareLayer calls are no longer only inside the
-    // create-once branch: they follow on every enable.
-    const size_t regionEnd = text.find( "mReferenceCanvas->setMapTool(mSwipeTool);", toggle );
-    REQUIRE( regionEnd != std::string::npos );
+    const size_t fnEnd = text.find( "\n}", toggle );
+    REQUIRE( fnEnd != std::string::npos );
+    const std::string body = text.substr( toggle, fnEnd - toggle );
+    // Structure: the tool is created once; layer (re)binding lives in the
+    // every-enable branch, after the create-once branch, before setMapTool.
+    const size_t createOnce = body.find( "if (enabled && !mSwipeTool) {" );
+    const size_t enable = body.find( "if (enabled) {", createOnce );
+    const size_t setBase = body.find( "swipe->setBaseLayer(mSourceLayer);" );
+    const size_t setCompare = body.find( "swipe->setCompareLayer(mReferenceLayer);" );
+    const size_t setTool = body.find( "mReferenceCanvas->setMapTool(mSwipeTool);" );
+    REQUIRE( createOnce != std::string::npos );
+    REQUIRE( enable != std::string::npos );
+    REQUIRE( setBase != std::string::npos );
+    REQUIRE( setCompare != std::string::npos );
+    REQUIRE( setTool != std::string::npos );
+    REQUIRE( createOnce < enable );
+    REQUIRE( enable < setBase );
+    REQUIRE( setBase < setCompare );
+    REQUIRE( setCompare < setTool );
+    // The create-once branch itself binds no layer any more (that was the
+    // stale-QPointer bug: layers loaded later never reached the swipe).
+    REQUIRE( body.substr( createOnce, enable - createOnce ).find( "setBaseLayer" ) == std::string::npos );
+    REQUIRE( body.find( "UI3-03-F03" ) != std::string::npos );
 }
 
 TEST_CASE( "UI3-03-F05: cross-section sample count is bounded before the int narrowing",
@@ -232,4 +284,11 @@ TEST_CASE( "UI3-03-F06: ROI bbox pixel mapping clamps in the double domain befor
     REQUIRE( text.find( "UI3-03-F06" ) != std::string::npos );
     REQUIRE( text.find( "std::clamp(std::floor(pxMin), 0.0, static_cast<double>(rWidth))" ) != std::string::npos );
     REQUIRE( text.find( "static_cast<int>(std::floor(pxMin))" ) == std::string::npos );
+    // std::clamp passes NaN through: a non-finite box takes the "outside
+    // extent" branch instead of reaching the int casts (review F1).
+    const size_t finite = text.find( "const bool finiteBox = std::isfinite(pxMin) && std::isfinite(pxMax)" );
+    REQUIRE( finite != std::string::npos );
+    const size_t cast = text.find( "static_cast<int>(flooredMinX)", finite );
+    REQUIRE( cast != std::string::npos );
+    REQUIRE( text.find( "if (!finiteBox || xSize <= 0 || ySize <= 0) {", cast ) != std::string::npos );
 }

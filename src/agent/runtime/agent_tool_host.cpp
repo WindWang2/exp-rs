@@ -108,16 +108,22 @@ bool readDiscovery( const QString &id )
   return ids.contains( id );
 }
 
-// AG3-02-F06: the OCR deep audit names these surfaces as GUI-thread heavy IO
-// when the copilot session executes them inline. All of them are path-based
-// GDAL/OGR tools (no QgsProject / layer-tree access), so they can run on the
-// QtConcurrent worker like the python-approval snapshot path; light
-// discovery surfaces stay inline.
+// AG3-02-F06: the OCR deep audit names raster/vector inspection as
+// GUI-thread heavy IO when the copilot session executes them inline. Both are
+// path-based GDAL/OGR tools with no shared-state access, so they can run on
+// the QtConcurrent worker like the python-approval snapshot path. The other
+// two surfaces the audit names are deliberately NOT in this set:
+// spatial:geometric_registration never reaches this branch (it is dispatched
+// through the Task Center, off the GUI thread already), and asset:export
+// reads the main-thread DataManager / WorkspaceService from execute(), so
+// offloading it would violate their thread affinity. Light discovery surfaces
+// stay inline.
+const QString kHeavyWatcherName = QStringLiteral( "agent_tool_host_heavy_spatial" );
+
 bool heavySpatialTool( const QString &id )
 {
   static const QSet<QString> ids = {
-    QStringLiteral( "spatial:raster_inspect" ), QStringLiteral( "spatial:vector_inspect" ),
-    QStringLiteral( "spatial:geometric_registration" ), QStringLiteral( "asset:export" )
+    QStringLiteral( "spatial:raster_inspect" ), QStringLiteral( "spatial:vector_inspect" )
   };
   return ids.contains( id );
 }
@@ -920,19 +926,38 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
         // document is unchanged.
         if ( heavySpatialTool( id ) )
         {
-          auto *watcher = new QFutureWatcher<spatial_tools::SpatialToolResult>( keeper );
-          QObject::connect( watcher, &QFutureWatcher<spatial_tools::SpatialToolResult>::finished, keeper,
+          // pair.second marks a worker-side throw: Qt6 rethrows it at
+          // result(), outside the try/catch below — so the exception is
+          // converted here into the same native_dispatch_error the inline
+          // path produced.
+          using HeavyOutcome = std::pair<spatial_tools::SpatialToolResult, bool>;
+          auto *watcher = new QFutureWatcher<HeavyOutcome>( keeper );
+          watcher->setObjectName( kHeavyWatcherName );
+          QObject::connect( watcher, &QFutureWatcher<HeavyOutcome>::finished, keeper,
                             [ self, run, call, watcher ]() {
                               watcher->deleteLater();
                               if ( call->terminal || run->cancelling ) return;
-                              const auto outcome = watcher->result();
+                              auto [ outcome, threw ] = watcher->result();
+                              if ( threw )
+                              {
+                                self->complete( run, call, errorResult( QStringLiteral( "native_dispatch_error" ),
+                                                                        AgentToolHost::tr( "Native tool dispatch failed." ) ) );
+                                return;
+                              }
                               QJsonObject result = toQt( outcome.toJson() );
                               result.insert( QStringLiteral( "status" ), outcome.success ? QStringLiteral( "success" ) : QStringLiteral( "error" ) );
                               if ( !outcome.success ) result.insert( QStringLiteral( "errorMessage" ), QString::fromStdString( outcome.error ) );
                               self->complete( run, call, result );
                             } );
-          watcher->setFuture( QtConcurrent::run( [ spatialTool = *spatial, args ]() {
-            return spatialTool->execute( args );
+          watcher->setFuture( QtConcurrent::run( [ spatialTool = *spatial, args ]() -> HeavyOutcome {
+            try
+            {
+              return { spatialTool->execute( args ), false };
+            }
+            catch ( ... )
+            {
+              return { spatial_tools::SpatialToolResult(), true };
+            }
           } ) );
           return;
         }
@@ -1003,6 +1028,13 @@ AgentToolHost::~AgentToolHost()
   self->host.clear();
   if ( self->busy() ) self->detachedRetention = self;
   for ( const auto &run : self->runs ) self->cancel( run, QStringLiteral( "host_closed" ) );
+  // AG3-02-F06: a GDAL read still running on the QtConcurrent pool while
+  // static state tears down crashed libgdal at exit (the exit-139 failure the
+  // OutputPreviewWidget destructor documents). Drain the offloaded tool calls
+  // before the keeper goes away.
+  if ( self->keeper )
+    for ( QFutureWatcherBase *watcher : self->keeper->findChildren<QFutureWatcherBase *>( kHeavyWatcherName ) )
+      watcher->waitForFinished();
   if ( !self->busy() && self->keeper ) self->keeper->deleteLater();
 }
 

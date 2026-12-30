@@ -87,6 +87,20 @@ QString writeSampleGeoJson( const QTemporaryDir &dir )
 
 } // namespace
 
+namespace
+{
+
+std::string readSource( const char *relative )
+{
+    std::ifstream src( std::string( CMAKE_SOURCE_DIR ) + "/" + relative );
+    REQUIRE( src.is_open() );
+    std::stringstream ss;
+    ss << src.rdbuf();
+    return ss.str();
+}
+
+} // namespace
+
 TEST_CASE( "AG3-01-F05: tool_shortlist drops non-string and empty tag filters "
            "instead of blanket-matching every tool",
            "[a1][AG3-01-F05]" )
@@ -161,23 +175,36 @@ TEST_CASE( "AG3-02-F02: row-missing poll fallback arbitrates via the job snapsho
 {
     // The Clear-Completed race cannot be driven deterministically in-process
     // (it needs a terminal row pruned between two polls); the fixed behavior
-    // is pinned as a source contract: the fallback exists, is documented as
-    // the post-clear source of truth (#2312 AG-13-F01), maps job terminal
-    // states to execution outcomes, and still fails TASK_NOT_FOUND when the
-    // job record is gone.
-    std::ifstream src( std::string( CMAKE_SOURCE_DIR ) +
-                       "/src/agent_ops/task_center_executor.cpp" );
-    REQUIRE( src.is_open() );
-    std::stringstream ss;
-    ss << src.rdbuf();
-    const std::string text = ss.str();
-    REQUIRE( text.find( "AG-13-F01" ) != std::string::npos );
-    REQUIRE( text.find( "clearCompletedTasks()" ) != std::string::npos );
-    REQUIRE( text.find( "JobState::Succeeded" ) != std::string::npos );
-    REQUIRE( text.find( "ExecutionState::kCompleted" ) != std::string::npos );
-    REQUIRE( text.find( "JobState::Cancelled" ) != std::string::npos );
-    REQUIRE( text.find( "JobState::Failed" ) != std::string::npos );
-    REQUIRE( text.find( "TASK_NOT_FOUND" ) != std::string::npos );
+    // is pinned as an ordered source contract over the fallback region: the
+    // remembered job identity is looked up once the row is gone, each job
+    // terminal state maps to its execution outcome, and a missing job record
+    // still fails TASK_NOT_FOUND.
+    const std::string text = readSource( "src/agent_ops/task_center_executor.cpp" );
+    const size_t anchor = text.find( "AG-13-F01" );
+    REQUIRE( anchor != std::string::npos );
+    const size_t regionEnd = text.find( "TASK_NOT_FOUND", anchor );
+    REQUIRE( regionEnd != std::string::npos );
+    const std::string region = text.substr( anchor, regionEnd - anchor );
+    REQUIRE( region.size() < 4000 );  // the fallback, not the whole file
+    REQUIRE( region.find( "clearCompletedTasks()" ) != std::string::npos );
+    const size_t snapshot = region.find( "JobEngine::instance().snapshot( lastSeenJobId )" );
+    REQUIRE( snapshot != std::string::npos );
+    struct Mapping { const char *jobState; const char *outcome; };
+    const Mapping mappings[] = {
+        { "job->state == sicnu::jobs::JobState::Succeeded", "ExecutionState::kCompleted" },
+        { "job->state == sicnu::jobs::JobState::Cancelled", "ExecutionState::kCancelled" },
+        { "job->state == sicnu::jobs::JobState::Failed", "ExecutionState::kFailed" },
+    };
+    size_t cursor = snapshot;
+    for ( const Mapping &mapping : mappings )
+    {
+        const size_t state = region.find( mapping.jobState, cursor );
+        REQUIRE( state != std::string::npos );
+        const size_t outcome = region.find( mapping.outcome, state );
+        REQUIRE( outcome != std::string::npos );
+        REQUIRE( outcome - state < 500 );  // same branch
+        cursor = outcome;
+    }
 }
 
 TEST_CASE( "AG3-02-F03: sample_features answers typed INVALID_PARAMETER for "
@@ -356,54 +383,65 @@ TEST_CASE( "AG3-02-F10: approval tokens minted with identical arguments carry di
              == approval_check::kOk );
 }
 
-TEST_CASE( "AG3-02-F06: heavy spatial discovery surfaces execute off the GUI thread (source contract)",
+TEST_CASE( "AG3-02-F06: heavy spatial inspection runs off the GUI thread with inline-path parity (source contract)",
            "[a1][AG3-02-F06]" )
 {
     // The copilot call lifecycle is GUI-thread (keeper objects, tr(),
     // TaskCenter authority). The OCR deep audit names raster/vector
-    // inspection, geometric registration and asset export as GUI-thread
-    // heavy IO. The fix routes exactly those path-based tools through the
-    // QtConcurrent worker (the same idiom as the python-approval snapshot
-    // path); the race itself cannot be driven deterministically in-process,
-    // so the routing is pinned as a source contract.
-    std::ifstream src( std::string( CMAKE_SOURCE_DIR ) +
-                       "/src/agent/runtime/agent_tool_host.cpp" );
-    REQUIRE( src.is_open() );
-    std::stringstream ss;
-    ss << src.rdbuf();
-    const std::string text = ss.str();
+    // inspection as GUI-thread heavy IO. The fix routes exactly those two
+    // path-based tools through the QtConcurrent worker (the same idiom as
+    // the python-approval snapshot path). The race itself cannot be driven
+    // deterministically in-process, so the routing is pinned as a source
+    // contract — including the two parity guards the inline path gave for
+    // free (exception -> native_dispatch_error; drain before teardown).
+    const std::string text = readSource( "src/agent/runtime/agent_tool_host.cpp" );
     REQUIRE( text.find( "AG3-02-F06" ) != std::string::npos );
-    REQUIRE( text.find( "heavySpatialTool" ) != std::string::npos );
-    for ( const char *id : { "spatial:raster_inspect", "spatial:vector_inspect",
-                             "spatial:geometric_registration", "asset:export" } )
-    {
-        INFO( "heavy set must contain " << id );
-        REQUIRE( text.find( id ) != std::string::npos );
-    }
-    // The dispatch site uses QtConcurrent::run for the heavy branch (there
-    // are at least three QtConcurrent sites now: python approval capture,
-    // approval recheck, heavy spatial tools).
-    size_t qtConcurrentSites = 0;
-    for ( size_t pos = text.find( "QtConcurrent::run(" ); pos != std::string::npos;
-          pos = text.find( "QtConcurrent::run(", pos + 1 ) )
-        ++qtConcurrentSites;
-    REQUIRE( qtConcurrentSites >= 3 );
+
+    // Heavy set: exactly the two path-based inspection tools.
+    const size_t fnStart = text.find( "bool heavySpatialTool( const QString &id )" );
+    REQUIRE( fnStart != std::string::npos );
+    const size_t fnEnd = text.find( "return ids.contains( id );", fnStart );
+    REQUIRE( fnEnd != std::string::npos );
+    const std::string body = text.substr( fnStart, fnEnd - fnStart );
+    REQUIRE( body.find( "spatial:raster_inspect" ) != std::string::npos );
+    REQUIRE( body.find( "spatial:vector_inspect" ) != std::string::npos );
+    // asset:export reads the main-thread DataManager from execute(); it must
+    // stay inline. geometric_registration is dispatched through the Task
+    // Center and never reaches this branch.
+    REQUIRE( body.find( "asset:export" ) == std::string::npos );
+    REQUIRE( body.find( "geometric_registration" ) == std::string::npos );
+
+    // The heavy branch dispatches through QtConcurrent and converts a
+    // worker-side throw into the inline path's native_dispatch_error instead
+    // of letting Qt6 rethrow it at result() in the finished handler.
+    const size_t branch = text.find( "if ( heavySpatialTool( id ) )" );
+    REQUIRE( branch != std::string::npos );
+    const size_t branchEnd = text.find( "const auto outcome = ( *spatial )->execute( args );", branch );
+    REQUIRE( branchEnd != std::string::npos );
+    const std::string dispatch = text.substr( branch, branchEnd - branch );
+    REQUIRE( dispatch.find( "QtConcurrent::run(" ) != std::string::npos );
+    REQUIRE( dispatch.find( "catch ( ... )" ) != std::string::npos );
+    REQUIRE( dispatch.find( "native_dispatch_error" ) != std::string::npos );
+    // Only value captures cross the thread boundary: the tool handle and the
+    // argument document (no self/run/call/keeper in the worker).
+    const size_t runStart = dispatch.find( "QtConcurrent::run(" );
+    const size_t runEnd = dispatch.find( "try", runStart );
+    const std::string capture = dispatch.substr( runStart, runEnd - runStart );
+    REQUIRE( capture.find( "spatialTool = *spatial" ) != std::string::npos );
+    REQUIRE( capture.find( "args" ) != std::string::npos );
+    REQUIRE( capture.find( "self" ) == std::string::npos );
+    REQUIRE( capture.find( "call" ) == std::string::npos );
+
+    // Teardown drains the offloaded calls (libgdal exit-139 parity with
+    // OutputPreviewWidget).
+    const size_t dtor = text.find( "AgentToolHost::~AgentToolHost()" );
+    REQUIRE( dtor != std::string::npos );
+    const size_t dtorEnd = text.find( "deleteLater();", dtor );
+    REQUIRE( dtorEnd != std::string::npos );
+    const std::string dtorBody = text.substr( dtor, dtorEnd - dtor );
+    REQUIRE( dtorBody.find( "waitForFinished()" ) != std::string::npos );
+    REQUIRE( dtorBody.find( "kHeavyWatcherName" ) != std::string::npos );
 }
-
-namespace
-{
-
-/// Reads a production source and returns its text (source-contract lane).
-std::string readSource( const char *relative )
-{
-    std::ifstream src( std::string( CMAKE_SOURCE_DIR ) + "/" + relative );
-    REQUIRE( src.is_open() );
-    std::stringstream ss;
-    ss << src.rdbuf();
-    return ss.str();
-}
-
-} // namespace
 
 TEST_CASE( "AG3-02-F07: download history load is byte- and entry-capped with fail-closed schema",
            "[a1][AG3-02-F07]" )
@@ -427,6 +465,13 @@ TEST_CASE( "AG3-02-F09: preview contrast stretch ignores non-finite samples inst
            "[a1][AG3-02-F09]" )
 {
     const std::string text = readSource( "src/agent/widgets/output_preview_widget.cpp" );
+    const size_t seed = text.find( "float minValue = std::numeric_limits<float>::infinity();" );
+    REQUIRE( seed != std::string::npos );
+    // Bounded to the stretch loop that follows the seed: non-finite samples
+    // are skipped, finite ones widen the range.
+    const std::string loop = text.substr( seed, 600 );
+    REQUIRE( loop.find( "if ( !std::isfinite( value ) )" ) != std::string::npos );
+    REQUIRE( loop.find( "continue;" ) != std::string::npos );
+    REQUIRE( loop.find( "minValue = std::min( minValue, value );" ) != std::string::npos );
     REQUIRE( text.find( "poisons the stretch" ) != std::string::npos );
-    REQUIRE( text.find( "std::numeric_limits<float>::infinity()" ) != std::string::npos );
 }

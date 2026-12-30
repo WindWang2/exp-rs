@@ -207,7 +207,7 @@ void RecoveryDialog::onRecover()
       // UI3-02-F16: a leftover staged file on a read-only/locked path must
       // be reported, not silently leaked (the recovery target itself stays
       // untouched either way).
-      if ( !QFile::remove( staged ) )
+      if ( QFileInfo::exists( staged ) && !QFile::remove( staged ) )
         qWarning( "recovery: staged copy could not be removed: %s",
                   qUtf8Printable( staged ) );
       QMessageBox::warning( this, tr( "Session recovery" ),
@@ -223,7 +223,7 @@ void RecoveryDialog::onRecover()
     {
       // UI3-02-F16: same as above — report an unremovable staged leftover
       // instead of leaking it silently.
-      if ( !QFile::remove( staged ) )
+      if ( QFileInfo::exists( staged ) && !QFile::remove( staged ) )
         qWarning( "recovery: staged copy could not be removed: %s",
                   qUtf8Printable( staged ) );
       QMessageBox::warning( this, tr( "Session recovery" ),

@@ -319,9 +319,10 @@ std::string CrashRecord::buildLivePayload( const std::vector<CrashRecordEntry> &
   // snapshot written by the handler fails to parse and the recent
   // notification / task diagnostics this payload exists to carry are lost.
   // Entries are individually unbounded (title/detail strings), so drop
-  // newest entries until the fragment fits; with every entry dropped the
-  // fragment is structurally minimal and always fits, so the loop
-  // terminates with well-formed JSON by construction.
+  // entries from the tail (the arrays are newest-first, so the oldest go
+  // first) until the fragment fits; with every entry dropped the fragment
+  // is structurally minimal and always fits, so the loop terminates with
+  // well-formed JSON by construction.
   const auto render = [&]( size_t noteKeep, size_t taskKeep ) {
     Json::Value notesDoc( Json::arrayValue );
     for ( size_t i = 0; i < noteKeep; ++i )

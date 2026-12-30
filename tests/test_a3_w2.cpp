@@ -21,9 +21,10 @@
 //                     instead of deleting its tbl_srs rows; source contract.
 //   VD-04-F01  already-fixed — reset()/operator= self-assignment keeps the
 //                     managed object; behavioral.
-//   VD-04-F02  already-fixed — qgsDoubleToString falls back to fixed-point
-//                     formatting outside the long long domain (INT_MIN
-//                     precision); behavioral.
+//   VD-04-F02  fixed — the previous batch only guarded the long-long cast
+//                     domain; -INT_MIN and pow(10, huge) = inf still yielded
+//                     "nan". This track negates in the double domain and
+//                     caps the exponent; behavioral.
 //   VD-05-F03  already-fixed — every HTML frame edit path loads exactly once
 //                     (setter-internal or stub-side, never both); the
 //                     double-fetch claim matches an older stub revision
@@ -110,24 +111,59 @@ TEST_CASE( "VD-01-F02: reorderPolygon rejects a fully collinear quad instead of 
 TEST_CASE( "VD-02-F01: a Python plugin named like a loaded native plugin fails, not overwrites",
            "[a3][VD-02-F01]" )
 {
+    // Ordered structure inside loadPythonPlugin: a name already present in
+    // the registry is reported and rejected before any PluginInfo is built.
     const std::string text = readSource( "src/core/plugin_host.cpp" );
-    REQUIRE( text.find( "reportPluginFailure" ) != std::string::npos );
-    // The name-collision path returns before touching the plugin registry.
-    const size_t collision = text.find( "same name" );
-    INFO( "collision-comment marker present: " << ( collision != std::string::npos ) );
-    REQUIRE( text.find( "loadPythonPlugin" ) != std::string::npos );
+    const size_t fn = text.find( "bool PluginHost::loadPythonPlugin" );
+    REQUIRE( fn != std::string::npos );
+    const size_t collision = text.find( "if ( m_plugins.contains( adapter->name() ) )", fn );
+    REQUIRE( collision != std::string::npos );
+    const size_t report = text.find( "reportPluginFailure(", collision );
+    REQUIRE( report != std::string::npos );
+    const size_t ret = text.find( "return false;", report );
+    REQUIRE( ret != std::string::npos );
+    REQUIRE( ret - collision < 600 );
+    // Nothing is inserted into the registry on that path.
+    REQUIRE( text.substr( collision, ret - collision ).find( "m_plugins.insert" ) == std::string::npos );
+    REQUIRE( text.find( "already registered", report ) != std::string::npos );
 }
 
 TEST_CASE( "VD-02-F02: PJ_TYPE_DERIVED_PROJECTED_CRS use is guarded by the PROJ 9.2 check",
            "[a3][VD-02-F02]" )
 {
+    // Every use sits in the then-branch of the PROJ >= 9.2 conditional: walk
+    // up from the use line; the innermost open conditional must be that #if
+    // (an #else/#elif would place the use in the < 9.2 branch, a bare #endif
+    // means no guard is open).
     const std::string text =
         readSource( "src/core/proj/qgscoordinatereferencesystem.cpp" );
-    const size_t enumUse = text.find( "PJ_TYPE_DERIVED_PROJECTED_CRS" );
-    REQUIRE( enumUse != std::string::npos );
-    // A version condition precedes the use within the same translation unit.
-    const size_t versionGuard = text.rfind( "PROJ_VERSION_MAJOR", enumUse );
-    REQUIRE( versionGuard != std::string::npos );
+    std::vector<std::string> lines;
+    size_t pos = 0;
+    while ( pos <= text.size() && pos < text.size() )
+    {
+        const size_t nl = text.find( '\n', pos );
+        lines.push_back( text.substr( pos, ( nl == std::string::npos ? text.size() : nl ) - pos ) );
+        if ( nl == std::string::npos ) break;
+        pos = nl + 1;
+    }
+    const std::string guard = "#if PROJ_VERSION_MAJOR > 9 || ( PROJ_VERSION_MAJOR == 9 && PROJ_VERSION_MINOR >= 2 )";
+    size_t uses = 0;
+    for ( size_t i = 0; i < lines.size(); ++i )
+    {
+        if ( lines[ i ].find( "PJ_TYPE_DERIVED_PROJECTED_CRS" ) == std::string::npos ) continue;
+        ++uses;
+        bool guarded = false;
+        for ( size_t j = i; j-- > 0; )
+        {
+            const std::string trimmed = lines[ j ].substr( lines[ j ].find_first_not_of( " \t" ) );
+            if ( trimmed.rfind( "#endif", 0 ) == 0 ) continue;       // a nested block closed above: not ours
+            if ( trimmed.rfind( "#if", 0 ) == 0 ) { guarded = trimmed.find( guard ) != std::string::npos; break; }
+            break;                                                    // #else / #elif / anything else
+        }
+        INFO( "unguarded use at line " << i + 1 );
+        REQUIRE( guarded );
+    }
+    REQUIRE( uses == 3 );
 }
 
 TEST_CASE( "VD-02-F03: a failed PROJ code query skips the authority instead of deleting its rows",
@@ -171,9 +207,8 @@ TEST_CASE( "VD-04-F02: qgsDoubleToString survives an INT_MIN precision without n
     bool ok = false;
     const double parsed = extreme.toDouble( &ok );
     REQUIRE( ok );
-    // The value was rounded to the nearest multiple of 10^-INT_MIN ≈ 10^x
-    // magnitudes — i.e. the integer 2 (1.5 rounds away from the fractional
-    // part at that scale).
+    // The exponent is capped at 300: 1.5 rounded onto a 10^300 grid is 0 —
+    // a finite, parseable result, never "nan".
     // 1.5 rounded onto a 10^300 grid is 0 — a finite, parseable result,
     // never "nan".
     REQUIRE( parsed == 0.0 );
@@ -236,10 +271,22 @@ TEST_CASE( "VD-05-F04: source-mode radio slots sync the editor/url enabled state
 TEST_CASE( "VD-07-F01: Save Multiple Styles collision check covers styleIndex 0",
            "[a3][VD-07-F01]" )
 {
+    // Ordered structure: between the "first style is not exempt" comment and
+    // the exists-loop, the only condition is "more than one style selected" —
+    // no position/index test exempts the first style.
     const std::string text = readSource( "src/gui/vector/qgsvectorlayerproperties.cpp" );
-    REQUIRE( text.find( "first style is not exempt" ) != std::string::npos );
-    // The exists-based collision loop runs for every selected style.
-    REQUIRE( text.find( "while" ) != std::string::npos );
+    const size_t comment = text.find( "the first style is not exempt" );
+    REQUIRE( comment != std::string::npos );
+    const size_t loop = text.find( "while ( QFile::exists( safePath ) )", comment );
+    REQUIRE( loop != std::string::npos );
+    REQUIRE( loop - comment < 500 );
+    const std::string between = text.substr( comment, loop - comment );
+    REQUIRE( between.find( "if ( stylesSelected.count() > 1 )" ) != std::string::npos );
+    for ( const char *exempt : { "styleIndex", "index() == 0", "== 0", "i > 0" } )
+    {
+        INFO( "position-based exemption must be gone: " << exempt );
+        REQUIRE( between.find( exempt ) == std::string::npos );
+    }
 }
 
 TEST_CASE( "VD-09-F04: a null fill symbol skips shape background drawing",

@@ -516,6 +516,7 @@ QgsFeatureList QgsClipboard::transformedCopyOf( const QgsCoordinateReferenceSyst
     // is a silent spatial misplacement. The #2316 idiom (keep pasting the
     // rest instead of aborting) stays, but the failures must not be silent.
     int failedTransforms = 0;
+    QString firstFailure;
     for ( QgsFeatureList::iterator iter = featureList.begin(); iter != featureList.end(); ++iter )
     {
       QgsGeometry g = iter->geometry();
@@ -529,18 +530,25 @@ QgsFeatureList QgsClipboard::transformedCopyOf( const QgsCoordinateReferenceSyst
         g.transform( ct );
         iter->setGeometry( g );
       }
-      catch ( QgsCsException & )
+      catch ( QgsCsException &e )
       {
         ++failedTransforms;
+        if ( firstFailure.isEmpty() )
+          firstFailure = e.what();
         QgsDebugMsgLevel( u"clipboard feature transform failed; pasting untransformed geometry"_s, 2 );
       }
     }
     if ( failedTransforms > 0 )
     {
+      // Existing catalog messages only (the title is this class's own, the
+      // text is the coordinate-transform message upstream ships; %1 carries
+      // the first failure's reason, a trailing count names the rest).
+      QString detail =
+        QCoreApplication::translate( "QObject", "Transform error caught: %1" ).arg( firstFailure );
+      if ( failedTransforms > 1 )
+        detail += QStringLiteral( " (%1)" ).arg( failedTransforms );
       if ( QgsMessageBar *bar = QgisApp::instance()->messageBar() )
-        bar->pushMessage( tr( "Clipboard transform failed" ),
-                          tr( "%n feature(s) kept their source-CRS coordinates and may be misplaced.", nullptr, failedTransforms ),
-                          Qgis::MessageLevel::Warning );
+        bar->pushMessage( tr( "Paste features" ), detail, Qgis::MessageLevel::Warning );
     }
   }
 

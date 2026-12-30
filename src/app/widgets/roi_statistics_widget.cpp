@@ -314,16 +314,20 @@ void RoiStatisticsWidget::computeStatistics()
         // UI3-03-F06: floor/ceil of a bbox far outside the raster can exceed
         // the int range; the double->int cast would be UB before std::clamp
         // ever saw the value. Clamp in the double domain first, then narrow.
-        const double flooredMinX = std::clamp(std::floor(pxMin), 0.0, static_cast<double>(rWidth));
-        const double flooredMinY = std::clamp(std::floor(pyMin), 0.0, static_cast<double>(rHeight));
-        const double ceiledMaxX = std::clamp(std::ceil(pxMax), 0.0, static_cast<double>(rWidth));
-        const double ceiledMaxY = std::clamp(std::ceil(pyMax), 0.0, static_cast<double>(rHeight));
+        const bool finiteBox = std::isfinite(pxMin) && std::isfinite(pxMax)
+                               && std::isfinite(pyMin) && std::isfinite(pyMax);
+        const double flooredMinX = finiteBox ? std::clamp(std::floor(pxMin), 0.0, static_cast<double>(rWidth)) : 0.0;
+        const double flooredMinY = finiteBox ? std::clamp(std::floor(pyMin), 0.0, static_cast<double>(rHeight)) : 0.0;
+        const double ceiledMaxX = finiteBox ? std::clamp(std::ceil(pxMax), 0.0, static_cast<double>(rWidth)) : 0.0;
+        const double ceiledMaxY = finiteBox ? std::clamp(std::ceil(pyMax), 0.0, static_cast<double>(rHeight)) : 0.0;
         const int xOff = static_cast<int>(flooredMinX);
         const int yOff = static_cast<int>(flooredMinY);
         const int xSize = std::clamp(static_cast<int>(ceiledMaxX) - xOff, 0, rWidth - xOff);
         const int ySize = std::clamp(static_cast<int>(ceiledMaxY) - yOff, 0, rHeight - yOff);
 
-        if (xSize <= 0 || ySize <= 0) {
+        // std::clamp passes NaN through unchanged, so a corrupt geotransform
+        // (NaN inverse coefficients) would still reach the int casts above.
+        if (!finiteBox || xSize <= 0 || ySize <= 0) {
             GDALClose(ds);
             QMetaObject::invokeMethod(qApp, [self, reqId, error = tr("ROI outside raster extent.")]() {
                 if (!self || *self->m_requestEpoch != reqId)
