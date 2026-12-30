@@ -40,26 +40,22 @@ $ gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName
 
 **开放 PR 数 = 0**。表为空，无文件级避让义务。（GOAL 预期的 #3019 已合入；Phase 0 第 3 步的"≥50% 覆盖即停止"条款无对象。）
 
-## 2. 九条的定向基线（构建完成后回填运行数字；此处先记注册名定位与静态归因）
+## 2. 九条的定向基线（注册名定位与静态归因；运行数字见 §7）
 
 构建树：worktree 内 `.build/linux-dev`（`cmake --preset linux-dev` exit 0；`cmake --build --preset linux-dev` 后台运行中）。
 
 | # | 片段 | 测试文件（origin/master 定位） | 注册形态 | Phase 0 静态归因 |
 | --- | --- | --- | --- | --- |
-| 1 | `wave5 #2725: data doctor` | `tests/test_app_wave5_review2739_pins.cpp:87` | Catch2 发现（`test_app_wave5_review2739_pins::` 前缀） | needle `QFile out( filePath );` 已被 `3cd71d0665`（PR #3013）改为 `QSaveFile out( filePath );`（现 `src/app/dialogs/data_doctor_dialog.cpp:403`） |
+| 1 | `wave5 #2725: data doctor` | `tests/test_app_wave5_review2739_pins.cpp:87` | Catch2 发现（`test_app_wave5_review2739_pins::` 前缀） | needle `QFile out( filePath );` 已被 `13300e82aa`（PR #3011，UI3-01-F05/F06/F07）改为 `QSaveFile out( filePath );`（现 `src/app/dialogs/data_doctor_dialog.cpp:403`）。**更正（审查 1-1）**：Phase 0 初记为 `3cd71d0665`（#3013），`git log -S'QSaveFile out( filePath );' origin/master -- src/app/dialogs/data_doctor_dialog.cpp` 只命中 `13300e82aa`；`3cd71d0665` 及其父提交均无该行 |
 | 2 | `Dynamic estimates reflect actual working` | `tests/test_preflight.cpp:234` | `test_preflight::` 前缀 | QUAC 分支断言 `basis=="dynamic"`，而 `6cfb85b94f`（PR #3007，EN-10-F16）把 QUAC 估计改为 256-tile 流式工作集且无 `basis` 字段；DOS 512 KiB 断言同因失效 |
-| 3a | `re-export never overwrites foreign` | `tests/test_download_center_restore.cpp:343` | `test_download_center_restore::` 前缀 | `3cd71d0665` 改动 `reexportForRow`/`exportDirectoryIsFullyOurs`（QDir::Hidden、removeRecursively 结果措辞）；待运行复现确认失败断言 |
-| 3b | `cleanup removes only product-marked` | `tests/test_download_center_restore.cpp:415` | 同上 | `3cd71d0665` 的 P2(2-4) 清理新鲜窗口（10 分钟 mtime）+ QDir::Hidden 枚举；测试侧已有 `ageDir`（24h）——待运行复现确认 |
+| 3a | `re-export never overwrites foreign` | `tests/test_download_center_restore.cpp:343` | `test_download_center_restore::` 前缀 | 静态初判归给 `3cd71d0665`，**被运行时证据推翻**：真实根因是 `260ca76b40`（#3013 WP C）的 `QFileInfo::dir()` 父目录语义错用，见 §3.5 与 DECISIONS D-9 |
+| 3b | `cleanup removes only product-marked` | `tests/test_download_center_restore.cpp:415` | 同上 | 同 3a：同一根因（`exportDirectoryIsFullyOurs` 把 manifest 判为外来文件，带 manifest 的 staging 目录被拒删） |
 | 4 | `^D8 drift: derived sidecar` | `tests/test_capability_knowledge.cpp:190` | `test_capability_knowledge::` 前缀 | 派生 capability 块与 committed sidecar 漂移；INFO 提示再生成命令 `capability_knowledge_tool gen-meta` |
 | 5 | `^Exit path: GUI and MCP tails` | `tests/test_exit_path_contracts_r4.cpp:54` | `test_exit_path_contracts_r4::` 前缀 | needle `sicnu::jobs::JobEngine::instance().shutdown();` 计数 0：`0cac8a4abe`+`08c346f23c`（PR #3011，X-UI-07-F03）把两个 exit tail 的 JobEngine shutdown 改为 `if ( ...shutdown() > 0 )` fail-closed 形态 |
 | 6 | `^perf observatory verify: O6` | `tests/test_buildci_swarm_w2b_18.cpp:26` | `test_buildci_swarm_w2b_18::` 前缀 | needle `report.add(not added and ok_c,` 失配：`bfcdd5cb2a`（PR #3012，EN-31-F09）把 O6 判定改为 `not added and not mutated and ok_c`（内容摘要 + in-place 变异） |
 | 7 | `W4-42 geometric transforms` | `tests/test_processing_swarm_w4_42.cpp:61` | `test_processing_swarm_w4_42::` 前缀 | needle `{ "centered source second moments", "lambdaMax / lambdaMin" }` 失配：`1bc4588754`（PR #3005，EN-01-F02）把相似变换条件数从源二阶矩特征比改为中性 1 |
 | 8 | `^test_i18n_string_audit$` | `tests/CMakeLists.txt:20322`（直接 `add_test`） | 直接注册名有效 | `nonui_zh[src/processing/algorithms/band_tools.cpp]=23 > file cap 20`；`73b8b3657d`（PR #3005）新增 3 条中文字面量（:256/:271/:284） |
 | 9 | `_ocr_p1_2818` | `tests/test_obia_main_window.cpp:576` | `test_obia_main_window::` 前缀 | 偶发；#3019 记录隔离 3/3、整二进制 11/11、基线通过。运行取证见 §4 |
-
-### 运行数字（构建完成后回填）
-
-（待回填：每条的 `ctest -N -R` 匹配数与 `-R -j1` 结果原文）
 
 ## 3. 源码钉住四条的裁决材料
 
@@ -89,9 +85,9 @@ $ gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName
   // torn report where a complete previous one existed.
   ```
   其余 needle（`Failed to write the report.`、两个 `!exportReport( file, QStringLiteral( "…" ) )`、`std::ofstream` 的 CHECK_FALSE）在当前源码中仍然成立。
-- **改动提交**：`3cd71d0665`（2026-12-28，PR **#3013** outputs-phase5 审查修复）——`git show --stat`：`src/app/dialogs/data_doctor_dialog.cpp | 83 +++++++-----`（同提交含 download_center_widget.cpp 与 test_download_center_restore.cpp）。提交正文（新契约声明）："data_doctor_dialog 补 workspace_service.h……"；QSaveFile 契约在 X-EN-04 注释中自明（原子 staged-write + commit-rename，替换"写一半撕毁旧报告"的风险）。
-- **裁决（初判，R1 复核）**：`fixed-test`——改动有意（原子写交付契约），needle 更新为 `QSaveFile out( filePath );` 并可加 `cancelWriting`/`commit` 断言收紧 oracle；测试名中的 "QFile" 同步改 "QSaveFile"（注册片段 `wave5 #2725: data doctor` 不变）。
-- **测试文件最后改动**：`git log -1 --format='%h %ad %s' --date=short -- tests/test_app_wave5_review2739_pins.cpp`（R1 回填）
+- **改动提交**：`13300e82aa`（2026-12-27，"fix(dialogs): UI3-01-F05,F06,F07 — QSaveFile staged commit for report/metrics/batch exports"，PR **#3011** `zcode/swarm-fix-app-202612-w1`）——`git show --stat`：`data_doctor_dialog.cpp`、`runtime_observability_dialog.cpp`、`stac_browser_dialog.cpp` 三文件 +40/−10；对本文件的 hunk 恰为 `QFile out( filePath );` → `QSaveFile out( filePath );` + 两处 `cancelWriting()` + `return out.commit();`。QSaveFile 契约在 X-EN-04 注释中自明（原子 staged-write + commit-rename，替换"写一半撕毁旧报告"的风险）。**更正（审查 1-1）**：本条初记为 `3cd71d0665`（#3013 outputs-phase5 审查修复，该提交同样触及本文件但不含此改动，沿用自 GOAL/#3019 的归因）；以 `git log -S'QSaveFile out( filePath );' origin/master -- src/app/dialogs/data_doctor_dialog.cpp` 的唯一命中为准。
+- **裁决（定稿）**：`fixed-test`——改动有意（原子写交付契约），needle 更新为 `QSaveFile out( filePath );` 并可加 `cancelWriting`/`commit` 断言收紧 oracle；测试名中的 "QFile" 同步改 "QSaveFile"（注册片段 `wave5 #2725: data doctor` 不变）。
+- **测试文件在基点上的最后改动**：`git log -1 --format='%h %ad %s' --date=short origin/master -- tests/test_app_wave5_review2739_pins.cpp` → `ff9fbe6523 2026-12-27 fix(tests): X-TE-01-F02 — wave5 #2723 cancel pin binds the real counters and dispatch`
 
 ### 条 5 — src/app/main.cpp：shutdown pair 的 fail-closed 形态
 
@@ -101,8 +97,8 @@ $ gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName
   - GUI tail（:1087, :1092）：同型（"GUI shutdown refused: JobEngine workers stuck at teardown"）
   - 故 `countOf(je)==0`（旧字面量带 `);` 结尾不再出现），`countOf(tc)==2` 仍成立。
 - **改动提交**：`0cac8a4abe`（GUI 链）与 `08c346f23c`（MCP 链，"fix(app): X-UI-07-F03 — same stuck-worker fail-closed in the MCP exit chain"），PR **#3011**（swarm-fix-app-202612-w1）。新契约（提交正文/注释自明）：`shutdown()` 返回卡死 worker 数；两个交互退出 tail 必须在 TaskCenter shutdown 后检查 `JobEngine::shutdown() > 0` 并 fail-closed `_Exit(EXIT_FAILURE)`——#177 形态的 teardown UAF 防线。
-- **裁决（初判，R1 复核）**：`fixed-test`——je needle 更新为 `sicnu::jobs::JobEngine::instance().shutdown() > 0`（count >= 2 保持不变 = 两 tail 仍成对；新形态下若未来 tail 丢弃该调用，计数回落 1，gate 仍触发，oracle 强度不减）。
-- **测试文件最后改动**：R1 回填。
+- **裁决（定稿）**：`fixed-test`——je needle 更新为 `sicnu::jobs::JobEngine::instance().shutdown() > 0`（count >= 2 保持不变 = 两 tail 仍成对；新形态下若未来 tail 丢弃该调用，计数回落 1，gate 仍触发，oracle 强度不减）。
+- **测试文件在基点上的最后改动**：`82e6254aaa 2026-12-12 test(sweep): close final W6 test-oracle clusters (250 findings)`
 
 ### 条 6 — scripts/bench/perf_observatory_verify.py：O6 判定强化
 
@@ -117,8 +113,8 @@ $ gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName
   - `:392 report.add(not added and not mutated and ok_c,` ← **新增 `not mutated`**
   - `run_pollution(before, after)` 返回 `(added, mutated)`；`git_status` 现返回 `(lines, digests)`（sha256 内容摘要）
 - **改动提交**：`bfcdd5cb2a`（2026-12-27，"fix(scripts): EN-31-F14, X-IO-01-F08, EN-31-F10/F09/F11 — script robustness batch"，Refs #2854），PR **#3012**（swarm-fix-scripts-build-202612-w1）。新契约（提交正文）："`perf_observatory_verify.py (EN-31-F09): O6 compared porcelain LINES, so a run rewriting the content of an already-dirty path stayed invisible; snapshots now carry content digests and run_pollution() reports in-place mutations too.`"
-- **裁决（初判，R1 复核）**：`fixed-test`——needle 更新为 `report.add(not added and not mutated and ok_c,`（oracle 收紧：新判定条件更严）；顺序契约与两条 CHECK_FALSE 不动。
-- **测试文件最后改动**：R1 回填。
+- **裁决（定稿）**：`fixed-test`——needle 更新为 `report.add(not added and not mutated and ok_c,`（oracle 收紧：新判定条件更严）；顺序契约与两条 CHECK_FALSE 不动。
+- **测试文件在基点上的最后改动**：`49ef26440e 2026-12-08 fix(build): dispose clusters W2b-07..33 (40 findings)`
 
 ### 条 7 — src/processing/algorithms/geometric_transform.cpp：条件数契约改写
 
@@ -134,21 +130,21 @@ $ gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName
   ```
   旧字符串（"centered source second moments"、"lambdaMax / lambdaMin"）已不存在。
 - **改动提交**：`1bc4588754`（2026-12-27，"fix(processing): EN-01-F21,EN-01-F02 — transform find guard + similarity conditioning"），PR **#3005**（swarm-fix-processing-202612-w1）；`git show --stat`：`geometric_transform.cpp | 34 +++---`、`tests/test_geometric_transform.cpp | 27 +++`。新契约（提交正文原文）："`EN-01-F02: solveRigidOrSimilarity reported the source second-moment eigen-ratio as its condition number, so the model-selection gate (conditionNumber > 1e14) rejected Rigid/Similarity for collinear road/coastline transects — the exact layouts those models fit exactly… Well-posed sources now report a neutral 1; anisotropy remains measured by the affine-ladder rungs' own solves`"
-- **裁决（初判，R1 复核）**：`fixed-test`——旧 needle 钉的是**已被 #3005 判定错误并修掉的旧实现**（特征比冒充条件数）。新 needle 换成新契约的真实字符串（新注释与中性 1 的实现细节，R1 定稿），保持两字符串、同文件形态；不得放宽为"文件存在"。
-- **测试文件最后改动**：R1 回填。
+- **裁决（定稿）**：`fixed-test`——旧 needle 钉的是**已被 #3005 判定错误并修掉的旧实现**（特征比冒充条件数）。新 needle 换成新契约的两枚实现字符串（`result.conditionNumber = 1.0;` 与 affine rung 的 `result.conditionNumber = std::max(kappa, kappaY);`），同文件、两枚，未放宽为"文件存在"。
+- **测试文件在基点上的最后改动**：`0ea2d21528 2026-12-27 refactor(architecture): make operators -> processing one-way and gate include direction`
 
 ## 4. 偶发条（9）取证
 
 - 测试：`tests/test_obia_main_window.cpp:576` `ObiaMainWindow: busy admission covers an in-flight rehydration (_ocr_p1_2818)`，tag `[obia][ui][ocr_p1_2818]`。
-- 静态共享状态清单（R4 运行取证后定稿）：
+- 共享状态清单（定稿；消除方式见 DECISIONS D-8 / D-12，验证见 EVIDENCE §6）：
   - `sicnu::TaskCenter::instance()` / `sicnu::jobs::JobEngine::instance()` 全局单例：用例开头 `shutdownForTests()` + `engine.clearExecutors()`，注册 mock executor，`qScopeGuard` 恢复（:594-601）——同二进制内前后用例共享
   - `errorModalCount()` / `expectConfirmNo()`：文件级静态（:587-588 显式重置）
   - `QTemporaryDir tmp`：用例私有 ✓
-  - `QSettings`：待查（`tests/support/qsettings_redirect.h` 先例）
+  - `QSettings` / `QStandardPaths`：`rs_obia_main_window.cpp` 内零引用——不是共享来源
   - `modalTimer` 事件泵（15ms QTimer → handleModalDialogs）：用例私有栈对象
-  - `RsObiaMainWindow window`：栈对象，但窗口构造可能触全局状态（待查）
-- #3019 先前取证：隔离 3/3 Passed、整二进制 11/11 Passed、基线（全量）通过——纯顺序依赖/竞态假说。
-- 运行取证（构建后）：隔离 ×5、整二进制 ×3 → 记录于本节与 EVIDENCE。
+  - `RsObiaMainWindow window`：栈对象；真正跨用例共享的是它派发到的 **`QtConcurrent` 全局线程池**
+- #3019 先前取证：隔离 3/3 Passed、整二进制 11/11 Passed、基线（全量）通过；其台账记录的失败断言为 `CHECK( startSegmentationTask(opts) == -1 )` → `1 == -1`（`Segmentation output is unreadable`）——即 worker 已完成、admission 不再被拒。
+- 归因：全局线程池的调度时序依赖。Phase 0 的隔离 ×5 / 整二进制 ×3 均通过（与"偶发"一致：定向运行中不出现，只在全量负载下出现），故处置以**消除时序依赖**为目标而非复现。
 
 ## 5. 基础设施三条现状
 
@@ -215,5 +211,6 @@ $ gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName
 | --- | --- | --- | --- |
 | `src/agent/widgets/download_center_widget.cpp` | 条 3 两用例红：`REQUIRE_FALSE( QFileInfo::exists(…) )` → `!true`（:391/:444） | `260ca76b40`（PR #3013 WP C）`exportDirectoryIsFullyOurs` 用 `QFileInfo::dir()`（=父目录）算 manifest 相对路径 → manifest 被判"file outside the manifest: delivered/manifest.json"→ 完全自有目录永不 replace-in-place/清理；其回归测试因 D-16 从未运行 | `info.dir()` → `QDir( dir )`（一行 + 注释）；DECISIONS D-9；验证 176 assertions 全绿 |
 
-（集合外文件不改。）
+| `src/processing/algorithms/band_tools.cpp` | 条 8：`test_i18n_string_audit` 红——`nonui_zh[band_tools.cpp]=23 > file cap 20`（`73b8b3657d`，PR #3005 新增 3 条中文 `errorMessage` 字面量，:256/:271/:284） | 棘轮的文件上限被新字面量突破；上限不得提高（gate 7），`tr()` 包装需改动写范围外的 `.ts` 且 freshness 检查会对新 `tr()` 报未翻译 | 三条消息英文化（D-4）：`Failed to write the output NoData declaration.` / `Failed to write the output band metadata %1.` / `Failed to write the output dataset metadata %1.`；audit `GATE PASS`（1037→1034，文件 20/20）；后续事项见 EVIDENCE §9 |
 
+（集合外文件不改。）

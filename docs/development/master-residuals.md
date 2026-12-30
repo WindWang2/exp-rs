@@ -187,3 +187,27 @@
 | `test_i18n_string_audit` | `band_tools.cpp=23 > file cap 20` | processing/i18n（`73b8b3657d`） | `deferred-owned-by-processing-i18n` |
 | `r23_e_merge_registration_integrity` | 以活引用 `origin/master` 为基（lost = base − head）；套件期间 master 合入新注册（#3002 的 `test_verify_forwarding_removed`；收尾期间 #3017/#3018 的 `test_mcp_http_auth` 等），旧基点 HEAD 缺它们 → 报 lost | **非红**：两次 rebase 后均 `Passed`（最新 `8ef6a2daab` → 1/1） | `closed-as-passing` |
 | `ObiaMainWindow: busy admission covers an in-flight rehydration (_ocr_p1_2818)` | 收尾全量 chunk 22 失败 1 次：`CHECK( startSegmentationTask(opts) == -1 )` → `1 == -1`，`[test error modal] Segmentation output is unreadable` | obia（flaky：隔离 3/3 Passed ~1.17 s、整二进制 11/11、基线通过） | `deferred-owned-by-obia`（flaky，待稳定化） |
+
+## GOAL 02 · fast-suite-last-nine-202612：#3019 移交九条 + #3002 §6 基础设施三条（全部收口，open = 0）
+
+> track `zcode/fast-suite-last-nine-202612`（基点 `08653f39d8`）。九条全部有处置（`fixed-test` ×6、`fixed-source` ×2、`fixed-derived` ×1），零 deferred；基础设施三条收口（I1 `fixed-source`、I2 `fixed-fixture`、I3 `fixed-registration`）。下表接 #3019 节的「范围外新红」——其中九行在此收口，另一行（`r23_e_merge_registration_integrity`）维持 `closed-as-passing`。
+
+| 用例 | 处置 | 根因 / 修改 | 验证 |
+| --- | --- | --- | --- |
+| `wave5 #2725: data doctor export…` | `fixed-test` | `13300e82aa`（#3011，UI3-01-F05/F06/F07；#3019 移交所记 `3cd71d0665`/#3013 为误归）的 QSaveFile 原子交付契约（X-EN-04）落 needle；+`cancelWriting`/`commit` 两点收紧 | 突变检查（回退→失败→还原→通过）+ 定向绿 |
+| `Dynamic estimates reflect actual working sets` | `fixed-test` | EN-10-F16（#3007）tile-streaming 契约：256/256/1048576，estimator 不按 method 分支 | 定向绿（288 assertions） |
+| `re-export never overwrites…` / `cleanup removes only product-marked…` | **`fixed-source`** | `exportDirectoryIsFullyOurs` 用 `QFileInfo::dir()`（父目录）算 manifest 相对路径 → manifest 自判外来 → 完全自有目录永不替换/清理（#3013 WP C；其回归因 D-16 未运行） | `info.dir()` → `QDir( dir )`；176 assertions 全绿 |
+| `D8 drift: derived sidecar fields…` | `fixed-derived` | EN-10-F15 limitation 行未同步 sidecar；`capability_knowledge_tool gen-meta` 再生成（1 文件 +1 行） | 定向绿（684 assertions） |
+| `Exit path: GUI and MCP tails…` | `fixed-test` | X-UI-07-F03（#3011）fail-closed 形态落 needle（`shutdown() > 0`），`>=2` 不变 | 突变检查 + 定向绿 |
+| `perf observatory verify: O6…` | `fixed-test` | EN-31-F09（#3012）`not added and not mutated and ok_c` + `run_pollution` 机制钉 | 突变检查 + 定向绿 |
+| `W4-42 geometric transforms…` | `fixed-test` | EN-01-F02（#3005）新契约：相似/刚性中性 1 + affine `std::max(kappa, kappaY)`（实现字符串两枚）；两枚在修复前源码亦存在（Translation 分支），故加双侧钉：本用例修复前的两枚旧 needle（`lambdaMax / lambdaMin`、`centered source second moments`）钉为**不存在**，且 `result.conditionNumber = 1.0;` 出现 ≥ 2 次（真回退即三条全红） | 突变检查（真回退 `1bc4588754^`）+ 定向绿 |
+| `test_i18n_string_audit` | `fixed-source` | band_tools 三条中文消息英文化（cap 20 未动；processing 层惯例；tr 需触碰写范围外 .ts 故弃） | audit `GATE PASS`（1034）；freshness 0 new/0 unfinished |
+| `ObiaMainWindow: busy admission… (_ocr_p1_2818)` | `fixed-test` | admission 竞态（QtConcurrent 全局池 in-flight 窗口时长不定）：QSemaphore 占位门闩确定性排队（queued `isRunning()=1` 实证）；无 sleep/RUN_SERIAL/产品改动 | 隔离 10/10 + 整二进制 5/5 |
+
+| 债 | 处置 | 验证 |
+| --- | --- | --- |
+| I1 发现并发写坏 | `SicnuCatchAddTests.cmake`：file(LOCK) 侧车锁（fcntl：持有者死亡内核释放，残留锁文件惰性）；upstream 写入重定向到无人 include 的 scratch，印章追加后一次 rename 发布；锁超时响亮降级；占位路径同原子发布。并发回归 `test_catch_discovery_concurrency`（LABELS SLOW）：串行基线 + 20 轮 × 2 并发 `ctest -N`，断言双侧 exit 0、清单与基线逐字相同、恰好再生成全部注册表 | 终版 20 轮 × 30 发现点（2031 用例）PASS，123 秒；`kill -9` 持锁者后取锁立即成功；超时降级仅告警不中断 ctest |
+| I2 `__pycache__` 落源码树 | `PYTHONDONTWRITEBYTECODE=set:1` 入 `SicnuTestEnv.cmake` `_mods`（birth-stamp 携带）；写入者 = `test_data_swarm_w4_02` importlib exec | 直跑负样本（产 .pyc）+ ctest 环境零残留；`test ! -d` exit 0 |
+| I3 faultlab 发现无名 | 登记缺 house 惯例 `TEST_PREFIX` → 补 `test_faultlab_params_r8::` | `-R 'test_faultlab_params_r8::'` = 5（前 0）；运行 5/5 |
+
+防复发（工作包 D）：`scripts/dev/check_source_pin_impact.py` 从 `tests/**/*.cpp` 的路径字面量（`#include` 行除外）运行时派生"被钉文件 → 钉它的测试"，变更集 = 工作树 ∪ 自 merge-base 的已提交变更，经 `ctest -N --show-only=json-v1` 解析成 ctest 用例；`local-gate.sh` 的 ctest 步把命中的钉住测试并入 `-R`（未构建者以 `<exe>_NOT_BUILT` 占位 fail-closed；检查器失败则撤销 ctest PASS；显式 `--tests` 保持整体覆盖）。单测 `tests/test_source_pin_impact.py`（26 例）。该检查在本 track 自身 diff 上拦下一次真漂移（`test_buildcitests_swarm_w6b_17` 钉住的占位写路径被 I1 改动，已在合并前 `fixed-test`）。范围外登记：static-lane（w2b/w4 系 `sicnu_add_buildci_static_test`）普遍缺 `TEST_PREFIX`，属系统性现状，留待专项（不在本 track 写范围）。
