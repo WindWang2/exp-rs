@@ -92,3 +92,14 @@
 r48 调试修复记录：轮换内容必须真正移除旧令牌（原稿误留 FULL → 永不进宽限撤销 → 宽限后 400 而非 401）；`writeTokenFile` 以目录为参（ro.token 直写用 writeFileSync）；**McpBridge 在构造期读两个 env**——env 晚于构造会静默走 stdio 路径（独立进程、无 HTTP 作用域门），env 必须先于 `new McpBridge`（探针复现 + 注释钉进测试）。
 
 资源日志：应用构建 load 峰值 ≈ 4/16 核，cc1plus RSS 峰值 ≈ 2.4 GiB（宿主 62 GB）→ 全程 `-j2`。
+
+### Phase 6（WP F）验证证据（2026-12-30）
+
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| `bash scripts/local-gate.sh --fast` | **0** | configure PASS / build PASS / ctest PASS（默认家族 59 匹配）/ node PASS（全套件 162 tests：147 pass、0 fail、15 skipped——均为前置未满足的类型化跳过：r46 e2e 需 pi/node_modules、model-runtime-lifecycle 需 SICNU_TEST_PI_NODE_MODULES，与本 track 改动无关）/ translations PASS / words PASS / github PASS |
+| `test -s docs/adr/0223-mcp-http-scopes-rotation-origins.md` | 0 | ADR 0223 存在（编号 Phase 0 复核确认：现最高 0222） |
+| `rg -n 'mcp-http-allowed-origin' docs/headless/README.md docs/agent/mcp-resources.md` | 0 | 各 ≥ 1 命中（headless README 旗标表行、mcp-resources network-posture 小节） |
+| 存在性断言（goal-template 两条） | 0/0 | 两条输出均为空（无 MISSING） |
+| `git diff --name-only origin/master -- .github` | - | 无输出（0 文件） |
+| `git diff --name-only origin/master -- src` | - | 仅 `src/agent/mcp_http_{auth,bridge}.{h,cpp}`、`src/agent/mcp_http_limits.h`、`src/app/main.cpp` |
