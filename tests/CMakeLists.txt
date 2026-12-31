@@ -1060,6 +1060,13 @@ sicnu_add_io_test(test_io_raster_contract)
 sicnu_add_io_test(test_io_vector_contract)
 sicnu_add_io_test(test_io_roundtrip_matrix)
 sicnu_add_io_test(test_io_cog)
+
+# ADR 0224 product-contract rulings: geospatial-layer behavior pins
+# (EN-16-P3-10 open-phase classification, EN-17-F07 semantic CRS,
+# EN-17-F08 descriptor export variant, EN-18-F04 stale-size refusal,
+# cn_products band aliases).
+sicnu_add_io_test(test_contract_rulings_w1_geo SKIP_RETURN_CODE 77)
+target_sources(test_contract_rulings_w1_geo PRIVATE support/http_range_server.cpp)
 sicnu_add_io_test(test_io_stac)
 sicnu_add_io_test(test_io_multidim)
 # #1468: netcdf is an optional DRIVER dependency, but these suites link it
@@ -2259,6 +2266,35 @@ sicnu_discover_tests(test_shortcut_editor TEST_PREFIX "test_shortcut_editor::")
 # cannot prove — safe-mode plugin skip (shell observable) and the autosave
 # write path (identity + dirty preserved, real save clears). Links the real
 # shell like the full-shell lifecycle suite.
+# ADR 0224 product-contract rulings: app-layer behavior pins (UI3-02-F06
+# clipboard skip-and-tell, UI3-02-F13 autosave backoff machine).
+add_executable(test_contract_rulings_w1_app
+  test_contract_rulings_w1_app.cpp
+)
+target_link_libraries(test_contract_rulings_w1_app PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_geo_rs_shell
+)
+target_include_directories(test_contract_rulings_w1_app PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_contract_rulings_w1_app PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+set_target_properties(test_contract_rulings_w1_app PROPERTIES AUTOMOC ON)
+set_target_properties(test_contract_rulings_w1_app PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_contract_rulings_w1_app TEST_PREFIX test_contract_rulings_w1_app::)
+
 add_executable(test_session_window_wiring
   test_session_window_wiring.cpp
 )
@@ -6738,6 +6774,10 @@ sicnu_add_test(test_secret_locator_store TIMEOUT 300)
 sicnu_add_test(test_data_governance_consistency TIMEOUT 300)
 
 sicnu_add_test(test_workspace_services TIMEOUT 600)
+
+# ADR 0224 product-contract rulings: data-layer behavior pins (EN-29-F09
+# workspace save refusal, X-EN-06-F15 SourceKey auth identity).
+sicnu_add_test(test_contract_rulings_w1_data TIMEOUT 300 TEST_PREFIX test_contract_rulings_w1_data::)
 # Workspace Governance 3.0 — scale contract (SICNU_WS3_STRESS=1 -> 100k).
 sicnu_add_test(test_workspace_stress TIMEOUT 900 RUN_SERIAL TRUE)
 
@@ -10771,6 +10811,31 @@ target_include_directories(test_wms_provider_ocr_p1_2780 PRIVATE
 )
 sicnu_discover_tests(test_wms_provider_ocr_p1_2780 TEST_PREFIX "test_wms_provider_ocr_p1_2780::")
 
+# ADR 0224 product-contract rulings: WMS response caps (EN-20-F11).
+qt_add_executable(test_contract_rulings_w1_wms
+  test_contract_rulings_w1_wms.cpp
+)
+target_link_libraries(test_contract_rulings_w1_wms PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+)
+target_include_directories(test_contract_rulings_w1_wms PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/core
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_contract_rulings_w1_wms PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+set_target_properties(test_contract_rulings_w1_wms PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_contract_rulings_w1_wms TEST_PREFIX test_contract_rulings_w1_wms::)
+
 qt_add_executable(test_wms_provider_ocr_p1_2781
   test_wms_provider_ocr_p1_2781.cpp
 )
@@ -11107,6 +11172,51 @@ target_compile_definitions(test_python_plugin_manager PRIVATE
 # under `ctest -j4` races Python runtime startup and causes flaky IPC
 # timeouts. Serialize them so no two Python worker pools run at once.
 sicnu_discover_tests(test_python_plugin_manager RUN_SERIAL TRUE)
+
+# ADR 0224 product-contract rulings: python-layer behavior pins (EN-23-F07
+# typed start outcome; EN-23-F10 embed-python symbol gate registers below).
+qt_add_executable(test_contract_rulings_w1_python
+  test_contract_rulings_w1_python.cpp
+)
+target_link_libraries(test_contract_rulings_w1_python PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  sicnu_python_isolated
+  sicnu_jobs
+  qgis_core
+  qgis_gui
+  Sicnu::qgis_display
+  sicnu_processing
+  sicnu_operators
+  CURL::libcurl
+  xml2
+  jsoncpp
+  ${PCRE2_16}
+  ${PCRE2_8}
+)
+target_include_directories(test_contract_rulings_w1_python PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/core
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_SOURCE_DIR}/src/python
+  ${CMAKE_SOURCE_DIR}/src/python/isolated
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_contract_rulings_w1_python PRIVATE
+  TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+)
+sicnu_discover_tests(test_contract_rulings_w1_python TEST_PREFIX test_contract_rulings_w1_python:: RUN_SERIAL TRUE)
+
+# EN-23-F10 scripted symbol gate (Linux): the default-build host executable
+# carries no Py_Initialize symbol. Runs against the actually-built binary.
+if(TARGET sicnu_geo_rs AND UNIX AND NOT APPLE)
+  add_test(NAME test_contract_rulings_w1_python::EN-23-F10_python_embed_symbol_gate
+    COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/support/py_embed_symbol_gate.py $<TARGET_FILE:sicnu_geo_rs>)
+  set_property(TEST test_contract_rulings_w1_python::EN-23-F10_python_embed_symbol_gate
+    PROPERTY SKIP_RETURN_CODE 2)
+endif()
 
 target_link_libraries(test_python_plugin_manager PRIVATE
   test_fixture_python_host

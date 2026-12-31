@@ -71,6 +71,34 @@ bool sicnuEnvFlagEnabled( const char *name )
   }
   return value == "1" || value == "true" || value == "yes" || value == "on";
 }
+
+// EN-16-P3-10 (ADR 0224): open-phase failures are classified by error code /
+// transport signature. GDAL has no structured network error category on every
+// supported version — CPL/VSI transport failures surface as error TEXT, so
+// the transport signatures that layer actually emits (curl, HTTP status,
+// connection, DNS, TLS, timeout) classify the failure as the typed
+// NetworkError family; everything else stays OpenFailed.
+bool isNetworkClassOpenFailure( const GeoError &error )
+{
+  if ( error.code() == ErrorCode::NetworkError || error.code() == ErrorCode::Timeout )
+    return true;
+  std::string text = error.what();
+  const Json::Value &details = error.details();
+  if ( details.isObject() && details["gdal_error"].isString() )
+    text += std::string( " " ) + details["gdal_error"].asString();
+  // Review F13: prefer specific transport signatures over bare "HTTP" — a
+  // structural failure whose CPL text merely mentions HTTP must not re-badge.
+  for ( const char *needle : { "CURL", "curl", "HTTP response code", "HTTP status",
+                               "connection", "Connection", "timed out", "timeout",
+                               "SSL", "TLS", "certificate", "getaddrinfo",
+                               "Name or service", "connection refused",
+                               "reset by peer" } )
+  {
+    if ( text.find( needle ) != std::string::npos )
+      return true;
+  }
+  return false;
+}
 } // namespace
 
 Json::Value CogRemoteReport::toJson() const
@@ -195,6 +223,16 @@ CogRemoteReport validateCogRemote( const std::string &url, const CogRemoteOption
   }
   catch ( const GeoError &error )
   {
+    // EN-16-P3-10 (ADR 0224): an open-phase transport failure reports the
+    // honest "unreachable" badge (the origin could not be reached), not a
+    // structural "fail"; everything else keeps the OpenFailed → "fail"
+    // reading.
+    if ( isNetworkClassOpenFailure( error ) )
+    {
+      report.state = "unreachable";
+      report.reason = std::string( "the origin could not be reached during the structural open: " ) + error.what();
+      return report;
+    }
     report.state = "fail";
     report.reason = std::string( "not openable as a dataset over ranged access: " ) + error.what();
     return report;

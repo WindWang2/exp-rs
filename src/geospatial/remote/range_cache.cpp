@@ -1496,12 +1496,30 @@ class RangeCacheHandle final : public VSIVirtualHandle
     bool ensureSize()
     {
       if ( mSizeKnown )
+      {
+        // EN-18-F04 (ADR 0224, reading (a)): a size latched against one
+        // content generation must not serve a superseded generation —
+        // Read/Seek_END bounds computed from a dead generation's size
+        // silently clip or extend reads. Typed refusal; the caller reopens
+        // the handle (the in-flight mid-read restart below still re-latches).
+        if ( store().entryGeneration( mEntry ) != mSizeGeneration )
+        {
+          CPLError( CE_Failure, CPLE_FileIO,
+                    "vsirangecache: latched size belongs to a superseded "
+                    "content generation (latched %llu, current %llu); "
+                    "reopen the handle",
+                    static_cast<unsigned long long>( mSizeGeneration ),
+                    static_cast<unsigned long long>( store().entryGeneration( mEntry ) ) );
+          return false;
+        }
         return true;
+      }
       std::uint64_t entrySize = 0;
       if ( store().entrySize( mEntry, entrySize ) )
       {
         mSize = entrySize;
         mSizeKnown = true;
+        mSizeGeneration = store().entryGeneration( mEntry );
         return true;
       }
       // R15-B R3-10: under the private-network policy an http entry never
@@ -1517,6 +1535,7 @@ class RangeCacheHandle final : public VSIVirtualHandle
         return false;
       mSize = underlying->Tell();
       mSizeKnown = true;
+      mSizeGeneration = store().entryGeneration( mEntry );
       underlying->Seek( 0, SEEK_SET );
       return true;
     }
@@ -1526,6 +1545,13 @@ class RangeCacheHandle final : public VSIVirtualHandle
     /// generation so one Read never blends two content versions.
     std::size_t readThroughCache( unsigned char *destination, std::size_t totalBytes )
     {
+      // EN-18-F04 (ADR 0224, reading (a)): a latched size from a superseded
+      // generation is a typed refusal — the caller reopens instead of
+      // reading with bounds from dead content.
+      if ( mSizeKnown && store().entryGeneration( mEntry ) != mSizeGeneration )
+        throw GeoError( ErrorCode::NetworkError,
+                        "range_cache: latched size belongs to a superseded "
+                        "content generation; reopen the handle" );
       if ( !ensureSize() )
         throw GeoError( ErrorCode::NetworkError, "range_cache: resource size unknown" );
       int restarts = 0;
@@ -1545,6 +1571,11 @@ class RangeCacheHandle final : public VSIVirtualHandle
             throw GeoError( ErrorCode::ResourceExhausted,
                             "range_cache: too many concurrent invalidations during one read" );
           mGeneration = store().entryGeneration( mEntry );
+          // The restart serves the NEW generation: drop the latched size so
+          // the bounds re-query against it (EN-18-F04).
+          mSizeKnown = false;
+          if ( !ensureSize() )
+            throw GeoError( ErrorCode::NetworkError, "range_cache: resource size unknown" );
           copied = 0;
           position = mPosition;
           continue;
@@ -1871,6 +1902,10 @@ class RangeCacheHandle final : public VSIVirtualHandle
     std::shared_ptr<ResourceEntry> mEntry;
     std::mutex mHandleMutex;
     std::uint64_t mGeneration;
+    /// EN-18-F04 (ADR 0224): the content generation the LATCHED mSize was
+    /// captured against — a latched size must never serve a superseded
+    /// generation (typed refusal instead of silently reusing a dead size).
+    std::uint64_t mSizeGeneration = 0;
     std::uint64_t mPosition = 0;
     std::uint64_t mSize = 0;
     bool mSizeKnown = false;

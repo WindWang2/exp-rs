@@ -10,15 +10,35 @@
 namespace sicnu::python::isolated
 {
 
+/// EN-23-F07 (ADR 0224, reading (a)): the 500 ms bounded start wait keeps the
+/// synchronous contract (the GUI thread blocks for at most the bound); the
+/// outcome of every attempt is recorded as a TYPED result instead of a bare
+/// bool, so callers and tests can tell a refused spawn from a timed-out one.
+enum class WorkerStartOutcome
+{
+  NotAttempted,
+  Started,
+  SpawnFailed,   ///< the executable refused to start (FailedToStart / other QProcess error)
+  Timeout,       ///< the 500 ms bounded wait elapsed without a started signal
+};
+
 class PythonWorkerProcess : public QObject
 {
   Q_OBJECT
 
   public:
+    /// EN-23-F07: the bounded synchronous start wait. The worker start keeps
+    /// this contract: the GUI thread blocks for at most this long.
+    static constexpr int kStartWaitMs = 500;
+
     explicit PythonWorkerProcess( QObject *parent = nullptr );
     ~PythonWorkerProcess() override;
 
     bool startWorker( const QString &socketName, const QString &pythonPath = QString(), const QString &scriptPath = QString() );
+    /// EN-23-F07: typed result of the last startWorker() attempt (with the
+    /// QProcess error string for SpawnFailed/Timeout diagnostics).
+    WorkerStartOutcome lastStartOutcome() const { return m_lastStartOutcome; }
+    QString lastStartError() const { return m_lastStartError; }
     void stopWorker();
     /// Re-establish process signal connections after stopWorker()'s blanket
     /// disconnect, so a reused instance keeps crash detection (#523).
@@ -68,6 +88,8 @@ class PythonWorkerProcess : public QObject
     int m_lastExitCode = -1;
     bool m_lastExitWasCrash = false;
     qint64 m_discardedStdoutBytes = 0;
+    WorkerStartOutcome m_lastStartOutcome = WorkerStartOutcome::NotAttempted;
+    QString m_lastStartError;
 };
 
 } // namespace sicnu::python::isolated

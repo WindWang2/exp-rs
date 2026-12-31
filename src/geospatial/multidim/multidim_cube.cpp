@@ -8,6 +8,7 @@
 #include "geospatial/multidim/multidim_cube.h"
 
 #include "geospatial/multidim/multidim_view.h"
+#include "geospatial/util/resource_uri.h"
 #include "geospatial/util/time_normalization.h"
 
 #include <algorithm>
@@ -283,6 +284,16 @@ Json::Value MultidimCubeDescriptor::toJson() const
     json["geotransform"] = doubleArrayJson( geotransform );
   if ( !blockShape.empty() )
     json["block_shape"] = int64ArrayJson( blockShape );
+  return json;
+}
+
+// EN-17-F08 (ADR 0224): the export variant differs from toJson() in exactly
+// one field — the credential-masked display path. Everything else is the
+// same document, so an export never lies about the cube's structure.
+Json::Value MultidimCubeDescriptor::toExportJson() const
+{
+  Json::Value json = toJson();
+  json["path"] = ResourceUri::parse( path ).display();
   return json;
 }
 

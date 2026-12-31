@@ -168,12 +168,22 @@ bool PythonWorkerProcess::startWorker( const QString &socketName, const QString 
 
   ensureSignalsConnected();
   m_process->start( pythonExec, args );
-  if ( !m_process->waitForStarted( 500 ) )
+  // EN-23-F07 (ADR 0224, reading (a)): the bounded synchronous wait is the
+  // contract (GUI thread blocks at most kStartWaitMs); the attempt's outcome
+  // is recorded typed so callers/tests distinguish a refused spawn from a
+  // timed-out bound instead of parsing a bare bool.
+  if ( !m_process->waitForStarted( kStartWaitMs ) )
   {
-    qWarning() << "PythonWorkerProcess: Failed to start process" << pythonExec << args << m_process->errorString();
+    m_lastStartError = m_process->errorString();
+    m_lastStartOutcome = m_process->error() == QProcess::Timedout
+                           ? WorkerStartOutcome::Timeout
+                           : WorkerStartOutcome::SpawnFailed;
+    qWarning() << "PythonWorkerProcess: Failed to start process" << pythonExec << args << m_lastStartError;
     return false;
   }
 
+  m_lastStartError.clear();
+  m_lastStartOutcome = WorkerStartOutcome::Started;
   emit workerStarted();
   return true;
 }
