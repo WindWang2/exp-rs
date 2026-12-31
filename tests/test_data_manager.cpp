@@ -193,9 +193,12 @@ TEST_CASE( "Asset revisions distinguish unresolved from first resolved data", "[
   CHECK( first.value() == 1 );
 }
 
-TEST_CASE( "Source identity excludes authentication binding but includes data options",
+TEST_CASE( "Source identity splits by auth binding and includes data options",
            "[data_manager]" )
 {
+  // X-EN-06-F15 (ADR 0224): an auth binding joins the identity when
+  // non-empty (was: excluded — "Source identity excludes authentication
+  // binding"); auth-less descriptors keep the legacy URL-level identity.
   SourceDescriptor first;
   first.providerKey = QStringLiteral( "gdal" );
   first.canonicalSource = QStringLiteral( "/data/scene.tif" );
@@ -204,7 +207,19 @@ TEST_CASE( "Source identity excludes authentication binding but includes data op
 
   SourceDescriptor sameData = first;
   sameData.authConfigId = QStringLiteral( "auth-on-another-machine" );
-  CHECK( sameData.sourceKey() == first.sourceKey() );
+  CHECK_FALSE( sameData.sourceKey() == first.sourceKey() );
+
+  SourceDescriptor sameAuth = first;
+  sameAuth.dataOptions.clear();
+  sameAuth.dataOptions.insert( QStringLiteral( "interpretation" ), QStringLiteral( "raw" ) );
+  CHECK( sameAuth.sourceKey() == first.sourceKey() );
+
+  SourceDescriptor authless = first;
+  authless.authConfigId.clear();
+  CHECK_FALSE( authless.sourceKey() == first.sourceKey() );
+
+  SourceDescriptor authlessRepeat = authless;
+  CHECK( authlessRepeat.sourceKey() == authless.sourceKey() );
 
   SourceDescriptor differentInterpretation = first;
   differentInterpretation.dataOptions[QStringLiteral( "interpretation" )] =

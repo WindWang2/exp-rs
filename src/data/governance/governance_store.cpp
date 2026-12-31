@@ -1750,7 +1750,14 @@ QVector<GovernanceStore::TagRow> GovernanceStore::allTags( qint64 limit ) const
     m_impl->stepFailed = false; // R15-B: per-call scan status
     Stmt s( m_impl->db, "SELECT entity_kind, entity_id, tag FROM tags ORDER BY entity_kind, entity_id, tag LIMIT ?" );
     if ( !s )
+    {
+        // ADR 0224 #1 (review F5): a prepare failure (dropped/damaged table)
+        // must classify the section as scan-failed too — otherwise the
+        // workspace serialization reports a COMPLETE document with the
+        // section silently empty.
+        m_impl->notePrepareFailed( "allTags" );
         return out;
+    }
     s.bind( 1, limit > 0 ? limit : -1 );
     while ( s.stepRow() )
         out.append( TagRow{ s.text( 0 ), s.text( 1 ), s.text( 2 ) } );
@@ -1967,7 +1974,14 @@ QVector<DatasetRecord> GovernanceStore::datasets( qint64 limit ) const
             : "SELECT dataset_id, kind, name, revision, status, metadata_json, created_ms, updated_ms"
               " FROM datasets ORDER BY updated_ms DESC, dataset_id" );
     if ( !s )
+    {
+        // ADR 0224 #1 (review F5): a prepare failure (dropped/damaged table)
+        // must classify the section as scan-failed too — otherwise the
+        // workspace serialization reports a COMPLETE document with the
+        // section silently empty.
+        m_impl->notePrepareFailed( "datasets" );
         return out;
+    }
     if ( bounded )
         s.bind( 1, std::clamp<qint64>( limit, 1, kMaxPageSize ) );
     while ( s.stepRow() )
@@ -2190,7 +2204,14 @@ QVector<ResultRecord> GovernanceStore::results( qint64 limit ) const
               " validation_notes, created_ms, updated_ms FROM results"
               " ORDER BY updated_ms DESC, result_id" );
     if ( !s )
+    {
+        // ADR 0224 #1 (review F5): a prepare failure (dropped/damaged table)
+        // must classify the section as scan-failed too — otherwise the
+        // workspace serialization reports a COMPLETE document with the
+        // section silently empty.
+        m_impl->notePrepareFailed( "results" );
         return out;
+    }
     if ( bounded )
         s.bind( 1, std::clamp<qint64>( limit, 1, kMaxPageSize ) );
     while ( s.stepRow() )
@@ -2407,7 +2428,14 @@ QVector<RunRecord> GovernanceStore::runs( qint64 limit ) const
               " summary_json, metadata_json, tags_json, updated_ms FROM runs"
               " ORDER BY updated_ms DESC, run_id" );
     if ( !s )
+    {
+        // ADR 0224 #1 (review F5): a prepare failure (dropped/damaged table)
+        // must classify the section as scan-failed too — otherwise the
+        // workspace serialization reports a COMPLETE document with the
+        // section silently empty.
+        m_impl->notePrepareFailed( "runs" );
         return out;
+    }
     if ( bounded )
         s.bind( 1, std::clamp<qint64>( limit, 1, kMaxPageSize ) );
     while ( s.stepRow() )
@@ -2669,7 +2697,14 @@ QVector<ExperimentRecord> GovernanceStore::experiments( qint64 limit ) const
             : "SELECT experiment_id, name, objective, metadata_json, tags_json, created_ms, updated_ms"
               " FROM experiments ORDER BY updated_ms DESC, experiment_id" );
     if ( !s )
+    {
+        // ADR 0224 #1 (review F5): a prepare failure (dropped/damaged table)
+        // must classify the section as scan-failed too — otherwise the
+        // workspace serialization reports a COMPLETE document with the
+        // section silently empty.
+        m_impl->notePrepareFailed( "experiments" );
         return out;
+    }
     if ( bounded )
         s.bind( 1, std::clamp<qint64>( limit, 1, kMaxPageSize ) );
     while ( s.stepRow() )
@@ -2948,7 +2983,14 @@ QVector<SmartCollectionRecord> GovernanceStore::smartCollections() const
     Stmt s( m_impl->db, "SELECT collection_id, name, predicate_json, metadata_json, created_ms, updated_ms"
                         " FROM smart_collections ORDER BY name" );
     if ( !s )
+    {
+        // ADR 0224 #1 (review F5): a prepare failure (dropped/damaged table)
+        // must classify the section as scan-failed too — otherwise the
+        // workspace serialization reports a COMPLETE document with the
+        // section silently empty.
+        m_impl->notePrepareFailed( "smartCollections" );
         return out;
+    }
     while ( s.stepRow() )
         out.append( m_impl->readSmart( s ) );
     m_impl->noteScan( s, "smartCollections" ); // R15-B (B07 tail)
@@ -3008,7 +3050,14 @@ QVector<ExportRecord> GovernanceStore::exports( qint64 limit ) const
             : "SELECT export_id, kind, target, result_id, name, metadata_json, created_ms, updated_ms"
               " FROM exports ORDER BY created_ms DESC" );
     if ( !s )
+    {
+        // ADR 0224 #1 (review F5): a prepare failure (dropped/damaged table)
+        // must classify the section as scan-failed too — otherwise the
+        // workspace serialization reports a COMPLETE document with the
+        // section silently empty.
+        m_impl->notePrepareFailed( "exports" );
         return out;
+    }
     if ( bounded )
         s.bind( 1, std::clamp<qint64>( limit, 1, kMaxPageSize ) );
     while ( s.stepRow() )
@@ -3056,7 +3105,14 @@ QVector<PathMapping> GovernanceStore::pathMappings( qint64 limit ) const
     m_impl->stepFailed = false; // R15-B: per-call scan status
     Stmt s( m_impl->db, "SELECT kind, from_path, to_path FROM path_mappings LIMIT ?" );
     if ( !s )
+    {
+        // ADR 0224 #1 (review F5): a prepare failure (dropped/damaged table)
+        // must classify the section as scan-failed too — otherwise the
+        // workspace serialization reports a COMPLETE document with the
+        // section silently empty.
+        m_impl->notePrepareFailed( "pathMappings" );
         return out;
+    }
     s.bind( 1, limit > 0 ? limit : -1 );
     while ( s.stepRow() )
         out.append( PathMapping{ s.text( 0 ), s.text( 1 ), s.text( 2 ) } );

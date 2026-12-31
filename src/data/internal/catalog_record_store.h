@@ -292,7 +292,8 @@ class CatalogRecordStore
     /// Query keys of @p path (tier-prefixed, deduplicated).
     static QStringList queryKeys( const QString &path, bool &virtualOut );
     /// Faithful serialization of the SourceKey fields of @p descriptor
-    /// (authConfigId excluded — SourceKey ignores it).
+    /// (X-EN-06-F15 / ADR 0224: the auth binding joins the identity only
+    /// when non-empty, mirroring SourceKey).
     static QString sourceKeyOf( const SourceDescriptor &descriptor );
 
     /// Inserts/removes one record's keys in @p shard. `recordIndex` is the
