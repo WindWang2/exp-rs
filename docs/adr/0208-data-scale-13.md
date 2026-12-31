@@ -61,7 +61,9 @@ sides, first match in insertion order).
    conflict scans consult a `QHash<QString, AssetId>` keyed by an *injective*
    serialization of the `SourceKey` fields of the record's descriptor (each
    field percent-escapes the framing separators, so serialized equality implies
-   `SourceKey` equality — an unescaped encoding would let a raw separator
+   `SourceKey` equality — since ADR 0224 the non-empty `authConfigId` joins
+   the identity as one more escaped field; auth-less descriptors keep the
+   legacy URL-level identity string byte-for-byte — an unescaped encoding would let a raw separator
    inside any field shift the field boundaries, e.g. canonicalSource `c\x1fs`
    versus {`c`, subdataset `s`}, and silently hijack an asset identity on the
    dedup path). Those scans were O(N) per insert — on their own

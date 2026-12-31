@@ -27,6 +27,12 @@ Support/SICNU/SICNU GEO RS/session` on macOS.
   30–600, **0 = off**), edited on the 会话 Preferences page. The poll timer
   fires every 15 s and decimates to the configured interval, so changes apply
   live.
+- Adaptive backoff (ADR 0224, UI3-02-F13): a write that took over the 2 s
+  budget stretches the effective interval (doubling per over-budget write,
+  at most 8 × configured and never below it); two consecutive in-budget
+  writes restore the configured value; every stretch and every return is
+  announced through the autosave notification channel. The preference itself
+  is never rewritten.
 - Condition: the project is dirty AND has an on-disk path AND passes the
   `DataProjectSerializer::canWrite` preflight. Unserializable projects are
   skipped with a single notification-center warning (never a modal box).

@@ -33,7 +33,7 @@ needed hand-typed band numbers and coefficients.
 | GF-5 | `gaofen5_product` | AHSI | 330-band hyperspectral axis (`band_axis`: B1..B150 VNIR, B151..B330 SWIR; 30 m) | per-band wavelengths are **not fabricated** — they are transported from the product's own declared metadata when present; bad bands come from the declared axis |
 | ZY-1 02B | `zy1_product` | CCD, HR | CCD B1–B4 (19.5 m); HR pan (2.36 m) | |
 | ZY-1 02D/02E | `zy1_product` | PMS, AHSI | PMS B1–B4 (10 m) + pan (2.5 m); AHSI 166-band axis (B1..B76 VNIR, B77..B166 SWIR, 30 m) | same hyperspectral transport policy as GF-5 |
-| CBERS-4 | `cbers_product` | MUX, WFI, PAN10 | MUX B1–B4 (20 m); WFI B1–B4 (64 m); PAN10 pan (10 m) | **INPE sidecar generation** (`cbers_inpe_metadata`), parsed by its own parser; unknown CBERS generations are refused, never guessed |
+| CBERS-4 | `cbers_product` | MUX, WFI, PAN10 | MUX B1–B4 (20 m); WFI B1–B4 (64 m); PAN10 pan (10 m) — product-local numbering; the official registry inventory is MUX B5–B8 / WFI B13–B16 / PAN10 B1, and the band-alias layer (ADR 0224, `kCnBandAliasRules`) maps the local ids onto it. The alias table is REVISABLE with the official INPE documentation; local ids without an alias rule degrade to the reported "unknown" role note, never guessed | **INPE sidecar generation** (`cbers_inpe_metadata`), parsed by its own parser; unknown CBERS generations are refused, never guessed |
 | HJ-1A/1B | `hj_ccd_product` | CCD1/CCD2 | B1–B4 (30 m) | both satellites carry two identical CCD cameras |
 | HJ-2A/B | `hj_ccd_product` | CCD | B1–B4 (16 m) | 02 batch CCD; HSI/AIS refused |
 

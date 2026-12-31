@@ -49,3 +49,20 @@ Alias resolution implemented as additional alias rows appended to the loaded ban
 ## D-12 · Contract-rulings test targets
 
 One Catch2 target per link-closure family (`test_contract_rulings_w1_{data,wms,python,geo,app}`) instead of a single monolith — keeps link times bounded under the -j2 cap; all five names match `ctest -R 'contract_rulings'`; every TEST_CASE name carries its entry id. Registered with `sicnu_discover_tests(... TEST_PREFIX <target>::)` per GOAL Tests rule.
+
+## D-13 · Review-forced minimal cross-file edits (review #2)
+
+Two review findings required one-file edits outside the enumerated scope; both follow the D-03 rationale (leaving them broken would ship a regression the rulings did not authorize):
+
+- **F3 (P1)**: alias rows leaked into `satellite_products.cpp`'s registry-fallback band inventory (an inventory-free CBERS sidecar would enumerate official + alias ids against the same TIFF). Fix: `CnBandSpec::isAliasRow` marker (in-scope header) + a 6-line skip in the fallback loop. The adapters' exact-match role resolution is untouched.
+- **F5 (P2)**: ruling #1's completeness signal missed PREPARE failures (a dropped/damaged table serializes as "complete" with empty sections — the exact silent-truncation class the ruling targets). Fix: `notePrepareFailed` raised in the 8 workspace-section readers of `governance_store.cpp` (the helper and the flag plumbing already existed for readAsset sub-scans).
+
+## D-14 · Review #2 disposition summary
+
+F1/F2 (P0, test-side) fixed before any test run; F3 (P1) fixed; F4–F9, F11–F13 fixed; F10 (offline-index WKT) and F14 (scan-refusal branch lacks a deterministic behavior test — the copy-failure branch carries the behavior pin) recorded honestly in EVIDENCE/ADR rather than claimed as pinned.
+
+## D-15 · Docs drive-bys recorded (review #3)
+
+- `docs/adr/README.md` gains index rows for 0222 and 0223 — a pre-existing master-side index omission; required for `check_adr_ledger.py` → 0 missing (review #3 F7).
+- The #11 clipboard paste contract now has a dedicated docs record: `docs/ui-architecture.md` §14.1 "Feature paste (ADR 0224, UI3-02-F06)" — no standalone doc existed before (the contract lived in code comments, the test header and the ledger row); referenced from PR_BODY row 11 and ADR #11 (review #3 F8).
+- Ledger historical a2-wave rows (14/17 + the open counter) carry "(superseded by ADR 0224 #11/#12)" annotations; the id-keyed 13 rows are the authoritative status (review #3 F6).

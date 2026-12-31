@@ -120,7 +120,12 @@ linked as needed-object static archives) while compiling each TU once.
    excluded: a TU whose consumers compile it under a lane-private define
    (`SICNU_EMBED_PYTHON=1` on the ci-full lane for `src/cli/rs_pipeline_runner.cpp`
    and the `src/python/*` host sources) — a shared copy would silently drop
-   the define on that lane.
+   the define on that lane. ADR 0224 declares this embed lane the EXPLICIT
+   whitelist exception to the "the GUI does not embed Python" contract: it is
+   build-opt-in (OFF in every default build) and mechanically bounded — the
+   scripted gate `test_contract_rulings_w1_python::EN-23-F10_python_embed_symbol_gate`
+   fails any default build whose host executable carries a `Py_Initialize`
+   symbol.
 
 6. **Link-order invariants.** Static archives are scanned single-pass, so
    the referencing archive must precede the providing one in both
