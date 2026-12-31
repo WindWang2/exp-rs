@@ -25,7 +25,42 @@ RSS 求和 awk 模式有误（RSS 列恒 0，not-executed 如实记录）；后�
 本 track 构建严格 `-j2`。vendored qgis_core/qgis_gui 为冷编译（ccache 对该树大量 miss，
 `ccache -s`: 直接命中率 ~46%）→ 基线构建以 vendored 栈为主耗时。
 
-（待补：各工作包 commit 后 `git status --porcelain`。）
+（待补：Phase 4 门禁全集与最终 rebase 复验。）
+
+## 工作包提交与定向测试（实现轮，2027-01-01）
+
+构建收敛过程（如实记录）：实现首轮 5 个编译/链接缺陷（governance 替换的类结构残片、
+host 未限定 `spatial_tools::SpatialToolResult`、Catch2 断言内 `||`、`GuiJobHandle` 全局
+作用域误前向声明、Q_OBJECT 头的 moc 未生成）——分别以类结构修复、限定名、括号、
+`sicnu::app::` 前向声明、链接 `test_fixture_dialog`（fixture 的 qt6_wrap_cpp 对
+`gui_job_adapter.h` 做了 tests/ 目录级 SKIP_AUTOMOC，自编该 TU 必须链 fixture，
+见 tests/CMakeLists.txt:494 注释）解决；最终 `cmake --build --preset linux-dev -j2
+--target test_magic_wand_core test_magic_wand_map_tool test_asset_export_background
+test_classification_studio_widget test_asset_output_tools` → exit 0。
+
+测试用例修正（如实记录）：夹具原始字符串头行重复（SIGABRT 根因）＋
+`parseMaskFixture` 用 `mask.size()/width` 做行号（常数，越界 abort）→ 独立行计数；
+阈值用例期望 4→14（全 100 场景只有 1 个远点）；连通性用例数据重排（相似度恒对比
+种子而非邻居链）；hole 解析期望 15→11（4×3 矩形减洞）；地图工具 `lastTaskId` 改为
+提交时捕获（GuiJobHandle 终态自清 taskId）；导出测试的 executionId 必须为
+`task-<数字>` wire 形式；两个 QtConcurrent 用例补 `QCoreApplication`（queued
+finished 信号依赖事件循环）；竞态用例目的地需非空（POSIX rename 会原子替换空目录，
+与内核行为一致）；重型资产 8000²→4000²（慢盘墙钟）。
+
+| 命令（均在 `.build/linux-dev`，QT_QPA_PLATFORM=offscreen，-j1） | 结果 |
+| --- | --- |
+| `ctest -N -R 'test_magic_wand_core::'` | 匹配 **10** |
+| `ctest -N -R 'test_magic_wand_map_tool::'` | 匹配 **5** |
+| `ctest -N -R 'test_asset_export_background::'` | 匹配 **6** |
+| 合并 `ctest -R 'test_magic_wand_core::|test_magic_wand_map_tool::|test_asset_export_background::|test_classification_studio_widget::|test_asset_output_tools::' -j1` | **100% tests passed out of 37**（20.68 s） |
+| `ctest -R 'test_classification_studio_widget::' -j1`（重构后回归） | 100% passed（9/9，与基线同匹配数） |
+| `ctest -R 'test_asset_output_tools::' -j1`（asset:export 断言回归） | 100% passed（7/7） |
+| `git diff origin/master -- tests/test_classification_studio_widget.cpp` | 空（gate 1 通过：零改动） |
+| `ctest -N -R '^phase_gates$'` / `'^module_registry$'` | 各匹配 1（Phase 4 复验见下） |
+
+夹具对比声明：`test_magic_wand_core` 的 hole 12×12 掩码与 disk 预算 1000 截断掩码
+均与基线 scratch dump **逐像元相等**（后者钉住出队序相关的截断构成）；map-tool
+parity 用例断言薄封装路径的 `path.contains(像元中心) == core mask`。
 
 ### Phase 0 最终结果（补记，2027-01-01）
 
