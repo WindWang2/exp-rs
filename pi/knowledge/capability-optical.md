@@ -36,7 +36,7 @@
 - 输出：band（integer）、method（string）、output（raster）
 - 参数：airmass（numeric）、band（integer）、bias（numeric）、gain（numeric）、metadata_path（string）、method（enum）、output（raster）
 - 前置条件：按 method 选择前置条件：dos1 适用于含可信暗像元（深水体、阴影）的 DN/TOA 场景；dos2 运行于 TOA 反射率空间（#610，需产品元数据带反射率系数）；quac 无需定标文件但输入应为多波段光学影像。sensor-calibration 路径先执行 rs:dn_to_radiance。
-- 局限：Gain/bias are resolved from product metadata (MTL/MTD) when omitted; explicit values always win.
+- 局限：Gain/bias apply to method dn_to_radiance only (resolved from product metadata MTL/MTD when omitted; explicit values always win there). dos1/dos2 run in TOA-reflectance space and refuse explicit gain/bias.
 - 适用地物：植被、水体、城市、土壤
 - 适用场景：地表反射率反演、植被指数计算前的定量预处理、多时相影像辐射一致性归一化
 - 失败模式：
