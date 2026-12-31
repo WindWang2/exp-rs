@@ -55,3 +55,25 @@ track 写范围，排除；(b) TaskCenter::shutdown() 在调用引擎 shutdown �
 全部任务，不再依赖记录流）。行为用例：shutdown 后装测试 listener，释放卡死
 executor，迟到记录必须投递到新 listener（证明中心已撤出槽位）。
 
+
+## D8 — R10 收尾期 origin/master 前移与 local-gate 两子步失败的处置
+
+**情境**：收尾验证在旧基线 73f9e7d489 上完成全部采集后，origin/master 前移一个提交
+（#3035，仅 `src/python/isolated/python_worker_process.{cpp,h}`，与本 track 零文件交集），
+`git diff origin/master -- src` 因此出现两个越界样式的路径。同时 `local-gate.sh --fast`
+首次运行 rc=1：ctest 子步 18 个 `_NOT_BUILT` 占位失败 + translations 子步 14 条
+"new untranslated" 失败。
+
+**选项**：(a) 以 merge-base 语义解释 gate-4 的 diff、不 rebase；(b) 再 rebase 一次到新 tip
+并重做全部收尾证据；(c) 越写范围修 `resources/translations/sicnu_zh_CN.ts`；(d) 用
+`--baseline-tolerance` 参数绕过 translations 失败。
+
+**决定**：(b) + ctest 侧按门禁自身教义（`scripts/local-gate.sh` :187 "fail closed: build
+them, then rerun"）构建缺失目标后重跑；(c)(d) 均拒绝。
+
+**理由**：gate-3/4/5 均以"最终 rebase 之后"为限定词，(b) 的成本（ccache 命中，构建 54 步
++ 复跑约 6 分钟）远小于 (a) 的解释成本与复核摩擦。translations 失败经 pristine-master
+对照（`git archive origin/master` 解包后跑同一 checker，rc=1、同样的 14 条失败）证明为
+master 侧既有缺陷：.ts 不在写范围，引入 tr() 的文件不在 43 条清单内（"清单之外的条目
+（即使同文件）不处理"），--baseline-tolerance 是门禁参数而非清单授权——改门禁参数等于
+放宽验收，不做。
