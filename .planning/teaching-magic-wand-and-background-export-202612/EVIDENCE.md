@@ -25,7 +25,7 @@ RSS 求和 awk 模式有误（RSS 列恒 0，not-executed 如实记录）；后�
 本 track 构建严格 `-j2`。vendored qgis_core/qgis_gui 为冷编译（ccache 对该树大量 miss，
 `ccache -s`: 直接命中率 ~46%）→ 基线构建以 vendored 栈为主耗时。
 
-（待补：Phase 4 门禁全集与最终 rebase 复验。）
+（Phase 4 门禁全集与最终 rebase 复验见下方「Phase 4 终验」小节。）
 
 ## 工作包提交与定向测试（实现轮，2027-01-01）
 
@@ -83,6 +83,55 @@ parity 用例断言薄封装路径的 `path.contains(像元中心) == core mask`
   map-tool 侧 parity 用 `path.contains(像元中心) == mask` 断言（见 A1 用例）。
 - scratch 目标与 CMake 块已回退（`git checkout -- tests/CMakeLists.txt` + 文件删除），
   worktree 无残留。
+
+## Phase 4 终验（最终 rebase 之后；review 修复 commit b22d491d75 上）
+
+最终 rebase：`git fetch origin && git rebase origin/master` → `HEAD..origin/master = 0`
+（origin/master 未前移，rebase 为 no-op；本节全部验证即「最终 rebase 之后」验证）。
+
+存在性断言（docs/agents/goal-template.md 两条命令）：输出均为空（通过）。
+
+门禁不可判定词（gate 12）：`grep -E "尽量|适当|必要时|合理|充分|酌情" GOAL.md |
+grep -vc "grep -E"` → **0**。
+
+| 命令（`.build/linux-dev`，QT_QPA_PLATFORM=offscreen，-j1） | 结果 |
+| --- | --- |
+| `ctest -N -R 'test_magic_wand_core::'` | 匹配 **10** |
+| `ctest -N -R 'test_magic_wand_map_tool::'` | 匹配 **5** |
+| `ctest -N -R 'test_asset_export_background::'` | 匹配 **6** |
+| `ctest -N -R 'test_theme_selector_parity'` | 匹配 **4** |
+| `ctest -N -R '^phase_gates$'` / `'^module_registry$'` | 各匹配 **1** |
+| 合并 `ctest -R 'test_magic_wand_core::\|test_magic_wand_map_tool::\|test_asset_export_background::\|test_classification_studio_widget::\|test_asset_output_tools::\|test_theme_selector_parity\|^phase_gates$\|^module_registry$\|test_ui_task_center_contract\|test_mixed_swarm_w4_23\|test_i18n$' -j1` | **100% tests passed out of 55**（93.3 s；gate 8 的两门与 theme parity 的「运行 passed」记录即此合并 run） |
+
+翻译新鲜度：lupdate 重生成带入 22 个新来源条目（其中 14 条为其它特性在 master 目录
+中的缺失串）；8 条本 track 串 + 14 条外来串全部填译并标记 finished →
+`check_translation_freshness.py` **PASS**（unfinished=0, new messages=0），lrelease OK
+（commit 563d6c28a3）。
+
+local-gate 演进（如实记录）：第 1 次 exit 2——`--targets` 误传裸词序列（该旗标取单个
+引号串）→ usage；第 2 次 exit 1——translations FAIL（14 条外来 unfinished，tolerance 0）
++ ctest FAIL（`--targets` 覆盖默认构建清单致 pin-impact 的 21 个 NOT_BUILT 占位
+fail-closed）→ 翻译补齐（commit 563d6c28a3）+ 门禁目标清单扩为 36（默认 12 + 本 track
+3 + pin-impact 21）；第 3 次 ctest 仍 FAIL——两个源契约 pin 因重构过时：GDAL-open
+freeze 的 widget 计数 1→0（按该测试自身的 "fully cleaned → remove the entry" 协议删行）
++ w4_23 魔棒机制 needle 重指 Qt-free 核心（`rs_magic_wand.cpp`）→ 随 review 修复
+commit（b22d491d75）一并修正；第 4 次 ctest FAIL 仅剩 1 项——
+`test_i18n_migrated_translations` Not Run（其源文件被 pin-impact 选中并按 ctest 注册
+判为 RESOLVED，但该目标二进制从未在本构建树编译过）→ 显式纳入门禁目标清单（37 个）
+并单独验证 100% passed；第 5 次（最终）：
+
+```
+bash scripts/local-gate.sh --fast --targets '<默认12 + 本track 3 + pin-impact 21 + test_i18n_migrated_translations = 37>'
+[gate] configure      PASS
+[gate] build          PASS      （37 目标，-j2，资源守卫按预设）
+[gate] ctest          PASS      （QT_QPA_PLATFORM=offscreen，-j1，matched 277 test(s)，
+                                 含本 track 三新家族 + 全部 pin 选中用例）
+[gate] node           PASS      （162 tests: 141 pass / 0 fail / 21 skipped）
+[gate] translations   PASS      （FRESHNESS GATE: PASS, unfinished=0, new messages=0）
+[gate] words          PASS
+[gate] github         PASS      （git diff origin/master -- .github 为空）
+exit=0
+```
 
 ## OUT_OF_SCOPE
 
