@@ -1,0 +1,51 @@
+# DECISIONS — product-contract-rulings-202612
+
+Unattended mode: every taken decision + its alternatives recorded here (GOAL Operating envelope).
+
+## D-01 · Vendored marker convention (Phase 0 item 7)
+
+Finding: no `// exp-rs <id>:` convention exists in `src/providers/wms/`. Established local-modification conventions: track-id comments (`// EN-20-F07: ...`) and issue-number comments (`// Hard aggregate byte cap (#2845): ...`). Taken default: mark R2's vendored edits with `// EN-20-F11: ...` comments in the established style; NO new `// exp-rs` marker scheme is introduced. Alternative considered (GOAL's fallback `// exp-rs <清单编号>:` line) — rejected because the repo already has a working convention and a second scheme would fragment attribution.
+
+## D-02 · Write-scope interpretation: companion headers
+
+The GOAL's write scope lists `src/app/main_window.cpp` but the #12 ruling needs private members. Taken default: treat a class's own header as the "direct helper" of its .cpp — `src/app/main_window.h` may carry the new private members (autosave backoff state) and no other files are touched. Same interpretation applied to `src/geospatial/products/cn_product_metadata.h` (explicitly listed) and `src/data/source_descriptor.h` (explicitly listed). Alternative (place backoff state in a new header) — rejected: adds a file for no benefit.
+
+## D-03 · Write-scope interpretation: SourceKey identity mirror (#2)
+
+`CatalogRecordStore::sourceKeyOf` (`src/data/internal/catalog_record_store.{h,cpp}`) is the injective serialization OF the SourceKey identity (its comment says so: "serialized equality implies SourceKey equality"). Leaving it auth-less while `SourceKey` gains the conditional auth member would split in-memory vs persisted-index identity — an inconsistency, not a surgical change. Taken default: mirror the conditional auth field in `sourceKeyOf` + update both comments; this is the direct serialization helper of `source_descriptor.h`'s SourceKey. Alternative (edit only source_descriptor.*, leave the store identity stale) — rejected: it silently breaks the ruling and injects a dedup inconsistency (`data_manager.cpp:604-617` consults both identities).
+
+## D-04 · #4 typed result without breaking out-of-scope callers
+
+`startWorker`'s callers (`python_worker_process_pool.cpp:390,677`) are outside the write scope. Taken default: keep the `bool` sync contract (the ruling keeps the synchronous reading anyway) and deliver the typed result as a public typed-outcome accessor (`lastStartOutcome()` + enum {Started, Timeout, SpawnFailed} + error text) recorded on every start attempt; the 500 ms bound stays a named constant documented at the declaration. Alternative (change the signature to Result<T> and edit the pool) — rejected: out-of-scope edits + the ruling itself keeps the sync contract.
+
+## D-05 · #3 stale-ledger reconciliation
+
+The ledger row claims GetMap/GetTile/GetLegend have "响应体无上限"; verified: fixed caps + abort landed (#2845/:5058 GetMap 256 MiB, :5676 legend 16 MiB, src/core tiles 64 MiB, capabilities 8 MiB). Taken default: implement the ruling against TODAY's code — GetFeatureInfo gets the missing fixed cap (the genuinely uncapped surface, reading (a)); GetMap gains the derived w×h×4×slack cap (reading (b)) with abort; GetLegend already (a); GetTile receive cap stays fixed in src/core (out of scope) and the provider-side decode point documents the bound. The ledger rewrite (R6) records this reconciliation. Alternative (treat the ruling as pre-#2845 and re-open all four surfaces) — rejected: would churn already-shipped caps.
+
+## D-06 · #1 serializer boundary
+
+`data_project_serializer.cpp` (the liveStore decision + toProjectJson call) is outside the write scope. Taken default (reading (a) within scope): `toProjectJson()` detects incomplete section scans via `GovernanceStore::stepFailed()`, marks the payload degraded, invalidates the positive probe cache (so the next save decision probes), and exposes typed serialization status; `saveStoreAs()` records a typed failure (with the rebuild-index recovery hint) + closes the store when the live snapshot copy fails. The serializer-side immediate refusal is recorded in PLAN/PR_BODY as out-of-scope. Alternative (throw from toProjectJson to abort the save) — rejected: an exception through QgsProject::writeProject changes crash behavior of every save, not a contract this track may flip.
+
+## D-07 · #6 plugin boundary
+
+The host IPC does not carry plugin schemas (worker_daemon.py + app_interface_bridge.cpp out of scope). Taken default (descriptor-first validation at the plugin boundary): plugin.py's execute() wrapper validates params against the DECLARED schema (type/minimum/maximum) and raises a typed ValueError BEFORE calling the operator function; the plugin function's own clamps remain as defense-in-depth. Alternative (silently clamp in the wrapper) — that IS the other reading, explicitly not taken.
+
+## D-08 · #10 stale-handle check precision
+
+A blanket "stale handle fails" would break `test_io_range_cache.cpp:703-744` (reader opened before revalidation completes reads v2 correctly) — the adoption path is a tested, working contract. Taken default: the typed failure applies to the LATCHED-SIZE hazard the ledger names (Read/Seek_END using a size that belongs to a superseded generation); handles without a latched size keep the bounded adoption/restart semantics. Flip test pins exactly the latched-size failure.
+
+## D-09 · #12 backoff state machine placement
+
+`AutosaveBackoff` (cap 8×, floor at configured, exit after two consecutive in-budget writes, deviation notifications) declared in `main_window.h` (namespace sicnu::app::session) next to `desktopAutosaveIntervalSec()`, used by `main_window.cpp`. Rationale: testable without a slow real writer (elapsed values are the injected input), no new files, no speculative API. Alternative (member functions on QgisDesktopWindow only) — rejected: untestable without GUI fixtures driving real slow writes.
+
+## D-10 · #13 alias-layer placement
+
+Alias resolution implemented as additional alias rows appended to the loaded band-role table (`cnBandRoleTable`) from a constant per-sensor table in cn_product_metadata.cpp with a provenance comment; adapters keep exact-match (zero adapter edits). Unknown local numbers stay unmatched → existing "band not present in band-role table" note + role "" (unknown) degradation. Alternative (redaction at adapters / a separate resolver API) — rejected: out-of-scope files or dead API.
+
+## D-11 · #11 test enablement guard
+
+`transformedCopyOf` calls `QgisApp::instance()->askUserForDatumTransform(...)` unguarded; offscreen tests have no QgisApp instance. Taken default: null-guard the QgisApp consults (behavior identical in the real app where the instance exists). Alternative (construct QgisApp in tests) — rejected: heavyweight and unrelated to the ruling.
+
+## D-12 · Contract-rulings test targets
+
+One Catch2 target per link-closure family (`test_contract_rulings_w1_{data,wms,python,geo,app}`) instead of a single monolith — keeps link times bounded under the -j2 cap; all five names match `ctest -R 'contract_rulings'`; every TEST_CASE name carries its entry id. Registered with `sicnu_discover_tests(... TEST_PREFIX <target>::)` per GOAL Tests rule.
