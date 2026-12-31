@@ -230,7 +230,7 @@ QString w2TinyRaster( const QString &path )
         GDALRasterIO( GDALGetRasterBand( ds, 1 ), GF_Write, 0, r, 16, 1, row.data(), 16, 1,
                       GDT_Float32, 0, 0 );
     // (100, 200) origin, 1 m cells — the fixture grid of the OBIA lanes.
-    const double gt[6] = { 100.0, 1.0, 0.0, 200.0, 0.0, -1.0 };
+    double gt[6] = { 100.0, 1.0, 0.0, 200.0, 0.0, -1.0 };
     GDALSetGeoTransform( ds, gt );
     GDALClose( ds );
     return path;
