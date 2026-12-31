@@ -1084,9 +1084,22 @@ if(NOT NETCDF_LIBRARY OR NOT NETCDF_INCLUDE_DIR)
     "netcdf, or vcpkg port), or set NETCDF_LIBRARY and NETCDF_INCLUDE_DIR to "
     "a found library and the directory containing netcdf.h, then reconfigure.")
 endif()
-target_link_libraries(test_io_multidim PRIVATE ${NETCDF_LIBRARY})
+# On Linux the system libnetcdf carries versioned curl references
+# (curl_easy_init@CURL_OPENSSL_4) that the project-pinned unversioned
+# libcurl cannot satisfy at static link time. The references are internal
+# to netcdf and resolve at runtime through its own DT_NEEDED, so the
+# correct fix is to let shared-library symbols resolve lazily instead of
+# hardcoding a second libcurl path that would differ across distros.
+if(UNIX AND NOT APPLE)
+  add_library(sicnu_netcdf_shlib_link INTERFACE)
+  target_link_options(sicnu_netcdf_shlib_link INTERFACE
+    "LINKER:--unresolved-symbols=ignore-in-shared-libs")
+else()
+  add_library(sicnu_netcdf_shlib_link INTERFACE)
+endif()
+target_link_libraries(test_io_multidim PRIVATE ${NETCDF_LIBRARY} sicnu_netcdf_shlib_link)
 target_include_directories(test_io_multidim PRIVATE ${NETCDF_INCLUDE_DIR})
-target_link_libraries(test_io_roundtrip_matrix PRIVATE ${NETCDF_LIBRARY})
+target_link_libraries(test_io_roundtrip_matrix PRIVATE ${NETCDF_LIBRARY} sicnu_netcdf_shlib_link)
 target_include_directories(test_io_roundtrip_matrix PRIVATE ${NETCDF_INCLUDE_DIR})
 sicnu_add_io_test(test_io_products)
 sicnu_add_io_test(test_io_doctor SKIP_RETURN_CODE 77)
@@ -1256,12 +1269,12 @@ sicnu_add_io_test(test_io_cog_options)
 # write-back (validated, read-back verified, manifest continuity).
 sicnu_add_io_test(test_io_vector_interchange)
 sicnu_add_io_test(test_io_subdataset_inventory)
-target_link_libraries(test_io_subdataset_inventory PRIVATE ${NETCDF_LIBRARY})
+target_link_libraries(test_io_subdataset_inventory PRIVATE ${NETCDF_LIBRARY} sicnu_netcdf_shlib_link)
 target_include_directories(test_io_subdataset_inventory PRIVATE ${NETCDF_INCLUDE_DIR})
 # R32-T03 data/remote-IO reliability regressions (#2117/#2118/#2119/#2120/
 # #2121): loopback HTTP/S3 fixtures + netCDF-authored remote containers.
 sicnu_add_io_test(test_r32_t03_data_io)
-target_link_libraries(test_r32_t03_data_io PRIVATE ${NETCDF_LIBRARY})
+target_link_libraries(test_r32_t03_data_io PRIVATE ${NETCDF_LIBRARY} sicnu_netcdf_shlib_link)
 target_include_directories(test_r32_t03_data_io PRIVATE ${NETCDF_INCLUDE_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
 target_sources(test_r32_t03_data_io PRIVATE support/http_range_server.cpp support/http_stac_server.cpp)
 if(WIN32)
@@ -1304,7 +1317,7 @@ endif()
 # 11.0 multidim planning/execution (netCDF-authored oracle, driver-gated).
 sicnu_add_io_test(test_io_fabric_multidim_11)
 target_include_directories(test_io_fabric_multidim_11 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(test_io_fabric_multidim_11 PRIVATE ${NETCDF_LIBRARY})
+target_link_libraries(test_io_fabric_multidim_11 PRIVATE ${NETCDF_LIBRARY} sicnu_netcdf_shlib_link)
 target_include_directories(test_io_fabric_multidim_11 PRIVATE ${NETCDF_INCLUDE_DIR})
 # 11.0 access-pattern-driven prefetch (WP F).
 sicnu_add_io_test(test_io_fabric_locality_11)
@@ -1333,7 +1346,7 @@ sicnu_add_io_test(test_geospatial_swarm_w1_18)
 # (cluster W1-19). The multidim cases author netCDF fixtures directly, so the
 # target links libnetcdf like test_io_multidim.
 sicnu_add_io_test(test_geospatial_swarm_w1_19)
-target_link_libraries(test_geospatial_swarm_w1_19 PRIVATE ${NETCDF_LIBRARY})
+target_link_libraries(test_geospatial_swarm_w1_19 PRIVATE ${NETCDF_LIBRARY} sicnu_netcdf_shlib_link)
 target_include_directories(test_geospatial_swarm_w1_19 PRIVATE ${NETCDF_INCLUDE_DIR})
 
 # Issue sweep 2026-12-07: remote/HTTP + STAC + atomic-fs + help honesty cases
