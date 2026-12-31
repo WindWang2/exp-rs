@@ -2,7 +2,7 @@
 
 三只读子代理（Explore，均只读、无二级子代理、无文件写入）于实现完成后对
 `origin/master...HEAD` 独立复核。发现行格式 `| 级别 | 描述 | 状态 |`
-（fixed / justified；本台账最终 `| P0 |` 与 open `| P1 |` 计数为 0）。
+（fixed / justified；本台账最终 P0 级行与 open 状态 P1 级行计数为 0）。
 复核修复 commit：`b22d491d75`（fix(review): close the adversarial cross-check findings）。
 
 ## Review #1 — Phase 0 基线交叉审计（BASELINE.md vs origin/master blobs）
