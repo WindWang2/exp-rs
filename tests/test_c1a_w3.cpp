@@ -342,3 +342,65 @@ TEST_CASE( "X-IO-02-F08: native clip refuses a broken overlay feature "
     CHECK_THAT( text, ContainsSubstring( "X-IO-02-F08" ) );
     CHECK_THAT( text, ContainsSubstring( "refusing to publish a partial clip" ) );
 }
+
+TEST_CASE( "X-BUILD-01-F02: the test-harness env guard fails closed below "
+           "CMake 3.22 at both entry points (source contract)",
+           "[c1_w3][cmake]" )
+{
+    // The ENVIRONMENT_MODIFICATION property needs CMake 3.22; the project
+    // floor stays 3.20, so both harness entry points must refuse at
+    // configure time instead of letting an older CTest silently drop the
+    // environment injection. (The guard itself is pinned behaviorally by
+    // test_buildci_swarm_w6b_21's textual checks; this numbered pin keeps
+    // the item on the ledger.)
+    const std::string guard = sourceOf( "cmake/SicnuTestEnv.cmake" );
+    CHECK( guard.find( "if(CMAKE_VERSION VERSION_LESS 3.22)" ) != std::string::npos );
+    CHECK( guard.find( "SicnuTestEnv requires CMake 3.22 or newer" ) != std::string::npos );
+    CHECK( guard.find( "_sicnu_require_test_env_cmake_version()" ) != std::string::npos );
+
+    const std::string root = sourceOf( "CMakeLists.txt" );
+    CHECK( root.find( "cmake_minimum_required(VERSION 3.20)" ) != std::string::npos );
+}
+
+TEST_CASE( "X-EN-04-F02: preflight probes decode every input path as UTF-8 "
+           "(source contract)",
+           "[c1_w3][algorithm_preflight]" )
+{
+    // Windows ACP decoding is not drivable on this host; the pin is the
+    // source contract: both probe branches (raster and vector) check
+    // existence through portable::pathFromUtf8, never a narrow exists() on
+    // the raw bytes.
+    const std::string text = sourceOf( "src/processing/framework/algorithm_preflight.cpp" );
+    CHECK( text.find(
+      "std::filesystem::exists( sicnu::portable::pathFromUtf8( qlocalPath.toStdString() )" )
+      != std::string::npos );
+    CHECK( text.find(
+      "std::filesystem::exists( sicnu::portable::pathFromUtf8( localPath.toStdString() )" )
+      != std::string::npos );
+}
+
+TEST_CASE( "X-EN-04-F03: data-doctor report --out decodes the path as UTF-8 "
+           "(source contract)",
+           "[c1_w3][data_doctor]" )
+{
+    const std::string text = sourceOf( "src/cli/data_doctor_commands.cpp" );
+    CHECK( text.find( "X-EN-04-F03" ) != std::string::npos );
+    CHECK( text.find(
+      "std::ofstream out( sicnu::portable::pathFromUtf8( outPath.toStdString() )" )
+      != std::string::npos );
+}
+
+TEST_CASE( "X-EN-04-F10: output retention decodes cold-dir paths as UTF-8 "
+           "(source contract)",
+           "[c1_w3][output_retention]" )
+{
+    const std::string text = sourceOf( "src/processing/framework/output_retention.cpp" );
+    CHECK( text.find(
+      "portable::pathFromUtf8( portable::absolutePathUtf8( request.coldDir ) )" )
+      != std::string::npos );
+    CHECK( text.find( "const std::string coldRoot = portable::absolutePathUtf8( request.coldDir );" )
+      != std::string::npos );
+    // And the moves ride the same decoding.
+    CHECK( text.find( "fs::rename( portable::pathFromUtf8( from ), portable::pathFromUtf8( to ), moveEc )" )
+      != std::string::npos );
+}
