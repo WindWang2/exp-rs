@@ -113,4 +113,13 @@ class CommandRegistry : public QObject, public CommandSurfaceSeam
     std::function<void()> m_availabilityCallback;
 };
 
+/// UI3-03-F04: registers the magic-wand canvas selection command
+/// (`classification.magic_wand`, Classification category, checkable on the
+/// canvas's active tool). The activation handler and the checked probe are
+/// injected by the shell so this translation unit stays linkable from the
+/// workbench test fixtures (no main-window symbols referenced here).
+void registerMagicWandCommand( CommandRegistry *registry,
+                               const std::function<void()> &activate,
+                               const std::function<bool()> &active );
+
 } // namespace sicnu::app

@@ -456,6 +456,7 @@ _sicnu_app_shell_configure_subtarget(rs_app_shell_dialogs)
 add_library(rs_app_shell_maptools OBJECT
     map_tools/measure_tool.cpp
     map_tools/rs_roi_spectrum_tool.cpp
+    map_tools/rs_magic_wand_tool.cpp
     map_tools/map_tool_manager.cpp
     map_tools/swipe_map_tool.cpp
     maptools/qgsavoidintersectionsoperation.cpp

@@ -225,4 +225,24 @@ void CommandRegistry::updateAction( const QString &id )
         act->setChecked( def->checkedState( snap ) );
 }
 
+void registerMagicWandCommand( CommandRegistry *registry,
+                               const std::function<void()> &activate,
+                               const std::function<bool()> &active )
+{
+  if ( !registry || !activate )
+    return;
+  CommandDefinition d;
+  d.id = QStringLiteral( "classification.magic_wand" );
+  d.title = QObject::tr( "Magic Wand Selection" );
+  d.description =
+    QObject::tr( "Click the map to grow a spectrally homogeneous region and hand it to the "
+                 "classification studio as an ROI (background job, cancellable)." );
+  d.iconName = QStringLiteral( "sel_tool" );
+  d.category = QObject::tr( "Classification" );
+  d.checkable = true;
+  d.checkedState = [active]( const SelectionContextSnapshot & ) { return active && active(); };
+  d.handler = activate;
+  registry->registerCommand( d );
+}
+
 } // namespace sicnu::app
