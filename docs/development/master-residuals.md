@@ -541,3 +541,57 @@ vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp
 | I3 faultlab 发现无名 | 登记缺 house 惯例 `TEST_PREFIX` → 补 `test_faultlab_params_r8::` | `-R 'test_faultlab_params_r8::'` = 5（前 0）；运行 5/5 |
 
 防复发（工作包 D）：`scripts/dev/check_source_pin_impact.py` 从 `tests/**/*.cpp` 的路径字面量（`#include` 行除外）运行时派生"被钉文件 → 钉它的测试"，变更集 = 工作树 ∪ 自 merge-base 的已提交变更，经 `ctest -N --show-only=json-v1` 解析成 ctest 用例；`local-gate.sh` 的 ctest 步把命中的钉住测试并入 `-R`（未构建者以 `<exe>_NOT_BUILT` 占位 fail-closed；检查器失败则撤销 ctest PASS；显式 `--tests` 保持整体覆盖）。单测 `tests/test_source_pin_impact.py`（26 例）。该检查在本 track 自身 diff 上拦下一次真漂移（`test_buildcitests_swarm_w6b_17` 钉住的占位写路径被 I1 改动，已在合并前 `fixed-test`）。范围外登记：static-lane（w2b/w4 系 `sicnu_add_buildci_static_test`）普遍缺 `TEST_PREFIX`，属系统性现状，留待专项（不在本 track 写范围）。
+
+## wave 3 · 横切与 processing / operators 从未被提及的 43 条（`p2p3-inline-c-xcut-and-processing-202612`）
+
+> **范围**：横切清单（#2860）31 条 + engine 清单（#2854）`EN-05` 6 条 + `EN-14` 6 条——即"从未出现在 2026-12-20 以来任何已合入 PR 正文"234 条中由本 track 认领的部分（`X-BUILD-01-F06` 位于 `.github/**` 按 No-CI 硬规则不在清单）。全部封闭处置（**fixed 11、already-fixed 31、not-reproduced 1；deferred 0、needs-product-track 0**）。逐条证据在 `.planning/p2p3-inline-c-xcut-and-processing-202612/EVIDENCE.md`；本文只登记 id · 状态 · 证据指针。
+> **复验命令**：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -j1 -R 'test_c1_w3::|test_c1a_w3::|test_c1b_w3::|test_c2_w3::|test_c3_w3::'` + 既有落点 `test_output_committer` / `test_preflight::` / `test_fused_chain`（直跑）/ `test_provider_http` / `test_device_planner` / `test_detection_nms_10` / `test_r15_C_detection_decode` / `test_cli_batch_manifest::` / `test_schema_validator::` / `test_harness_error`（X-DOC 用例）。
+> **契约变化声明**：EN-14-F05 的 exact-dedup 键由 llround(v*100) 量化改为位模式精确键（仅合并位相同的 box；量化碰撞但并非相同的 box 回归 NMS 的 IoU 裁决）——EN-14-F03 的 timeout 预算转换改 64 位（INT_MAX 不再坍缩为 ~2 s）。
+
+| 编号 | 级别 | 位置 | 状态 | 证据 |
+|---|---|---|---|---|
+| X-BUILD-01-F02 | P2 | cmake/SicnuTestEnv.cmake:6-11 | already-fixed | 3.22 守卫 + 双入口 `_sicnu_require_test_env_cmake_version()`（:63/:372）fail-closed；test_c1a_w3::X-BUILD-01-F02（source pin）+ test_buildci_swarm_w6b_21 既有行为 pin |
+| X-DATA-01-F03 | P2 | src/processing/framework/output_committer.cpp:475-490 | fixed | test_c1_w3::X-DATA-01-F03 + X-EN-04-F12 heal 用例（先红 `REQUIRE( healed )`←reconcile_missing → 修复后绿）：reconcilePublishedImpl 先试 `<stable>.old` 自愈；负控（无 .old → reconcile_missing）不变 |
+| X-DATA-01-F11 | P2 | src/processing/framework/output_export.cpp:732-748 | already-fixed | verifyExportedTree 检查 .pgw 伴随文件（ae06ffe6c1）；test_c1a_w3::X-DATA-01-F11 行为级（删 .pgw → 非空错误含 "world file"） |
+| X-DATA-01-F12 | P2 | src/processing/framework/output_export.cpp:1246-1250 | already-fixed | 非 resume staging = `.exp-rs-export-<uniqueSuffix>`（5fdae98c7a）；test_c1a_w3::X-DATA-01-F12（source contract：唯一后缀 + resume symlink_status 守卫） |
+| X-DOC-01-F05 | P2 | src/agent/harness/harness_error.cpp:295-317 | already-fixed | 单一映射家 cliExitCodeForSessionRefusal（NO_SESSION→2 / SEAMS_UNAVAILABLE→5）；test_harness_error X-DOC-01-F05 用例 |
+| X-EN-01-F01 | P2 | src/operators/runtime/tile_inference_engine.cpp:342-352 | fixed | 预算分支改走 failMorphology（不再绕过 → .morph~ + 句柄不再泄漏）；test_c1b_w3::X-EN-01-F01（source contract：`failMorphology(` + InvalidInputData + "raster width" 三连串；修复前 origin/master 该处为裸 throw → pin 红） |
+| X-EN-02-F01 | P2 | src/processing/algorithms/sar/sar_complex.cpp:191-200 | already-fixed | 64-bit 网格算术 + INT_MAX 拒绝（49f6b80257）；test_c1a_w3::X-EN-02-F01（source pin；phase-filter 经共享 ComplexBandTileStream 同修） |
+| X-EN-02-F05 | P2 | src/operators/rs/rs_zonal_stats_operator.cpp:156-165 | already-fixed | 整数性守卫拒绝分数 band（49f6b80257）；test_c1b_w3::X-EN-02-F05 行为级（bands=[1.9]→typed InvalidParameter；正控 [1,2] 通过） |
+| X-EN-02-F06 | P2 | src/operators/rs/rs_feature_select_operator.cpp:162-175 | already-fixed | 整数性守卫（同批次）；test_c1b_w3::X-EN-02-F06 行为级（indices=[1.9]→typed TypeMismatch） |
+| X-EN-03-F10 | P3 | gdal_grid.cpp:139-143; gdal_rasterize.cpp:153-157 | not-reproduced | 清单描述上游即截断（仅存 `[已知:R1/150-14 同类新站点]` 指针，缺陷单不可考）；最小复现尝试：HEAD 与审查期基线（c801535631）站点核对 + 全部 10 个 gdal/ogr wrapper 的 EXTRA 处理横向一致、EXTENT/PIXEL_SIZE 校验硬化在位（EN-08-F12 批次）→ 站点无缺陷可复现（DECISIONS D6） |
+| X-EN-04-F02 | P2 | src/processing/framework/algorithm_preflight.cpp:107,355 | already-fixed | 双探针分支 `fs::exists(pathFromUtf8(...))`；test_c1a_w3::X-EN-04-F02（source pin 双串） |
+| X-EN-04-F03 | P2 | src/cli/data_doctor_commands.cpp:176-178 | already-fixed | `pathFromUtf8(outPath…)`（17f816c091，带编号注释）；test_c1a_w3::X-EN-04-F03（source pin） |
+| X-EN-04-F10 | P2 | src/processing/framework/output_retention.cpp:651,789 | already-fixed | coldDir 经 `absolutePathUtf8`+`pathFromUtf8` 全链；test_c1a_w3::X-EN-04-F10（source pin 三串） |
+| X-EN-04-F12 | P2 | src/processing/framework/output_committer.cpp:475-490 | fixed | 与 X-DATA-01-F03 同点一修（reconcile 自愈 .old）；test_c1_w3 同名 heal 用例 |
+| X-EN-04-F14 | P2 | src/processing/framework/task_center.cpp:5558-5566 | already-fixed | renameReplaceQuiet 单次原子替换（17f816c091，带编号注释）；test_c1a_w3::X-EN-04-F14（source contract：renameReplaceQuiet + Windows fallback 缺席） |
+| X-EN-04-F15 | P2 | src/processing/framework/output_catalog.cpp:326-347 | already-fixed | writeFileAtomic 唯一 staging（17f816c091，带编号注释）；test_c1a_w3::X-EN-04-F15 行为级（同 index 二次保存→true、新 reader 读到新内容） |
+| X-EN-04-F19 | P2 | src/processing/features/feature_cube.cpp:122-137 | already-fixed | QSaveFile stage+commit（17f816c091，带编号注释）；test_c1a_w3::X-EN-04-F19 + EN-05-F06（source pin） |
+| X-EN-04-F21 | P2 | src/operators/rs/rs_mnf_operator.cpp:266-283 | already-fixed | QSaveFile 原子 artifact 写（17f816c091，带编号注释）；test_c1a_w3::X-EN-04-F21（source pin：QSaveFile + cancelWriting + commit） |
+| X-EN-04-F25 | P3 | src/processing/framework/output_retention.cpp:575-591,825-880 | already-fixed | 回滚自愈走原子恢复 + rollbackFailed 类型化（同批次，带编号注释）；test_c1a_w3::X-EN-04-F25（source pin） |
+| X-EN-05-F01 | P2 | src/processing/framework/task_center.cpp:521-530 | fixed | shutdown() 在引擎关闭前 `setListener({})` 撤下裸-this listener（被放弃 worker 迟到记录不再打进已析构中心）；test_c2_w3::X-EN-05-F01 行为级（shutdown 后装测试 listener → 释放卡死 executor → 迟到记录投递到新 listener；修复前旧 listener 消费记录） |
+| X-EN-05-F02 | P2 | src/cli/cli_commands.cpp（runBounded/PT_RESTART/PT_REVOKE） | fixed | ScopedBoundedProbe 全生命周期计数（含 detach 尾段）+ 两处 unload 前排水 30 s；超时则跳过 unload 并如实判 PT_RESTART/PT_REVOKE 失败；test_c1a_w3::X-EN-05-F02 + X-UI-07-F04（source contract：计数器 + 两处排水 + SKIPPED 判负）；无插件 kit 无法驱动端到端（注明） |
+| X-EN-05-F10 | P2 | src/teaching_admin/batch_assessment.cpp:848-866 | already-fixed | try/catch + 串行兜底 + 全 join（79cb150550，带编号注释）；test_c1a_w3::X-EN-05-F10（source pin） |
+| X-EN-05-F12 | P3 | src/processing/framework/run_record_store.cpp:196-200 | already-fixed | 锁内复制/锁外调用（7b61e3d92d，带编号注释）；test_c1a_w3::X-EN-05-F12（source pin） |
+| X-EN-05-F14 | P3 | src/faultlab/util/canonical_json.cpp:117-140 | already-fixed | atomic 重试 + CAS（6f56fc5650，带编号注释）；test_c1a_w3::X-EN-05-F14（source pin） |
+| X-EN-05-F15 | P3 | src/processing/algorithms/spectral_library_scale.cpp:134-147 | already-fixed | 局部 Stats + StatsCopyOut（bac78de879）；test_c1a_w3::X-EN-05-F15（source pin：`Stats *outStats) const`） |
+| X-IO-01-F05 | P2 | src/operators/rs/rs_temporal_extract_regions_operator.cpp:55-77 | already-fixed | 有界 read(64MiB+1) + parseBounded(128, 64MiB)（309231de73，带编号注释）；test_c1b_w3::X-IO-01-F05 行为级（65 MiB→"64 MiB" typed；300 深嵌套→typed JSON 错误） |
+| X-IO-01-F07 | P2 | src/processing/tools/cli_tool_discovery.cpp:157-176 | already-fixed | 解析失败 qWarning 点名文件 + 256 KiB 上界（309231de73，带编号注释）；test_c1a_w3::X-IO-01-F07（source pin） |
+| X-IO-02-F04 | P2 | src/cli/cli_batch_runner.cpp:235-239 | already-fixed | 空 tasks 数组 fail（49f6b80257，带编号注释）；test_cli_batch_manifest::X-IO-02-F04 行为级 + 既有 "empty" 表项 |
+| X-IO-02-F05 | P2 | src/processing/framework/schema_validator.cpp:113-121 | already-fixed | minItems/maxItems 基数检查（6e48e84dea，带编号注释）；既有 pin `test_schema_validator::validateParameters enforces array cardinality … (X-IO-02-F05)` 通过 |
+| X-IO-02-F08 | P2 | src/processing/providers/qgis_algorithms/algorithms/native/native_clip.h:84-94 | already-fixed | 变换失败→throw QgsProcessingException（309231de73，带编号注释）；test_c1a_w3::X-IO-02-F08（source contract：`refusing to publish a partial clip`） |
+| X-UI-07-F04 | P2 | src/cli/cli_commands.cpp（runBounded/unload 两处） | fixed | 与 X-EN-05-F02 同点一修（排水门 + SKIPPED 判负）；test_c1a_w3 同名 pin |
+| EN-05-F02 | P2 | src/processing/framework/algorithm_preflight.cpp:455-560 | fixed | preflight 镜像 runtime 阶梯全序：missing_crs(XOR)/axis_orientation/rotation/pixel_size/origin/extent（相对 1e-9）；test_c2_w3::EN-05-F02（先红 orientation 缺席 → 修复后 4 断言全绿）；test_preflight:: 11/11 无回归（含 R10-A/PR-4 语义 CRS 用例） |
+| EN-05-F03 | P2 | src/processing/framework/fused_chain.cpp:118-131 | fixed | makeNdviStage 对显式 offset（非数值或 ≠0）拒绝融合→未融合路径按 explicit-param 优先级执行；offset=0/无 offset 仍融合；test_c2_w3::EN-05-F03（先红 stepIds 空 → 修复后绿 + 两正控）；test_fused_chain 直跑 66 断言/4 用例无回归（位等价用例） |
+| EN-05-F04 | P2 | src/operators/algorithms/terrain_analysis.cpp:818-842 | already-fixed | 逐像素有效性门 #2094（无 E/W 或 N/S 证据→valid=0）；test_c2_w3::EN-05-F04 行为级（3×3 中心有效/邻域 nodata → 输出 nodata） |
+| EN-05-F05 | P2 | src/processing/features/feature_cube.cpp:344-357 | already-fixed | #2759 parseBounded（128 深度钉 + 64 MiB）catch std::exception → typed false；test_c2_w3::EN-05-F05 行为级（300 深嵌套 sidecar → false + "invalid"，无异常逃逸） |
+| EN-05-F06 | P2 | src/processing/features/feature_cube.cpp:122-137 | already-fixed | 与 X-EN-04-F19 同点（QSaveFile 失败保留旧 sidecar）；test_c2_w3::EN-05-F06 + test_c1a_w3::X-EN-04-F19（source pin） |
+| EN-05-F07 | P2 | src/processing/framework/algorithm_meta_store.cpp:318-352 | already-fixed | 导出经 writeFileAtomic→pathFromUtf8（UTF-8 全链）；test_c2_w3::EN-05-F07（source pin：writeFileAtomic + pathFromUtf8(targetPath)） |
+| EN-14-F02 | P2 | src/operators/runtime/device_planner.cpp:120-138 | fixed | capacity 未强制（0）时 projected > INT_MAX → typed 拒绝（账本不再 int 回绕；拒绝路径恢复先前预留）；test_c3_w3::EN-14-F02（先红：第二次 INT_MAX 被吞 + 账本变负 → 修复后绿：typed 拒绝 + INT_MAX 占满后任何正预留被拒 + 精确释放）；test_device_planner 直跑 87 断言/11 用例无回归 |
+| EN-14-F03 | P2 | src/operators/runtime/http_provider.cpp:185-193 | fixed | 预算换算 64-bit + int 顶夹取（INT_MAX 不再溢出为 ~2 s）；test_provider_http EN-14-F03 行为级（延时 2.5 s 响应在 INT_MAX 预算下到达；修复前算术坍缩为 2 s 必超时——红证据为 origin/master 溢出式）；test_provider_http 全套 10/10 无回归 |
+| EN-14-F04 | P2 | src/operators/rs/rs_zonal_stats_operator.cpp:154-165 | already-fixed | 同 X-EN-02-F05 整数性守卫；test_c1b_w3 同名用例（用例名同时携带两清单编号） |
+| EN-14-F05 | P2 | src/operators/runtime/detection_postprocess.cpp:230-250 | fixed | exact-dedup 键改位模式精确键（-0.0f 归一；非有限/越界仍拒）；量化碰撞不再误并；test_c3_w3::EN-14-F05（先红 2 box 并 1 → 修复后 2 box 存活 + 位等仍并 1）；test_detection_nms_10 / test_r15_C_detection_decode 全绿无回归 |
+| EN-14-F06 | P3 | src/operators/runtime/inference_plan.{h,cpp} | already-fixed | fedChannels/batchWorkingSetMiB 按 R31-T01 WP17 与引擎同一准入口径计算并序列化（准入权威单一归属引擎 estimateExecution 的 long-double fed-channels 数学）；test_c3_w3::EN-14-F06（source contract 双侧） |
+| EN-14-F07 | P3 | src/operators/runtime/http_provider.cpp:403-425 | already-fixed | R30-T02 loadContractIdentity 钉 url(+userinfo 指纹)/timeout/max_body；test_c3_w3::EN-14-F07（source contract） |
+
+> 本 wave 共 43 行（上表）；测试目标新增 `test_c1_w3` / `test_c1a_w3` / `test_c1b_w3` / `test_c2_w3` / `test_c3_w3`，既有目标新增用例 `test_harness_error`(X-DOC-01-F05)、`test_cli_batch_manifest`(X-IO-02-F04)、`test_provider_http`(EN-14-F03)。
