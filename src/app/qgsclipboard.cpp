@@ -33,6 +33,7 @@
 #include "qgsjsonutils.h"
 #include "qgslogger.h"
 #include "qgsmapcanvas.h"
+#include "qgsmessagelog.h"
 #include "qgsmemoryproviderutils.h"
 #include "qgsmessagebar.h"
 #include "qgsogrutils.h"
@@ -508,47 +509,60 @@ QgsFeatureList QgsClipboard::transformedCopyOf( const QgsCoordinateReferenceSyst
   const bool unknownSourceCrs = mUseSystemClipboard && !mCRS.isValid();
   if ( !unknownSourceCrs )
   {
-    QgisApp::instance()->askUserForDatumTransform( crs(), destCRS );
+    // UI3-02-F06 follow-up: the consult is advisory; offscreen/test runs
+    // have no QgisApp instance and must not crash on it.
+    if ( QgisApp *app = QgisApp::instance() )
+      app->askUserForDatumTransform( crs(), destCRS );
     const QgsCoordinateTransform ct = QgsCoordinateTransform( crs(), destCRS, QgsProject::instance() );
 
     QgsDebugMsgLevel( u"transforming clipboard."_s, 2 );
     // UI3-02-F06: pasting source-CRS coordinates into the destination layer
-    // is a silent spatial misplacement. The #2316 idiom (keep pasting the
-    // rest instead of aborting) stays, but the failures must not be silent.
-    int failedTransforms = 0;
+    // is a silent spatial misplacement. Per ADR 0224 the #2316 idiom is
+    // superseded: untransformable features are skipped and reported, never
+    // pasted untransformed.
+    // UI3-02-F06 (ADR 0224, reading (b)): an untransformable feature is
+    // SKIPPED — never pasted as untransformed geometry. Silently writing
+    // source-CRS coordinates into the destination layer (the #2316 /
+    // UI-02-F01 "degrade and continue" idiom) was the spatial-misplacement
+    // route; the paste continues with the rest and the skip count is
+    // reported, never silent.
+    int skippedTransforms = 0;
     QString firstFailure;
-    for ( QgsFeatureList::iterator iter = featureList.begin(); iter != featureList.end(); ++iter )
+    for ( QgsFeatureList::iterator iter = featureList.begin();
+          iter != featureList.end(); )
     {
       QgsGeometry g = iter->geometry();
-      // UI-02-F01 (#2316): an untransformable feature (projection failure
-      // raises QgsCsException) used to escape the loop, abort the whole
-      // paste and surface as the global exception dialog. Degrade the one
-      // feature to its untransformed geometry — the same NothingHappened
-      // idiom the array/offset tools use — and keep pasting the rest.
       try
       {
         g.transform( ct );
         iter->setGeometry( g );
+        ++iter;
       }
       catch ( QgsCsException &e )
       {
-        ++failedTransforms;
+        ++skippedTransforms;
         if ( firstFailure.isEmpty() )
           firstFailure = e.what();
-        QgsDebugMsgLevel( u"clipboard feature transform failed; pasting untransformed geometry"_s, 2 );
+        iter = featureList.erase( iter );
+        QgsDebugMsgLevel( u"clipboard feature transform failed; feature skipped"_s, 2 );
       }
     }
-    if ( failedTransforms > 0 )
+    if ( skippedTransforms > 0 )
     {
-      // Existing catalog messages only (the title is this class's own, the
-      // text is the coordinate-transform message upstream ships; %1 carries
-      // the first failure's reason, a trailing count names the rest).
-      QString detail =
-        QCoreApplication::translate( "QObject", "Transform error caught: %1" ).arg( firstFailure );
-      if ( failedTransforms > 1 )
-        detail += QStringLiteral( " (%1)" ).arg( failedTransforms );
-      if ( QgsMessageBar *bar = QgisApp::instance()->messageBar() )
-        bar->pushMessage( tr( "Paste features" ), detail, Qgis::MessageLevel::Warning );
+      // The skip count is the paste contract (UI3-02-F06): the user learns
+      // how many features were dropped and why. The message bar carries it
+      // in the app; the message log keeps it observable for tooling and
+      // offscreen runs (no QgisApp there).
+      const QString detail =
+        tr( "%1 feature(s) could not be projected into the destination CRS and were skipped; the rest were pasted. %2" )
+          .arg( skippedTransforms )
+          .arg( QCoreApplication::translate( "QObject", "Transform error caught: %1" ).arg( firstFailure ) );
+      if ( QgisApp *app = QgisApp::instance() )
+      {
+        if ( QgsMessageBar *bar = app->messageBar() )
+          bar->pushMessage( tr( "Paste features" ), detail, Qgis::MessageLevel::Warning );
+      }
+      QgsMessageLog::logMessage( detail, tr( "Paste features" ), Qgis::MessageLevel::Warning );
     }
   }
 

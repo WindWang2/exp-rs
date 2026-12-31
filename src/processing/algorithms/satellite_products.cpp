@@ -1646,8 +1646,16 @@ bool discoverCn(const QString& path, ProductInfo* out, QString* errorMessage)
         std::vector<std::string> bandIds = metadata.declaredBandIds;
         const bool declaredInventory = !bandIds.empty();
         if (!declaredInventory) {
+            // ADR 0224 (review F3): alias rows resolve ROLE lookups only —
+            // the band inventory stays the OFFICIAL registry rows, otherwise
+            // an inventory-free CBERS sidecar would enumerate both the
+            // local aliases and the official ids against the same TIFF.
             for (const sicnu::geo::CnBandSpec& spec : table.bands)
+            {
+                if (spec.isAliasRow)
+                    continue;
                 bandIds.push_back(spec.band);
+            }
             out->attributes[QStringLiteral("SICNU_BAND_SOURCE")] =
                 QStringLiteral("band_role_table");
             // No sidecar inventory: TIFF order is assumed equal to the table

@@ -193,6 +193,57 @@ class ExprsPluginShellUi;
 class QAction;
 class QgsMapTool;
 
+namespace sicnu::app::session
+{
+
+/// UI3-02-F13 (ADR 0224, reading (b)): adaptive autosave backoff. A write
+/// that finished over budget stretches the EFFECTIVE interval (doubles per
+/// over-budget write, hard-capped so the effective interval stays ≤ 8× the
+/// configured one and never below it); two consecutive in-budget writes
+/// return to the configured value. The caller notifies the user whenever the
+/// effective interval deviates from the configured one (and when it returns).
+struct AutosaveBackoff
+{
+    /// Hard cap: the effective interval never exceeds 8 × configured.
+    static constexpr int kCapFactor = 8;
+
+    int factor = 1;
+    int inBudgetStreak = 0;
+
+    /// Effective autosave interval for a configured one (seconds). 0 = off
+    /// stays off.
+    int effectiveIntervalSec( int configuredIntervalSec ) const
+    {
+        if ( configuredIntervalSec <= 0 )
+            return configuredIntervalSec;
+        return configuredIntervalSec * factor;
+    }
+
+    /// Record one completed write. Returns true when the effective interval
+    /// CHANGED (stretch or return) — the caller notifies the user.
+    bool onWriteCompleted( qint64 elapsedMs, qint64 budgetMs )
+    {
+        if ( elapsedMs > budgetMs )
+        {
+            inBudgetStreak = 0;
+            const int next = factor * 2 < kCapFactor ? factor * 2 : kCapFactor;
+            const bool changed = next != factor;
+            factor = next;
+            return changed;
+        }
+        ++inBudgetStreak;
+        if ( factor > 1 && inBudgetStreak >= 2 )
+        {
+            factor = 1;
+            inBudgetStreak = 0;
+            return true;
+        }
+        return false;
+    }
+};
+
+} // namespace sicnu::app::session
+
 class QgisDesktopWindow : public QMainWindow, public SicnuEditLeaseCoordinator
 {
     Q_OBJECT
@@ -810,6 +861,9 @@ private:
     QTimer *m_autosaveTimer = nullptr;
     /// Epoch ms of the last successful autosave (0 = none yet this session).
     qint64 m_lastAutosaveMs = 0;
+    /// UI3-02-F13 (ADR 0224): adaptive backoff applied on top of the
+    /// configured interval after over-budget autosave writes.
+    sicnu::app::session::AutosaveBackoff m_autosaveBackoff;
     /// objectName → factory sequence, snapshotted in the constructor BEFORE
     /// applyPersistedShortcuts() rewires the live actions.
     QMap<QString, QKeySequence> m_factoryShortcuts;

@@ -9,9 +9,11 @@
 //                     task entries until the fragment fits the 32 KiB buffer
 //                     instead of clamping bytes mid-JSON; the fragment is
 //                     well-formed by construction and stays parseable.
-//   UI3-02-F06  fixed — clipboard transform failures are counted and
-//                     reported on the message bar (#2316 degrade-to-paste
-//                     semantics kept; no longer silent).
+//   UI3-02-F06  ruled (ADR 0224) — untransformable features are SKIPPED
+//                     and the skip count is reported (message bar + log);
+//                     the #2316 degrade-to-paste idiom is superseded — a
+//                     pasted untransformed geometry was silent spatial
+//                     misplacement.
 //   UI3-02-F16  fixed — the staged-copy cleanup result is checked on both
 //                     recovery failure paths.
 //   UI3-02-F12, UI3-03-F02, UI3-03-F03, UI3-03-F05, UI3-03-F06
@@ -157,30 +159,31 @@ TEST_CASE( "UI3-02-F17: a failed rollBack on Discard reaches the user as a criti
     REQUIRE( region.find( "Critical" ) != std::string::npos );
 }
 
-TEST_CASE( "UI3-02-F06: clipboard transform failures are counted and reported, not silent",
+TEST_CASE( "UI3-02-F06: clipboard skips untransformable features and reports the count (ADR 0224)",
            "[a2][UI3-02-F06]" )
 {
+    // ADR 0224 flipped this ruling from the #2316 degrade-to-paste reading to
+    // skip-and-tell. Old assertions (degrade): "++failedTransforms;",
+    // "pasting untransformed geometry", "if ( failedTransforms > 0 )".
     const std::string text = readSource( "src/app/qgsclipboard.cpp" );
     REQUIRE( text.find( "UI3-02-F06" ) != std::string::npos );
     // Failures are counted inside the transform loop and the first reason is kept.
     const size_t loop = text.find( "catch ( QgsCsException &e )" );
     REQUIRE( loop != std::string::npos );
-    REQUIRE( text.find( "++failedTransforms;", loop ) != std::string::npos );
+    REQUIRE( text.find( "++skippedTransforms;", loop ) != std::string::npos );
     REQUIRE( text.find( "firstFailure = e.what();", loop ) != std::string::npos );
-    // The #2316 degrade-to-paste behaviour is retained (feature stays in the
-    // list on transform failure).
-    REQUIRE( text.find( "pasting untransformed geometry" ) != std::string::npos );
-    // One message-bar report, built only from existing catalog messages: the
-    // class's own title and the upstream coordinate-transform text carrying
-    // the first reason (a trailing count when more than one failed).
-    const size_t report = text.find( "if ( failedTransforms > 0 )" );
+    // The untransformable feature leaves the paste list — never returned as
+    // untransformed geometry (no silent spatial misplacement).
+    REQUIRE( text.find( "featureList.erase( iter )" ) != std::string::npos );
+    REQUIRE( text.find( "feature skipped" ) != std::string::npos );
+    // The skip count is reported on the message bar (in-app) AND the message
+    // log (offscreen/tooling observable).
+    const size_t report = text.find( "if ( skippedTransforms > 0 )" );
     REQUIRE( report != std::string::npos );
     const size_t push = text.find( "bar->pushMessage(", report );
     REQUIRE( push != std::string::npos );
-    const std::string between = text.substr( report, push - report );
-    REQUIRE( between.find( "QCoreApplication::translate( \"QObject\", \"Transform error caught: %1\" ).arg( firstFailure )" )
-             != std::string::npos );
-    REQUIRE( between.find( "QStringLiteral( \" (%1)\" ).arg( failedTransforms )" ) != std::string::npos );
+    const size_t logPush = text.find( "QgsMessageLog::logMessage( detail", report );
+    REQUIRE( logPush != std::string::npos );
     const size_t pushEnd = text.find( ");", push );
     const std::string call = text.substr( push, pushEnd - push );
     REQUIRE( call.find( "tr( \"Paste features\" ), detail, Qgis::MessageLevel::Warning" ) != std::string::npos );
