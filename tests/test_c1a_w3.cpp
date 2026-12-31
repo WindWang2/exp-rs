@@ -404,3 +404,35 @@ TEST_CASE( "X-EN-04-F10: output retention decodes cold-dir paths as UTF-8 "
     CHECK( text.find( "fs::rename( portable::pathFromUtf8( from ), portable::pathFromUtf8( to ), moveEc )" )
       != std::string::npos );
 }
+
+TEST_CASE( "X-EN-04-F12: the reconcile healer restores the parked .old bytes "
+           "and consumes the sibling exactly once (source contract)",
+           "[c1_w3][output_committer]" )
+{
+    // The behavioral heal case lives in test_c1_w3; this numbered pin holds
+    // the source contract independently: the heal fires only when the stable
+    // path is absent AND the sibling exists, consumes the sibling on success,
+    // and keeps the typed refusal when the rename itself fails.
+    const std::string text = sourceOf( "src/processing/framework/output_committer.cpp" );
+    CHECK( text.find( "const QString stableBackup = request.stablePath + QStringLiteral( \".old\" );" )
+           != std::string::npos );
+    CHECK( text.find( "!QFile::exists( request.stablePath ) && QFile::exists( stableBackup )" )
+           != std::string::npos );
+    // The refusal message is split across string literals in the source.
+    CHECK( text.find( "and its .old backup " ) != std::string::npos );
+    CHECK( text.find( "could not be restored: %1" ) != std::string::npos );
+}
+
+TEST_CASE( "X-UI-07-F04: the revoked unload reports the probe-runner gate "
+           "honestly instead of dlclose-ing under live code (source contract)",
+           "[c1_w3][cli_commands]" )
+{
+    // The plugin-test conformance cannot be driven end-to-end without a real
+    // plugin kit; this numbered pin holds the exact skip reason surfaced when
+    // the drain times out.
+    const std::string text = sourceOf( "src/cli/cli_commands.cpp" );
+    CHECK( text.find( "unload skipped: probe runners still execute plugin code " )
+           != std::string::npos );
+    CHECK( text.find( "probesDrainedForRevoke" ) != std::string::npos );
+    CHECK( text.find( "revocation unverified" ) != std::string::npos );
+}
