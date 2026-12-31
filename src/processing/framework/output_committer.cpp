@@ -177,6 +177,24 @@ CommitResult OutputCommitter::commitImpl( const AlgorithmOutputRequest &request 
     publishes.append( { tempPam, request.stablePath + QStringLiteral( ".aux.xml" ) } );
   publishes.append( { request.tempPath, request.stablePath } );
 
+  // EN-06-F08: a sidecar present at the stable path but ABSENT from the new
+  // temp is a leftover from the PREVIOUS dataset at this stable path — a
+  // re-run whose output carries no .prj / PAM must not inherit the old
+  // CRS/statistics (the swapped-in primary would render with the stale
+  // sidecar's georeferencing). These stale sidecars get the same ".old"
+  // backup treatment as the paired files: restored on any rollback, removed
+  // once the whole commit succeeds.
+  QStringList staleSidecars;
+  for ( const QString &suffix : sidecarSuffixes )
+  {
+    const QString stableSidecar = stableBase + suffix;
+    if ( QFile::exists( stableSidecar ) && !QFile::exists( tempBase + suffix ) )
+      staleSidecars.append( stableSidecar );
+  }
+  const QString stablePam = request.stablePath + QStringLiteral( ".aux.xml" );
+  if ( QFile::exists( stablePam ) && !QFile::exists( tempPam ) )
+    staleSidecars.append( stablePam );
+
   // Stage the move: stale targets away first, then move/copy each file.
   // Supports cross-filesystem boundaries (QFile::rename fallback to copy+remove).
   // A failure midway rolls everything back to keep the stable tree free of
@@ -200,6 +218,22 @@ CommitResult OutputCommitter::commitImpl( const AlgorithmOutputRequest &request 
   if ( !isInPlace )
   {
     bool publishOk = true;
+    // EN-06-F08: move the stale sidecars aside FIRST — they join the
+    // stagedOld/published lists, so every rollback path below (publish
+    // failure, registration failure) restores them with the same loop and
+    // the success path deletes their backups with the others.
+    for ( const QString &stale : staleSidecars )
+    {
+      const QString backup = stale + QStringLiteral( ".old" );
+      QFile::remove( backup );
+      if ( !QFile::rename( stale, backup ) )
+      {
+        publishOk = false;
+        break;
+      }
+      stagedOld.append( backup );
+      published.append( stale );
+    }
     for ( const PublishPair &pair : publishes )
     {
       const QString backup = pair.to + QStringLiteral( ".old" );

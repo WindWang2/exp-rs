@@ -37,6 +37,11 @@ using namespace Qt::StringLiterals;
 
 class QNetworkReply;
 
+/// EN-19-F10: WMS URIs carry password=… credentials. Debug-level logging used
+/// to echo the full URI (level ≥ 2); this masks every password-like query
+/// value so provider logs stay shareable without leaking the credential.
+QString redactWmsUriForLog( const QString &uri );
+
 /*
  * The following structs reflect the WMS XML schema,
  * as illustrated in Appendix E of the Web Map Service standard, version 1.3, 2004-08-02.

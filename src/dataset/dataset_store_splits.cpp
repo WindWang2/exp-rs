@@ -351,11 +351,24 @@ QVector<LeakageReport> DatasetStore::leakageReportsForSplit( const QString &spli
         return reports;
     stmt.bind( 1, splitManifestId );
     stmt.bind( 2, qBound<qint64>( qint64( 1 ), limit, qint64( 1000 ) ) );
+    // EN-39-F08: skipped rows are NAMED like splitManifestsForVersion's
+    // corruptRows — an unparsable report row used to shrink the split's
+    // audit evidence silently, breaking the loud-subset contract.
+    int corruptRows = 0;
     while ( stmt.stepRow() )
     {
         const auto report = LeakageReport::fromJson( textToJson( stmt.text( 0 ) ) );
         if ( report )
             reports.append( report.value() );
+        else
+            ++corruptRows;
+    }
+    if ( corruptRows > 0 )
+    {
+        qWarning( "dataset.leakage_report_corrupt_skipped: split %s has %d"
+                  " unparsable leakage report row(s); the returned list is a"
+                  " SUBSET of the stored evidence",
+                  qUtf8Printable( splitManifestId ), corruptRows );
     }
     // Same loud-subset contract as splitManifestsForVersion: a mid-scan
     // sqlite ERROR must not read as "no more rows" (#1448/#1457).

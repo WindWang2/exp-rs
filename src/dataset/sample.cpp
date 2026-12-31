@@ -669,7 +669,10 @@ sicnu::data::Result<void> validateSample( const SampleRecord &sample )
         // audit: accepting a multipart geometry whose later exterior cannot
         // parse would admit a sample the audit can only treat as unknown.
         const auto &polygon = std::get<PolygonSample>( sample.payload() );
-        if ( !polygon.wkt.isEmpty() && !parseWktBounds( polygon.wkt ).has_value() )
+        if ( polygon.wkt.isEmpty() )
+            return fail( QStringLiteral( "wkt" ),
+                         QStringLiteral( "polygon sample requires geometry wkt" ) );
+        if ( !parseWktBounds( polygon.wkt ).has_value() )
             return fail( QStringLiteral( "wkt" ),
                          QStringLiteral( "polygon geometry does not parse" ) );
     }
@@ -686,6 +689,9 @@ sicnu::data::Result<void> validateSample( const SampleRecord &sample )
     if ( sample.kind() == SampleKind::Object )
     {
         const auto &object = std::get<ObjectSample>( sample.payload() );
+        if ( object.assetId.isEmpty() )
+            return fail( QStringLiteral( "asset_id" ),
+                         QStringLiteral( "object sample requires the segmentation asset" ) );
         if ( object.objectRef.isEmpty() )
             return fail( QStringLiteral( "object_ref" ),
                          QStringLiteral( "object sample requires the segment reference" ) );
@@ -704,10 +710,20 @@ sicnu::data::Result<void> validateSample( const SampleRecord &sample )
             return fail( QStringLiteral( "window" ),
                          QStringLiteral( "window is not valid" ) );
     }
-    if ( sample.kind() == SampleKind::Temporal &&
-         std::get<TemporalSample>( sample.payload() ).observations.isEmpty() )
-        return fail( QStringLiteral( "observations" ),
-                     QStringLiteral( "temporal sample requires observations" ) );
+    if ( sample.kind() == SampleKind::Temporal )
+    {
+        const auto &temporal = std::get<TemporalSample>( sample.payload() );
+        if ( temporal.observations.isEmpty() )
+            return fail( QStringLiteral( "observations" ),
+                         QStringLiteral( "temporal sample requires observations" ) );
+        for ( int i = 0; i < temporal.observations.size(); ++i )
+        {
+            if ( !temporal.observations.at( i ).timeUtc.isValid() )
+                return fail( QStringLiteral( "observations" ),
+                             QStringLiteral( "observation %1 has an invalid timestamp" )
+                                 .arg( i ) );
+        }
+    }
     if ( sample.kind() == SampleKind::MultiModal &&
          std::get<MultiModalSample>( sample.payload() ).members.isEmpty() )
         return fail( QStringLiteral( "members" ),

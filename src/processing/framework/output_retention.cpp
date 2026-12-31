@@ -676,6 +676,10 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
         return result;
     }
     long long totalBytes = 0;
+    // EN-06-F04: resolved byte sizes per record (metadata size when known,
+    // statted on-disk size otherwise) reused for the plan rows below.
+    std::vector<long long> resolvedSizes;
+    resolvedSizes.reserve( records.size() );
     for ( const OutputRecord &record : records )
     {
         if ( record.state == OutputState::Archived )
@@ -722,18 +726,46 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
             result.error = "backing file missing: " + record.path + " (" + record.assetId + ")";
             return result;
         }
-        totalBytes += record.sizeBytes > 0 ? record.sizeBytes : 0;
+        // EN-06-F04: a record with an unknown metadata size (sizeBytes <= 0)
+        // contributes its REAL on-disk size here — the metadata-first budget
+        // check above would otherwise count it as zero and a batch of
+        // unknown-size files could sail past the 2 GiB cap. stat() is
+        // read-only, so the "no disk effect before the budget" contract
+        // holds; the refusal is typed ("budget") like the metadata check.
+        long long bytes = record.sizeBytes;
+        if ( bytes <= 0 )
+        {
+            bytes = static_cast<long long>(
+                fs::file_size( portable::pathFromUtf8( record.path ), ec ) );
+            if ( ec )
+            {
+                result.errorCode = "io";
+                result.error = "cannot size backing file: " + record.path + " (" + record.assetId + ")";
+                return result;
+            }
+        }
+        totalBytes += bytes;
+        resolvedSizes.push_back( bytes );
+        if ( totalBytes > kMaxArchiveTotalBytes )
+        {
+            result.errorCode = "budget";
+            result.error = "archive batch exceeds the 2 GiB budget";
+            return result;
+        }
     }
 
     result.totalBytes = totalBytes;
-    for ( const OutputRecord &record : records )
+    for ( size_t i = 0; i < records.size(); ++i )
     {
+        const OutputRecord &record = records[i];
         ArchiveFileResult row;
         row.assetId = record.assetId;
         row.executionId = record.executionId;
         row.originalPath = record.path;
         row.coldRelativePath = coldRelativePathFor( record );
-        row.bytes = record.sizeBytes > 0 ? record.sizeBytes : 0;
+        // EN-06-F04: unknown-size records report their statted real size,
+        // not a misleading 0.
+        row.bytes = resolvedSizes[i];
         result.archived.push_back( std::move( row ) );
     }
 

@@ -595,6 +595,12 @@ std::vector<double> RasterReader::readWindowResampled( const std::vector<int> &b
   std::vector<int> effectiveBands = bands;
   if ( effectiveBands.empty() )
   {
+    // EN-18-F02: a zero-band raster (e.g. a VRT with an empty band set) used
+    // to leave the default expansion empty and dereference front() — refuse
+    // typed instead.
+    if ( mMetadata.bandCount <= 0 )
+      throw GeoError( ErrorCode::InvalidArgument,
+                      "readWindowResampled: source carries no bands to read" );
     effectiveBands.resize( mMetadata.bandCount );
     for ( int i = 0; i < mMetadata.bandCount; ++i )
       effectiveBands[i] = i + 1;
@@ -631,6 +637,28 @@ std::vector<double> RasterReader::readWindowResampled( const std::vector<int> &b
   GDALRasterIOExtraArg extra;
   INIT_RASTERIO_EXTRA_ARG( extra );
   extra.eResampleAlg = alg;
+
+  // EN-18-F08: a legal, non-upsampling request can still name an enormous
+  // output grid (20000×20000×3 bands = 1.2e9 doubles = 9.6 GB in one
+  // vector). Hold the allocation to a read budget and refuse typed instead
+  // of gambling on bad_alloc deep inside GDAL.
+  constexpr double kMaxResampledElements = 268'435'456.0; // 2^28 doubles (2 GiB)
+  const double requestedElements = static_cast<double>( dstWidth ) *
+                                   static_cast<double>( dstHeight ) *
+                                   static_cast<double>( effectiveBands.size() );
+  if ( requestedElements > kMaxResampledElements )
+  {
+    Json::Value details;
+    details["dst_width"] = dstWidth;
+    details["dst_height"] = dstHeight;
+    details["bands"] = static_cast<Json::UInt64>( effectiveBands.size() );
+    details["max_elements"] = static_cast<Json::UInt64>( kMaxResampledElements );
+    // A budget refusal is a resource condition, not a caller-contract
+    // violation — the same large request succeeds on a host with the budget.
+    throw GeoError( ErrorCode::ResourceExhausted,
+                    "readWindowResampled: requested output exceeds the read budget",
+                    details );
+  }
 
   const std::size_t pixels = static_cast<std::size_t>( dstWidth ) * static_cast<std::size_t>( dstHeight );
   std::vector<double> out( pixels * effectiveBands.size() );

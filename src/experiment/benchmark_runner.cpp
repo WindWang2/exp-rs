@@ -45,7 +45,12 @@ QJsonObject BenchmarkResult::toJson() const
         json.insert( QStringLiteral( "model_id" ), m_modelId );
     if ( !m_modelDigest.isEmpty() )
         json.insert( QStringLiteral( "model_digest" ), m_modelDigest );
+    // EN-26-F14: QJson numbers are signed 64-bit, so a seed with the top bit
+    // set would persist as a negative "seed" that fromJson (rightly) refuses.
+    // seed_hex is the lossless carrier (split.cpp's convention); "seed" stays
+    // as the two's-complement projection for readers that predate it.
     json.insert( QStringLiteral( "seed" ), qint64( m_seed ) );
+    json.insert( QStringLiteral( "seed_hex" ), QString::number( m_seed, 16 ) );
     if ( !m_softwareRevision.isEmpty() )
         json.insert( QStringLiteral( "software_revision" ), m_softwareRevision );
     if ( !m_experimentRunId.isEmpty() )
@@ -103,7 +108,42 @@ Result<BenchmarkResult> BenchmarkResult::fromJson( const QJsonObject &json )
     result.setSplitManifestId( json.value( QStringLiteral( "split_manifest_id" ) ).toString() );
     result.setModelId( json.value( QStringLiteral( "model_id" ) ).toString() );
     result.setModelDigest( json.value( QStringLiteral( "model_digest" ) ).toString() );
-    result.setSeed( quint64( json.value( QStringLiteral( "seed" ) ).toInteger( 0 ) ) );
+    // EN-26-F14: a persisted negative seed ("seed": -1) wraps into 2^64-1
+    // on the quint64 encode — refuse the round-trip instead of fabricating
+    // an absurd seed. toJson() carries the lossless seed_hex alongside; a
+    // seed with the top bit set (whose "seed" projection is negative) only
+    // reads back through it, so a bare negative number stays what it is:
+    // not a seed this writer ever produced without its hex twin.
+    if ( json.contains( QStringLiteral( "seed_hex" ) ) )
+    {
+        const QJsonValue seedHexValue = json.value( QStringLiteral( "seed_hex" ) );
+        bool hexOk = false;
+        const quint64 seed = seedHexValue.isString()
+                                 ? seedHexValue.toString().toULongLong( &hexOk, 16 )
+                                 : quint64( 0 );
+        if ( !hexOk )
+        {
+            return ResultT::failure( Diagnostic{
+                QStringLiteral( "experiment.benchmark_result_invalid" ),
+                QStringLiteral( "seed_hex must be a hexadecimal seed" ),
+                DiagnosticSeverity::Error,
+            } );
+        }
+        result.setSeed( seed );
+    }
+    else
+    {
+        const qint64 seedRaw = json.value( QStringLiteral( "seed" ) ).toInteger( 0 );
+        if ( seedRaw < 0 )
+        {
+            return ResultT::failure( Diagnostic{
+                QStringLiteral( "experiment.benchmark_result_invalid" ),
+                QStringLiteral( "seed must be a non-negative integer" ),
+                DiagnosticSeverity::Error,
+            } );
+        }
+        result.setSeed( quint64( seedRaw ) );
+    }
     result.setSoftwareRevision( json.value( QStringLiteral( "software_revision" ) ).toString() );
     result.setExperimentRunId( json.value( QStringLiteral( "experiment_run_id" ) ).toString() );
     result.setReproducibilityComplete(

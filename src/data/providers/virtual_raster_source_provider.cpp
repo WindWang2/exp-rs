@@ -1124,14 +1124,6 @@ Result<internal::ResolvedSource> VirtualRasterSourceProvider::resolve(
                     .arg( source.canonicalSource ) ) );
   }
 
-  // The new generation is committed: only now may previous generations'
-  // intermediates go — every VRT that can still be opened references files
-  // that exist (the old VRT is already replaced; any crash before this
-  // sweep merely leaves inert orphan files, cleaned on the next success).
-  // Generations an active managed lease retains are skipped here and go at
-  // that lease's last release (R33-T03 WP06 deferred sweep).
-  sweepStaleWarpIntermediates( source.canonicalSource, liveIntermediates );
-
   ensureGdalRuntime();
   CPLPushErrorHandler( CPLQuietErrorHandler );
   GDALDatasetH dataset =
@@ -1139,11 +1131,24 @@ Result<internal::ResolvedSource> VirtualRasterSourceProvider::resolve(
   CPLPopErrorHandler();
   if ( dataset == nullptr )
   {
+    // EN-29-F04: the final open gate runs BEFORE the previous generation's
+    // sweep — when the freshly published VRT cannot be opened the call
+    // returns failure while every still-referenced intermediate of earlier
+    // generations stays on disk ("any failure does not sweep"). The sweep
+    // below runs only after the new generation verifiably opens; a crash
+    // before it leaves inert orphan files, cleaned on the next success.
     return Result<internal::ResolvedSource>::failure(
       diagnostic( QStringLiteral( "virtual_raster.unreadable" ),
                   QStringLiteral( "GDAL could not open the generated virtual "
                                   "raster" ) ) );
   }
+
+  // The new generation is committed AND verified readable: only now may
+  // previous generations' intermediates go — every VRT that can still be
+  // opened references files that exist (the old VRT is already replaced).
+  // Generations an active managed lease retains are skipped here and go at
+  // that lease's last release (R33-T03 WP06 deferred sweep).
+  sweepStaleWarpIntermediates( source.canonicalSource, liveIntermediates );
 
   internal::ResolvedSource resolved;
   resolved.kind = AssetKind::VirtualRaster;

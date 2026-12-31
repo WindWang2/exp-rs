@@ -97,6 +97,10 @@ QString GenericCliAlgorithm::shortHelpString() const
                                                     m_config.value( QStringLiteral( "command" ) ).toString(),
                                                     tags() );
     // Append parameter descriptions from JSON
+    // EN-08-F15: the JSON text is untrusted tool-author input rendered into
+    // the help HTML — every interpolated fragment is escaped, or a tool
+    // whose description contains `<script>`/`<img …>` injects markup into
+    // the toolbox help page.
     QStringList paramLines;
     const QJsonArray params = m_config.value( QStringLiteral( "parameters" ) ).toArray();
     for ( const auto &v : params )
@@ -105,14 +109,17 @@ QString GenericCliAlgorithm::shortHelpString() const
         const QString n = p.value( QStringLiteral( "name" ) ).toString();
         const QString d = p.value( QStringLiteral( "description" ) ).toString();
         if ( !n.isEmpty() )
-            paramLines << QStringLiteral( "• <b>%1</b>: %2" ).arg( n, d.isEmpty() ? QObject::tr( "(no description)" ) : d );
+            paramLines << QStringLiteral( "• <b>%1</b>: %2" )
+                              .arg( n.toHtmlEscaped(),
+                                    d.isEmpty() ? QObject::tr( "(no description)" )
+                                                : d.toHtmlEscaped() );
     }
-    QString html = QObject::tr( "<p><b>%1</b></p><p>%2</p>" ).arg( displayName(), body );
+    QString html = QObject::tr( "<p><b>%1</b></p><p>%2</p>" ).arg( displayName().toHtmlEscaped(), body.toHtmlEscaped() );
     if ( !paramLines.isEmpty() )
         html += QObject::tr( "<p><b>Parameters</b></p><p>%1</p>" ).arg( paramLines.join( QStringLiteral( "<br/>" ) ) );
     const QString cmd = m_config.value( QStringLiteral( "command" ) ).toString();
     if ( !cmd.isEmpty() )
-        html += QObject::tr( "<p>CLI: <code>%1</code></p>" ).arg( cmd );
+        html += QObject::tr( "<p>CLI: <code>%1</code></p>" ).arg( cmd.toHtmlEscaped() );
     return html;
 }
 
@@ -254,6 +261,21 @@ QStringList GenericCliAlgorithm::buildArgs( const QVariantMap &parameters,
             continue;
         }
 
+        // EN-08-F15: an argument that was ENTIRELY one placeholder resolving
+        // to an empty string must not survive as an empty argv element — the
+        // child receives a bogus positional and some launchers mis-parse an
+        // empty argv slot. Same warning contract as the unresolved drop.
+        // Only a template element that WAS a single placeholder counts — a
+        // literal "" in the template (an intentional empty argument such as
+        // --sep "") stays an empty argv element as written.
+        static const QRegularExpression kSinglePlaceholder(
+            QStringLiteral("^\\{[A-Za-z_][A-Za-z0-9_.]*\\}$"));
+        if (arg.isEmpty() && kSinglePlaceholder.match(argVal.toString()).hasMatch()) {
+            if (feedback)
+                feedback->pushWarning(QObject::tr("Skipping argument that resolved to an empty value"));
+            continue;
+        }
+
         args.append(arg);
     }
 
@@ -373,7 +395,12 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
     QgsMessageLog::logMessage(cmdLine, "generic_cli", Qgis::MessageLevel::Info);
 
     QProcess proc;
-    proc.setProcessChannelMode(QProcess::MergedChannels);
+    // EN-08-F15: MergedChannels folded stderr into stdout, so the captured
+    // stderr buffer — and with it the stderr half of the failure
+    // diagnostics — stayed empty FOREVER, and the loop pushed the tool's
+    // error text to the log as if it were stdout. Separate channels let the
+    // existing readAllStandardError() wiring (and diagnosticsTail) work.
+    proc.setProcessChannelMode(QProcess::SeparateChannels);
 
     // #2838: user-defined tools are arbitrary binaries whose definitions can
     // ship inside shared projects — full inheritance would hand them every
@@ -505,9 +532,19 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
         proc.waitForReadyRead(100);
         QByteArray output = proc.readAllStandardOutput();
         appendBounded(capturedStdout, output);
-        appendBounded(capturedStderr, proc.readAllStandardError());
+        // EN-08-F15: the channels are separate, so stderr no longer rides
+        // the stdout stream — forward it live as before (GDAL/OTB report
+        // progress and warnings there), while the captured copy keeps
+        // feeding the failure diagnostics.
+        QByteArray errors = proc.readAllStandardError();
+        appendBounded(capturedStderr, errors);
         if (!output.isEmpty()) {
             QString msg = QString::fromUtf8(output);
+            if (feedback) feedback->pushInfo(msg);
+            QgsMessageLog::logMessage(msg, "generic_cli", Qgis::MessageLevel::Info);
+        }
+        if (!errors.isEmpty()) {
+            QString msg = QString::fromUtf8(errors);
             if (feedback) feedback->pushInfo(msg);
             QgsMessageLog::logMessage(msg, "generic_cli", Qgis::MessageLevel::Info);
         }

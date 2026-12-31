@@ -30,6 +30,10 @@ DoctorBatchItem runOneFile( const std::string &path, const DoctorBatchOptions &o
     item.state = "cancelled";
     item.detail = "Batch cancelled before this file was examined";
     item.report.path = path;
+    // EN-16-P3-5: every other path returns findings as an array — the
+    // cancelled-before-examined item keeps the same shape so consumers can
+    // iterate uniformly.
+    item.report.findings = Json::Value( Json::arrayValue );
     return item;
   }
 

@@ -449,8 +449,12 @@ ReproductionBundleImportReport ReproductionBundleImporter::importRun(
 
     // 6. Duplicate-ingest guard: a run with this execution fingerprint may
     // already carry this bundle (idempotent re-import).
+    // EN-27-F07: the old cap of 10 truncated the twin list — with more than
+    // ten same-fingerprint runs the matching twin could sit beyond the cut
+    // and the same bundle would import again. The lookup returns ids only,
+    // so a wide bound is a cheap indexed scan.
     const auto twinsLookup =
-        m_experimentStore->runIdsByExecutionFingerprint( computedFingerprint, 10 );
+        m_experimentStore->runIdsByExecutionFingerprint( computedFingerprint, 1000 );
     if ( !twinsLookup )
     {
         report.warnings.append(
@@ -469,14 +473,6 @@ ReproductionBundleImportReport ReproductionBundleImporter::importRun(
         // when a twin's recorded result fingerprint equals the bundle's;
         // otherwise this is a genuinely different result and must install.
         QString alreadyPresentRunId;
-        if ( report.resultFingerprint.isEmpty() )
-        {
-            report.warnings.append( QStringLiteral(
-                "run_config.json states no result_fingerprint; duplicate-ingest"
-                " identity cannot be compared, treating the bundle as idempotent" ) );
-            alreadyPresentRunId = twins.first();
-        }
-        else
         {
             // The bundle's restorable metrics are the comparison surface an
             // imported twin actually carries: artifacts are not part of the
@@ -484,6 +480,12 @@ ReproductionBundleImportReport ReproductionBundleImporter::importRun(
             // legitimately differ from the bundle's full one
             // (F-S-experiment-07-02/-03). Re-importing the SAME bundle must
             // still be idempotent.
+            // EN-27-F08: a bundle with a STRIPPED result_fingerprint (and
+            // re-signed checksums) must not be swallowed as idempotent
+            // against an arbitrary twin — an empty bundle fingerprint
+            // matches only the metrics surface below, never an empty twin
+            // fingerprint, and a proven-equal result is the only
+            // already-present claim.
             std::optional<MetricRecord> bundleMetric;
             {
                 QStringList probeWarnings;
@@ -499,12 +501,20 @@ ReproductionBundleImportReport ReproductionBundleImporter::importRun(
                         bundleMetric = parsed.value();
                 }
             }
+            if ( report.resultFingerprint.isEmpty() )
+            {
+                report.warnings.append( QStringLiteral(
+                    "run_config.json states no result_fingerprint; duplicate-ingest"
+                    " identity falls back to the metrics comparison" ) );
+            }
             for ( const QString &twinId : twins )
             {
                 const auto twin = m_experimentStore->runById( twinId );
                 if ( !twin )
                     continue;
-                bool sameResult = twin->resultFingerprint() == report.resultFingerprint;
+                bool sameResult = false;
+                if ( !report.resultFingerprint.isEmpty() )
+                    sameResult = twin->resultFingerprint() == report.resultFingerprint;
                 if ( !sameResult && bundleMetric )
                 {
                     const auto twinMetric = m_experimentStore->metricRecordForRun( twinId );

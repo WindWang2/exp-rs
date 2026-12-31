@@ -128,7 +128,21 @@ ImportScanReport ImportCenter::importRemote( const QStringList &urls )
         const QString lowered = url.toLower();
         const bool isHttp = lowered.startsWith( QLatin1String( "http://" ) )
                             || lowered.startsWith( QLatin1String( "https://" ) );
-        const QString normalized = isHttp ? QStringLiteral( "/vsicurl/" ) + url : url;
+        // EN-29-F03: the preflight admits s3:// and gs:// spellings as remote
+        // ("register the remote source directly; its open is deferred"), but
+        // the GDAL provider normalizes only http(s) at resolve time (to
+        // /vsicurl/) — a raw s3:// alias registered verbatim could never be
+        // opened. Carry the GDAL cloud handles directly; http(s) keeps its
+        // historical register-raw behavior.
+        const bool isCloudScheme = lowered.startsWith( QLatin1String( "s3://" ) )
+                                   || lowered.startsWith( QLatin1String( "gs://" ) );
+        QString normalized = url;
+        if ( isHttp )
+            normalized = QStringLiteral( "/vsicurl/" ) + url;
+        else if ( lowered.startsWith( QLatin1String( "s3://" ) ) )
+            normalized = QStringLiteral( "/vsis3/" ) + url.mid( 5 );
+        else if ( lowered.startsWith( QLatin1String( "gs://" ) ) )
+            normalized = QStringLiteral( "/vsigs/" ) + url.mid( 5 );
         // OCR-D-006: refuse private/loopback/cloud-metadata http(s) at import
         // time (same deny-by-default as safeRemoteRasterPath). Actual opens
         // go through the GDAL provider's safeRemoteRasterPath path.
@@ -147,7 +161,7 @@ ImportScanReport ImportCenter::importRemote( const QStringList &urls )
         }
         sicnu::data::RegisterRequest request;
         request.source.providerKey = QStringLiteral( "gdal" );
-        request.source.canonicalSource = url;
+        request.source.canonicalSource = ( !isHttp && isCloudScheme ) ? normalized : url;
         const sicnu::data::RegisterResult result = m_dataManager->registerSource( request );
         if ( result.assetId.isNull() )
             ++report.failed;

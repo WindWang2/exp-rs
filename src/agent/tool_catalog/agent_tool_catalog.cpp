@@ -568,7 +568,11 @@ std::vector<AgentTool> AgentToolCatalog::searchTools( const SearchQuery &query )
 
     if ( !wantedModalities.empty() )
     {
-      bool allMatched = true;
+      // AG3-02-F12: modalities is an ANY-of facet list (meta_protocol_tools
+      // documents it as "Comma-separated modality facets; ANY-of alternative
+      // to modality"). The old all-of loop required EVERY entry
+      // simultaneously, so "optical,sar" matched only tools naming both.
+      bool anyMatched = false;
       for ( const auto &wanted : wantedModalities )
       {
         bool modMatch = containsIgnoreCase( tool.name, wanted )
@@ -598,13 +602,13 @@ std::vector<AgentTool> AgentToolCatalog::searchTools( const SearchQuery &query )
             }
           }
         }
-        if ( !modMatch )
+        if ( modMatch )
         {
-          allMatched = false;
+          anyMatched = true;
           break;
         }
       }
-      if ( !allMatched )
+      if ( !anyMatched )
         continue;
     }
     if ( !query.bandRoles.empty() )

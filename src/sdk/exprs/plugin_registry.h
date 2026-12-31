@@ -72,15 +72,19 @@ public:
 
     /// The sink that receives contributions from loaded plugins (owned by
     /// the host runtime). Must be set before any load().
-    void setContributionSink( PluginContributionSink *sink ) { mSink = sink; }
+    /// EN-23-F08: the write is published under the registry lock — load()
+    /// reads these pointers under the same lock, and an unsynchronized store
+    /// concurrent with a load made the delivery callbacks observe a torn or
+    /// stale pointer.
+    void setContributionSink( PluginContributionSink *sink );
 
     /// Installs the out-of-process hosting strategy (isolation runtime 5.0).
     /// When installed, native plugins whose manifest declares
     /// runtime "host-process" are delegated to it; when not installed such
     /// plugins are refused typed (E6006) instead of silently loading
     /// in-process. Not owned; must outlive the registry's use.
-    void setHostProcessRuntime( HostProcessRuntime *runtime ) { mHostProcessRuntime = runtime; }
-    HostProcessRuntime *hostProcessRuntime() const { return mHostProcessRuntime; }
+    void setHostProcessRuntime( HostProcessRuntime *runtime );
+    HostProcessRuntime *hostProcessRuntime() const;
 
     /// Rescans roots and re-evaluates validation + policy. Loaded plugins
     /// are untouched (their records keep state Loaded).

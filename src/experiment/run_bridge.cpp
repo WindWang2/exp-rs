@@ -116,9 +116,12 @@ Result<RunPins> RunPins::fromJson( const QJsonObject &json )
         // does not fit in uint64 (>= 2^64), is undefined. JSON numbers are
         // doubles, so 1e308 is a legal token and must be refused.
         const double uint64Limit = static_cast<double>( std::numeric_limits<quint64>::max() );
-        if ( !std::isfinite( raw ) || raw < 0.0 || raw >= uint64Limit )
+        // EN-27-F11: the legacy numeric seed must be an exact non-negative
+        // integer — "seed": 1.5 used to truncate silently into seed 1.
+        if ( !std::isfinite( raw ) || raw < 0.0 || raw >= uint64Limit
+             || std::floor( raw ) != raw )
             return failWith<RunPins>( QStringLiteral( "experiment.bridge_invalid_pins" ),
-                                      QStringLiteral( "seed must be a finite number in [0, 2^64)" ) );
+                                      QStringLiteral( "seed must be a finite integer in [0, 2^64)" ) );
         pins.seed = static_cast<quint64>( raw );
         pins.hasSeed = true;
     }
@@ -378,11 +381,14 @@ Result<QString> ExperimentRunBridge::handleExecutionEvent( const ExecutionEvent 
             QStringLiteral( "experiment.bridge_invalid_event" ),
             QStringLiteral( "unknown execution state '%1' — the bridge never guesses a mapping" )
                 .arg( event.state ) );
+    QMutexLocker lock( &m_mutex );
+    // EN-27-F10: the target-experiment gate reads m_experimentId, which
+    // setTargetExperiment/ensureExperiment mutate on other threads — the
+    // check must run under the same mutex, not before it (a concurrent
+    // unbind could otherwise pass this gate on a stale target).
     if ( m_experimentId.isEmpty() )
         return failWith<QString>( QStringLiteral( "experiment.bridge_no_target" ),
                                   QStringLiteral( "bridge has no target experiment" ) );
-
-    QMutexLocker lock( &m_mutex );
 
     if ( event.state == QStringLiteral( "Running" ) )
     {

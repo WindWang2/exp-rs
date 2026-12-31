@@ -311,3 +311,56 @@ TEST_CASE( "the hard cap is a typed backstop in count-off mode (review)",
   CHECK( page.records.size() == 10 );
   CHECK( page.totalMatches == 50 );
 }
+
+TEST_CASE( "EN-16-P3-11: unparseable temporal keys sort AFTER parseable ones",
+           "[io][catalog][fabric9][EN-16-P3-11]" )
+{
+  std::vector<AssetRecord> records = {
+    recordWith( "bad", "not-a-timestamp" ),
+    recordWith( "mid", "2026-06-01T00:00:00Z" ),
+    recordWith( "early", "2026-01-01T00:00:00Z" ),
+  };
+
+  AssetQuery query;
+  query.sortByTemporal = "asc";
+  const AssetQueryPage page = queryAssets( records, query, AssetQueryOptions{} );
+  REQUIRE( page.records.size() == 3 );
+  CHECK( page.records[0].id == "early" );
+  CHECK( page.records[1].id == "mid" );
+  CHECK( page.records[2].id == "bad" ); // unparseable last, not first
+}
+
+TEST_CASE( "EN-16-P3-12: asset record fromJson type failures surface as GeoError",
+           "[io][catalog][fabric9][EN-16-P3-12]" )
+{
+  Json::Value json( Json::objectValue );
+  json["id"] = "a";
+  json["collection"] = "scenes";
+  json["path"] = "/tmp/a.tif";
+  json["media_type"] = "image/tiff";
+  json["roles"] = Json::Value( Json::arrayValue );
+  json["datetime"] = "";
+  json["datetime_utc"] = "2026-01-01T00:00:00Z";
+  json["start_utc"] = "";
+  json["end_utc"] = "";
+  json["has_bbox"] = false;
+  json["has_cloud_cover"] = false;
+  json["metadata"] = Json::Value( Json::objectValue );
+  REQUIRE( AssetRecord::fromJson( json ).id == "a" ); // well-formed baseline
+
+  auto broken = json;
+  broken["id"] = 7; // numeric id used to raise raw Json::LogicError
+  REQUIRE_THROWS_AS( AssetRecord::fromJson( broken ), GeoError );
+
+  auto badRoles = json;
+  badRoles["roles"] = "data";
+  REQUIRE_THROWS_AS( AssetRecord::fromJson( badRoles ), GeoError );
+
+  auto badMetadata = json;
+  badMetadata["metadata"]["mission"] = 42;
+  REQUIRE_THROWS_AS( AssetRecord::fromJson( badMetadata ), GeoError );
+
+  auto badBool = json;
+  badBool["has_bbox"] = "yes";
+  REQUIRE_THROWS_AS( AssetRecord::fromJson( badBool ), GeoError );
+}
