@@ -300,6 +300,9 @@ TEST_CASE( "PythonAppInterfaceProxy registers UI action over IPC and routes clic
   bridge.bindIpcServer( &server );
 
   PythonWorkerProcess worker;
+  // EN-24-F08: the worker's test-only ui.test_register_action surface is
+  // gated behind this opt-in flag (forwarded through the spawn allowlist).
+  qputenv( "SICNU_WORKER_TEST_UI", "1" );
   QString scriptPath = QDir( QString::fromUtf8( TEST_DATA_DIR ) ).filePath( QStringLiteral( "../src/python/scripts/worker_daemon.py" ) );
 
   REQUIRE( worker.startWorker( socketName, QString(), scriptPath ) );
@@ -868,3 +871,93 @@ TEST_CASE( "Python algorithm executes end-to-end through the daemon executor reg
 
 
 
+
+TEST_CASE( "EN-23-F05: worker stdout is drained and discarded, not buffered unbounded",
+           "[python][isolated][EN-23-F05]" )
+{
+  // A plugin/library printing heavily to stdout has no consumer: before the
+  // drain, QProcess's internal buffer grew without bound (or the worker
+  // blocked on a full pipe). The counter proves the host keeps draining.
+  QTemporaryDir dir;
+  const QString noisyScript = dir.filePath( "noisy_worker.py" );
+  {
+    QFile script( noisyScript );
+    REQUIRE( script.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+    script.write( "import sys, time\n"
+                  "for _ in range(20000):\n"
+                  "    sys.stdout.write('x' * 120)\n"
+                  "sys.stdout.flush()\n"
+                  "time.sleep(30)\n" );
+  }
+
+  PythonWorkerProcess worker;
+  REQUIRE( worker.startWorker( QStringLiteral( "w2-noisy-stdout-socket" ), QString(), noisyScript ) );
+
+  QEventLoop loop;
+  QTimer::singleShot( 3000, &loop, &QEventLoop::quit );
+  loop.exec();
+
+  REQUIRE( worker.isRunning() );
+  REQUIRE( worker.discardedStdoutBytes() > 1000000 );
+
+  worker.stopWorker();
+}
+
+#ifdef Q_OS_UNIX
+TEST_CASE( "EN-23-F04: a malformed response line fails its pending request typed",
+           "[python][isolated][EN-23-F04]" )
+{
+  // The worker side of this fixture is a plain python client that connects
+  // to the IPC socket and writes ONE syntactically invalid line (its "id"
+  // is not even numeric). The server must fail the pending request with a
+  // typed error immediately — not drop the line and hang the caller until
+  // timeout.
+  QTemporaryDir dir;
+  const QString fakeWorker = dir.filePath( "fake_worker.py" );
+  {
+    QFile script( fakeWorker );
+    REQUIRE( script.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+    script.write( "import socket, sys, time\n"
+                  "name = sys.argv[sys.argv.index('--socket') + 1]\n"
+                  "c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n"
+                  "c.connect(name)\n"
+                  "time.sleep(0.5)\n"
+                  "c.sendall(b'{\"jsonrpc\": \"2.0\", \"id\": not-valid}\\n')\n"
+                  "time.sleep(30)\n" );
+  }
+
+  using namespace sicnu::python::isolated;
+  PythonIpcServer server;
+  const QString socketName = QString( "sicnu_w2_malformed_%1" ).arg( QCoreApplication::applicationPid() );
+  REQUIRE( server.listen( socketName ) );
+
+  PythonWorkerProcess worker;
+  REQUIRE( worker.startWorker( socketName, QString(), fakeWorker ) );
+
+  QEventLoop loop;
+  QObject::connect( &server, &PythonIpcServer::clientConnected, &loop, &QEventLoop::quit );
+  QTimer::singleShot( 5000, &loop, &QEventLoop::quit );
+  loop.exec();
+  REQUIRE( server.hasClient() );
+
+  bool callbackDone = false;
+  bool isError = true;
+  QString errorMessage;
+  QTimer::singleShot( 8000, &loop, [ &loop ] { loop.quit(); } ); // failure budget
+  server.sendRequest( QStringLiteral( "ping" ), QJsonObject(),
+                      [ & ]( const QJsonObject &result, bool responseIsError ) {
+                        callbackDone = true;
+                        isError = responseIsError;
+                        errorMessage = result[QStringLiteral( "message" )].toString();
+                        loop.quit();
+                      } );
+  loop.exec();
+
+  REQUIRE( callbackDone );           // pre-fix: only the 8 s budget quit fired
+  REQUIRE( isError );                // typed protocol error, not a hang
+  CHECK( errorMessage.contains( QStringLiteral( "malformed response" ) ) );
+
+  worker.stopWorker();
+  server.close();
+}
+#endif

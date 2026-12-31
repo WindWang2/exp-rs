@@ -66,13 +66,19 @@ class CancelToken
     /// the walk; copies of the token stay aliased (shared holder).
     void aliasPredicate( std::function<bool()> predicate )
     {
-      mPredicate = std::make_shared<std::function<bool()>>( std::move( predicate ) );
+      // EN-16-P3-4: aliasing races cancelled() on worker threads — the
+      // shared_ptr swap is atomic so a concurrent reader either sees the
+      // old or the new predicate, never a torn pointer.
+      std::atomic_store( &mPredicate,
+                         std::make_shared<std::function<bool()>>( std::move( predicate ) ) );
     }
     bool cancelled() const
     {
       if ( mState->load() )
         return true;
-      return mPredicate && ( *mPredicate )();
+      const std::shared_ptr<const std::function<bool()>> predicate =
+        std::atomic_load( &mPredicate );
+      return predicate && ( *predicate )();
     }
 
   private:

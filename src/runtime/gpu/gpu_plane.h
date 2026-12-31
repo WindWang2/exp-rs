@@ -100,6 +100,11 @@ class ModelSessionPool
   public:
     ModelSessionPool( std::shared_ptr<GpuBackend> backend, size_t vramBudgetMbPerDevice );
     ~ModelSessionPool();
+    // EN-21-F06: owning raw Impl* — a copied pool would double-delete the
+    // implementation. The pool is explicitly non-copyable (and movable would
+    // need the same care; nothing moves one today).
+    ModelSessionPool( const ModelSessionPool & ) = delete;
+    ModelSessionPool &operator=( const ModelSessionPool & ) = delete;
 
     /// Acquires (loading on demand) a session for @p request. The returned
     /// session is shared: concurrent operators may reuse a loaded model.

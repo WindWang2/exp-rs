@@ -6,6 +6,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/session/crash_record.h"
+#include "platform/jsonio.h"
+
+#include <json/json.h>
 
 #include <atomic>
 #include <filesystem>
@@ -216,4 +219,62 @@ TEST_CASE( "torn or foreign crash records never crash the reader", "[crash_recor
   {
     REQUIRE_FALSE( CrashRecord::readCrashRecord( dir.string() ).valid );
   }
+}
+
+// UI3-02-F15: an oversized payload must stay a VALID JSON fragment — the
+// old raw byte clamp cut mid-token and made the live record unparseable,
+// dropping the recent notifications and task diagnostics on recovery.
+TEST_CASE( "oversized live payload shrinks by entries, never by raw bytes",
+           "[crash_record][w2-r10]" )
+{
+  std::vector<CrashRecordEntry> notes;
+  for ( int i = 0; i < 40; ++i )
+  {
+    CrashRecordEntry entry;
+    entry.severity = "error";
+    entry.title = "task diagnostic";
+    entry.detail = std::string( 2048, 'x' ); // 40 * ~2 KiB > the 32 KiB cap
+    entry.atMs = i;
+    notes.push_back( entry );
+  }
+  const std::string fragment = CrashRecord::buildLivePayload( notes, {} );
+  REQUIRE( fragment.size() < 32 * 1024 );
+
+  // The fragment is embedded verbatim between the handler's record braces
+  // (`header,` + fragment + `}`) — wrapped the same way it must parse as a
+  // JSON OBJECT.
+  Json::Value parsed;
+  std::string errors;
+  REQUIRE( sicnu::jsonio::parseBounded( "{" + fragment + "}", parsed, &errors, 32, 64 * 1024 ) );
+  REQUIRE( parsed.isObject() );
+  REQUIRE( parsed.isMember( "notifications" ) );
+  REQUIRE( parsed.isMember( "tasks" ) );
+  // Shrinking dropped ENTRIES, never bytes: every surviving notification is
+  // a complete record.
+  REQUIRE( parsed["notifications"].isArray() );
+  REQUIRE( static_cast<int>( parsed["notifications"].size() ) < 40 );
+  for ( const auto &note : parsed["notifications"] )
+    REQUIRE( note["detail"].asString() == std::string( 2048, 'x' ) );
+
+  // A single entry larger than the whole slot: the limit case degrades to
+  // the minimal valid document with an explicit truncation marker.
+  std::vector<CrashRecordEntry> giant;
+  CrashRecordEntry one;
+  one.severity = "error";
+  one.title = "giant";
+  one.detail = std::string( 64 * 1024, 'g' );
+  giant.push_back( one );
+  const std::string minimal = CrashRecord::buildLivePayload( giant, {} );
+  REQUIRE( minimal == "\"notifications\":[],\"tasks\":[],\"truncated\":true" );
+
+  // The publish seam holds the same invariant for a caller that bypasses
+  // the builder: an oversized raw fragment still yields a parseable record.
+  const auto dir = makeTempDir( "oversized-publish" );
+  CrashRecord::publishLivePayload( std::string( 64 * 1024, 'x' ) );
+  REQUIRE( CrashRecord::writeCrashRecordSync( dir.string(), "build-9", "SIGSEGV", 1LL ) );
+  const CrashRecordData data = CrashRecord::readCrashRecord( dir.string() );
+  REQUIRE( data.valid );
+  REQUIRE( data.notifications.isArray() );
+  REQUIRE( data.notifications.empty() );
+  REQUIRE( readFile( dir / "crash-record.json" ).find( "\"truncated\":true" ) != std::string::npos );
 }

@@ -420,6 +420,15 @@ Json::Value ProviderAlgorithmAdapter::execute( const Json::Value &params, Progre
 
   // prepare() → runPrepared() → postProcess(true); on cancel/exception call
   // postProcess(false) to give the algorithm a chance to clean up partial work.
+  // EN-06-F02: deliberately NOT extended to the prepare-failure /
+  // pre-run-cancel paths — the vendored base contract makes that call
+  // ILLEGAL there: QgsProcessingAlgorithm::postProcess asserts mHasExecuted
+  // (qgsprocessingalgorithm.cpp:880), and mHasExecuted is set only inside
+  // runPrepared (:850). Calling postProcess(false) on a never-run algorithm
+  // aborts assertion builds and is UB in release ones; a half-prepared
+  // algorithm is torn down by its immediate destruction + the context's
+  // temporary layer store instead. The run-path cleanup hooks (#1043) keep
+  // exactly the scope the vendored API allows.
   try
   {
     if ( !algorithm->prepare( parameters, context, &feedback ) )

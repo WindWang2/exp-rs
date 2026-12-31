@@ -100,15 +100,23 @@ QVector<TimelineEntry> TimelineDiffModel::build( const RunSnapshot &reference,
         else
         {
             entry.studentStepId = studentId;
-            if ( incomparablePairs.contains( refStep.stepId ) )
-                entry.status = QStringLiteral( "matched_incomparable" );
-            else if ( divergentPairs.contains( refStep.stepId ) )
+            // EN-26-F07: a step can carry BOTH a first divergence and an
+            // additional UnknownNonComparable finding. Keep-FIRST decides
+            // which kind the entry names: the report's primary divergence
+            // wins; the incomparability stays visible in the report's
+            // additional findings (the reverse order used to repaint a
+            // divergent step as merely incomparable).
+            if ( divergentPairs.contains( refStep.stepId ) )
             {
                 entry.status = QStringLiteral( "matched_divergent" );
                 const PairDiff diff = divergentPairs.value( refStep.stepId );
                 entry.divergenceKind = diff.kind;
                 entry.confidence = diff.confidence;
                 entry.equivalenceRuleId = diff.ruleId;
+            }
+            else if ( incomparablePairs.contains( refStep.stepId ) )
+            {
+                entry.status = QStringLiteral( "matched_incomparable" );
             }
             else
             {

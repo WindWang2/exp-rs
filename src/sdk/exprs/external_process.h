@@ -57,6 +57,16 @@ struct ExternalProcessRequest
     Json::Value environment;
     bool inheritEnvironment = false;       ///< full env inheritance (opt-in)
     int timeoutSeconds = 3600;             ///< wall-clock budget (<=0 = 3600)
+
+    /// EN-22-F08: the documented request contract folds any non-positive
+    /// budget onto the 3600 s default. (run() used to map ==0 to INT_MAX,
+    /// so a manifest declaring "timeout_seconds": 0 — legal per
+    /// plugin_manifest's non-negative check — ran with NO wall-clock budget.)
+    /// Exposed as a constexpr for the regression test.
+    static constexpr int effectiveTimeoutSeconds( int requested )
+    {
+        return requested > 0 ? requested : 3600;
+    }
     long stdoutLimitBytes = 8 * 1024 * 1024;
     long stderrLimitBytes = 1 * 1024 * 1024;
     /// Polled during execution; returning true cancels (SIGTERM ladder).

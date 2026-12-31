@@ -5,6 +5,7 @@
 #include "runtime/observability/observability_export.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace sicnu::runtime::observability
 {
@@ -12,13 +13,24 @@ namespace
 {
 
 /// RFC 4180 field: quote only when needed, double the embedded quotes.
+/// EN-21-F24: spreadsheet formula injection — a field whose first character
+/// is one of = + - @ \t \r would be evaluated as a formula when the CSV is
+/// opened in a spreadsheet. Those cells are quoted AND prefixed with a
+/// literal-quote guard so consumers cannot execute operator ids or metric
+/// names that happen to start with a dangerous character.
 std::string csvField( const std::string &value )
 {
-  const bool needsQuoting = value.find_first_of( ",\"\r\n" ) != std::string::npos;
+  static constexpr const char *const kFormulaStarts = "=+-@\t\r";
+  const bool dangerousPrefix =
+    !value.empty() && std::strchr( kFormulaStarts, value.front() ) != nullptr;
+  const bool needsQuoting =
+    dangerousPrefix || value.find_first_of( ",\"\r\n" ) != std::string::npos;
   if ( !needsQuoting )
     return value;
   std::string quoted;
   quoted += '"';
+  if ( dangerousPrefix )
+    quoted += '\'';
   for ( const char c : value )
   {
     if ( c == '"' )

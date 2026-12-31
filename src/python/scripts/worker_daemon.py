@@ -719,6 +719,23 @@ def main():
                             "result": {"status": "unloaded", "package_name": package_name}
                         }
                     elif method == "ui.test_register_action":
+                        # EN-24-F08: test-only surface — any same-user process
+                        # that can reach the worker IPC could previously
+                        # register arbitrary menu actions with no opt-in at
+                        # all. Refuse unless the daemon was explicitly started
+                        # with SICNU_WORKER_TEST_UI=1 (the plugin-manager test
+                        # harness sets it via the spawn allowlist).
+                        if os.environ.get("SICNU_WORKER_TEST_UI") != "1":
+                            resp = {
+                                "jsonrpc": "2.0",
+                                "id": req_id,
+                                "error": {
+                                    "code": -32601,
+                                    "message": "ui.test_register_action requires SICNU_WORKER_TEST_UI=1"
+                                }
+                            }
+                            s.sendall((json.dumps(resp) + "\n").encode("utf-8"))
+                            continue
                         cb_id = params.get("callback_id", "cb_test_001")
                         callbacks[cb_id] = True
                         req_msg = {

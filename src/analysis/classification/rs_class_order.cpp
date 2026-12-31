@@ -2,6 +2,7 @@
 #include "rs_class_order.h"
 
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 QVector<int> RsClassOrder::sortedClassIds( const QVector<int> &labels )
@@ -67,6 +68,16 @@ bool RsClassOrder::fromJsonArray( const QJsonArray &arr, QVector<int> &classIds 
       return false;
     }
     const double d = v.toDouble();
+    // EN-30-F06: range-check in the double domain BEFORE the conversion — a
+    // float→int conversion outside the int range is undefined behaviour
+    // (unlike integer narrowing), so the round-trip check alone came one
+    // step too late for a 1e300 sidecar value.
+    if ( !( d >= static_cast<double>( std::numeric_limits<int>::min() )
+            && d <= static_cast<double>( std::numeric_limits<int>::max() ) ) )
+    {
+      classIds.clear();
+      return false;
+    }
     const int id = static_cast<int>( d );
     if ( static_cast<double>( id ) != d )
     {

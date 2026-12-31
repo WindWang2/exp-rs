@@ -167,3 +167,20 @@ TEST_CASE( "both thresholds can fire together and disablement sentinels are hono
   impossible.poolUsagePercent = 150;
   CHECK( obs::evaluateObservabilityThresholds( 10, 10, 0, impossible ).empty() );
 }
+
+TEST_CASE( "EN-21-F24: CSV export guards formula-leading fields",
+           "[observability][export][csv][EN-21-F24]" )
+{
+  std::vector<obs::ObservabilityExportRecord> records;
+  records.push_back( record( "=cmd|' /C calc!", "ok", 1 ) );
+  records.push_back( record( "@SUM(1)", "ok", 2 ) );
+  records.push_back( record( "plain-run", "ok", 3 ) );
+
+  const std::string csv = obs::exportMetricsCsv( records );
+  // Dangerous prefixes are quoted AND prefixed with a literal-quote guard so
+  // a spreadsheet cannot evaluate them as formulas.
+  REQUIRE( csv.find( "\"'=cmd|' /C calc!\"" ) != std::string::npos );
+  REQUIRE( csv.find( "\"'@SUM(1)\"" ) != std::string::npos );
+  // Ordinary fields stay untouched.
+  REQUIRE( csv.find( "plain-run,ok,3," ) != std::string::npos );
+}

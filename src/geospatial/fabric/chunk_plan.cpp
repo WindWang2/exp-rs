@@ -84,6 +84,16 @@ Json::Value CubeChunkShape::toJson() const
   json["y"] = y;
   json["x"] = x;
   json["band"] = band;
+  // EN-16-P3-3: the per-name overrides are part of the shape — omitting
+  // them made a JSON roundtrip silently widen every named extra dimension
+  // back to the whole-extent default.
+  if ( !perDimension.empty() )
+  {
+    Json::Value dims( Json::objectValue );
+    for ( const auto &entry : perDimension )
+      dims[entry.first] = entry.second;
+    json["perDimension"] = dims;
+  }
   return json;
 }
 
@@ -181,7 +191,6 @@ CubeChunkPlan CubeChunkPlan::forVirtualCube( const VirtualCube &cube, const Cube
   // UTC instant narrows BEFORE counting (D-1008).
   std::vector<std::string> instants;
   std::vector<std::string> assetIdByTime;
-  std::vector<std::int64_t> timeIndices;   // selected asset slots
   std::int64_t timeOffset = 0;
   for ( std::size_t i = 0; i < cube.assets().size(); ++i )
   {
@@ -206,7 +215,6 @@ CubeChunkPlan CubeChunkPlan::forVirtualCube( const VirtualCube &cube, const Cube
           continue;   // end exclusive
       }
     }
-    timeIndices.push_back( static_cast<std::int64_t>( i ) );
     instants.push_back( entry.instantUtc );
     assetIdByTime.push_back( entry.record.id );
   }

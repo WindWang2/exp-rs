@@ -170,8 +170,13 @@ RsSegmentMap RsSegmentMap::fromGeoTIFF( const QString &path )
             // Non-finite, negative and out-of-uint32-range values all map
             // to label 0 — the float->quint32 cast is UB outside the target
             // type's range (#853/#1801 review P3-6).
-            if ( !std::isfinite( v ) || v < 0.0f
-                 || v > static_cast<float>( std::numeric_limits<quint32>::max() ) - 1.0f )
+            // EN-40-F01: static_cast<float>(UINT32_MAX) rounds UP to 2^32
+            // and the "-1.0f" rounds right back to 2^32, so the guard
+            // compared against 2^32 and a Float32 4294967296.0f slipped
+            // into the cast. Bound against the largest float strictly
+            // below 2^32 instead.
+            constexpr float kMaxUint32Representable = 4294967040.0f; // 2^32 - 256
+            if ( !std::isfinite( v ) || v < 0.0f || v > kMaxUint32Representable )
                 labels[i] = 0;
             else
                 labels[i] = static_cast<quint32>( v + 0.5f );

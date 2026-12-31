@@ -57,7 +57,18 @@ Json::Value creationOptionsJson( const std::vector<std::string> &options )
 bool parseManifestDocument( const std::string &text, Json::Value &out, std::string &error )
 {
   // #2759: bounded parse — unbounded recursion SIGSEGVs past any catch.
-  return sicnu::jsonio::parseBounded( text, out, &error, 128, 64 * 1024 * 1024 );
+  // EN-17-F03: jsoncpp's own default depth guard can raise Json::Exception
+  // before our bounds apply — fold it into the same (false, error) contract
+  // instead of letting it escape readStageLedger().
+  try
+  {
+    return sicnu::jsonio::parseBounded( text, out, &error, 128, 64 * 1024 * 1024 );
+  }
+  catch ( const Json::Exception &e )
+  {
+    error = e.what();
+    return false;
+  }
 }
 
 } // namespace

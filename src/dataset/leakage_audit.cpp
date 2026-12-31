@@ -22,6 +22,16 @@ constexpr const char *kAllChecks[] = {
     "same_event_crossing",     "same_temporal_group_crossing", "pre_post_pair_leakage",
 };
 
+bool isKnownLeakageCheck( const QString &name )
+{
+    for ( const char *candidate : kAllChecks )
+    {
+        if ( name == QLatin1String( candidate ) )
+            return true;
+    }
+    return false;
+}
+
 bool checkEnabled( const LeakageAuditConfig &config, const QString &name,
                    const QStringList &audited )
 {
@@ -253,6 +263,21 @@ sicnu::data::Result<LeakageReport> LeakageReport::fromJson( const QJsonObject &j
     report.m_splitManifestId = json.value( QStringLiteral( "split_manifest_id" ) ).toString();
     report.m_auditedChecks =
         json.value( QStringLiteral( "audited_checks" ) ).toVariant().toStringList();
+    // EN-25-F09: audited_checks claims which checks produced this report.
+    // A hand-built report claiming "bogus" (or any name the auditor cannot
+    // emit) used to parse and feed verdictFromLeakageReport — the verdict
+    // would rest on checks that never existed. Refuse unknown names.
+    for ( const QString &check : report.m_auditedChecks )
+    {
+        if ( !isKnownLeakageCheck( check ) )
+        {
+            return Result::failure( Diagnostic{
+                QStringLiteral( "dataset.leakage_report_invalid" ),
+                QStringLiteral( "leakage report claims unknown audited check '%1'" )
+                    .arg( check ),
+                DiagnosticSeverity::Error } );
+        }
+    }
     report.m_sampleCount = json.value( QStringLiteral( "sample_count" ) ).toInteger();
     if ( json.contains( QStringLiteral( "digest_unknown_count" ) ) )
         report.m_digestUnknownCount =
@@ -444,6 +469,54 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
             DiagnosticSeverity::Error } );
     };
 
+    // EN-25-F04 (review correction): under crossSplitOnly a same-side pair is
+    // never a finding, so it is not enumerated at all — the work budget counts
+    // EXAMINED pairs, and a legitimately single-side group (every patch of a
+    // scene in Train) costs O(n) instead of refusing the audit at n²/2 skips.
+    // Every cross-side pair is emitted once, normalised to (lower, higher)
+    // group position like the full scan. Without crossSplitOnly every pair is
+    // examined.
+    const auto forEachPair = [&]( const QVector<int> &indices,
+                                  const std::function<bool( int, int )> &examine ) {
+        if ( !config.crossSplitOnly )
+        {
+            for ( int a = 0; a < indices.size(); ++a )
+                for ( int b = a + 1; b < indices.size(); ++b )
+                    if ( !examine( a, b ) )
+                        return;
+            return;
+        }
+        QHash<int, QVector<int>> bySide;
+        QVector<int> sideOfPosition( indices.size() );
+        for ( int a = 0; a < indices.size(); ++a )
+        {
+            const AuditSample &sample = samples.at( indices.at( a ) );
+            const int side = foldBased ? sample.fold : static_cast<int>( sample.role );
+            // A fold-based sample without a fold never crosses (crossSplit).
+            sideOfPosition[a] = ( foldBased && sample.fold < 0 ) ? -1 : side;
+            if ( sideOfPosition[a] >= 0 )
+                bySide[side].append( a );
+        }
+        QList<int> sides = bySide.keys();
+        std::sort( sides.begin(), sides.end() );
+        for ( int a = 0; a < indices.size(); ++a )
+        {
+            const int sideA = sideOfPosition.at( a );
+            if ( sideA < 0 )
+                continue;
+            for ( const int side : sides )
+            {
+                if ( side == sideA )
+                    continue;
+                const QVector<int> &others = bySide.constFind( side ).value();
+                const auto first = std::lower_bound( others.cbegin(), others.cend(), a );
+                for ( auto it = first; it != others.cend(); ++it )
+                    if ( !examine( std::min( a, *it ), std::max( a, *it ) ) )
+                        return;
+            }
+        }
+    };
+
     // --- exact duplicates (hash map) ---------------------------------------
     if ( enabled( QStringLiteral( "exact_duplicate" ) ) )
     {
@@ -453,30 +526,28 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
             if ( !samples.at( i ).contentDigest.isEmpty() )
                 byDigest[samples.at( i ).contentDigest].append( i );
         }
-        for ( auto it = byDigest.constBegin(); it != byDigest.constEnd() && !pairCapExceeded; ++it )
+        for ( auto it = byDigest.constBegin(); it != byDigest.constEnd() && !pairCapExceeded && !pairScanExceeded; ++it )
         {
             const QVector<int> &indices = it.value();
-            for ( int a = 0; a < indices.size() && !pairCapExceeded; ++a )
-            {
-                for ( int b = a + 1; b < indices.size(); ++b )
-                {
-                    const AuditSample &left = samples.at( indices.at( a ) );
-                    const AuditSample &right = samples.at( indices.at( b ) );
-                    if ( config.crossSplitOnly && !crossSplit( left, right, foldBased ) )
-                        continue;
-                    QJsonObject evidence;
-                    evidence.insert( QStringLiteral( "digest" ), it.key() );
-                    if ( !addBoundedFinding( LeakageKind::ExactDuplicate, left, right, evidence ) )
-                        break;
-                }
-            }
+            // Every examined pair consumes the work budget: the hash checks
+            // are the quadratic twins of the temporal/spatial scans
+            // (F-S-dataset-03-02).
+            forEachPair( indices, [&]( int a, int b ) {
+                if ( !consumePairBudget() )
+                    return false;
+                QJsonObject evidence;
+                evidence.insert( QStringLiteral( "digest" ), it.key() );
+                return addBoundedFinding( LeakageKind::ExactDuplicate,
+                                          samples.at( indices.at( a ) ),
+                                          samples.at( indices.at( b ) ), evidence );
+            } );
         }
     }
 
     // --- hash-keyed parent/group collisions ---------------------------------
     auto hashKeyedCheck = [&]( LeakageKind kind,
                                const std::function<QString( const AuditSample & )> &keyFn ) {
-        if ( pairCapExceeded )
+        if ( pairCapExceeded || pairScanExceeded )
             return;
         QHash<QString, QVector<int>> byKey;
         for ( int i = 0; i < count; ++i )
@@ -485,23 +556,18 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
             if ( !key.isEmpty() )
                 byKey[key].append( i );
         }
-        for ( auto it = byKey.constBegin(); it != byKey.constEnd() && !pairCapExceeded; ++it )
+        for ( auto it = byKey.constBegin(); it != byKey.constEnd() && !pairCapExceeded && !pairScanExceeded; ++it )
         {
             const QVector<int> &indices = it.value();
-            for ( int a = 0; a < indices.size() && !pairCapExceeded; ++a )
-            {
-                for ( int b = a + 1; b < indices.size(); ++b )
-                {
-                    const AuditSample &left = samples.at( indices.at( a ) );
-                    const AuditSample &right = samples.at( indices.at( b ) );
-                    if ( config.crossSplitOnly && !crossSplit( left, right, foldBased ) )
-                        continue;
-                    QJsonObject evidence;
-                    evidence.insert( QStringLiteral( "key" ), it.key() );
-                    if ( !addBoundedFinding( kind, left, right, evidence ) )
-                        break;
-                }
-            }
+            forEachPair( indices, [&]( int a, int b ) {
+                if ( !consumePairBudget() )
+                    return false;
+                QJsonObject evidence;
+                evidence.insert( QStringLiteral( "key" ), it.key() );
+                return addBoundedFinding( kind,
+                                          samples.at( indices.at( a ) ),
+                                          samples.at( indices.at( b ) ), evidence );
+            } );
         }
     };
 
@@ -530,6 +596,8 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
                 .arg( kMaxLeakagePairFindings ),
             DiagnosticSeverity::Error } );
     }
+    if ( pairScanExceeded )
+        return pairScanFailure( false );
 
     // --- parent-sample leakage (augmentation / pseudo) -----------------------
     auto parentLeakCheck = [&]( const QString &check, LeakageKind kind, bool pseudoOnly ) {

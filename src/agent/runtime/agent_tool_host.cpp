@@ -900,6 +900,28 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
       if ( const auto spatial = spatial_tools::SpatialToolRegistry::instance().find( id.toStdString() );
            spatial && ( readDiscovery( id ) || spatialOutputsWrite( id ) ) )
       {
+        // AG3-02-F06: raster/vector inspect open datasets with GDAL — on
+        // slow or networked storage that blocks the GUI thread for the whole
+        // open. They are pure readers (no GUI-thread services), so they run
+        // on a worker and complete on the keeper thread like every other
+        // async path. The outputs tools stay synchronous: asset:export /
+        // asset:discard drive AgentServices and the DataManager, which live
+        // on the GUI thread.
+        if ( id == QLatin1String( "spatial:raster_inspect" ) || id == QLatin1String( "spatial:vector_inspect" ) )
+        {
+          auto *watcher = new QFutureWatcher<spatial_tools::SpatialToolResult>( keeper );
+          QObject::connect( watcher, &QFutureWatcher<spatial_tools::SpatialToolResult>::finished, keeper, [self, run, call, watcher] {
+            const auto outcome = watcher->result();
+            watcher->deleteLater();
+            if ( call->terminal || run->cancelling ) return;
+            QJsonObject result = toQt( outcome.toJson() );
+            result.insert( QStringLiteral( "status" ), outcome.success ? QStringLiteral( "success" ) : QStringLiteral( "error" ) );
+            if ( !outcome.success ) result.insert( QStringLiteral( "errorMessage" ), QString::fromStdString( outcome.error ) );
+            self->complete( run, call, result );
+          } );
+          watcher->setFuture( QtConcurrent::run( [tool = *spatial, args] { return tool->execute( args ); } ) );
+          return;
+        }
         const auto outcome = ( *spatial )->execute( args );
         QJsonObject result = toQt( outcome.toJson() );
         result.insert( QStringLiteral( "status" ), outcome.success ? QStringLiteral( "success" ) : QStringLiteral( "error" ) );

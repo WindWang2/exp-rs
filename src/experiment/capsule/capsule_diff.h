@@ -3,11 +3,15 @@
 //
 // Diff semantics follow the ADR 0137 doctrine: identity pins define WHAT
 // experiment this is; the environment is deliberately not an identity pin.
-// Section classification:
-//   identity sections (goal, software.revision, capabilities, inputs,
-//     parameters, plan, outputs, provenance)
+// Section classification (EN-39-F09: this header previously listed
+// software.revision as an identity pin while the implementation reports the
+// WHOLE software section — platform facts are machine context, not
+// identity; the header now matches the implementation):
+//   identity sections (goal, capabilities, inputs, parameters, plan,
+//     outputs, provenance)
 //        → any difference is an IdentityBreak
-//   reported sections (environment, evidence, created_utc, capsule_id)
+//   reported sections (environment, software, evidence, created_utc,
+//     capsule_id)
 //        → differences are Reported, never punished
 // Levels:
 //   Identical        — all identity sections equal (metadata drift allowed)

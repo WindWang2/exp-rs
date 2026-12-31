@@ -392,6 +392,11 @@ template<class T> class QObjectParentUniquePtr
       {
         qWarning() << "Assigning pointer to QObjectParentUniquePtr with nullptr parent.";
       }
+      // VD-04-F01: self-assignment guard (same defect shape as
+      // QObjectUniquePtr::reset) — deleting first would write back the
+      // freed pointer.
+      if ( p == mChild )
+        return;
       delete mChild;
       mChild = p;
     }

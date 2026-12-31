@@ -10,6 +10,7 @@
 #include <qgsprocessingcontext.h>
 #include <qgsprocessingfeedback.h>
 #include <QFile>
+#include <QSaveFile>
 #include <QTextStream>
 
 #include <cmath>
@@ -70,7 +71,10 @@ protected:
 
         QString html;
         html += QStringLiteral( "<html><body>" );
-        html += QStringLiteral( "<h2>Raster Layer Statistics: %1</h2>" ).arg( layer->name() );
+        // EN-08-F14: the layer name is attacker-influencable data (a shape
+        // or raster named `<img src=x onerror=…>.tif`) — it is HTML-escaped
+        // before it enters the report heading.
+        html += QStringLiteral( "<h2>Raster Layer Statistics: %1</h2>" ).arg( layer->name().toHtmlEscaped() );
         html += QStringLiteral( "<table border='1' cellpadding='4'>" );
         if ( !usable )
         {
@@ -89,14 +93,23 @@ protected:
         if ( parameters.contains( QStringLiteral( "OUTPUT_HTML" ) ) && !parameterAsFileOutput( parameters, QStringLiteral( "OUTPUT_HTML" ), context ).isEmpty() )
         {
             QString dest = parameterAsFileOutput( parameters, QStringLiteral( "OUTPUT_HTML" ), context );
-            QFile file( dest );
+            // EN-08-F14: QSaveFile makes the report atomic and surfaces BOTH
+            // the open failure and any write/flush failure (short write,
+            // disk full) that the old QFile + unchecked close() swallowed as
+            // success.
+            QSaveFile file( dest );
             if ( !file.open( QIODevice::WriteOnly | QIODevice::Text ) )
             {
                 throw QgsProcessingException( QObject::tr( "Cannot write output file: %1" ).arg( dest ) );
             }
             QTextStream ts( &file );
             ts << html;
-            file.close();
+            ts.flush();
+            if ( !file.commit() )
+            {
+                throw QgsProcessingException( QObject::tr( "Cannot write output file: %1 (%2)" )
+                                                  .arg( dest, file.errorString() ) );
+            }
             results[QStringLiteral( "OUTPUT_HTML" )] = dest;
         }
 

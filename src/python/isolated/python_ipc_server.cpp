@@ -285,6 +285,61 @@ void PythonIpcServer::onReadyRead()
 
         emit messageReceived( msg );
       }
+      else
+      {
+        // EN-23-F04: a non-empty line that will not parse is protocol
+        // corruption, not noise — dropping it silently left the matching
+        // pending request hanging until its timeout. Salvage the response id
+        // when the bytes allow it (same anchored shape as the oversized-line
+        // salvage above); when the id is unreadable, fail the OLDEST
+        // in-flight request — the daemon answers in order on this socket —
+        // so the caller gets a typed error and can retry immediately.
+        static const QRegularExpression kMalformedResponseId(
+            QStringLiteral( "^\\s*\\{\\s*\"jsonrpc\"\\s*:\\s*\"[^\"]*\"\\s*,\\s*\"id\"\\s*:\\s*(-?\\d+)" ) );
+        bool delivered = false;
+        const auto idMatch = kMalformedResponseId.match( QString::fromLatin1( line ) );
+        if ( idMatch.hasMatch() )
+        {
+          bool idOk = false;
+          const qint64 parsedId = idMatch.captured( 1 ).toLongLong( &idOk );
+          if ( idOk && parsedId >= INT_MIN && parsedId <= INT_MAX )
+          {
+            const int salvagedId = static_cast<int>( parsedId );
+            auto it = m_callbacks.find( salvagedId );
+            if ( it != m_callbacks.end() )
+            {
+              QJsonObject err;
+              err[QStringLiteral( "code" )] = -32700;
+              err[QStringLiteral( "message" )] =
+                QStringLiteral( "worker sent a malformed response line" );
+              // Erase BEFORE invoking (#624): the callback may re-enter.
+              auto callback = std::move( it->second );
+              m_callbacks.erase( it );
+              callback( err, true );
+              delivered = true;
+            }
+            dropInFlight( salvagedId );
+          }
+        }
+        if ( !delivered && !m_inFlight.empty() )
+        {
+          const int oldestId = m_inFlight.front().id;
+          auto it = m_callbacks.find( oldestId );
+          if ( it != m_callbacks.end() )
+          {
+            QJsonObject err;
+            err[QStringLiteral( "code" )] = -32700;
+            err[QStringLiteral( "message" )] =
+              QStringLiteral( "worker sent a malformed response line" );
+            auto callback = std::move( it->second );
+            m_callbacks.erase( it );
+            callback( err, true );
+          }
+          dropInFlight( oldestId );
+        }
+        qWarning() << "python ipc: dropped a malformed response line ("
+                   << line.size() << " bytes)";
+      }
   }
 }
 

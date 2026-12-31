@@ -239,6 +239,19 @@ AcquireResult ModelSessionPool::acquireSession( const SessionRequest &request )
                 continue;
             }
         }
+        // EN-21-F21: the reservation is committed — bookkeeping allocations
+        // below (make_shared / push_back) must not strand it. The guard frees
+        // the reservation on any unwind; it disarms once the session is
+        // safely parked in the vector.
+        struct VramRollback
+        {
+            GpuBackend *backend;
+            int deviceId;
+            size_t mb;
+            bool armed = true;
+            ~VramRollback() { if ( armed ) backend->freeVram( deviceId, mb ); }
+        } rollback{ m_impl->backend.get(), deviceId, mb };
+
         auto session = std::make_shared<ModelSession>();
         session->sessionId = makeSessionId();
         session->model = request.model;
@@ -246,6 +259,7 @@ AcquireResult ModelSessionPool::acquireSession( const SessionRequest &request )
         session->deviceId = deviceId;
         session->useCount = 1;
         m_impl->sessions.push_back( Impl::LiveSession{ session, mb, false } );
+        rollback.armed = false;
         result.outcome = mb == request.vramMb ? AcquireOutcome::Acquired
                                               : AcquireOutcome::AcquiredReduced;
         result.session = session;

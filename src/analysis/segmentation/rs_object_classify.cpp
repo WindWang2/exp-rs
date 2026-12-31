@@ -25,6 +25,16 @@ RsObjectClassifyResult RsObjectClassify::classify(
     result.errorMessage = QStringLiteral( "classify: invalid inputs or row mismatch" );
     return result;
   }
+  // EN-30-F03: the public API trains/predicts in CV_32F. A CV_64F/CV_32S X
+  // used to be silently converted on the train copy while the prediction
+  // matrix kept its original type — the OpenCV models then saw mismatched
+  // depth between fit and predict. Refuse typed inputs instead.
+  if ( X.type() != CV_32F )
+  {
+    result.errorMessage = QStringLiteral( "classify: X must be CV_32F (got type %1)" )
+                            .arg( X.type() );
+    return result;
+  }
 
   std::vector<int> trainRows;
   std::vector<int> trainYvals;

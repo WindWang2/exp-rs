@@ -418,6 +418,21 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
         entry.itemHref = "items/" + itemFileName;
         entry.assetHref = "assets/" + fileName;
         entry.sha256 = sha256HexFileLocal( assetTarget );
+        // EN-19-F01: an unreadable staged asset must not publish with an
+        // empty digest — the manifest would silently lose its integrity
+        // evidence while the publish still reports success. Skip the entry
+        // (and clean the staged tree) the same way a failed item write does.
+        if ( entry.sha256.empty() )
+        {
+            std::error_code ignored;
+            fs::remove( assetTarget, ignored );
+            usedNames.erase( fileName );
+            usedNames.erase( itemFileName );
+            entry.status = "skipped";
+            entry.reason = "cannot hash the staged asset";
+            result.entries.push_back( entry );
+            continue;
+        }
         entry.datetimeSource = datetimeSource;
         entry.cogValidated = report.isCog;
         result.published++;

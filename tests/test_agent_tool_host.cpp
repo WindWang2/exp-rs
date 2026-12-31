@@ -18,13 +18,17 @@
 #include <QEventLoop>
 #include <QJsonDocument>
 #include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QThread>
+
+#include <gdal.h>
 
 #include <qgsprocessingalgorithm.h>
 #include <qgsprocessingparameters.h>
 
 #include <atomic>
 #include <chrono>
+#include <filesystem>
 #include <memory>
 #include <stdexcept>
 #include <thread>
@@ -750,4 +754,58 @@ TEST_CASE( "Workflow canonical parsing cannot bypass standalone Python approval"
     { QStringLiteral( "operatorId" ), QStringLiteral( "not_in_product:unsafe" ) } } );
   CHECK( result.value( QStringLiteral( "errorCode" ) ) == QStringLiteral( "plan_tool_not_in_catalog" ) );
   host.finishConversation( QStringLiteral( "workflow" ) );
+}
+
+// ---------------------------------------------------------------------------
+// AG3-02-F06: Copilot calls to spatial:raster_inspect / spatial:vector_inspect
+// open datasets with GDAL — on slow or networked storage that used to block
+// the GUI thread for the whole open. They now run on a worker and complete on
+// the host's own (keeper) thread like every other async path.
+// ---------------------------------------------------------------------------
+
+TEST_CASE( "AG3-02-F06: raster inspect completes off the GUI thread and is delivered on it", "[agent][host][spatial][AG3-02-F06]" )
+{
+  application();
+  sicnu::processing::AtomicAlgorithmRegistry::instance().initialize();
+  auto &authority = tool_catalog::AgentToolCatalog::instance();
+  authority.initializeDefaults();
+  sicnu::data::DataManager data;
+  AgentToolHost host( sicnu::TaskCenter::instance() );
+  REQUIRE( host.setContext( &data ) );
+  const auto baseline = host.catalogSnapshot();
+  REQUIRE( baseline.error.isEmpty() );
+
+  QTemporaryDir tmp;
+  // The host's workspace containment only admits paths under the configured
+  // workspace root — point it at the fixture directory for this case.
+  const QByteArray previousWorkspace = qgetenv( "SICNU_MCP_WORKSPACE" );
+  qputenv( "SICNU_MCP_WORKSPACE", tmp.path().toUtf8() );
+  const auto restoreWorkspace = qScopeGuard( [&] {
+    if ( previousWorkspace.isNull() ) qunsetenv( "SICNU_MCP_WORKSPACE" );
+    else qputenv( "SICNU_MCP_WORKSPACE", previousWorkspace );
+  } );
+  const std::string tif = ( std::filesystem::path( tmp.path().toStdString() ) / "probe.tif" ).string();
+  GDALAllRegister();
+  GDALDatasetH ds = GDALCreate( GDALGetDriverByName( "GTiff" ), tif.c_str(), 4, 4, 2, GDT_Byte, nullptr );
+  REQUIRE( ds != nullptr );
+  GDALClose( ds );
+
+  const QString run = QStringLiteral( "ag3-02-f06" );
+  REQUIRE( host.beginRun( run, baseline.revision ) );
+  QMap<QString, QJsonObject> results;
+  Qt::HANDLE deliveredOn = nullptr;
+  QObject::connect( &host, &AgentToolHost::toolCompleted, &host,
+    [&]( const QString &, const QString &id, const QJsonObject &value ) { results.insert( id, value ); deliveredOn = QThread::currentThreadId(); } );
+  host.requestTool( run, call( QStringLiteral( "inspect-1" ), QStringLiteral( "spatial:raster_inspect" ),
+                               QJsonObject{ { QStringLiteral( "path" ), QString::fromStdString( tif ) } } ),
+                    baseline.revision );
+  REQUIRE( eventually( [&] { return results.contains( QStringLiteral( "inspect-1" ) ); } ) );
+  const QJsonObject result = results.value( QStringLiteral( "inspect-1" ) );
+  INFO( QJsonDocument( result ).toJson( QJsonDocument::Compact ).toStdString() );
+  CHECK( result.value( QStringLiteral( "status" ) ).toString() == QStringLiteral( "success" ) );
+  CHECK( result.value( QStringLiteral( "result" ) ).toObject().value( QStringLiteral( "bandCount" ) ).toInt() == 2 );
+  // The completion (and whatever a Copilot does next) runs on the keeper
+  // thread — the worker never touches host state.
+  CHECK( deliveredOn == QThread::currentThreadId() );
+  host.finishConversation( run );
 }

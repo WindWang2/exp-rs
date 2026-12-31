@@ -238,8 +238,20 @@ void RecoveryDialog::onDiscard()
 {
   // Destructive only after an explicit click; the markers go too (this
   // session continues normally).
-  if ( !m_context.sidecarProjectPath.empty() )
-    AutosaveStore::clearSidecar( m_context.sidecarProjectPath );
+  // UI3-02-F16: a sidecar that cannot be removed (directory read-only, file
+  // held open on Windows) used to report "discarded" anyway — the copy then
+  // reappeared as a recovery offer at the next start and the click had
+  // silently done nothing. The failure is named and the dialog stays open,
+  // the same contract as the failed-copy paths in onRecover().
+  if ( !m_context.sidecarProjectPath.empty()
+       && !AutosaveStore::clearSidecar( m_context.sidecarProjectPath ) )
+  {
+    QMessageBox::warning(
+      this, tr( "Session recovery" ),
+      tr( "Cannot discard the autosave copy:\n%1\nIt will be offered again at the next start." )
+        .arg( QString::fromStdString( m_context.sidecarProjectPath ) ) );
+    return;
+  }
   m_action = RecoveryAction::Discard;
   sicnu::app::NotificationStore::instance().append(
     "session", "warning", tr( "Session recovery" ).toStdString(),

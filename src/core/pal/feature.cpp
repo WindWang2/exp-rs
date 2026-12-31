@@ -135,8 +135,10 @@ void FeaturePart::extractCoords( const GEOSGeometry *geom )
 
   // initialize coordinate arrays
   deleteCoords();
-  x.resize( nbPoints );
-  y.resize( nbPoints );
+  // VD-01-F01: GEOSGetNumCoordinates_r answers -1 on error — a negative
+  // count must never reach resize().
+  x.resize( std::max( nbPoints, 0 ) );
+  y.resize( std::max( nbPoints, 0 ) );
 
 #if GEOS_VERSION_MAJOR > 3 || ( GEOS_VERSION_MAJOR == 3 && GEOS_VERSION_MINOR >= 10 )
   GEOSCoordSeq_copyToArrays_r( geosctxt, coordSeq, x.data(), y.data(), nullptr, nullptr );
@@ -2576,6 +2578,12 @@ std::vector< std::unique_ptr< LabelPosition > > FeaturePart::createCandidates( P
 {
   std::vector< std::unique_ptr< LabelPosition > > lPos;
   double angleInRadians = mLF->hasFixedAngle() ? mLF->fixedAngle() : 0.0;
+
+  // VD-01-F01: an empty GEOS_POINT carries nbPoints == 0, so the type
+  // switch below reads x[0]/y[0] out of bounds. A geometry with no
+  // coordinates labels nothing — produce no candidates instead.
+  if ( nbPoints < 1 )
+    return lPos;
 
   if ( mLF->hasFixedPosition() )
   {

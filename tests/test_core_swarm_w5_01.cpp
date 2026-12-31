@@ -687,3 +687,18 @@ TEST_CASE( "picker insert notification spans exactly the appended rows [R1-core-
   rejectSourceContract( "src/core/qgsfeaturepickermodelbase.cpp",
     { "beginInsertRows( QModelIndex(), firstRow, entries.size() + 1 );" } );
 }
+
+// VD-04-F02: extreme negative precision — negating INT_MIN overflowed
+// (signed-overflow UB) and pow(10, huge) returned an inf factor that
+// formatted finite inputs as "nan".
+TEST_CASE( "qgsDoubleToString extreme negative precision stays sane [VD-04-F02]",
+           "[core][w5-01]" )
+{
+  const QString extreme = qgsDoubleToString( 42.0, std::numeric_limits<int>::min() );
+  REQUIRE_FALSE( extreme.contains( QStringLiteral( "nan" ) ) );
+  REQUIRE_FALSE( extreme.isEmpty() );
+
+  const QString tiny = qgsDoubleToString( 0.0, -2147483647 );
+  REQUIRE_FALSE( tiny.contains( QStringLiteral( "nan" ) ) );
+  REQUIRE( tiny == QStringLiteral( "0" ) );
+}

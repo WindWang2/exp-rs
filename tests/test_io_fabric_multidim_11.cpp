@@ -404,3 +404,22 @@ TEST_CASE( "time-less [band,y,x] stores execute windows with the correct cols (#
   CHECK( mismatched == 0 );
 #endif // !_WIN32
 }
+
+TEST_CASE( "EN-16-P3-3: CubeChunkShape::toJson carries perDimension overrides",
+           "[io][fabric][multidim][EN-16-P3-3]" )
+{
+  CubeChunkShape shape;
+  shape.time = 2;
+  shape.perDimension["level"] = 4;
+  shape.perDimension["band"] = 8;
+
+  const Json::Value json = shape.toJson();
+  REQUIRE( json.isMember( "perDimension" ) );
+  CHECK( json["perDimension"]["level"].asInt64() == 4 );
+  CHECK( json["perDimension"]["band"].asInt64() == 8 );
+  CHECK( json["time"].asInt64() == 2 );
+
+  // No overrides: the key stays absent (shape compatible with old readers).
+  CubeChunkShape plain;
+  CHECK_FALSE( plain.toJson().isMember( "perDimension" ) );
+}
