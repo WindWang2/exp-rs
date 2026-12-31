@@ -95,6 +95,12 @@ QMap<quint32, int> RsRoiLabeler::labelByMajority( const RsSegmentMap &segMap,
                          .arg( rasterPath ) );
     }
     const bool gtOk = GDALGetGeoTransform( rds, gt ) == CE_None;
+    // EN-30-F17: the segment map must share the reference raster's grid —
+    // the rasterizer votes pixel indices computed from the raster's
+    // geotransform back into segMap.labels(); a 100×100 segMap against a
+    // 200×200 reference silently mislabeled every vote.
+    const int refW = GDALGetRasterXSize( rds );
+    const int refH = GDALGetRasterYSize( rds );
 
     OGRSpatialReferenceH vecSrs = OGR_L_GetSpatialRef( layer );
     CoordTransGuard coordTrans;
@@ -124,6 +130,13 @@ QMap<quint32, int> RsRoiLabeler::labelByMajority( const RsSegmentMap &segMap,
 
     const int w = segMap.width();
     const int h = segMap.height();
+    if ( w != refW || h != refH )
+    {
+        GDALClose( vecDs );
+        return fail( QStringLiteral( "labelByMajority: segment map grid %1x%2 does not"
+                                     " match the reference raster grid %3x%4" )
+                         .arg( w ).arg( h ).arg( refW ).arg( refH ) );
+    }
     const auto &labels = segMap.labels();
 
     // segmentId → classId → covered pixel count.
@@ -180,6 +193,40 @@ QMap<quint32, int> RsRoiLabeler::labelByMajority( const RsSegmentMap &segMap,
         OGR_F_Destroy( feat );
         if ( qg.isNull() || qg.isEmpty() )
             continue;
+
+        // EN-30-F18: the coverage rasterizer materializes every pixel as a
+        // QSet node — a training polygon spanning tens of millions of pixels
+        // blew up memory before any vote was counted. Refuse up front on a
+        // georeferenced coverage estimate past the budget (tile the scene or
+        // downsample the segment map instead). The estimate is the smaller
+        // of the envelope span and area + perimeter (in pixel units): a thin
+        // diagonal strip across a scene touches a few thousand pixels, not
+        // its whole envelope, so the envelope alone over-refused it.
+        {
+            constexpr double kMaxCoveragePixels = 100.0e6; // ~0.8 GB of QSet nodes
+            const QgsRectangle envelope = qg.boundingBox();
+            const double pixelWidth = std::abs( gt[1] );
+            const double pixelHeight = std::abs( gt[5] );
+            const double envelopePixels =
+                std::abs( envelope.width() / gt[1] ) * std::abs( envelope.height() / gt[5] );
+            const double shapePixels =
+                qg.area() / ( pixelWidth * pixelHeight ) +
+                qg.length() / std::min( pixelWidth, pixelHeight ) + 4.0;
+            const double coveragePixels =
+                ( std::isfinite( shapePixels ) && shapePixels >= 0.0 )
+                    ? std::min( envelopePixels, shapePixels )
+                    : envelopePixels;
+            if ( !( coveragePixels <= kMaxCoveragePixels ) ) // also refuses NaN / inf
+            {
+                GDALClose( vecDs );
+                return fail( QStringLiteral(
+                    "labelByMajority: training polygon covers ~%1 pixels (budget %2) —"
+                    " tile the scene or downsample the segment map" )
+                                 .arg( qulonglong( std::isfinite( coveragePixels )
+                                                       ? std::min( coveragePixels, 1.0e18 ) : 0.0 ) )
+                                 .arg( qulonglong( kMaxCoveragePixels ) ) );
+            }
+        }
 
         // rs_pixel_rasterizer.h contract: callers that train on the coverage
         // MUST pass \a ok and fail closed when it is false (R10-A/AN-7) —

@@ -279,8 +279,11 @@ QVector<LabelQualityFinding> labelQualityAudit( const QVector<LabelQaItem> &item
             add( DiagnosticSeverity::Error, QStringLiteral( "label.conflict" ), item.sampleId,
                  QString(), QStringLiteral( "sample carries multiple disagreeing tip labels" ) );
         }
-        // Annotations exist but none carries a class.
-        if ( !sawClass && !item.classCodes.isEmpty() )
+        // Annotations exist but none carries a class. The guard must NOT
+        // depend on item.classCodes: a shorter/empty classCodes vector
+        // (every annotation id present, no code anywhere) is precisely the
+        // case this warning exists for.
+        if ( !sawClass )
         {
             add( DiagnosticSeverity::Warning, QStringLiteral( "label.no_class" ), item.sampleId,
                  QString(), QStringLiteral( "annotations present without any class code" ) );

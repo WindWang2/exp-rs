@@ -70,12 +70,13 @@ private:
     // double-submit (Refresh is disabled while running).
     // Atomic: pool worker threads read this between band checkpoints while
     // the GUI thread may start a newer request (M0 audit F4 — data race).
-    // UI3-03-F02: the scan workers on the bounded pool read this epoch to
-    // detect supersession. Shared ownership keeps the counter alive after
-    // the widget is destroyed, so the worker-side read can never touch a
-    // dead object (the old QPointer-guarded deref had a use-after-free
-    // window); the atomic keeps the read itself race-free.
-    std::shared_ptr<std::atomic<uint64_t>> m_requestEpoch { std::make_shared<std::atomic<uint64_t>>(0) };
+    // UI3-03-F02: the epoch lives in shared state the worker captures by
+    // value — a worker that dereferenced the widget (`self->m_requestEpoch`)
+    // raced the GUI thread destroying the panel between the `!self` check
+    // and the read. The worker now never touches the widget; `self` is only
+    // dereferenced inside GUI-thread callbacks.
+    std::shared_ptr<std::atomic<uint64_t>> m_requestEpoch =
+        std::make_shared<std::atomic<uint64_t>>( 0 );
     // #797: scan-pool generation of the in-flight request (canceled in the
     // destructor so the bounded pool stops reading GDAL sources for a dead
     // widget).

@@ -17,7 +17,7 @@
 #include "preflight/render.h"
 #include "preflight/report.h"
 #include "preflight/rule.h"
-#include "preflight/sha256.h"
+#include "platform/digest.h" // former preflight digest wrapper (removed by standing-gates-green)
 
 #include <string>
 #include <vector>
@@ -62,8 +62,8 @@ PreflightReport reportWith( std::vector<PreflightFinding> findings, std::string 
 {
     PreflightReport r = PreflightReport::makeEmpty( "op-1", "teaching" );
     r.verdict = std::move( verdict );
-    r.requestDigest = shortDigest( "req" );
-    r.rulesRevision = shortDigest( "rules" );
+    r.requestDigest = sicnu::digest::sha256Hex( "req" ).substr( 0, 16 );
+    r.rulesRevision = sicnu::digest::sha256Hex( "rules" ).substr( 0, 16 );
     r.findings = std::move( findings );
     PreflightEvaluatedRule e;
     e.ruleId = "preflight.band_role";

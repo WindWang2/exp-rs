@@ -17,14 +17,13 @@ module declared it public; `scripts/dev/check_includes.py` is that gate (ctest `
 while `scripts/dev/modules.py includes` stays the include-direction burn-down report.
 The componentization phases (2–8) split dozens of libraries into `OBJECT`
 sub-targets inside their modules, with parents that list no direct `.cpp`;
-126 of them are registered in the owning module's `targets` (204 owned registry
-targets in total). Six sub-targets are declared in `excluded_targets` with their
-reason: the three `sicnu_suitability_{core,criteria,adapters}` (created via a
-`foreach` loop with a variable target name, invisible to the text wiring parser
-that backs `modules.py check`) and the three `sicnu_cli_{core,commands,io}`
-(whose link set names ten modules absent from `cli.depends_on`; registering
-them is blocked until that declaration is amended). The phase 2–7 splits are
-each gated by a dedicated script, wired into the standing CTest entry
+132 of them are registered in the owning module's `targets` (211 owned registry
+targets in total — including `sicnu_digest`, the single compiled SHA-256
+authority that its nine former per-target copies now link instead). Only four
+sub-targets remain declared in `excluded_targets` with their reason: the
+INTERFACE sdk export, the two dlopen Qt plugins and the pybind11 extension —
+i.e. targets that are not link-time library modules at all. All eight phase
+splits are gated by a dedicated script, wired into the standing CTest entry
 `phase_gates` (`tests/test_phase_gates.py`, LABELS SLOW — see
 `scripts/dev/README.md`, "Standing gates"); the Phase 8 split of the two
 heaviest libraries is gated by
@@ -107,7 +106,7 @@ Runtime resolvers try `refs/qgis` first, then legacy `qgis_ref` and install `sha
 | `src/geospatial/stac/` | Qt-free STAC client + item mapper (ADR 0130, superseding ADR 0050's `src/app/` placement; the Qt browser-dialog client remains `src/app/stac_client.*`). |
 | `src/geospatial/remote/` | Remote I/O (ADR 0139): HTTP fetch, range cache (memory/disk), identity resolution + tokens, source validation. |
 | `src/geospatial/util/` | Qt-free helpers: URI identity (`resource_uri`), time normalization, atomic FS writes. |
-| `src/platform/` | `sicnu_platform` — Qt-free leaf: durable sidecar writes, `portable.h`, deterministic RNG helpers (`portable_random.h`), header-only `jsonio.h`. `digest.{h,cpp}` is the repository's single SHA-256 implementation (`sicnu::digest`, ADR 0218): compiled into each consuming target, never linked as a second implementation. |
+| `src/platform/` | `sicnu_platform` — Qt-free leaf: durable sidecar writes, `portable.h`, deterministic RNG helpers (`portable_random.h`), header-only `jsonio.h`. `digest.{h,cpp}` is the repository's single SHA-256 implementation (`sicnu::digest`, ADR 0218), carried by the `sicnu_digest` static target; every consumer links it instead of compiling a second copy. |
 | `src/operators/` | RSOperator framework: `framework/` (operator base, JSON params, operation logger, model catalog, atomic-provider seam) + `algorithms/` and `features/` (algorithm/feature contract declarations whose implementations live in processing) + `rs:` / `gdal:` / `otb:` / `opencv:` / `io:` operator families, `python/` (pybind bindings), `runtime/` (model inference: ONNX Runtime / OpenCV DNN / HTTP providers, tile inference). |
 | `src/plugins/` | Plugin platform (ADR 0130 plugin lifecycle): lifecycle/adapter `framework/`, out-of-process `host/`, bundled `layer_tree/` + `processing/` plugins. |
 | `src/runtime/` | Execution runtime: chunked tile pipeline (`chunk/`), GPU plane (`gpu/`), telemetry + fault registry (`observability/`), worker protocol (`worker/`). |

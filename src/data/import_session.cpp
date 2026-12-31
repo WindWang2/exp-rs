@@ -376,7 +376,8 @@ void ImportSession::verifyFacts()
 /// same gate check() applies, factored so resume() cannot bypass it.
 void ImportSession::admitPendingItems()
 {
-    bool anyAdmissible = false;
+    // EN-29-F11: admission only REFUSES here; admissible items stay Pending
+    // until runPendingItemsBounded() picks them up.
     for ( auto &item : m_items )
     {
         if ( item.state != ImportSessionItemState::Pending || !item.verdict.isEmpty() )
@@ -389,7 +390,6 @@ void ImportSession::admitPendingItems()
              || ( report.verdict == ImportPreflightVerdict::NeedsUserChoice
                   && !m_options.refuseNeedsUserChoice ) )
         {
-            anyAdmissible = true;
             continue;
         }
         item.state = ImportSessionItemState::Refused;
@@ -403,7 +403,6 @@ void ImportSession::admitPendingItems()
             }
         }
     }
-    ( void )anyAdmissible; // admission only REFUSES here; Pending stays Pending
 }
 
 int ImportSession::runPendingItemsBounded( std::size_t maxItems )

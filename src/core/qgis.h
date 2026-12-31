@@ -6897,21 +6897,24 @@ inline QString qgsDoubleToString( double a, int precision = 17 )
   {
     if ( precision < 0 )
     {
-      // exp-rs VD-04-F02: negating INT_MIN overflows, and pow(10, huge) is
-      // inf, which turns the rounding into 0*inf = NaN — a finite input must
-      // never format as "nan". Negate in the double domain and cap the
-      // exponent before raising it.
-      const double roundedExponent = -static_cast< double >( precision );
-      const double exponent = roundedExponent > 300.0 ? 300.0 : roundedExponent;
-      const double roundFactor = std::pow( 10, exponent );
-      const double rounded = std::round( a / roundFactor ) * roundFactor;
-      // Casting a double outside the representable long long range (or a
-      // non-finite value) to long long is undefined behavior; fall back to
-      // fixed-point formatting in that case.
-      if ( std::isfinite( rounded ) && std::fabs( rounded ) < 9.0e18 )
-        str = QString::number( static_cast< long long >( rounded ) );
+      // VD-04-F02: compute in the double domain — negating an int
+      // (-precision with precision == INT_MIN) is signed-overflow UB, and
+      // pow(10, huge) returned an inf factor that formatted finite inputs
+      // as "nan".
+      const double roundFactor = std::pow( 10.0, -static_cast< double >( precision ) );
+      if ( std::isfinite( roundFactor ) && roundFactor > 0.0 )
+      {
+        const double rounded = std::round( a / roundFactor ) * roundFactor;
+        // Casting a double outside the representable long long range (or a
+        // non-finite value) to long long is undefined behavior; fall back to
+        // fixed-point formatting in that case.
+        if ( std::isfinite( rounded ) && std::fabs( rounded ) < 9.0e18 )
+          str = QString::number( static_cast< long long >( rounded ) );
+        else
+          str = QString::number( rounded, 'f', 0 );
+      }
       else
-        str = QString::number( rounded, 'f', 0 );
+        str = QString::number( a, 'f', 0 );
     }
     else
     {

@@ -306,14 +306,18 @@ MultidimGrid MultidimView::readSliceWindow( const std::string &variable,
                       "Variable '" + variable + "' has no dimension named '" + slice.first + "'" );
   }
 
-  const std::size_t cells = static_cast<std::size_t>( rows ) * static_cast<std::size_t>( cols );
-  if ( cells > maxCells )
+  // EN-17-F06: two ~2^32 free dimensions wrap the size_t product to 0 and
+  // silently bypass the budget — check overflow-free by division instead.
+  if ( rows > 0 && static_cast<std::uint64_t>( cols ) > maxCells / static_cast<std::uint64_t>( rows ) )
   {
     Json::Value details;
-    details["cells"] = static_cast<Json::UInt64>( cells );
+    details["rows"] = static_cast<Json::Int64>( rows );
+    details["cols"] = static_cast<Json::Int64>( cols );
     details["budget"] = static_cast<Json::UInt64>( maxCells );
     throw GeoError( ErrorCode::Unsupported, "Slice exceeds the declared cell budget", details );
   }
+  // Past the guard the product fits size_t by construction (<= maxCells).
+  const std::size_t cells = static_cast<std::size_t>( rows ) * static_cast<std::size_t>( cols );
 
   ExtendedDataTypeLease dataType;
   dataType.type = GDALMDArrayGetDataType( lease.array );

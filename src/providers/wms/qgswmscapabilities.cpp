@@ -39,9 +39,18 @@
 
 using namespace Qt::StringLiterals;
 
+QString redactWmsUriForLog( const QString &uri )
+{
+  static const QRegularExpression credentialKeys(
+    QStringLiteral( "(password|passwd|pwd)=([^&]*)" ), QRegularExpression::CaseInsensitiveOption );
+  QString out = uri;
+  out.replace( credentialKeys, QStringLiteral( "\\1=***" ) );
+  return out;
+}
+
 bool QgsWmsSettings::parseUri( const QString &uriString )
 {
-  QgsDebugMsgLevel( "uriString = " + uriString, 2 );
+  QgsDebugMsgLevel( "uriString = " + redactWmsUriForLog( uriString ), 2 );
   QgsDataSourceUri uri;
   uri.setEncodedUri( uriString );
 

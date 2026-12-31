@@ -130,7 +130,18 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
     }
 
     // 4. Datasets: member presence.
-    for ( const DatasetRecord &dataset : m_service.datasets() )
+    // EN-29-F08: validation must see every dataset, not the UI page window
+    // (kMaxPageSize=500) — a sole offending record beyond the first page
+    // silently passed as "clean". limit<=0 is the full-scan path; the
+    // diagnostics cap above still bounds the report.
+    const QVector<DatasetRecord> datasets = m_service.store().datasets( 0 );
+    if ( m_service.store().stepFailed() )
+        report.diagnostics.append( makeDiag(
+            DiagnosticKind::StoreCorruption, DiagnosticSeverity::Warning,
+            QStringLiteral( "store.scan_failed" ), QStringLiteral( "workspace" ), QString(),
+            QStringLiteral( "the governance dataset scan stopped on a store error; "
+                            "the report may be incomplete" ) ) );
+    for ( const DatasetRecord &dataset : datasets )
     {
         if ( report.diagnostics.size() >= options.maxDiagnostics )
         {
@@ -154,7 +165,15 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
     }
 
     // 5. Results: artifact existence, orphans, producer anchors.
-    for ( const ResultRecord &result : m_service.results() )
+    // EN-29-F08: full scan for the same reason as the dataset section above.
+    const QVector<ResultRecord> results = m_service.store().results( 0 );
+    if ( m_service.store().stepFailed() )
+        report.diagnostics.append( makeDiag(
+            DiagnosticKind::StoreCorruption, DiagnosticSeverity::Warning,
+            QStringLiteral( "store.scan_failed" ), QStringLiteral( "workspace" ), QString(),
+            QStringLiteral( "the governance result scan stopped on a store error; "
+                            "the report may be incomplete" ) ) );
+    for ( const ResultRecord &result : results )
     {
         if ( report.diagnostics.size() >= options.maxDiagnostics )
         {
@@ -191,7 +210,13 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
             report.summary.add( report.diagnostics.last() );
         }
     }
-    for ( const ResultRecord &orphan : m_service.orphanResults() )
+    // EN-29-F07: the orphan query is bounded by the report's diagnostic cap
+    // (plus one so the loop's own cap can flag truncation) — a store with a
+    // six-figure orphan backlog no longer materializes all of it just to
+    // emit the first N diagnostics.
+    const QVector<ResultRecord> orphans =
+        m_service.store().orphanResults( options.maxDiagnostics + 1 );
+    for ( const ResultRecord &orphan : orphans )
     {
         if ( report.diagnostics.size() >= options.maxDiagnostics )
         {

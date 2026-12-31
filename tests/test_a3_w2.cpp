@@ -23,10 +23,12 @@
 //                     instead of deleting its tbl_srs rows; source contract.
 //   VD-04-F01  already-fixed — reset()/operator= self-assignment keeps the
 //                     managed object; behavioral.
-//   VD-04-F02  fixed — the previous batch only guarded the long-long cast
-//                     domain; -INT_MIN and pow(10, huge) = inf still yielded
-//                     "nan". This track negates in the double domain and
-//                     caps the exponent; behavioral.
+//   VD-04-F02  fixed by wave 2 (#3020, already on master) — a non-finite
+//                     roundFactor falls back to fixed-point formatting;
+//                     regression case in tests/test_core_swarm_w5_01.cpp.
+//                     This track's cap-the-exponent variant and its
+//                     behavioural case were dropped when the branch was
+//                     merged with master.
 //   VD-05-F03  already-fixed — every HTML frame edit path loads exactly once
 //                     (setter-internal or stub-side, never both); the
 //                     double-fetch claim matches an older stub revision
@@ -221,24 +223,6 @@ TEST_CASE( "VD-04-F01: QObjectUniquePtr self-assignment keeps the managed object
     QObject *raw = ptr.release();
     REQUIRE( raw == obj );
     delete raw;
-}
-
-TEST_CASE( "VD-04-F02: qgsDoubleToString survives an INT_MIN precision without nan or overflow",
-           "[a3][VD-04-F02]" )
-{
-    const QString extreme = qgsDoubleToString( 1.5, std::numeric_limits<int>::min() );
-    INFO( "extreme precision output: " << extreme.toStdString() );
-    REQUIRE( extreme.toLower().contains( "nan" ) == false );
-    REQUIRE( extreme.toLower().contains( "inf" ) == false );
-    bool ok = false;
-    const double parsed = extreme.toDouble( &ok );
-    REQUIRE( ok );
-    // The exponent is capped at 300: 1.5 rounded onto a 10^300 grid is 0 —
-    // a finite, parseable result, never "nan".
-    REQUIRE( parsed == 0.0 );
-
-    // A moderate negative precision keeps the documented rounding behaviour.
-    REQUIRE( qgsDoubleToString( 123.456, -2 ) == QStringLiteral( "100" ) );
 }
 
 TEST_CASE( "VD-05-F03: HTML frame edit paths load exactly once (no double fetch)",

@@ -843,8 +843,13 @@ TEST_CASE( "portable bundle export refuses typed instead of stamping mode=portab
     REQUIRE_FALSE( QDir( QDir( tightOptions.outputDir ).filePath( QStringLiteral( "data" ) ) ).exists() );
 
     // 3. Cross-machine replay numerical comparison: exact match passes, drift fails.
+    // EN-27-F03: the compare checks the identity pins (algorithm / dataset /
+    // split / parameters) BEFORE the numbers — identical metrics on different
+    // inputs are not a reproduction. A replay of the bundled run therefore
+    // carries the same pins as run-portable (whose datasetVersionId is empty).
     ExperimentRun replayOk = makeRun( QStringLiteral( "run-replay-ok" ),
                                       QStringLiteral( "exp-portable" ) );
+    replayOk.setDatasetVersionId( QString() );
     replayOk.setStatus( RunStatus::Completed );
     replayOk.setFinishedAtUtc( QDateTime::currentDateTimeUtc() );
     QJsonObject mOk;
@@ -859,8 +864,22 @@ TEST_CASE( "portable bundle export refuses typed instead of stamping mode=portab
     REQUIRE( cmpPass.matchedCount == 2 );
     REQUIRE( cmpPass.mismatchedCount == 0 );
 
+    // Same numbers, a DIFFERENT dataset binding: not a reproduction.
+    ExperimentRun replayOtherData = makeRun( QStringLiteral( "run-replay-other-data" ),
+                                             QStringLiteral( "exp-portable" ) );
+    replayOtherData.setStatus( RunStatus::Completed );
+    replayOtherData.setFinishedAtUtc( QDateTime::currentDateTimeUtc() );
+    replayOtherData.setMetrics( mOk );
+    REQUIRE( experiments.upsertRun( replayOtherData ).has_value() );
+    const auto cmpOtherData = exporter.compareBundleWithRun(
+        options.outputDir, QStringLiteral( "run-replay-other-data" ), 1e-5 );
+    REQUIRE_FALSE( cmpOtherData.ok );
+    REQUIRE( cmpOtherData.warnings.join( QLatin1Char( '\n' ) )
+             .contains( QStringLiteral( "identity pins differ" ) ) );
+
     ExperimentRun replayDrift = makeRun( QStringLiteral( "run-replay-drift" ),
                                          QStringLiteral( "exp-portable" ) );
+    replayDrift.setDatasetVersionId( QString() );
     replayDrift.setStatus( RunStatus::Completed );
     replayDrift.setFinishedAtUtc( QDateTime::currentDateTimeUtc() );
     QJsonObject mDrift;

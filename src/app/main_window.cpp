@@ -502,26 +502,25 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
   // authority and can raise modal dialogs — none of that may fire from a
   // timer. Detach this window's handler for the sidecar write, embed the
   // serializer through a dedicated temporary handler, then restore.
+  // UI3-02-F12: the canWrite() preflight above is advisory — the real
+  // serialization can still fail here. A sidecar written WITHOUT the catalog
+  // recovers a project whose datasets/labels are gone, so the failure is
+  // reported to the user after the write (non-modal: this runs from a
+  // timer), not just logged.
+  bool catalogEmbedded = true;
+  QStringList catalogDiagnostics;
   const QMetaObject::Connection sidecarWriteHandler = connect(
-    project, &QgsProject::writeProject, this, [this]( QDomDocument &doc ) {
+    project, &QgsProject::writeProject, this, [&]( QDomDocument &doc ) {
       const sicnu::app::DataProjectSerializer serializer;
       const sicnu::data::Result<void> written = serializer.write( doc, *m_projectContext );
       if ( !written )
       {
-        QStringList details;
+        catalogEmbedded = false;
         for ( const sicnu::data::Diagnostic &diagnostic : written.diagnostics() )
-          details.append( QStringLiteral( "[%1] %2" )
-                            .arg( diagnostic.code, diagnostic.message ) );
+          catalogDiagnostics.append( QStringLiteral( "[%1] %2" )
+                                       .arg( diagnostic.code, diagnostic.message ) );
         qWarning( "autosave: SICNU data catalog not embedded: %s",
-                  qUtf8Printable( details.join( QLatin1Char( '\n' ) ) ) );
-        // UI3-02-F12: the autosave copy is the recovery artifact — a catalog
-        // that silently failed to embed would resurface as data loss after a
-        // crash, so the failure must reach the notification center, not only
-        // the log. The message is an existing catalog entry (the copy is a
-        // project file that could not include the catalog); no new
-        // translatable string is introduced.
-        notifyAutosaveIssue( tr( "The project could not include the SICNU data catalog:\n%1" )
-                             .arg( details.join( QLatin1Char( '\n' ) ) ) );
+                  qUtf8Printable( catalogDiagnostics.join( QLatin1Char( '\n' ) ) ) );
       }
     } );
   QObject::disconnect( project, &QgsProject::writeProject, this,
@@ -596,6 +595,10 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
 
   m_lastAutosaveMs = summary.savedAtMs;
   m_autosavePreflightNotified = false;
+  if ( !catalogEmbedded )
+    notifyAutosaveIssue( tr( "The autosave copy was written WITHOUT the SICNU data catalog — "
+                             "recovery from it would lose datasets and labels:\n%1" )
+                           .arg( catalogDiagnostics.join( QLatin1Char( '\n' ) ) ) );
   if ( budget.elapsed() > kAutosaveBudgetMs )
     notifyAutosaveIssue( tr( "Autosave took %1 ms (over the 2 s budget)" ).arg( budget.elapsed() ) );
   qDebug() << "Autosaved sidecar for" << projectPath;
@@ -605,7 +608,14 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
 void QgisDesktopWindow::clearAutosaveSidecar( const QString &projectPath )
 {
   if ( !projectPath.isEmpty() )
-    sicnu::app::session::AutosaveStore::clearSidecar( projectPath.toStdString() );
+  {
+    // UI3-02-F16: a clear that fails leaves a STALE autosave copy behind —
+    // the next start would offer it as "recovery" against the project that
+    // was just saved. The result used to be dropped on the floor.
+    if ( !sicnu::app::session::AutosaveStore::clearSidecar( projectPath.toStdString() ) )
+      notifyAutosaveIssue( tr( "Failed to clear the autosave copy for %1 — it will be offered again at the next start" )
+                             .arg( projectPath ) );
+  }
   m_lastAutosaveMs = 0;
   m_autosavePreflightNotified = false;
 }

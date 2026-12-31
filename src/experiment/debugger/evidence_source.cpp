@@ -159,6 +159,13 @@ QJsonValue jsonCppValueToQJson( const Json::Value &value )
             // magnitude the platform writes.
             return static_cast<double>( value.asInt64() );
         case Json::uintValue:
+            // EN-26-F09: uint64 above 2^53 does not round-trip through
+            // double — two different parameters collapsed into one
+            // paramsHash and the debugger called distinct executions
+            // identical. Preserve those as their exact decimal text
+            // (still deterministic, now injective).
+            if ( value.asUInt64() > 9007199254740992ULL )
+                return QString::fromStdString( std::to_string( value.asUInt64() ) );
             return static_cast<double>( value.asUInt64() );
         case Json::realValue:
             return value.asDouble();

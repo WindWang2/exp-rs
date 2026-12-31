@@ -72,7 +72,10 @@ QgsXyzConnection QgsXyzConnectionUtils::connection( const QString &name )
   conn.username = QgsXyzConnectionSettings::settingsUsername->value( name );
   conn.password = QgsXyzConnectionSettings::settingsPassword->value( name );
   conn.httpHeaders = QgsXyzConnectionSettings::settingsHeaders->value( name );
-  conn.tilePixelRatio = static_cast<int>( QgsXyzConnectionSettings::settingsTilePixelRatio->value( name ) );
+  // EN-20-F08: the setting is a double and the provider consumes a double —
+  // the static_cast<int> here silently truncated fractional ratios (1.5, 2.5)
+  // on every settings reload.
+  conn.tilePixelRatio = QgsXyzConnectionSettings::settingsTilePixelRatio->value( name );
   conn.hidden = QgsXyzConnectionSettings::settingsHidden->value( name );
   conn.interpretation = QgsXyzConnectionSettings::settingsInterpretation->value( name );
   return conn;

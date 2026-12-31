@@ -472,6 +472,7 @@ RsClassRasterResult RsClassRaster::polygonize(
     // polygon. GDAL's default 4-connectivity split such objects in two and
     // broke raster↔vector object identity (R26-S8).
     char *polygonizeOptions[2] = { const_cast<char *>( "8CONNECTED=8" ), nullptr };
+    CPLErrorReset();
     const CPLErr err = GDALPolygonize( band, maskBand, layer, fieldIndex,
                                        polygonizeOptions, nullptr, nullptr );
 
@@ -479,10 +480,16 @@ RsClassRasterResult RsClassRaster::polygonize(
     GDALClose( vecDs );
     GDALClose( rasterDs );
 
-    if ( err != CE_None )
+    // EN-30-F04: the shapefile driver buffers writes — a disk-full/quota
+    // failure can surface only at the flush during GDALClose while
+    // GDALPolygonize itself reported success. The error state was reset
+    // before the call, so a CE_Failure here is the flush error.
+    if ( err != CE_None || CPLGetLastErrorType() == CE_Failure )
     {
         removeShapefileWithSidecars( tempVectorPath );
-        result.errorMessage = QStringLiteral( "GDALPolygonize failed" );
+        result.errorMessage = err != CE_None
+                                  ? QStringLiteral( "GDALPolygonize failed" )
+                                  : QStringLiteral( "vector flush failed on close (disk full/quota?)" );
         return result;
     }
 

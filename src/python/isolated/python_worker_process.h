@@ -36,6 +36,10 @@ class PythonWorkerProcess : public QObject
     /// death as a crash (CrashExit). Valid after workerFinished.
     int lastExitCode() const { return m_lastExitCode; }
     bool lastExitWasCrash() const { return m_lastExitWasCrash; }
+    /// EN-23-F05: stdout bytes drained and discarded so far. A chatty
+    /// plugin/library printing to stdout has no consumer — draining keeps the
+    /// worker's pipe writable (no block) and the host memory bounded.
+    qint64 discardedStdoutBytes() const { return m_discardedStdoutBytes; }
 
   signals:
     void workerStarted();
@@ -62,6 +66,7 @@ class PythonWorkerProcess : public QObject
     QByteArray m_stderrBuffer;
     int m_lastExitCode = -1;
     bool m_lastExitWasCrash = false;
+    qint64 m_discardedStdoutBytes = 0;
 };
 
 } // namespace sicnu::python::isolated

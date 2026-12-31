@@ -142,7 +142,31 @@ Result<QString> ExperimentRunRecorder::startRun( const RunStartRequest &request 
     run.setStartedAtUtc( QDateTime::currentDateTimeUtc() );
     auto running = m_store->upsertRun( run );
     if ( !running )
+    {
+        // EN-27-F13: the Created row exists but the start failed (IOERR/
+        // FULL/fault point) — an orphaned phantom run must not linger as a
+        // half-record claiming a live execution. Runs are evidence (no
+        // delete API), so the compensation records the failed start in the
+        // markFailed evidence shape; the ORIGINAL store error still drives
+        // the return value.
+        ExperimentRun failedStart = run;
+        failedStart.setStatus( RunStatus::Failed );
+        failedStart.setFinishedAtUtc( QDateTime::currentDateTimeUtc() );
+        QJsonObject merged = failedStart.metrics();
+        QJsonObject evidence;
+        evidence.insert( QStringLiteral( "error_code" ),
+                         QStringLiteral( "experiment.run_start_unpersisted" ) );
+        evidence.insert(
+            QStringLiteral( "message" ),
+            running.diagnostics().isEmpty()
+                ? QStringLiteral( "Running state write failed" )
+                : running.diagnostics().first().message );
+        merged.insert( QStringLiteral( "error" ), evidence );
+        failedStart.setMetrics( merged );
+        const auto tombstoned = m_store->upsertRun( failedStart );
+        Q_UNUSED( tombstoned )
         return Result<QString>::failure( running.diagnostics() );
+    }
     return Result<QString>::success( run.runId() );
 }
 

@@ -253,12 +253,12 @@ void RoiStatisticsWidget::computeStatistics()
     const quint64 scanGeneration = sicnu::app::RsScanPool::instance().nextGeneration( this );
     m_scanGeneration = scanGeneration;
     QPointer<RoiStatisticsWidget> self = this;
-    sicnu::app::RsScanPool::instance().pool().start([self, epoch = m_requestEpoch, source, bandCount, roiWkt,
-                                                     roiStatistics, layerExtent, reqId, scanGeneration]() {
+    const std::shared_ptr<std::atomic<uint64_t>> epoch = m_requestEpoch;
+    sicnu::app::RsScanPool::instance().pool().start([self, epoch, source, bandCount, roiWkt, roiStatistics, layerExtent, reqId, scanGeneration]() {
         QVector<BandStats> stats(bandCount);
         QString error;
 
-        if (sicnu::app::RsScanPool::instance().isStale(scanGeneration, self.data()) || !self || (*epoch) != reqId) {
+        if (sicnu::app::RsScanPool::instance().isStale(scanGeneration, self.data()) || epoch->load() != reqId) {
             QMetaObject::invokeMethod(qApp, [self, reqId]() {
                 if (!self || *self->m_requestEpoch != reqId)
                     return;
@@ -312,23 +312,36 @@ void RoiStatisticsWidget::computeStatistics()
 
         const int rWidth = GDALGetRasterXSize(ds);
         const int rHeight = GDALGetRasterYSize(ds);
-        // UI3-03-F06: floor/ceil of a bbox far outside the raster can exceed
-        // the int range; the double->int cast would be UB before std::clamp
-        // ever saw the value. Clamp in the double domain first, then narrow.
-        const bool finiteBox = std::isfinite(pxMin) && std::isfinite(pxMax)
-                               && std::isfinite(pyMin) && std::isfinite(pyMax);
-        const double flooredMinX = finiteBox ? std::clamp(std::floor(pxMin), 0.0, static_cast<double>(rWidth)) : 0.0;
-        const double flooredMinY = finiteBox ? std::clamp(std::floor(pyMin), 0.0, static_cast<double>(rHeight)) : 0.0;
-        const double ceiledMaxX = finiteBox ? std::clamp(std::ceil(pxMax), 0.0, static_cast<double>(rWidth)) : 0.0;
-        const double ceiledMaxY = finiteBox ? std::clamp(std::ceil(pyMax), 0.0, static_cast<double>(rHeight)) : 0.0;
-        const int xOff = static_cast<int>(flooredMinX);
-        const int yOff = static_cast<int>(flooredMinY);
-        const int xSize = std::clamp(static_cast<int>(ceiledMaxX) - xOff, 0, rWidth - xOff);
-        const int ySize = std::clamp(static_cast<int>(ceiledMaxY) - yOff, 0, rHeight - yOff);
+        // UI3-03-F06: clamp in the DOUBLE domain before the int conversion —
+        // an ROI far off the raster (or a tiny pixel size) used to feed an
+        // out-of-int-range double to static_cast<int> (undefined behaviour)
+        // and only then clamp the wrapped value. Non-finite corners mean the
+        // transform cannot place the ROI: treat it as unmappable.
+        const auto clampToRaster = []( double value, int size ) {
+            return std::isfinite( value ) ? std::clamp( value, 0.0, static_cast<double>( size ) )
+                                          : -1.0;
+        };
+        const double xLo = clampToRaster( std::floor( pxMin ), rWidth );
+        const double yLo = clampToRaster( std::floor( pyMin ), rHeight );
+        const double xHi = clampToRaster( std::ceil( pxMax ), rWidth );
+        const double yHi = clampToRaster( std::ceil( pyMax ), rHeight );
+        if ( xLo < 0.0 || yLo < 0.0 || xHi < 0.0 || yHi < 0.0 ) {
+            GDALClose(ds);
+            QMetaObject::invokeMethod(qApp, [self, reqId, error = tr("ROI cannot be mapped into raster pixels.")]() {
+                if (!self || *self->m_requestEpoch != reqId)
+                    return;
+                self->m_computing = false;
+                self->m_refreshBtn->setEnabled(true);
+                self->m_summaryLabel->setText(error);
+            });
+            return;
+        }
+        const int xOff = static_cast<int>( xLo );
+        const int yOff = static_cast<int>( yLo );
+        const int xSize = std::clamp(static_cast<int>( xHi ) - xOff, 0, rWidth - xOff);
+        const int ySize = std::clamp(static_cast<int>( yHi ) - yOff, 0, rHeight - yOff);
 
-        // std::clamp passes NaN through unchanged, so a corrupt geotransform
-        // (NaN inverse coefficients) would still reach the int casts above.
-        if (!finiteBox || xSize <= 0 || ySize <= 0) {
+        if (xSize <= 0 || ySize <= 0) {
             GDALClose(ds);
             QMetaObject::invokeMethod(qApp, [self, reqId, error = tr("ROI outside raster extent.")]() {
                 if (!self || *self->m_requestEpoch != reqId)
@@ -370,7 +383,7 @@ void RoiStatisticsWidget::computeStatistics()
         for (int b = 0; b < bandCount; ++b) {
             // Cooperative cancellation (#797): a superseded scan abandons the
             // remaining bands promptly instead of monopolising a scan worker.
-            if (sicnu::app::RsScanPool::instance().isStale(scanGeneration, self.data()) || !self || (*epoch) != reqId) {
+            if (sicnu::app::RsScanPool::instance().isStale(scanGeneration, self.data()) || epoch->load() != reqId) {
                 GDALClose(ds);
                 QMetaObject::invokeMethod(qApp, [self, reqId]() {
                     if (!self || *self->m_requestEpoch != reqId)

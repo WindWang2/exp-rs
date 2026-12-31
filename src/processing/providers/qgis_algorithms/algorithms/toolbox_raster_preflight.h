@@ -114,6 +114,32 @@ inline double declaredNumericOffset( GDALDatasetH ds )
   }
   return offset;
 }
+
+/// EN-08-F17: exception safety net for a raw GDAL dataset handle. Closes
+/// the handle if an exception unwinds between GDALOpen/GDALCreate and the
+/// explicit close (the toolbox writers allocate row buffers after
+/// GDALCreate — a bad_alloc there used to leak the handle and keep the
+/// half-written output open). Handled paths release() first, so their
+/// close-then-unlink order and the fail-closed close stay exactly as they
+/// were.
+struct GdalDatasetScope
+{
+  GDALDatasetH handle;
+  explicit GdalDatasetScope( GDALDatasetH h ) : handle( h ) {}
+  GdalDatasetScope( const GdalDatasetScope & ) = delete;
+  GdalDatasetScope &operator=( const GdalDatasetScope & ) = delete;
+  ~GdalDatasetScope()
+  {
+    if ( handle )
+      GDALClose( handle );
+  }
+  GDALDatasetH release()
+  {
+    const GDALDatasetH h = handle;
+    handle = nullptr;
+    return h;
+  }
+};
 } // namespace detail
 
 /// Resolve the numeric domain of a band set once per raster (#801). When
@@ -140,6 +166,9 @@ inline sicnu::contracts::NumericDomainContract numericDomainFromLayer(
     GDALDatasetH ds = GDALOpen( layer->source().toUtf8().constData(), GA_ReadOnly );
     if ( ds )
     {
+      // EN-08-F17: the metadata probes (QString allocations) sit between
+      // the open and the close — the scope closes on unwinding.
+      detail::GdalDatasetScope dsScope( ds );
       double declared = 0.0;
       bool hasDeclared = false;
       if ( const char *raw = GDALGetMetadataItem( ds, "SICNU_NUMERIC_SCALE", nullptr ) )
@@ -157,7 +186,7 @@ inline sicnu::contracts::NumericDomainContract numericDomainFromLayer(
       // subtract it before dividing.
       if ( declaredOffset )
         *declaredOffset = detail::declaredNumericOffset( ds );
-      GDALClose( ds );
+      GDALClose( dsScope.release() );
       if ( hasDeclared )
       {
         // The declaration is authoritative only when its reciprocal is
@@ -218,8 +247,9 @@ inline double numericOffsetFromLayer( const QgsRasterLayer *layer )
   GDALDatasetH ds = GDALOpen( layer->source().toUtf8().constData(), GA_ReadOnly );
   if ( !ds )
     return 0.0;
+  detail::GdalDatasetScope dsScope( ds ); // EN-08-F17
   const double offset = detail::declaredNumericOffset( ds );
-  GDALClose( ds );
+  GDALClose( dsScope.release() );
   return offset;
 }
 

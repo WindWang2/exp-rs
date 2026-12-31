@@ -548,23 +548,19 @@ void GeorefDualWindow::onToggleSwipeComparison(bool enabled)
 {
     if (!mSourceCanvas || !mReferenceCanvas)
         return;
-    if (enabled && !mSwipeTool) {
-        mSwipeTool = new SwipeMapTool(mReferenceCanvas);
-    }
+    // UI3-03-F03: the layer bindings are re-applied on EVERY enable, not
+    // only at tool creation — a Load Source/Reference reload clears the
+    // QPointer to the old layer, and a swipe tool created before the
+    // reload used to keep the stale (or null) layers for the rest of the
+    // session.
     if (enabled) {
-        if (mSwipeTool) {
-            // UI3-03-F03: re-apply the current source/reference layers on
-            // every enable. The tool is created once, so layers loaded after
-            // the first enable (the old layer's QPointer cleared) left the
-            // swipe showing the stale layer — or nothing after it was
-            // deleted.
-            auto *swipe = static_cast<SwipeMapTool*>(mSwipeTool.data());
-            if (mSourceLayer)
-                swipe->setBaseLayer(mSourceLayer);
-            if (mReferenceLayer)
-                swipe->setCompareLayer(mReferenceLayer);
-            mReferenceCanvas->setMapTool(mSwipeTool);
-        }
+        if (!mSwipeTool)
+            mSwipeTool = new SwipeMapTool(mReferenceCanvas);
+        if (mSourceLayer)
+            static_cast<SwipeMapTool*>(mSwipeTool.data())->setBaseLayer(mSourceLayer);
+        if (mReferenceLayer)
+            static_cast<SwipeMapTool*>(mSwipeTool.data())->setCompareLayer(mReferenceLayer);
+        mReferenceCanvas->setMapTool(mSwipeTool);
     } else if (mSwipeTool) {
         mReferenceCanvas->unsetMapTool(mSwipeTool);
     }

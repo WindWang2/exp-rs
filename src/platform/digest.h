@@ -12,11 +12,11 @@
 // that asks QCryptographicHash for a digest is a caller of a library, not an
 // implementation, and is untouched.
 //
-// No Qt, no GDAL, no jsoncpp — a std-only leaf, so leaf libraries that must
-// not grow a downstream link compile digest.cpp directly into themselves
-// (the same discipline the shared sha256.cpp already followed). Not for
+// No Qt, no GDAL, no jsoncpp — a std-only leaf. Leaf libraries link
+// sicnu_digest (the target carrying digest.cpp) instead of compiling it into
+// themselves, so exactly one compiled implementation exists. Not for
 // adversarial crypto use: most digests here are identity/drift evidence,
-// not a trust root (same discipline as lab/sha256.h).
+// not a trust root.
 
 #include <cstddef>
 #include <cstdint>

@@ -65,7 +65,9 @@ bool parseDouble( const std::string &text, double &out )
   {
     std::size_t consumed = 0;
     const double value = std::stod( text, &consumed );
-    if ( consumed == 0 )
+    // EN-17-F05: stod parses "nan"/"inf" successfully — non-finite band
+    // metadata must not reach toJson (invalid JSON document).
+    if ( consumed == 0 || !std::isfinite( value ) )
       return false;
     out = value;
     return true;

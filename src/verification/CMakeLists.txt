@@ -14,9 +14,9 @@
 # clock, no threads — the module must be usable from the CLI and testable
 # headless, and a report has to be byte-reproducible across runs.
 #
-# Beyond jsoncpp this library compiles src/platform/digest.cpp into itself
-# so it does not grow another digest implementation or a downstream library
-# dependency (ADR 0218).
+# The sha256 digest (verification/digest.cpp) and the shared sicnu_digest
+# authority (ADR 0218, linked PRIVATE into the parent below) keep this module
+# free of another digest implementation or a downstream library dependency.
 #
 # Phase 4 modular split: organized into 4 independently compilable OBJECT
 # sub-targets (core / checks / packs / legacy_engine) while keeping
@@ -52,7 +52,6 @@ add_library( sicnu_verification_core OBJECT
     evidence.cpp
     spec.cpp
     digest.cpp
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
 )
 
 # 2) Runners & 7 scientific check families
@@ -149,6 +148,9 @@ set_target_properties( sicnu_verification PROPERTIES
 )
 
 target_link_libraries( sicnu_verification PRIVATE sicnu_contracts )
+# ADR 0218: digest symbols ride the shared sicnu_digest authority instead of
+# a compiled-in copy (standing-gates-green track).
+target_link_libraries( sicnu_verification PRIVATE sicnu_digest )
 if ( _SICNU_VERIFICATION_JSONCPP_INCLUDE_DIRS )
     target_include_directories( sicnu_verification SYSTEM PUBLIC ${_SICNU_VERIFICATION_JSONCPP_INCLUDE_DIRS} )
 endif()
@@ -165,7 +167,9 @@ target_link_libraries( sicnu_verification PUBLIC ${_SICNU_VERIFICATION_JSONCPP_T
 # Adding a link below this guard defeats it — keep new links in the
 # resolution block above and let this check judge them.
 get_target_property( SICNU_VERIFICATION_LINK_LIBRARIES sicnu_verification LINK_LIBRARIES )
-set( SICNU_VERIFICATION_ALLOWED_LINKS jsoncpp jsoncpp_lib sicnu_contracts ${JSONCPP_LIBRARIES} )
+# sicnu_digest: the shared std-only SHA-256 authority (ADR 0218) — carries
+# the digest symbols the verifier previously compiled into itself.
+set( SICNU_VERIFICATION_ALLOWED_LINKS jsoncpp jsoncpp_lib sicnu_contracts sicnu_digest ${JSONCPP_LIBRARIES} )
 foreach( SICNU_VERIFICATION_LINK IN LISTS SICNU_VERIFICATION_LINK_LIBRARIES )
     if ( NOT SICNU_VERIFICATION_LINK IN_LIST SICNU_VERIFICATION_ALLOWED_LINKS )
         message( FATAL_ERROR

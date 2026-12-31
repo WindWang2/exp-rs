@@ -773,12 +773,30 @@ TEST_CASE(
   const RsClassificationPipelineResult res1 = RsClassificationPipeline::run( std::move( cfg1 ) );
   REQUIRE( res1.ok );
 
-  // Delete the generated sidecar
+  // Delete the generated sidecar's MAIN file
   const QString sidecarPath = RsClassificationPipeline::sidecarPathForModel( modelPath );
+  const QString lastGoodPath = sidecarPath + QStringLiteral( ".last-good" );
   REQUIRE( QFile::exists( sidecarPath ) );
   REQUIRE( QFile::remove( sidecarPath ) );
 
-  // Predict-only mode with missing sidecar must fail with ModelSidecarMissing
+  // EN-30-F05: the sidecar read resolves main -> .last-good, so a deleted
+  // main with a LIVE rotated generation is NOT "missing" — predict-only
+  // loads it (scaled features, class colors intact) instead of refusing.
+  if ( QFile::exists( lastGoodPath ) )
+  {
+    RsClassificationPipeline::Config cfgRecovered =
+      baseConfig( srcPath, tmp.path() + "/out_recovered.tif" );
+    cfgRecovered.modelLoadPath = modelPath;
+    const RsClassificationPipelineResult recovered =
+      RsClassificationPipeline::run( std::move( cfgRecovered ) );
+    INFO( recovered.errorMessage.toStdString() );
+    CHECK( recovered.ok );
+    CHECK( QFile::exists( tmp.path() + "/out_recovered.tif" ) );
+    REQUIRE( QFile::remove( lastGoodPath ) );
+  }
+
+  // Predict-only mode with the sidecar missing (main AND last-good) must
+  // fail with ModelSidecarMissing
   RsClassificationPipeline::Config cfg2 = baseConfig( srcPath, tmp.path() + "/out2.tif" );
   cfg2.modelLoadPath = modelPath;
 
@@ -863,6 +881,11 @@ TEST_CASE(
     const QString sidecarPath = RsClassificationPipeline::sidecarPathForModel( modelPath );
     REQUIRE( QFile::exists( sidecarPath ) );
     REQUIRE( QFile::remove( sidecarPath ) );
+    // EN-30-F05: the read resolves main -> .last-good, so "no sidecar"
+    // means the rotated generation is gone too.
+    const QString lastGoodPath = sidecarPath + QStringLiteral( ".last-good" );
+    if ( QFile::exists( lastGoodPath ) )
+      REQUIRE( QFile::remove( lastGoodPath ) );
 
     auto loadedBackend = std::make_unique<RsClassifierNormalBayes>();
     REQUIRE( loadedBackend->load( modelPath ) );

@@ -143,7 +143,10 @@ bool interruptedPublishPending( const std::string &localPath );
 /// Recovers an interrupted multi-file publication for targetMainPath.
 /// If an uncommitted journal is found, rolls back published targets and restores backups.
 /// If a committed marker is found, cleans up leftover backups.
-/// Returns true if recovery was performed, false if no journal was present.
+/// Returns true if recovery was performed, false if no journal was present —
+/// or (EN-19-F03) when the rollback could not complete: the journal and
+/// every unrestored backup are kept for a retry, and false reports that the
+/// group is NOT in a recovered state.
 bool recoverDatasetGroup( const std::string &targetMainPath );
 
 /// Compatibility alias for recoverDatasetGroup.

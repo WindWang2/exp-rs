@@ -520,8 +520,13 @@ ResumableTileRun::Result ResumableTileRun::execute( const TileRunCancelSource &c
         {
             const TileSpec expected = tileSpecAt( m_spec.partition, index );
             TilePayload payload = cb.compute( expected );
+            // EN-20-F09: the sizing gate must use the checked product — an
+            // adversarial partition (huge halo, huge bands) wraps the bare
+            // multiply to a small number and an EMPTY compute buffer passes
+            // straight into the disk header. The checked variant throws
+            // std::overflow_error instead.
             if ( !payload.pixels
-                 || payload.pixels->size() != expected.bufferElementCount() )
+                 || payload.pixels->size() != expected.bufferElementCountChecked() )
                 throw std::runtime_error( "resumable tile run: compute returned a buffer of "
                                           + std::to_string(
                                                  payload.pixels ? payload.pixels->size() : 0 )

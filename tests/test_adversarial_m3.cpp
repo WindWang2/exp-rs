@@ -837,15 +837,15 @@ TEST_CASE( "Adversarial M3 - B06 Iteration 2: Deeply nested JSON, binary garbage
     // Make target directory read-only so rename/remove inside it fails
     fs::permissions( subDir, fs::perms::owner_read | fs::perms::owner_exec, fs::perm_options::replace );
 
-    // Attempt recovery under read-only target conditions. recoverDatasetGroup
-    // reports whether a journal was recovered from (atomic_fs.h: "true if
-    // recovery was performed, false if no journal was present") — not whether
-    // every member restore succeeded. Here the rename into the read-only
-    // directory fails quietly: the target keeps its corrupted bytes while the
-    // backup AND the journal survive for a later recovery attempt.
-    bool recoverResult = false;
+    // Attempt recovery under read-only target conditions. Since EN-19-F03 an
+    // incomplete rollback is reported as NOT recovered (false): the rename
+    // into the read-only directory fails, so the target keeps its corrupted
+    // bytes while the backup AND the journal survive for a later recovery
+    // attempt — and the caller learns the group is not in a recovered state
+    // instead of a silent "true".
+    bool recoverResult = true;
     CHECK_NOTHROW( recoverResult = atomic_fs::recoverDatasetGroup( targetFile ) );
-    CHECK( recoverResult );
+    CHECK_FALSE( recoverResult );
 
     // Restore permissions so we can inspect and clean up
     fs::permissions( subDir, fs::perms::all, fs::perm_options::replace );

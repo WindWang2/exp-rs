@@ -149,7 +149,10 @@ std::string resolveDataSubdir( const char *relativeDir )
   // Current working directory.
   {
     std::error_code cwdEc;
-    const std::string cwd = fs::current_path( cwdEc ).generic_string();
+    // EN-18-F06: generic_string() narrows through the ANSI code page on
+    // Windows — a non-ANSI cwd mojibake'd before walkUp ever probed it.
+    // pathToUtf8 keeps the string UTF-8 end to end.
+    const std::string cwd = sicnu::portable::pathToUtf8( fs::current_path( cwdEc ) );
     if ( !cwdEc )
     {
       const std::string fromCwd = walkUp( cwd );

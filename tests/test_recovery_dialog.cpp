@@ -15,8 +15,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QTextEdit>
+#include <QTimer>
 
 #include <filesystem>
 #include <fstream>
@@ -285,3 +287,67 @@ TEST_CASE( "recovery dialog: Unclean state without sidecar disables recovery", "
   button( dialog, "sessionRecoveryContinueButton" )->click();
   REQUIRE( dialog.action() == RecoveryAction::None );
 }
+
+#if !defined( Q_OS_WIN )
+// UI3-02-F16: a sidecar that cannot be removed must NOT be reported as
+// "discarded" — the copy would reappear as a recovery offer at the next
+// start, the click having silently done nothing. The failure is named and
+// the dialog stays open.
+TEST_CASE( "recovery dialog: 丢弃 that cannot delete the sidecar is refused",
+           "[recovery_dialog][w2-r10]" )
+{
+  ensureApp();
+  const auto dir = makeTempDir( "discard-locked" );
+  const std::string project = ( dir / "locked.qgs" ).string();
+  AutosaveSummary summary;
+  summary.sourceProjectPath = project;
+  REQUIRE( AutosaveStore::writeSidecar( project, "<qgis/>", summary ).ok );
+  const auto sidecarDir = std::filesystem::path( AutosaveStore::sidecarDirFor( project ) );
+
+  // Make the sidecar's entries undeletable: no write permission on their
+  // directory. Restored on every exit path so the temp registry can clean up.
+  struct PermissionGuard
+  {
+    std::filesystem::path dir;
+    explicit PermissionGuard( std::filesystem::path p ) : dir( std::move( p ) )
+    {
+      std::filesystem::permissions( dir, std::filesystem::perms::owner_write,
+                                    std::filesystem::perm_options::remove );
+    }
+    ~PermissionGuard()
+    {
+      std::error_code ec;
+      std::filesystem::permissions( dir, std::filesystem::perms::owner_write,
+                                    std::filesystem::perm_options::add, ec );
+    }
+  } lock( sidecarDir );
+  if ( AutosaveStore::clearSidecar( project ) )
+    SKIP( "root (or an ACL) bypasses the permission denial: scenario cannot be built here" );
+
+  TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Crashed, project ) );
+
+  // Dismiss the modal warning from inside its nested event loop and record
+  // that it was shown.
+  bool warned = false;
+  QTimer dismiss;
+  dismiss.setSingleShot( true );
+  QObject::connect( &dismiss, &QTimer::timeout, &dialog, [ &warned ] {
+    for ( QWidget *w : QApplication::topLevelWidgets() )
+    {
+      if ( auto *box = qobject_cast<QMessageBox *>( w ); box && box->isVisible() )
+      {
+        warned = true;
+        box->accept();
+      }
+    }
+  } );
+  dismiss.start( 50 );
+  button( dialog, "sessionRecoveryDiscardButton" )->click();
+  dismiss.stop();
+
+  REQUIRE( warned );
+  REQUIRE( dialog.action() == RecoveryAction::None );
+  REQUIRE( dialog.result() != QDialog::Accepted );
+  REQUIRE( AutosaveStore::sidecarExists( project ) );
+}
+#endif

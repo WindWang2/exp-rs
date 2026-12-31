@@ -66,7 +66,7 @@ QVector<QgsDataItem *> QgsWMSConnectionItem::createChildren()
   QgsDataSourceUri uri;
   uri.setEncodedUri( mUri );
 
-  QgsDebugMsgLevel( "mUri = " + mUri, 2 );
+  QgsDebugMsgLevel( "mUri = " + redactWmsUriForLog( mUri ), 2 );
 
   QgsWmsSettings wmsSettings;
   if ( !wmsSettings.parseUri( mUri ) )
@@ -618,7 +618,7 @@ QgsWMSLayerItem::QgsWMSLayerItem(
 {
   mSupportedCRS = mLayerProperty.crs;
   mSupportFormats = mCapabilitiesProperty.capability.request.getMap.format;
-  QgsDebugMsgLevel( "uri = " + mDataSourceUri.encodedUri(), 2 );
+  QgsDebugMsgLevel( "uri = " + redactWmsUriForLog( mDataSourceUri.encodedUri() ), 2 );
 
   mUri = createUri();
 

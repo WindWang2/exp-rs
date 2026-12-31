@@ -12,17 +12,14 @@
 //   UI3-02-F06  fixed — clipboard transform failures are counted and
 //                     reported on the message bar (#2316 degrade-to-paste
 //                     semantics kept; no longer silent).
-//   UI3-02-F12  fixed — a failed SICNU catalog embed into the autosave
-//                     sidecar reaches the notification center.
 //   UI3-02-F16  fixed — the staged-copy cleanup result is checked on both
 //                     recovery failure paths.
-//   UI3-03-F02  fixed — the ROI scan workers read the request epoch through
-//                     a shared atomic, never through the widget pointer.
-//   UI3-03-F03  fixed — enabling swipe re-applies the current layers.
-//   UI3-03-F05  fixed — cross-section sample count is bounded in the double
-//                     domain before narrowing.
-//   UI3-03-F06  fixed — ROI bbox pixel mapping clamps in the double domain
-//                     before narrowing.
+//   UI3-02-F12, UI3-03-F02, UI3-03-F03, UI3-03-F05, UI3-03-F06
+//               fixed by wave 2 (#3020, already on master) — both tracks
+//               claimed these items; master's implementation and its
+//               regression cases (tests/test_app_w2_r10.cpp) are kept, and
+//               the cases this track wrote for its own variant were dropped
+//               when the branch was merged with master.
 #include <catch2/catch_test_macros.hpp>
 
 #include <json/json.h>
@@ -189,28 +186,6 @@ TEST_CASE( "UI3-02-F06: clipboard transform failures are counted and reported, n
     REQUIRE( call.find( "tr( \"Paste features\" ), detail, Qgis::MessageLevel::Warning" ) != std::string::npos );
 }
 
-TEST_CASE( "UI3-02-F12: a failed catalog embed into the autosave sidecar reaches the notification center",
-           "[a2][UI3-02-F12]" )
-{
-    const std::string text = readSource( "src/app/main_window.cpp" );
-    // The sidecar writeProject handler routes the failure through the
-    // notification-channel helper (log + notification center), not only the
-    // log. The message reuses an existing catalog entry — the translation
-    // catalog is outside this track's write scope, and the freshness gate
-    // fails on any new untranslated message.
-    const size_t serializer = text.find( "serializer.write( doc, *m_projectContext )" );
-    REQUIRE( serializer != std::string::npos );
-    const size_t call = text.find( "notifyAutosaveIssue(", serializer );
-    REQUIRE( call != std::string::npos );
-    REQUIRE( call - serializer < 1200 );
-    const size_t reuse = text.find( "The project could not include the SICNU data catalog:", call );
-    REQUIRE( reuse != std::string::npos );
-    REQUIRE( reuse - call < 200 );
-    // The handler ends right after: no other notifyAutosaveIssue call sneaks
-    // in from a later function.
-    REQUIRE( text.find( "UI3-02-F12", serializer ) < call );
-}
-
 TEST_CASE( "UI3-02-F16: recovery failure paths check the staged-copy cleanup result",
            "[a2][UI3-02-F16]" )
 {
@@ -229,80 +204,4 @@ TEST_CASE( "UI3-02-F16: recovery failure paths check the staged-copy cleanup res
     REQUIRE( text.find( "recovery: staged copy could not be removed" ) != std::string::npos );
     // The unguarded form is gone.
     REQUIRE( text.find( "if ( !QFile::remove( staged ) )" ) == std::string::npos );
-}
-
-TEST_CASE( "UI3-03-F02: ROI scan workers read the request epoch without dereferencing the widget",
-           "[a2][UI3-03-F02]" )
-{
-    const std::string header = readSource( "src/app/widgets/roi_statistics_widget.h" );
-    REQUIRE( header.find( "UI3-03-F02" ) != std::string::npos );
-    REQUIRE( header.find( "std::shared_ptr<std::atomic<uint64_t>> m_requestEpoch" ) != std::string::npos );
-    const std::string text = readSource( "src/app/widgets/roi_statistics_widget.cpp" );
-    // The pool worker captures the shared counter by value...
-    REQUIRE( text.find( "[self, epoch = m_requestEpoch," ) != std::string::npos );
-    // ...reads it directly (never self->m_requestEpoch)...
-    REQUIRE( text.find( "(*epoch) != reqId" ) != std::string::npos );
-    REQUIRE( text.find( "!self || self->m_requestEpoch" ) == std::string::npos );
-    // ...while the GUI-thread landing closures keep the authoritative check.
-    REQUIRE( text.find( "*self->m_requestEpoch != reqId" ) != std::string::npos );
-}
-
-TEST_CASE( "UI3-03-F03: enabling swipe re-applies the current source/reference layers",
-           "[a2][UI3-03-F03]" )
-{
-    const std::string text = readSource( "src/app/workbench/georef_dual_window.cpp" );
-    const size_t toggle = text.find( "void GeorefDualWindow::onToggleSwipeComparison" );
-    REQUIRE( toggle != std::string::npos );
-    const size_t fnEnd = text.find( "\n}", toggle );
-    REQUIRE( fnEnd != std::string::npos );
-    const std::string body = text.substr( toggle, fnEnd - toggle );
-    // Structure: the tool is created once; layer (re)binding lives in the
-    // every-enable branch, after the create-once branch, before setMapTool.
-    const size_t createOnce = body.find( "if (enabled && !mSwipeTool) {" );
-    const size_t enable = body.find( "if (enabled) {", createOnce );
-    const size_t setBase = body.find( "swipe->setBaseLayer(mSourceLayer);" );
-    const size_t setCompare = body.find( "swipe->setCompareLayer(mReferenceLayer);" );
-    const size_t setTool = body.find( "mReferenceCanvas->setMapTool(mSwipeTool);" );
-    REQUIRE( createOnce != std::string::npos );
-    REQUIRE( enable != std::string::npos );
-    REQUIRE( setBase != std::string::npos );
-    REQUIRE( setCompare != std::string::npos );
-    REQUIRE( setTool != std::string::npos );
-    REQUIRE( createOnce < enable );
-    REQUIRE( enable < setBase );
-    REQUIRE( setBase < setCompare );
-    REQUIRE( setCompare < setTool );
-    // The create-once branch itself binds no layer any more (that was the
-    // stale-QPointer bug: layers loaded later never reached the swipe).
-    REQUIRE( body.substr( createOnce, enable - createOnce ).find( "setBaseLayer" ) == std::string::npos );
-    REQUIRE( body.find( "UI3-03-F03" ) != std::string::npos );
-}
-
-TEST_CASE( "UI3-03-F05: cross-section sample count is bounded before the int narrowing",
-           "[a2][UI3-03-F05]" )
-{
-    const std::string text = readSource( "src/app/widgets/cross_section_widget.cpp" );
-    REQUIRE( text.find( "UI3-03-F05" ) != std::string::npos );
-    REQUIRE( text.find( "ceilSteps >= static_cast<double>(kMaxProfileSamples)" ) != std::string::npos );
-    // The ternary already yields a value inside [2, kMaxProfileSamples]: no
-    // redundant outer clamp (review S5).
-    REQUIRE( text.find( "const int steps = std::clamp(" ) == std::string::npos );
-    // The unguarded narrow-by-cast is gone.
-    REQUIRE( text.find( "static_cast<int>(std::ceil(length))" ) == std::string::npos );
-}
-
-TEST_CASE( "UI3-03-F06: ROI bbox pixel mapping clamps in the double domain before narrowing",
-           "[a2][UI3-03-F06]" )
-{
-    const std::string text = readSource( "src/app/widgets/roi_statistics_widget.cpp" );
-    REQUIRE( text.find( "UI3-03-F06" ) != std::string::npos );
-    REQUIRE( text.find( "std::clamp(std::floor(pxMin), 0.0, static_cast<double>(rWidth))" ) != std::string::npos );
-    REQUIRE( text.find( "static_cast<int>(std::floor(pxMin))" ) == std::string::npos );
-    // std::clamp passes NaN through: a non-finite box takes the "outside
-    // extent" branch instead of reaching the int casts (review F1).
-    const size_t finite = text.find( "const bool finiteBox = std::isfinite(pxMin) && std::isfinite(pxMax)" );
-    REQUIRE( finite != std::string::npos );
-    const size_t cast = text.find( "static_cast<int>(flooredMinX)", finite );
-    REQUIRE( cast != std::string::npos );
-    REQUIRE( text.find( "if (!finiteBox || xSize <= 0 || ySize <= 0) {", cast ) != std::string::npos );
 }

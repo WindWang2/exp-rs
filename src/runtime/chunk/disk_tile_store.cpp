@@ -60,7 +60,7 @@ struct TileFileHeader
 std::uint64_t fnv1a( const void *data, std::size_t size )
 {
     const auto *bytes = static_cast<const std::uint8_t *>( data );
-    std::uint64_t hash = 1469598103934665603ull;
+    std::uint64_t hash = 14695981039346656037ull; // EN-20-F10: standard FNV-1a basis (family-aligned)
     for ( std::size_t i = 0; i < size; ++i )
     {
         hash ^= bytes[i];

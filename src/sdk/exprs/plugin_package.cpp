@@ -128,6 +128,16 @@ bool copyTree( const std::string &source, const std::string &target, std::string
                 break;
             }
             output << input.rdbuf();
+            // EN-23-F02: a stream failure mid-copy (destination disk full /
+            // quota exhausted / source read error) must fail the install —
+            // without this check a silently truncated file would pass as
+            // copied and later be executed as plugin content.
+            if ( !output || input.bad() )
+            {
+                error = "copy failed mid-stream: " + childSource;
+                ok = false;
+                break;
+            }
             // Preserve the source mode where the platform supports it.
             std::error_code permissionsError;
             fs::permissions( sicnu::portable::pathFromUtf8( childTarget ), status.permissions(),

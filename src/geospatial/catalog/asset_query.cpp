@@ -144,20 +144,46 @@ Json::Value AssetRecord::toJson() const
 
 AssetRecord AssetRecord::fromJson( const Json::Value &json )
 {
+  // EN-16-P3-12: every field is type-checked before extraction — jsoncpp's
+  // asString()/asBool() throw Json::LogicError on a wrong-type value, and a
+  // hostile sidecar must surface as a typed GeoError, not an unclassified
+  // library exception.
+  const auto stringField = [ &json ]( const char *key ) -> std::string {
+    const Json::Value &value = json[ key ];
+    if ( !value.isString() )
+      throw GeoError( ErrorCode::InvalidMetadata,
+                      std::string( "asset record field '" ) + key + "' must be a string" );
+    return value.asString();
+  };
+  const auto boolField = [ &json ]( const char *key ) -> bool {
+    const Json::Value &value = json[ key ];
+    if ( !value.isBool() )
+      throw GeoError( ErrorCode::InvalidMetadata,
+                      std::string( "asset record field '" ) + key + "' must be a boolean" );
+    return value.asBool();
+  };
+
   if ( !json.isObject() )
     throw GeoError( ErrorCode::InvalidMetadata, "asset record is not an object" );
   AssetRecord record;
-  record.id = json["id"].asString();
-  record.collection = json["collection"].asString();
-  record.path = json["path"].asString();
-  record.mediaType = json["media_type"].asString();
-  for ( const Json::Value &role : json["roles"] )
+  record.id = stringField( "id" );
+  record.collection = stringField( "collection" );
+  record.path = stringField( "path" );
+  record.mediaType = stringField( "media_type" );
+  const Json::Value &roles = json[ "roles" ];
+  if ( !roles.isArray() )
+    throw GeoError( ErrorCode::InvalidMetadata, "asset record field 'roles' must be an array" );
+  for ( const Json::Value &role : roles )
+  {
+    if ( !role.isString() )
+      throw GeoError( ErrorCode::InvalidMetadata, "asset record roles must be strings" );
     record.roles.push_back( role.asString() );
-  record.datetime = json["datetime"].asString();
-  record.datetimeUtc = json["datetime_utc"].asString();
-  record.startUtc = json["start_utc"].asString();
-  record.endUtc = json["end_utc"].asString();
-  record.hasBbox = json["has_bbox"].asBool();
+  }
+  record.datetime = stringField( "datetime" );
+  record.datetimeUtc = stringField( "datetime_utc" );
+  record.startUtc = stringField( "start_utc" );
+  record.endUtc = stringField( "end_utc" );
+  record.hasBbox = boolField( "has_bbox" );
   if ( record.hasBbox )
   {
     const Json::Value &bbox = json["bbox"];
@@ -173,11 +199,23 @@ AssetRecord AssetRecord::fromJson( const Json::Value &json )
     record.maxX = bbox[2].asDouble();
     record.maxY = bbox[3].asDouble();
   }
-  record.hasCloudCover = json["has_cloud_cover"].asBool();
+  record.hasCloudCover = boolField( "has_cloud_cover" );
   if ( record.hasCloudCover )
+  {
+    if ( !json["cloud_cover"].isNumeric() )
+      throw GeoError( ErrorCode::InvalidMetadata,
+                      "asset record has_cloud_cover=true but cloud_cover is missing or non-numeric" );
     record.cloudCover = json["cloud_cover"].asDouble();
-  for ( const std::string &key : json["metadata"].getMemberNames() )
-    record.metadata[key] = json["metadata"][key].asString();
+  }
+  const Json::Value &metadata = json[ "metadata" ];
+  if ( !metadata.isObject() )
+    throw GeoError( ErrorCode::InvalidMetadata, "asset record field 'metadata' must be an object" );
+  for ( const std::string &key : metadata.getMemberNames() )
+  {
+    if ( !metadata[key].isString() )
+      throw GeoError( ErrorCode::InvalidMetadata, "asset record metadata values must be strings" );
+    record.metadata[key] = metadata[key].asString();
+  }
   if ( record.id.empty() )
     throw GeoError( ErrorCode::InvalidMetadata, "asset record carries no id" );
   return record;
@@ -345,7 +383,7 @@ AssetQueryPage queryAssets( const std::vector<AssetRecord> &records, const Asset
                       const InstantParse aInstant = parseIso8601Instant( aKey );
                       const InstantParse bInstant = parseIso8601Instant( bKey );
                       if ( aInstant.ok != bInstant.ok )
-                        return bInstant.ok; // dated-parseable < unparseable
+                        return aInstant.ok; // EN-16-P3-11: dated-parseable < unparseable — the old `bInstant.ok` sorted unparseable keys FIRST, contradicting both the comment and the empty-key branch above
                       if ( aInstant.ok && bInstant.ok && aInstant.epochNanos != bInstant.epochNanos )
                       {
                         const bool aFirst = aInstant.epochNanos < bInstant.epochNanos;

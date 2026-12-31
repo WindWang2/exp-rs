@@ -1170,8 +1170,24 @@ void RsObiaMainWindow::onObiaTaskUpdated( const sicnu::AlgorithmTaskInfo &info )
             QMap<quint32, int> segmentClasses;
             if ( !m_pendingUncertaintyCsv.isEmpty() )
             {
-                RsObiaOperatorAdapter::parseUncertaintyCsv( m_pendingUncertaintyCsv,
-                                                            uncertainties, segmentClasses );
+                // UI3-02-F09: a sidecar that exists but is malformed (header
+                // missing, truncated row, non-numeric cell) used to parse to
+                // EMPTY tables without a word — the dock then showed "no
+                // uncertain objects" for a supervised run. The parser's
+                // typed refusal is surfaced instead; the classification
+                // itself is unaffected.
+                QString uncertaintyError;
+                if ( !RsObiaOperatorAdapter::parseUncertaintyCsv( m_pendingUncertaintyCsv,
+                                                                  uncertainties, segmentClasses,
+                                                                  &uncertaintyError ) )
+                {
+                    uncertainties.clear();
+                    segmentClasses.clear();
+                    statusBar()->showMessage(
+                        tr( "Uncertainty sidecar ignored (%1)" ).arg( uncertaintyError ), 10000 );
+                    qWarning( "obia: uncertainty sidecar ignored: %s",
+                              qUtf8Printable( uncertaintyError ) );
+                }
             }
             else
             {

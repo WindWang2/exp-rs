@@ -3,7 +3,7 @@
 
 #include "contracts/scientific_contract.h"
 #include "planner/planner_vocab.h"
-#include "planner/sha256_util.h"
+#include "platform/digest.h" // former planner digest wrapper (removed by standing-gates-green)
 
 #include <algorithm>
 #include <cmath>
@@ -149,9 +149,9 @@ PlannerProjectionResult projectPlannerInputs( const ScientificContextBundle &bun
     std::string assetMaterial;
     for ( const auto &id : assetIdMaterial )
         assetMaterial += id + ";";
-    goal.goalId = "goal-" + sicnu::planner::fingerprint16( bundle.bundleId + "|" + bundle.intent
+    goal.goalId = "goal-" + sicnu::digest::sha256Hex( bundle.bundleId + "|" + bundle.intent
                                                            + "|" + bundle.goal + "|"
-                                                           + assetMaterial );
+                                                           + assetMaterial ).substr( 0, 16 );
 
     // ---- assets ----------------------------------------------------------
     std::set<std::string> bundleAssetIds;

@@ -27,7 +27,7 @@ Environment:
 from .client import ExprsClient, ExprsError, default_client
 from .operators import list_operators, search_operators, operator_schema, run
 from .workflow import Workflow, validate_workflow_file
-from .models import list_models
+from .models import list_models, model  # EN-39-F07: model() was public API but never re-exported
 from .plugin import operator, publish_to_iface, registered_operators
 from .project import open_project
 
@@ -52,6 +52,7 @@ __all__ = [
     "Workflow",
     "validate_workflow_file",
     "list_models",
+    "model",
     "operator",
     "publish_to_iface",
     "registered_operators",

@@ -2,6 +2,8 @@
 #include "rs_spatial_cross_validation.h"
 
 #include "rs_feature_scaler.h"
+#include "rs_hungarian_assignment.h"
+#include "sicnu_logging.h"
 
 #include <QDebug>
 
@@ -230,6 +232,23 @@ RsSpatialCrossValidation::randomFolds( const cv::Mat &y, int k, unsigned int see
   for ( int i = 0; i < y.rows; ++i )
     byClass[y.at<int>( i, 0 )].append( i );
 
+  // EN-30-F10: fewer samples than folds produces certain empty test sides —
+  // refuse the degenerate configuration instead of returning folds the
+  // evaluate loop can only reject fold-by-fold. A class with fewer members
+  // than k still round-robins legally (standard unstratified CV), but the
+  // caller is told which class cannot appear in every train side.
+  if ( y.rows < k )
+    return folds;
+  for ( auto it = byClass.constBegin(); it != byClass.constEnd(); ++it )
+  {
+    if ( it.value().size() < k )
+    {
+      qWarning( "rs_spatial_cv: class %d has %d sample(s), fewer than the %d folds;"
+                " some train sides will not contain it",
+                it.key(), int( it.value().size() ), k );
+    }
+  }
+
   std::mt19937 rng( seed );
   QVector<QVector<int>> shuffling( k );
   QList<int> classes = byClass.keys();
@@ -348,6 +367,63 @@ RsSpatialCrossValidation::evaluate( const cv::Mat &X,
       result.errorMessage = QStringLiteral( "Fold backend fit failed" );
       return result;
     }
+    // EN-30-F09: clustering backends (KMeans/ISODATA — needsLabelRemap())
+    // predict in cluster-id space. Scoring those ids raw against class ids
+    // invented fake accuracies whenever ids collided. Mirror the
+    // rs_cross_validation discipline: Hungarian-probe a remap on the TRAIN
+    // side; without one, predictions count as unclassified (never match).
+    QHash<int, int> clusterRemap;
+    if ( backend->needsLabelRemap() )
+    {
+      try
+      {
+        const cv::Mat trainPred = backend->predict( trainX );
+        QSet<int> trueSet, clusterSet;
+        for ( int i = 0; i < trainY.rows; ++i )
+        {
+          const int yVal = trainY.at<int>( i, 0 );
+          if ( yVal > 0 )
+            trueSet.insert( yVal );
+        }
+        for ( int i = 0; i < trainPred.rows && i < trainX.rows; ++i )
+        {
+          const int cVal = trainPred.at<int>( i, 0 );
+          if ( cVal > 0 )
+            clusterSet.insert( cVal );
+        }
+        if ( !trueSet.isEmpty() && !clusterSet.isEmpty() )
+        {
+          QList<int> tList( trueSet.begin(), trueSet.end() );
+          QList<int> cList( clusterSet.begin(), clusterSet.end() );
+          std::sort( tList.begin(), tList.end() );
+          std::sort( cList.begin(), cList.end() );
+          const int N = tList.size();
+          const int M = cList.size();
+          cv::Mat cost = cv::Mat::zeros( N, M, CV_64F );
+          for ( int i = 0; i < trainPred.rows && i < trainY.rows; ++i )
+          {
+            const int ti = tList.indexOf( trainY.at<int>( i, 0 ) );
+            const int ci = cList.indexOf( trainPred.at<int>( i, 0 ) );
+            if ( ti >= 0 && ci >= 0 )
+              cost.at<double>( ti, ci ) -= 1.0;
+          }
+          const QVector<int> assign = RsHungarianAssignment::solve( cost );
+          for ( int i = 0; i < N && i < assign.size(); ++i )
+          {
+            const int clusterIdx = assign[i];
+            if ( clusterIdx >= 0 && clusterIdx < M )
+              clusterRemap[cList[clusterIdx]] = tList[i];
+          }
+        }
+      }
+      catch ( ... )
+      {
+        SICNU_LOG_WARN( SicnuLogTags::Classification,
+                        QStringLiteral( "Spatial CV fold: cluster remap unavailable; "
+                                        "predictions counted as unclassified" ) );
+        clusterRemap.clear();
+      }
+    }
     const cv::Mat pred = backend->predict( testX );
     if ( pred.empty() || pred.rows != testX.rows )
     {
@@ -357,7 +433,19 @@ RsSpatialCrossValidation::evaluate( const cv::Mat &X,
     int correct = 0;
     for ( int r = 0; r < testY.rows; ++r )
     {
-      if ( pred.at<int>( r, 0 ) == testY.at<int>( r, 0 ) )
+      int pVal = pred.at<int>( r, 0 );
+      if ( backend->needsLabelRemap() )
+      {
+        pVal = clusterRemap.isEmpty() ? 0 : clusterRemap.value( pVal, 0 );
+        // EN-30-F08: 0 here means UNCLASSIFIED — the Hungarian targets
+        // exclude class 0 by construction, so counting "unclassified ==
+        // class 0" as a correct vote inflated folds on datasets that
+        // legitimately contain a class 0 (same discipline as
+        // rs_cross_validation).
+        if ( pVal == 0 )
+          continue;
+      }
+      if ( pVal == testY.at<int>( r, 0 ) )
         ++correct;
     }
     result.foldAccuracies.append(

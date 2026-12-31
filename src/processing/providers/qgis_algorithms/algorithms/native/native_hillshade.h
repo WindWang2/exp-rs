@@ -21,9 +21,10 @@
 
 #include "processing/gdal/staged_raster_output.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
-#include <algorithm>
+#include <memory>
 
 class QgsHillshadeAlgorithm : public QgsProcessingAlgorithm
 {
@@ -194,6 +195,12 @@ protected:
         {
             throw QgsProcessingException( QObject::tr( "Could not create output raster" ) );
         }
+        // EN-08-F17: the block loop below allocates QgsRasterBlocks — an
+        // exception unwinding through them used to leak the provider (and
+        // keep the staged output open). The owner deletes it on every path;
+        // the explicit reset() calls keep the original close-then-publish
+        // order.
+        std::unique_ptr<QgsRasterDataProvider> outDpOwner( outDp );
         // NoData pixels must be declared NaN, not left as the source sentinel
         // (−9999/0) in an otherwise 0..255 product.
         outDp->setNoDataValue( 1, std::numeric_limits<double>::quiet_NaN() );
@@ -205,7 +212,7 @@ protected:
             {
                 if ( feedback->isCanceled() )
                 {
-                    delete outDp;
+                    outDpOwner.reset();
                     // The stage guard discards the partial file; the target
                     // is untouched (#1043).
                     return {};
@@ -228,13 +235,13 @@ protected:
                 }
                 if ( !outDp->writeBlock( &outBlock, 1, col, row ) )
                 {
-                    delete outDp;
+                    outDpOwner.reset();
                     throw QgsProcessingException( QObject::tr( "Failed to write hillshade block at (%1, %2)" ).arg( col ).arg( row ) );
                 }
             }
             feedback->setProgress( 60 + 40.0 * row / nRows );
         }
-        delete outDp;
+        outDpOwner.reset();
         if ( !staged->publish( &stageError ) )
             throw QgsProcessingException(
                 QObject::tr( "Could not publish the hillshade output: %1" ).arg( stageError ) );
