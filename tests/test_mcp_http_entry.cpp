@@ -27,6 +27,7 @@
 
 #include <csignal>
 #include <chrono>
+#include <cstring>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -893,4 +894,218 @@ TEST_CASE( "program entry --mcp-http-allowed-origin refuses malformed origins",
         INFO( "origin: " << bad.value );
         requireRefusal( run, joinArgs( args ), bad.reason );
     }
+}
+
+// ── tls-and-push track (ADR 0225): TLS material flags, the plaintext
+// guard and its explicit relief valve. ADDITION-only: every case below is
+// new; no existing case was edited. Certificates are minted IN the test
+// with the openssl CLI into the scratch dir (cases needing the CLI skip
+// typed when it is absent — never counted as pass).
+
+namespace
+{
+
+/// True when the openssl CLI can run (certificate-minting dependency of
+/// the TLS cases below).
+bool entryOpensslAvailable()
+{
+    const int rc = std::system( "openssl version >/dev/null 2>&1" );
+    return WIFEXITED( rc ) && WEXITSTATUS( rc ) == 0;
+}
+
+/// Mints a self-signed RSA pair into the scratch dir. @p notAfter empty =
+/// a valid 30-day pair; otherwise an explicit `-not_after` (an expired
+/// pair; requires OpenSSL ≥ 3.4). Returns false when the CLI cannot mint.
+bool mintPair( const ScratchDir &scratch, std::string *certOut, std::string *keyOut,
+               const char *notAfter = nullptr )
+{
+    const std::string cert = ( scratch.path() / "cert.pem" ).string();
+    const std::string key = ( scratch.path() / "key.pem" ).string();
+    std::string command = "openssl req -x509 -newkey rsa:2048 -nodes -keyout '";
+    command += key + "' -out '" + cert + "' -subj /CN=127.0.0.1 ";
+    command += "-addext subjectAltName=IP:127.0.0.1,DNS:localhost -days 30";
+    if ( notAfter != nullptr )
+    {
+        // an explicit past start is required too — the default start is
+        // now, and an end before the start is an openssl error
+        command += " -not_before 20190101000000Z ";
+        command += std::string( " -not_after " ) + notAfter;
+    }
+    command += " >/dev/null 2>&1";
+    const int rc = std::system( command.c_str() );
+    if ( !( WIFEXITED( rc ) && WEXITSTATUS( rc ) == 0 )
+         || !std::filesystem::exists( cert ) || !std::filesystem::exists( key ) )
+        return false;
+    // BOTH files ride the token-file contract: owner-only (openssl writes
+    // 0644 by default — without this the listen() contract check refuses)
+    std::filesystem::permissions( cert, std::filesystem::perms::owner_read
+                                            | std::filesystem::perms::owner_write );
+    std::filesystem::permissions( key, std::filesystem::perms::owner_read
+                                            | std::filesystem::perms::owner_write );
+    *certOut = cert;
+    *keyOut = key;
+    return true;
+}
+
+} // namespace
+
+TEST_CASE( "program entry --mcp-http-tls-cert/key: exactly one half refuses to start "
+           "naming the missing item",
+           "[mcp][http][entry][tls]" )
+{
+    ScratchDir scratch( "mcp-http-entry-tls-half" );
+    std::vector<std::string> args = { "--mcp-http", "0", "--mcp-http-tls-cert",
+                                      ( scratch.path() / "cert.pem" ).string() };
+    RefusalRun run = runEntry( scratch, args, std::chrono::seconds( 120 ) );
+    requireRefusal( run, joinArgs( args ), "--mcp-http-tls-key" );
+
+    args = { "--mcp-http", "0", "--mcp-http-tls-key", ( scratch.path() / "key.pem" ).string() };
+    run = runEntry( scratch, args, std::chrono::seconds( 120 ) );
+    requireRefusal( run, joinArgs( args ), "--mcp-http-tls-cert" );
+}
+
+TEST_CASE( "program entry: a non-loopback plaintext bind refuses without "
+           "--mcp-http-allow-plaintext and names both remedies",
+           "[mcp][http][entry][tls]" )
+{
+    // `0.0.0.0` is non-loopback per the guard and bindable on every host —
+    // the refusal comes from the GUARD (before any bind), so the message
+    // names the remedies, never the OS error.
+    ScratchDir scratch( "mcp-http-entry-plain-guard" );
+    const std::filesystem::path tokenPath = scratch.path() / "token";
+    writeFileMode( tokenPath, std::string( kEntryToken ) + "\n", 0600 );
+    const std::vector<std::string> args = { "--mcp-http", "0", "--mcp-http-host", "0.0.0.0",
+                                            "--mcp-http-token-file", tokenPath.string() };
+    const RefusalRun run = runEntry( scratch, args, std::chrono::seconds( 120 ) );
+    requireRefusal( run, joinArgs( args ), "--mcp-http-allow-plaintext" );
+    REQUIRE( run.stderrText.find( "--mcp-http-tls-cert" ) != std::string::npos );
+}
+
+TEST_CASE( "program entry: --mcp-http-allow-plaintext starts a non-loopback plaintext "
+           "bind with one stderr warning",
+           "[mcp][http][entry][tls]" )
+{
+    ScratchDir scratch( "mcp-http-entry-plain-allow" );
+    const std::filesystem::path tokenPath = scratch.path() / "token";
+    writeFileMode( tokenPath, std::string( kEntryToken ) + "\n", 0600 );
+    ChildGuard child;
+    int port = 0;
+    launchHttpEntry( scratch, child, &port, std::chrono::seconds( 120 ), "0",
+                     { "--mcp-http-host", "0.0.0.0", "--mcp-http-token-file",
+                       tokenPath.string(), "--mcp-http-allow-plaintext" } );
+    REQUIRE( port > 0 );
+    // the warning line rode stderr (assign, not construction — the direct
+    // brace form is a most-vexing-parse function declaration)
+    std::ifstream errFile( scratch.path() / "entry.stderr", std::ios::binary );
+    std::string errText;
+    errText.assign( std::istreambuf_iterator<char>( errFile ),
+                    std::istreambuf_iterator<char>() );
+    REQUIRE( errText.find( "--mcp-http-allow-plaintext" ) != std::string::npos );
+    REQUIRE( errText.find( "plaintext transport on a non-loopback bind" ) != std::string::npos );
+    // the loopback client still answers (this test only ever CONNECTS 127.0.0.1)
+    const std::string initializeBody =
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})";
+    const std::string initializeRequest =
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
+        "Authorization: Bearer " + std::string( kEntryToken ) + "\r\nContent-Length: "
+        + std::to_string( initializeBody.size() ) + "\r\n\r\n" + initializeBody;
+    const HttpReply init = httpRequest( port, initializeRequest );
+    REQUIRE( init.status == 200 );
+    REQUIRE( !init.sessionId.empty() );
+    const int finalStatus = child.reap( std::chrono::seconds( 0 ), std::chrono::seconds( 30 ) );
+    REQUIRE( finalStatus != -1 );
+}
+
+TEST_CASE( "program entry --mcp-http-tls-cert/key starts a TLS listener and "
+           "announces the port",
+           "[mcp][http][entry][tls]" )
+{
+    if ( !entryOpensslAvailable() )
+        SKIP( "openssl CLI not available — TLS entry cases not-executed" );
+    ScratchDir scratch( "mcp-http-entry-tls-start" );
+    std::string cert;
+    std::string key;
+    REQUIRE( mintPair( scratch, &cert, &key ) );
+    const std::filesystem::path tokenPath = scratch.path() / "token";
+    writeFileMode( tokenPath, std::string( kEntryToken ) + "\n", 0600 );
+    ChildGuard child;
+    int port = 0;
+    launchHttpEntry( scratch, child, &port, std::chrono::seconds( 120 ), "0",
+                     { "--mcp-http-token-file", tokenPath.string(),
+                       "--mcp-http-tls-cert", cert, "--mcp-http-tls-key", key } );
+    REQUIRE( port > 0 );
+    // no plaintext warning may appear on the TLS path
+    std::ifstream errFile( scratch.path() / "entry.stderr", std::ios::binary );
+    std::string errText;
+    errText.assign( std::istreambuf_iterator<char>( errFile ),
+                    std::istreambuf_iterator<char>() );
+    REQUIRE( errText.find( "plaintext transport on a non-loopback bind" ) == std::string::npos );
+    // a plaintext client must NOT get an HTTP answer (the listener is TLS):
+    // the server aborts the handshake and closes — read() returns 0 / error
+    // without any "HTTP/1." prefix ever arriving (gate 3, first clause)
+    const int fd = ::socket( AF_INET, SOCK_STREAM, 0 );
+    REQUIRE( fd >= 0 );
+    timeval tv{};
+    tv.tv_sec = 5;
+    tv.tv_usec = 0;
+    ::setsockopt( fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof( tv ) );
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons( static_cast<uint16_t>( port ) );
+    REQUIRE( ::inet_pton( AF_INET, "127.0.0.1", &addr.sin_addr ) == 1 );
+    REQUIRE( ::connect( fd, reinterpret_cast<sockaddr *>( &addr ), sizeof( addr ) ) == 0 );
+    const char *request = "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+    ( void )::write( fd, request, std::strlen( request ) );
+    char buffer[64] = {};
+    const ssize_t got = ::read( fd, buffer, sizeof( buffer ) - 1 );
+    // whatever came back (a binary TLS alert or a bare close), it must not
+    // be a valid HTTP response line
+    REQUIRE( ( got <= 0 || std::memcmp( buffer, "HTTP/1.", 7 ) != 0 ) );
+    ::close( fd );
+    const int finalStatus = child.reap( std::chrono::seconds( 0 ), std::chrono::seconds( 30 ) );
+    REQUIRE( finalStatus != -1 );
+}
+
+TEST_CASE( "program entry --mcp-http-tls-cert/key with an expired certificate refuses",
+           "[mcp][http][entry][tls]" )
+{
+    if ( !entryOpensslAvailable() )
+        SKIP( "openssl CLI not available — TLS entry cases not-executed" );
+    ScratchDir scratch( "mcp-http-entry-tls-expired" );
+    std::string cert;
+    std::string key;
+    if ( !mintPair( scratch, &cert, &key, "20200101000000Z" ) )
+        SKIP( "this openssl cannot mint an expired certificate (-not_after unsupported)" );
+    const std::filesystem::path tokenPath = scratch.path() / "token";
+    writeFileMode( tokenPath, std::string( kEntryToken ) + "\n", 0600 );
+    const std::vector<std::string> args = { "--mcp-http", "0",
+                                            "--mcp-http-token-file", tokenPath.string(),
+                                            "--mcp-http-tls-cert", cert,
+                                            "--mcp-http-tls-key", key };
+    const RefusalRun run = runEntry( scratch, args, std::chrono::seconds( 120 ) );
+    requireRefusal( run, joinArgs( args ), "expired" );
+}
+
+TEST_CASE( "program entry --mcp-http-tls-cert/key with an over-permissive key refuses "
+           "(token-file contract)",
+           "[mcp][http][entry][tls]" )
+{
+    if ( !entryOpensslAvailable() )
+        SKIP( "openssl CLI not available — TLS entry cases not-executed" );
+    ScratchDir scratch( "mcp-http-entry-tls-perm" );
+    std::string cert;
+    std::string key;
+    REQUIRE( mintPair( scratch, &cert, &key ) );
+    std::filesystem::permissions( key, std::filesystem::perms::owner_read
+                                           | std::filesystem::perms::owner_write
+                                           | std::filesystem::perms::group_read
+                                           | std::filesystem::perms::others_read );
+    const std::filesystem::path tokenPath = scratch.path() / "token";
+    writeFileMode( tokenPath, std::string( kEntryToken ) + "\n", 0600 );
+    const std::vector<std::string> args = { "--mcp-http", "0",
+                                            "--mcp-http-token-file", tokenPath.string(),
+                                            "--mcp-http-tls-cert", cert,
+                                            "--mcp-http-tls-key", key };
+    const RefusalRun run = runEntry( scratch, args, std::chrono::seconds( 120 ) );
+    requireRefusal( run, joinArgs( args ), "permissions too open" );
 }

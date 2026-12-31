@@ -10,10 +10,13 @@
 
 ## D-2 证书与私钥约定（Phase 0 第 6 步，GOAL Autonomy defaults #1/#2 细化）
 
+- **修订（Phase 1 实现期）**：私钥权限校验最初复用 `McpHttpAuth::checkSecretFile`（GOAL Write scope 的"仅复用其密钥文件的权限校验"）——实跑链接失败：`libsicnu_agent.so` 必须自包含，而 mcp_http_auth.cpp 编译进 app shell 与测试 fixture，不在 sicnu_agent_core 的链接闭包里；把 auth 核心再编一份进 .so 又违反仓库的 one-TU-one-symbol 纪律（`src/app/CMakeLists.txt` 明文注释禁止第二副本）。**裁定**：`mcp_http_tls.cpp` 内置同义探针 `tlsSecretFileContractOk`（POSIX owner-only + 常规文件 + 字节上限，拒绝措辞与 auth 探针逐字一致；Windows 同 auth 的存在/大小语义），`mcp_http_auth.{h,cpp}` 完全恢复 master 原样（diff 面更小、纪律不破）。
+
 - **格式**：证书与私钥均为 **PEM 文件**（`QSslCertificate::fromPath`/`QSslKey` 的 PEM 解码；文件 ≤ 1 MiB 防误指——目录或巨型文件是配置错误的类型化拒绝）。
 - **成对**：`--mcp-http-tls-cert` 与 `--mcp-http-tls-key` 必须同时给出；只给其一 → 入口参数期即拒绝并**指出所缺项**（与现有 usage-error 纪律一致：`sicnu_geo_rs: --mcp-http-tls-key is required when --mcp-http-tls-cert is given` 反之亦然）。
 - **私钥文件权限**：与令牌文件同一规则（POSIX 属主外零权限；组/他人任一位置位即拒；Windows 仅查存在/大小，ACL 审计 not-executed——照 `McpHttpAuth::loadFromFile` 的既有语义，复用其校验函数，不重写规则）。
 - **证书有效期**：`QSslCertificate::expiryDate()` 早于启动时刻（`listen()` 时）→ 类型化拒绝启动；不过期即接受（对"尚有 X 天到期"不做告警——YAGNI，Autonomy default #2 只写过期拒绝）。
+- **修订（Phase 1 实现期）**："启动期校验证书与私钥匹配"不可实现——Qt 不提供 `QSslKey::toPublicKey`，而 `QSslKey::operator==` 拿公钥 DER 与私钥 DER 比对（恒不等，实测编译通过但运行必拒）。**裁定**：不设启动期匹配检查；不匹配的密钥对由 TLS 后端在每次握手上拒绝（失败即断、逐连接可观察），行为与 Autonomy default #2 的失败面一致。
 - **TLS 版本下限**：`QSsl::TlsV1_2OrLater`；常量 `kTlsProtocolMinVersion` 放 `mcp_http_limits.h`（GOAL Autonomy default #1 指定常量落点）。
 - **握手超时**：10 s 常量 `kTlsHandshakeTimeoutMs` 同放 `mcp_http_limits.h`；超时 → 立即 abort 该连接（不关监听）。
 - **ALPN**：`QSslConfiguration::setAllowedNextProtocols({"http/1.1"})`——通告但不要求（明文 HTTP/1.1 路径不受影响；HTTP/2 列为范围外）。
@@ -36,6 +39,7 @@
 ## D-5 明文非回环守卫的分层：桥 `listen()` 裁决，入口 stderr 告警
 
 - **裁决规则**（桥 `listen()` 内，令牌守卫之后）：`!address.isLoopback() && !tlsEnabled && !options.allowPlaintextNonLoopback` → 类型化拒绝，措辞给出**两种解除方式**（给出 `--mcp-http-tls-cert/--mcp-http-tls-key` 启用 TLS，或显式传 `--mcp-http-allow-plaintext`）——gate 3 第二句逐字实现。`allowPlaintextNonLoopback=true` 时放行，并 `emit transportRejected("plaintext transport on a non-loopback bind (--mcp-http-allow-plaintext); credentials and payloads are visible on the wire")`。
+- **修订（Phase 1 实测后）——守卫只作用在"真实可绑定"的地址上**：初版对一切非回环地址先行明文守卫，实测撞上既有 `test_mcp_http_bridge` 用例钉死的 ADR 0222 行为（"TEST-NET + 令牌 → 放行到 OS bind → `listen failed`"，且 gate 1 禁改既有用例体）。**裁定**：守卫条件改为 `bindWouldExpose(address)`——通配地址（AnyIPv4/AnyIPv6/Any）恒真；具体地址 = 本机已配置接口地址（`QNetworkInterface::allAddresses()`）才真；未配置的非本机地址（TEST-NET）保持历史 OS bind 拒绝，逐字不变。真实部署的可绑定 LAN 地址仍被拒（含两种解除方式措辞），gate 3 的三条演示全部落在可绑定地址上。**残差**：`net.ipv4.ip_nonlocal_bind=1` 的宿主上未配置地址可绑定——该形态绕过明文守卫（令牌守卫仍先行），作为 allow-plaintext 残差的邻接事实记入 EVIDENCE。
 - **stderr 告警的书写者**：入口 `main.cpp`。理由：`transportRejected` 的现有接线只在 listen 失败时把最后一条拷进 `bindError` 打印，成功启动不打印任何 rejection；告警必须出现在**成功启动路径**的 stderr 上（gate 3 第三句）→ 入口在 `listen()` 前以同样条件自检并 `std::fputs` 一句告警。桥内 rejection 保留（进程内宿主可观察），入口告警面向 CLI。两层措辞一致。
 - **顺序**：令牌守卫（既有）与明文守卫独立成立——非回环需要"令牌"与"（TLS 或显式允许明文）"两者。
 - 依据：GOAL Mission、Autonomy default #2、Completion gate 3；BASELINE §4（入口 transportRejected 接线只覆盖失败路径）。
@@ -66,6 +70,7 @@
 ## D-9 r49 真实进程端到端的资源更新触发：`io:product` 导入
 
 - **事实**：真实进程里 `notifications/resources/*` 只能经 `McpServer::notifyOutputEvent` 产生（`mcp_server.cpp:2158`），其触发源是 `DataManager::assetAdded/Changed`（`wireOutputNotifications`，行 2235+）；MCP 表面能触到 `registerSource` → `assetAdded` 的唯一低成本路径是 `io:product`（`src/agent/spatial_tools/io_tools.cpp:139`，产品导入工具，导入即经产品导入管线注册资产）。算法执行路径（OutputCommitter）参数面大、执行慢，不适合 ≤180 s 的 e2e。
+- **修订（Phase 3 实测后，最终裁定）**：`exp-rs://outputs/recent` 不可订阅（mcp-resources 既有限制）；`io:product` 是只读描述器（不注册资产）；唯一客户端可达的提交路径（`rs:radiometric_calibration` / `rs:cn_product_import` / `run_workflow`）全部经 Task Center 异步执行，且实测在无头 HTTP 模式下**永不完成**（平台缺口，Task Center/ExecutionPlane 不在本 track Write scope）。**最终裁定**：真实进程用例覆盖全部客户端可达的真实环节（TLS 握手 / initialize / tools/list / subscribe / unsubscribe / DELETE / 二次 initialize——全部真实执行未跳过）；"产物提交 → 通知"腿 not-executed，依据 Autonomy default #5 的诚实纪律记入 EVIDENCE 与 PR_BODY（同 gate 2 的未达成申报先例），不虚报。订阅先于触发的顺序由 C++ 套件的真实 `notifyOutputEvent` 路径与 r49 假服务器用例共同钉住。
 - **取舍**：r49 真实进程用例：TLS 起服务 → 桥经 `https://` + CA 初始化 → `resources/subscribe`（`exp-rs://outputs/recent`）→ `tools/call io:product`（导入测试自置的小样本文件，workspace 沙箱内）→ 断言 SSE/TLS 通道送达 `notifications/resources/*` → 主动断 SSE 验证退避重连 → DELETE 后通道关闭（后续连接被拒/无事件）。若 `io:product` 的导入语义在实测中不产出 outputs 记录（`findRecordByAssetId` 未命中），备选：`spatial:workspace_*` 写族或经 workspace 服务的导入工具——实现期实测后择一，不满足则以 gate 5 的诚实措辞记录（不虚报）。
 - 依据：GOAL Completion gate 5、Autonomy default #4；BASELINE §4(b)(c)。
 

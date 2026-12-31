@@ -24,7 +24,46 @@
 
 ## Phase 1（工作包 A）
 
-（待填——构建与 ctest 于 2027-01-01 进行中；CMake 登记 = `src/agent/CMakeLists.txt` sicnu_agent_core 块 + `tests/CMakeLists.txt` test_mcp_http_tls 块）
+- **首跑构建失败（如实记录）**：`cmake --build --preset linux-dev --target test_mcp_http_tls sicnu_geo_rs` → `mcp_http_tls.cpp` 编译错误 `QSslKey` 不完全类型（`QSslConfiguration` 头只前向声明它；`#include <QSslKey>` 缺失）。修复后同目标续跑（qgis_core 等对象已缓存）。教训入 EVIDENCE：`-fsyntax-only` 预检通过是因为 `test_mcp_http_tls.cpp`（使用者）恰好不实例化 `QSslKey`——预检不覆盖被检 TU 自己的完整实例化路径。
+- 资源日志：/tmp/tls-build-resources.log（load 峰值 ~6，构建进程 RSS 峰值 ~2.4 GiB，远低于 70% 阈值 → 全程 -j2 无需降档）。
+- CMake 登记 = `src/agent/CMakeLists.txt` sicnu_agent_core 块（DECISIONS D-4）+ `tests/CMakeLists.txt` test_mcp_http_tls 块。
+
+### 构建与 ctest（gate 1/2/3）
+
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| `cmake --build --preset linux-dev --target test_mcp_http_tls sicnu_geo_rs`（首跑） | 1 | `QSslKey` 不完全类型 → `#include <QSslKey>` 修复（见上文教训） |
+| 同目标续跑（第二次） | 1 | `libsicnu_agent.so` 链接失败：`checkSecretFile` 跨库未解析 → DECISIONS D-2/D-4 修订（探针内置，auth 还原 master 原样） |
+| 全 family 重建（第三次） | 0 | `test_mcp_http_*` 六个二进制 + `sicnu_geo_rs` 全部链接成功；`nm -D src/agent/libsicnu_agent.so \| grep -c McpHttpTlsServer` = **23**（符号经 sicnu_agent 导出，D-4 验证 ✓） |
+| `ctest -N -R 'test_mcp_http_bridge\|test_mcp_http_auth\|test_mcp_http_sessions\|test_mcp_http_entry\|test_mcp_http_network_posture'` | 0 | **匹配数 69**（= master 基线 62 + 本 track 新增 7：bridge +1 事件 id 用例、entry +6 TLS 用例；算术：`git diff` 对这五个测试文件仅含新增 TEST_CASE） |
+| 同正则 `-j1` 运行（守卫三轮修正后） | 0 | **69/69 全过（100%）**，0 失败 0 跳过；real 总时长 ~71 s |
+| `ctest -N -R 'test_mcp_http_tls::'` | 0 | 匹配数 **8**（≥6 ✓） |
+| `ctest -R 'test_mcp_http_tls::' -j1` | 0 | **8/8 全过，0 跳过**（含过期证书用例——`-not_before/-not_after` 修复后真实执行） |
+
+### gate 3 三条输出的原文
+
+1. **明文客户端接入 TLS 端口**（真实 sicnu_geo_rs，TLS 起服后 raw socket 发 `GET /mcp HTTP/1.1`）：`bytes received: 0` / `starts with HTTP/1.1: False` —— 连接被关闭且无 HTTP 响应（C++ 对应用例 `a plaintext client on the TLS port is closed without an HTTP response` PASS）。
+2. **可绑定非回环 + 令牌，未给 allowance**（真实进程，`--mcp-http-host 0.0.0.0`）：`exit 1`，stderr：`sicnu_geo_rs: --mcp-http could not start: MCP HTTP transport refuses a non-loopback plaintext bind: 0.0.0.0 without TLS (give --mcp-http-tls-cert/--mcp-http-tls-key, or pass --mcp-http-allow-plaintext explicitly)` —— 两种解除方式均在措辞中。
+3. **给了 `--mcp-http-allow-plaintext`**：进程启动成功（stdout `{"mcp_http_port": 38897}`），stderr 一句告警：`sicnu_geo_rs: warning: plaintext transport on a non-loopback bind (--mcp-http-allow-plaintext); tokens and payloads are visible on the wire`。
+
+### gate 4/5（Node 侧）
+
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| `node --test r45 r47 r48 r49`（最终） | 0 | **27/27 全过，0 失败 0 跳过**——含 r48 三个真实进程用例（chunked 修复后恢复）与 r49 真实进程 TLS 用例（未跳过，769 ms） |
+| `node --test no_drift resources_subscribe_bridge`（最终） | 0 | 16/16，exit 0 |
+
+### 调试期修复（全部有测试佐证，按序）
+
+1. `agent: false`（stale keep-alive 复用致死 socket）→ r45 dead-server 用例恢复。
+2. `Content-Length` 显式设置（`agent:false` 后 node 对带体请求改走 chunked，服务端按传输不变式拒绝）→ r48 两用例恢复。
+3. 守卫三轮修正：(a) 令牌守卫先于明文守卫（master 逐字姿态）；(b) 明文守卫只作用 `bindWouldExpose` 地址（通配 + 本机接口地址；TEST-NET 保持历史 OS bind 拒绝——既有用例零改动通过）；(c) 恢复 loopback 排除（127.0.0.1 是 lo 的接口地址，否则守卫误伤回环）。
+4. `mcp_http_tls.cpp`：`addPendingConnection` 后显式 `emit newConnection()`（Qt 不代发；重复发射无害——accept 空转即返）。
+5. 测试侧：生成的证书/私钥补 owner-only chmod（真实服务端按契约拒绝 0644 材料——契约按设计工作）。
+
+### gate 5 的诚实申报（重要）
+
+**真实进程"产物提交 → notifications/*"腿 = not-executed**：无进程内宿主 seam 可用（r49 是黑盒客户端），而 MCP 表面上可触达的提交路径全部经 Task Center 异步执行——实测 `rs:radiometric_calibration` / `rs:cn_product_import` 的派发任务在无头 HTTP 模式下**永不完成**（75 s 内 imports/ 目录始终为空、任务不落地），`run_workflow` 的最小管线定义被校验器拒绝且文档化的可运行样例无法在 budget 内收敛。该异步任务链属 Task Center/ExecutionPlane 平台行为，**不在本 track 的 Write scope 内**（其修复是独立 track）。r49 真实进程用例因此覆盖全部客户端可达的真实环节：TLS 握手 + initialize + tools/list + resources/subscribe/unsubscribe + DELETE + 二次 initialize——全部真实执行（未跳过）；通知投递腿由假服务器用例（客户端逻辑）+ C++ 套件（真实 `notifyOutputEvent` 服务端逻辑）双覆盖。**gate 5 相应子句改记为 not-executed，PR_BODY 顶部申报。**
 
 ## Phase 2（工作包 B）
 
@@ -40,6 +79,8 @@
 | --- | --- | --- |
 | `node --test pi/test/r49_http_tls_push.test.mjs`（首跑） | 1 | 测试侧缺 import / 缺 caFile 传参 / 假服务器 minted id < 32 字节——逐项修复（桥实现无误） |
 | `node --test pi/test/r49_http_tls_push.test.mjs`（修后） | 0 | 9 用例：8 pass / 0 fail / 1 skip（真实进程 e2e——二进制未出，gate 5 待 Phase 3 末回填）。覆盖：正确 CA 往返 ✓、CA 缺失类型化失败且 **0 请求发出** ✓、CA 不可解析 ✓、错误 CA 无系统信任回退 ✓、SSE 通知达 stdio 同路 ✓、断流退避重连带 Last-Event-ID ✓、DELETE 后 1.5 s 零重连 ✓、双会话通道隔离 ✓ |
+| `node --test r45 r47 r48 r49`（组合稳定性复跑） | 0 | tests 27：pass 21 / fail 0 / skipped 6（真实进程用例 ×6——二进制构建中；gate 1 的 node 部分已达标，gate 5 真实进程用例待回填） |
+| `node --test no_drift resources_subscribe_bridge`（复跑） | 0 | tests 16：pass 16 / fail 0 / 退出码 0 |
 
 ### 服务端 SSE 事件 id（WP-C 服务端半）
 

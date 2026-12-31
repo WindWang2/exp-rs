@@ -231,6 +231,12 @@ int main(int argc, char *argv[])
     // entry accepts the flag only for a NON-loopback bind with a token
     // source (DECISIONS D-2).
     QStringList mcpHttpAllowedOrigins;
+    // TLS material pair + plaintext allowance (tls-and-push track). Both
+    // default empty/false: without the new flags the plaintext loopback
+    // posture stays byte-identical.
+    QString mcpHttpTlsCert;
+    QString mcpHttpTlsKey;
+    bool mcpHttpAllowPlaintext = false;
     bool toolQueryMode = false;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--mcp") == 0) {
@@ -375,6 +381,42 @@ int main(int argc, char *argv[])
             }
             mcpHttpAllowedOrigins.append(origin);
         }
+        else if (strcmp(argv[i], "--mcp-http-tls-cert") == 0) {
+            // TLS material pair, first half (tls-and-push track): PEM
+            // certificate. Accepted with the key check after the whole
+            // argv parse — the pair may be given in any order; exactly one
+            // half is a startup refusal naming the missing item.
+            if (i + 1 >= argc) {
+                std::fputs("usage: sicnu_geo_rs --mcp-http-tls-cert <pem>\n", stderr);
+                return EXIT_FAILURE;
+            }
+            mcpHttpTlsCert = QString::fromLatin1(argv[++i]);
+            if (mcpHttpTlsCert.isEmpty()) {
+                std::fputs("sicnu_geo_rs: --mcp-http-tls-cert expects a non-empty path\n", stderr);
+                return EXIT_FAILURE;
+            }
+        }
+        else if (strcmp(argv[i], "--mcp-http-tls-key") == 0) {
+            // TLS material pair, second half: PEM private key. The file
+            // must satisfy the token-file contract (owner-only POSIX
+            // permissions) — enforced in the bridge's listen().
+            if (i + 1 >= argc) {
+                std::fputs("usage: sicnu_geo_rs --mcp-http-tls-key <pem>\n", stderr);
+                return EXIT_FAILURE;
+            }
+            mcpHttpTlsKey = QString::fromLatin1(argv[++i]);
+            if (mcpHttpTlsKey.isEmpty()) {
+                std::fputs("sicnu_geo_rs: --mcp-http-tls-key expects a non-empty path\n", stderr);
+                return EXIT_FAILURE;
+            }
+        }
+        else if (strcmp(argv[i], "--mcp-http-allow-plaintext") == 0) {
+            // Explicit plaintext allowance for a non-loopback bind
+            // (tls-and-push track): without TLS the bridge refuses such a
+            // bind unless this flag is given; the entry then warns on
+            // stderr once (DECISIONS D-5).
+            mcpHttpAllowPlaintext = true;
+        }
         else if (strcmp(argv[i], "--export-tools") == 0
                  || strcmp(argv[i], "--export-openai-tools") == 0
                  || strcmp(argv[i], "--list-tools") == 0) {
@@ -418,6 +460,20 @@ int main(int argc, char *argv[])
                            "origin allow-list\n", stderr);
                 return EXIT_FAILURE;
             }
+        }
+
+        // TLS pair gate (tls-and-push track, DECISIONS D-2): the material
+        // is accepted only as a whole; exactly one half is a startup
+        // refusal naming the missing item (file-level checks ride the
+        // bridge's listen()).
+        if (mcpHttpTlsCert.isEmpty() != mcpHttpTlsKey.isEmpty()) {
+            if (mcpHttpTlsCert.isEmpty())
+                std::fputs("sicnu_geo_rs: --mcp-http-tls-key requires the matching "
+                           "--mcp-http-tls-cert <pem>; give both or neither\n", stderr);
+            else
+                std::fputs("sicnu_geo_rs: --mcp-http-tls-cert requires the matching "
+                           "--mcp-http-tls-key <pem>; give both or neither\n", stderr);
+            return EXIT_FAILURE;
         }
     }
 
@@ -677,7 +733,24 @@ int main(int argc, char *argv[])
             httpOptions.tokenGraceMs = mcpHttpTokenGraceSeconds * 1000;
             httpOptions.maxSessionsPerClient = mcpHttpMaxSessionsPerClient;
             httpOptions.allowedOrigins = mcpHttpAllowedOrigins;
+            httpOptions.tlsCertPath = mcpHttpTlsCert;
+            httpOptions.tlsKeyPath = mcpHttpTlsKey;
+            httpOptions.allowPlaintextNonLoopback = mcpHttpAllowPlaintext;
             bridge.setOptions( httpOptions );
+            // The plaintext warning rides the SUCCESS path (DECISIONS D-5):
+            // a non-loopback bind without TLS and WITH the explicit
+            // allowance starts, and stderr must say so once. The refusal
+            // variant (no allowance) needs no line here — the bridge's
+            // typed rejection names both remedies and the failure path
+            // prints it. With TLS configured the flag is moot (TLS is on)
+            // and nothing is printed.
+            if (mcpHttpTlsCert.isEmpty()
+                && !QHostAddress(mcpHttpHost).isLoopback()
+                && mcpHttpAllowPlaintext) {
+                std::fputs("sicnu_geo_rs: warning: plaintext transport on a non-loopback bind "
+                           "(--mcp-http-allow-plaintext); tokens and payloads are visible on "
+                           "the wire\n", stderr);
+            }
             ProcessingJobAdapter::registerProcessingJobExecutor();
             // Same provider the stdio start() installs (mcp_server.cpp — the
             // verbatim twin), so MCP sessions persist run records per

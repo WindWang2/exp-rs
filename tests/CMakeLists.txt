@@ -4696,6 +4696,49 @@ target_include_directories(test_mcp_http_network_posture PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_mcp_http_network_posture TEST_PREFIX "test_mcp_http_network_posture::")
+
+# tls-and-push track WP-A: in-process TLS listener over the MCP HTTP
+# bridge (McpHttpTlsServer + the bridge/entry guards). Same registration
+# shape as test_mcp_http_network_posture; loopback sockets only, and the
+# test cases generate their own throwaway self-signed material with the
+# openssl CLI (available on POSIX hosts; cases that need it skip typed
+# when the binary is absent). McpHttpTlsServer itself rides sicnu_agent
+# (registered in src/agent/CMakeLists.txt), the bridge comes from
+# test_fixture_app_shell — the proven link closure of
+# test_mcp_http_bridge above.
+add_executable(test_mcp_http_tls
+  test_mcp_http_tls.cpp
+)
+set_target_properties(test_mcp_http_tls PROPERTIES AUTOMOC ON)
+target_link_libraries(test_mcp_http_tls PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Network
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  GDAL::GDAL
+  Sicnu::agent_ops
+  test_fixture_app_shell
+  test_fixture_dialog
+)
+if(TARGET sicnu_operators)
+  target_link_libraries(test_mcp_http_tls PRIVATE sicnu_operators)
+endif()
+target_link_libraries(test_mcp_http_tls PRIVATE jsoncpp)
+target_include_directories(test_mcp_http_tls PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_mcp_http_tls TEST_PREFIX "test_mcp_http_tls::")
 # Track 02 WP B — MCP prompts surface (recipe-catalog projection).
 add_executable(test_mcp_prompts agent/test_mcp_prompts.cpp)
 target_link_libraries(test_mcp_prompts PRIVATE

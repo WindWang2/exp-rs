@@ -885,3 +885,111 @@ TEST_CASE( "Options::host drives the convenience listen(); a hostname is refused
     REQUIRE_THAT( reason.toStdString(), ContainsSubstring( "localhost" ) );
     REQUIRE( named.port() == 0 );
 }
+
+// tls-and-push WP-C (gate 5, server half): SSE frames carry monotone
+// per-session `id:` lines, a reconnecting client's Last-Event-ID header is
+// accepted verbatim (recorded, NOT replayed — the transport keeps no
+// backlog), and the next event continues the server's own counter. The
+// ADDITION-only rule holds: this case is new, no existing case was edited.
+TEST_CASE( "SSE frames carry per-session event ids; Last-Event-ID is accepted without replay",
+           "[mcp_http_bridge][sse][tls_push]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    REQUIRE( bridge.listen( 0 ) );
+
+    const HttpReply initReply = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" ) );
+    REQUIRE( initReply.status == 200 );
+    const QString sessionId = initReply.header( "Mcp-Session-Id" );
+
+    const HttpReply subscribeReply = httpRequest(
+        bridge.port(),
+        simplePost(
+            R"({"jsonrpc":"2.0","id":2,"method":"resources/subscribe","params":{"uri":"exp-rs://outputs/exec-id-1"}})",
+            sessionId ) );
+    REQUIRE( subscribeReply.status == 200 );
+
+    // a reconnecting client claims a forged/unknown Last-Event-ID: the
+    // stream still opens and the event ids continue from the SERVER's own
+    // counter (no replay from a claimed id — there is no backlog)
+    QTcpSocket sse;
+    sse.connectToHost( QHostAddress::LocalHost, bridge.port() );
+    REQUIRE( sse.waitForConnected( 2000 ) );
+    sse.write( "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n"
+               "Last-Event-ID: 999\r\nMcp-Session-Id: " + sessionId.toLatin1() + "\r\n\r\n" );
+    sse.flush();
+    QByteArray sseHead;
+    REQUIRE( waitUntil( [&] {
+        sseHead += sse.readAll();
+        return sseHead.contains( "\r\n\r\n" );
+    } ) );
+    REQUIRE( sseHead.startsWith( "HTTP/1.1 200" ) );
+
+    sicnu::agent::OutputResourceEvent first;
+    first.uri = "exp-rs://outputs/exec-id-1/asset-id-1";
+    first.kind = "created";
+    first.executionId = "exec-id-1";
+    first.assetId = "asset-id-1";
+    bridge.server()->notifyOutputEvent( first );
+
+    QByteArray frames;
+    REQUIRE( waitUntil(
+        [&] {
+            frames += sse.readAll();
+            return frames.contains( "asset-id-1" );
+        },
+        8000 ) );
+    // the frame carries the server's counter (1), never the claimed id
+    REQUIRE( frames.contains( "id: 1\r\n" ) );
+    REQUIRE( frames.contains( "event: message\r\n" ) );
+    REQUIRE( frames.contains( "notifications/resources/updated" ) );
+
+    sicnu::agent::OutputResourceEvent second;
+    second.uri = "exp-rs://outputs/exec-id-1/asset-id-2";
+    second.kind = "created";
+    second.executionId = "exec-id-1";
+    second.assetId = "asset-id-2";
+    bridge.server()->notifyOutputEvent( second );
+    REQUIRE( waitUntil(
+        [&] {
+            frames += sse.readAll();
+            return frames.contains( "id: 2\r\n" );
+        },
+        8000 ) );
+    REQUIRE( frames.contains( "asset-id-2" ) );
+
+    sse.disconnectFromHost();
+    // the client reconnects (Last-Event-ID bookkeeping, no replay): the
+    // stream opens again and continues at the next counter value
+    QTcpSocket sse2;
+    sse2.connectToHost( QHostAddress::LocalHost, bridge.port() );
+    REQUIRE( sse2.waitForConnected( 2000 ) );
+    sse2.write( "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n"
+                "Last-Event-ID: 2\r\nMcp-Session-Id: " + sessionId.toLatin1() + "\r\n\r\n" );
+    sse2.flush();
+    QByteArray head2;
+    REQUIRE( waitUntil( [&] {
+        head2 += sse2.readAll();
+        return head2.contains( "\r\n\r\n" );
+    } ) );
+    REQUIRE( head2.startsWith( "HTTP/1.1 200" ) );
+    sicnu::agent::OutputResourceEvent third;
+    third.uri = "exp-rs://outputs/exec-id-1/asset-id-3";
+    third.kind = "created";
+    third.executionId = "exec-id-1";
+    third.assetId = "asset-id-3";
+    bridge.server()->notifyOutputEvent( third );
+    QByteArray frames2;
+    REQUIRE( waitUntil(
+        [&] {
+            frames2 += sse2.readAll();
+            return frames2.contains( "id: 3\r\n" );
+        },
+        8000 ) );
+    REQUIRE( frames2.contains( "asset-id-3" ) );
+    sse2.disconnectFromHost();
+
+    bridge.close();
+}
