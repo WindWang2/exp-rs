@@ -26604,40 +26604,6 @@ if(Python_EXECUTABLE)
   )
 endif()
 
-# Finaliser sweeps (#2361 / #2355) — kept after EVERY registration in this file.
-get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
-  get_target_property(_sicnu_test_target_type ${_sicnu_test_target} TYPE)
-  if(_sicnu_test_target_type STREQUAL "EXECUTABLE")
-    set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-  endif()
-endforeach()
-
-# Modal-watchdog injection sweep (#2355): every test executable that links both
-# Catch2 and Qt6::Widgets is a candidate for offscreen modal hangs, whichever
-# registration flavor it used — several heavy shell tests (the worst offenders)
-# register with raw add_executable and never pass through sicnu_add_test. Doing
-# this as one sweep at the end of the file covers every flavor uniformly,
-# including future registrations. Targets linking Widgets only transitively are
-# out of scope: the objects need direct Catch2+Widgets symbols.
-if(TARGET sicnu_test_modal_watchdog)
-  get_property(_sicnu_modal_sweep_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-  foreach(_sicnu_modal_target IN LISTS _sicnu_modal_sweep_targets)
-    get_target_property(_sicnu_modal_type ${_sicnu_modal_target} TYPE)
-    if(NOT _sicnu_modal_type STREQUAL "EXECUTABLE")
-      continue()
-    endif()
-    get_target_property(_sicnu_modal_libs ${_sicnu_modal_target} LINK_LIBRARIES)
-    if(NOT _sicnu_modal_libs)
-      continue()
-    endif()
-    if(_sicnu_modal_libs MATCHES "Qt6::Widgets" AND _sicnu_modal_libs MATCHES "Catch2")
-      target_sources(${_sicnu_modal_target} PRIVATE $<TARGET_OBJECTS:sicnu_test_modal_watchdog>)
-      add_dependencies(${_sicnu_modal_target} sicnu_test_modal_watchdog)
-    endif()
-  endforeach()
-endif()
-
 # --- swarm scripts-build-w1 ---
 # EN-33-F03: bounded Catch2 discovery probe (cmake/SicnuCatchAddTests.cmake).
 add_test(NAME test_catch_discovery_timeout
@@ -26849,3 +26815,39 @@ sicnu_discover_tests(test_a2_w2 TEST_PREFIX "test_a2_w2::" TIMEOUT 120)
 # QObjectUniquePtr, qgsDoubleToString; source contracts for the rest).
 sicnu_add_qgis_core_contract_test(test_a3_w2)
 # --- end goal-03 p2p3-inline-a a3 registration ---
+
+
+# Finaliser sweeps (#2361 / #2355) — kept after EVERY registration in this file.
+get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
+  get_target_property(_sicnu_test_target_type ${_sicnu_test_target} TYPE)
+  if(_sicnu_test_target_type STREQUAL "EXECUTABLE")
+    set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+  endif()
+endforeach()
+
+# Modal-watchdog injection sweep (#2355): every test executable that links both
+# Catch2 and Qt6::Widgets is a candidate for offscreen modal hangs, whichever
+# registration flavor it used — several heavy shell tests (the worst offenders)
+# register with raw add_executable and never pass through sicnu_add_test. Doing
+# this as one sweep at the end of the file covers every flavor uniformly,
+# including future registrations. Targets linking Widgets only transitively are
+# out of scope: the objects need direct Catch2+Widgets symbols.
+if(TARGET sicnu_test_modal_watchdog)
+  get_property(_sicnu_modal_sweep_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(_sicnu_modal_target IN LISTS _sicnu_modal_sweep_targets)
+    get_target_property(_sicnu_modal_type ${_sicnu_modal_target} TYPE)
+    if(NOT _sicnu_modal_type STREQUAL "EXECUTABLE")
+      continue()
+    endif()
+    get_target_property(_sicnu_modal_libs ${_sicnu_modal_target} LINK_LIBRARIES)
+    if(NOT _sicnu_modal_libs)
+      continue()
+    endif()
+    if(_sicnu_modal_libs MATCHES "Qt6::Widgets" AND _sicnu_modal_libs MATCHES "Catch2")
+      target_sources(${_sicnu_modal_target} PRIVATE $<TARGET_OBJECTS:sicnu_test_modal_watchdog>)
+      add_dependencies(${_sicnu_modal_target} sicnu_test_modal_watchdog)
+    endif()
+  endforeach()
+endif()
+
