@@ -297,7 +297,12 @@ TEST_CASE( "shell hunks reference only declared ContextRules predicates", "[miss
     // ContextRules::<name> the shell references must be DECLARED in
     // selection_context.h (and defined in selection_context.cpp).
     const QString defs = readRepoFile( QStringLiteral( "src/app/workbench/command_defs.cpp" ) );
-    const QString header = readRepoFile( QStringLiteral( "src/app/workbench/selection_context.h" ) );
+    // The ContextRules declarations were sunk into src/help/selection_snapshot.h
+    // (the help layer consumes them without an upward app_shell include);
+    // src/app/workbench/selection_context.h now only re-includes that contract.
+    // The declaration scan must read the sunk header, not the shim.
+    const QString header = readRepoFile( QStringLiteral( "src/help/selection_snapshot.h" ) )
+                         + readRepoFile( QStringLiteral( "src/app/workbench/selection_context.h" ) );
     const QString impl = readRepoFile( QStringLiteral( "src/app/workbench/selection_context.cpp" ) );
     REQUIRE_FALSE( defs.isEmpty() );
     REQUIRE_FALSE( header.isEmpty() );
