@@ -14,6 +14,10 @@ add_library(rs_analysis_classification OBJECT
     rs_probability_calibration.cpp
     rs_uncertainty.cpp
     rs_feature_schema.cpp
+    # UI3-03-F04 productization — Qt-free magic-wand region growing core
+    # (budget / chunked reads / progress / cancel) + the QgsRasterLayer
+    # chunked-read adapter.
+    rs_magic_wand.cpp
 )
 target_include_directories(rs_analysis_classification PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}

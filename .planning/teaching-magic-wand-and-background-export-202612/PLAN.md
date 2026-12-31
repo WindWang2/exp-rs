@@ -5,42 +5,20 @@ Branch: `zcode/teaching-magic-wand-and-background-export-202612` · Worktree: `.
 ## 工作包 → 提交序列
 
 1. **commit 0（Phase 0）**：`.gitignore` 白名单 + `GOAL.md` + `BASELINE.md`（本目录）。
-2. **commit A1（生长核心抽取）**
-   - 新文件 `src/analysis/classification/rs_magic_wand.{h,cpp}`：
-     `sicnu::analysis::growMagicWandRegion(source, params, onProgress, shouldStop)`。
-     - 输入抽象 `MagicWandRasterSource`（纯虚：width/height/bandCount/readBlock），
-       Qt-free（std::only，不 include 任何 Qt 头）。
-     - `RasterLayerSource` 适配器（QgsRasterLayer → source，分块 `provider->block` 读取
-       + LRU-ish 块缓存）放在**同一头文件的可选层**？——否：适配器需要 qgis_core 头，
-       破坏核心头 Qt-free。适配器放 `rs_magic_wand` 的 cpp 内 → 不行，widget 要用。
-       方案：头文件分两层——核心纯 freestanding；适配器 `makeRasterLayerSource`
-       声明在**同一头**但仅前向声明 `QgsRasterLayer`，实现放 cpp（cpp include qgis 头）。
-       头文件仍然不 include Qt（只 `class QgsRasterLayer;` 前向声明）→ 头 Qt-free 可用。
-     - 参数：`seedX/seedY`、`spectralTolerance`、`maxPixels`（默认 4,000,000）、
-       `connectivity`（4/8，默认 8）、`blockSize`（默认 256）。
-     - 结果：`MagicWandRegion{width, height, mask(0/1), acceptedPixels, status}`；
-       `MagicWandStatus { Complete, BudgetReached, Cancelled, InvalidSeed, InvalidInput }`。
-       预算截断 → `BudgetReached` + 部分 mask；取消 → `Cancelled` + 部分 mask；
-       种子越界/NoData → `InvalidSeed`（空 mask，不启动生长）。
-     - 语义逐行保留：`valid[]` 任一 band NoData/非有限 → 0；均方谱差 ≤ tol²；
-       visited 入队标记；mask 出队标记；`accepted < maxPixels` 出队侧截断。
-     - 进度：每接受一个像元回调一次 `acceptedPixels`（单调不减）；取消令牌
-       `std::function<bool()>` 每出队检查。
-     - 分块读取：BFS 访问像元时确保其所在 block 已载入（`std::unordered_map<uint64_t, Block>`，
-       block = blockSize² × bands float + valid）；同 block 内多 band 一次 `provider->block`。
-       内存上界 ≈ 访问足迹 + 常数（预算 4M 像元 ⇒ 有界）。
-   - widget 改薄：`RsRoiMagicWandTool::extractRegion(Path)` 改为 `makeRasterLayerSource`
-     + `growMagicWandRegion` + `maskOutlines`（maskOutlines 迁入核心文件，仍是实现细节；
-     QPainterPath/QPolygonF 组装留在 widget 侧——Qt GUI 类型不进 analysis 库）。
-     `runMagicWandAt` 签名与行为不变（同步、默认 50000、double 点击路径）。
-   - 登记 `src/analysis/classification/CMakeLists.txt`（无条件段——核心无 OpenCV 依赖）。
-   - 新测试 `tests/test_magic_wand_core.cpp`（Qt-free：内存 source 直接喂平面）≥ 8 用例：
-     紧致区域 / 阈值边界（==tol² 接受）/ NoData 种子 / 种子越界 / 预算截断（部分+标记）/
-     中途取消 / 进度单调 / 4-连通 vs 8-连通 / **对比夹具**（重构前输出，见下）/ budget 默认。
-   - 夹具生成：基线构建完成后、改动前，用临时 catch2 目标跑基线
-     `RsRoiMagicWandTool::extractRegionPath`（100×100 圆盘 + 一个双带非平凡输入），
-     dump 全部环顶点到 stdout；字面值写进 `test_magic_wand_core.cpp` 的夹具常量；
-     随后删除临时目标与文件（worktree 回到基线态再开始实现）。
+2. **commit A1（生长核心抽取）** —— 实现落点定稿：
+   - `src/analysis/classification/rs_magic_wand.{h,cpp}`（已按此设计写好，待基线夹具后联编）：
+     核心 `growMagicWandRegion` + 两个适配器 `RasterLayerMagicWandSource`（provider 分块，
+     widget 同步路径）与 `RasterFileMagicWandSource`（worker 私有 GDAL 句柄，见 D18）；
+     头文件零 Qt/QGIS include（QgsRasterLayer 仅前向声明）。块缓存 64 块全清淘汰
+     （~17MB/band 上界），BFS 邻域序逐字保留（kDx8/kDy8 同序保证预算截断逐像元一致）。
+   - widget：删除 readLayerPlanes/floodFillMask（孤儿化），`extractRegion(Path)` 走核心，
+     `maskOutlines` 与 QPainterPath/QPolygonF 组装留在 widget；新增公开
+     `acceptMagicWandRegion(mask, w, h)`（D5，发既有两信号）。
+   - 登记 `src/analysis/classification/CMakeLists.txt` 无条件段（已完成编辑）。
+   - `tests/test_magic_wand_core.cpp`：内存 source，≥8 用例 + 夹具（hole 12×12 双带
+     NoData 掩码、disk 预算 1000 截断掩码 —— scratch dump 取得）。
+   - 夹具生成：`tests/test_scratch_mw_dump.cpp`（临时，含基线 floodFillMask 逐字副本），
+     dump /tmp/mw_fixture_*.txt 后 git checkout tests/CMakeLists.txt 并删除 scratch 文件。
 3. **commit A2（魔棒地图工具）**
    - 新文件 `src/app/map_tools/rs_magic_wand_tool.{h,cpp}`：`RsMagicWandTool : QgsMapTool`。
      - 构造 `(QgsMapCanvas*, QgsRasterLayer*, ClassificationStudioWidget* target, int defaultBudget=4'000'000)`；

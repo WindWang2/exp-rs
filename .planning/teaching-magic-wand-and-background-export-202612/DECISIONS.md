@@ -97,3 +97,50 @@ tests/CMakeLists.txt 临时行）调用基线 `RsRoiMagicWandTool::extractRegion
 `resources/translations/sicnu_zh_CN.ts` 按仓库既有 lupdate 流程再生成（找 CMake/脚本
 里的 lupdate 目标执行），只填新增串译文，不手改结构。02 track 同改 `band_tools.cpp`
 条目 —— 本 track 后到，rebase 时按 GOAL 提示处理。
+
+## D14 — 命令注册的落点：command_registry.cpp 内的注入式注册函数
+
+GOAL Completion gate 6 要求 `classification.magic_wand` 字符串出现在
+`command_registry.cpp`。仓库体例里命令定义集中在 `command_defs.cpp`（registerShellCommands），
+但直接把 handler 写进 command_registry.cpp 会引用 `QgisDesktopWindow` 槽符号——该 TU
+被 `test_fixture_workbench_shell` 编译，测试链接里没有主窗口符号，会断测试链接。
+取法：`command_registry.{h,cpp}` 提供 `registerMagicWandCommand(registry, activate, active)`
+（id / 标题 / 描述 / category / checkable 在此文件；handler 与 checked 探针由 shell 注入
+std::function），`main_window_menus.cpp` 在菜单投影前调用并注入 `[this]{ activateMagicWandTool(); }`
+与 canvas 工具名探针。注册表 TU 保持零主窗口符号引用。
+
+## D15 — 激活魔棒时确保分类工作台存在并绑定当前图层
+
+结果回填的接收方是 ClassificationStudioWidget（惰性创建于 openClassificationStudio）。
+`activateMagicWandTool()` 每次调用 openClassificationStudio()（存在即复用并 show/raise），
+随后 `bindInputLayer(当前活动 raster)`，再激活工具——ROI 落地时工作台可见且绑定正确。
+
+## D16 — 拆分路径的两处错误文案角落差异（如实披露）
+
+Phase 0 盘点保证"字段与错误码逐字段一致"。两处错误**文本**在拆分后携带暂存路径而非
+最终路径：(a) 大目录打包成功但 zip 失败时，`zipError` 形如 "zip failed for <暂存zip路径>"
+（inline 为最终 zip 路径）——成功路径的 `zipPath` 字段不受影响；(b) `verifyError` 的
+不匹配描述可能内嵌暂存树内路径。这两处只影响罕见失败分支的 message 子串；code、
+字段集合、成功路径逐字段不变，PR_BODY 据实列出。
+
+## D17 — 魔棒工具无画布级视觉反馈控件，进度/取消走任务中心
+
+Autonomy default 2（复用任务中心既有呈现，不新造控件）：工具不建 rubber band/进度条；
+生长进度经 RSOperatorContext::reportProgress 进任务中心条目，取消经任务的 cancel hook。
+工具以 `objectName = "rsMagicWandTool"` 供命令 checkedState 探针（canvas.mapTool() 反查），
+与 D14 的注入式探针配合，避免主窗口暴露额外查询接口。
+
+## D18 — 后台生长的栅格读取：worker 专用 GDAL 按路径适配器
+
+图层 provider 句柄不作跨线程共享（roi-spectrum 先例：worker 按路径重开数据集，图层
+析构与 worker 读取零耦合——#3020 的 libgdal exit-139 教训同源）。核心库提供两个适配器：
+`RasterLayerMagicWandSource`（provider 分块读，主线程同步 widget 路径专用）与
+`RasterFileMagicWandSource`（GDALOpen 私有句柄，worker 专用）。两适配器对同一
+GTiff 产生逐像元相同平面（test_magic_wand_map_tool 的 parity 用例断言）。
+
+## D19 — 预算截断的"取消后兜底清理"落在 worker（run 段）
+
+取消检测 = 内核返回后复查 shouldStop 标志（覆盖"复制循环结束后才置位"的竞态）。
+置位 → 删除自管暂存目录 → 返回 cancelled 标记。host 侧 watcher 丢弃结果（run 终止）也
+不残留文件；destination 全程未触碰（内核目标是暂存路径，见 D6）。
+
