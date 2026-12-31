@@ -13,6 +13,13 @@
 
 #include <QVector>
 
+#include <functional>
+#include <optional>
+
+#include "agent/spatial_tools/spatial_tool.h"
+#include "processing/framework/output_export.h"
+#include "processing/framework/output_retention.h"
+
 namespace sicnu::data
 {
 class DataManager;
@@ -65,5 +72,68 @@ void applyLineageReferences( QVector<sicnu::outputs::OutputRecord> &records,
 /// a stale target that cannot be removed is refused instead of appended to.
 /// Returns false with `error` set on failure.
 bool zipExportedDirectory( const QString &dir, const QString &zipPath, QString *error );
+
+/// asset:export split execution (background-export track). The copilot host
+/// runs the tool in three stages so a large delivery never occupies the GUI
+/// thread: (1) prepareAssetExportStage on the MAIN thread — the exact
+/// validation + snapshot prefix of AssetExportTool::execute() (service
+/// availability, destPath, catalog records, archive ledger, selection,
+/// destination overlap, destination-exists) producing a value-only plan;
+/// (2) runAssetExportStage on a WORKER — pure-filesystem packaging into a
+/// tool-owned staging destination (export kernel → optional zip of the
+/// staged tree → optional verification of the staged tree); it touches NO
+/// QWidget / QgsProject / DataManager / WorkspaceService; (3)
+/// commitAssetExportStage on the MAIN thread — publish by rename + envelope
+/// finalization. The inline AssetExportTool::execute() composes the same
+/// three stages on one thread, so both paths produce identical envelopes
+/// and error codes.
+struct AssetExportStage
+{
+    /// Snapshot values — the only main-thread-derived state that crosses the
+    /// thread boundary; everything is copied, nothing points into live
+    /// workspace objects.
+    std::vector<sicnu::outputs::OutputRecord> records;
+    sicnu::outputs::ArchiveLedger archiveLedger; ///< used when haveArchiveLedger
+    bool haveArchiveLedger = false;
+    std::string destPath; ///< requested destination, verbatim utf-8 input
+    QString destPathQt;   ///< same path in QString (envelope field / zip default)
+    bool wantZip = false;
+    std::string zipPath;   ///< final zip path (destPath + ".zip" by default)
+    bool verify = false;
+    /// Tool-owned staging destination the export kernel fills (sibling of
+    /// destPath, same filesystem so the commit rename is atomic). Renamed
+    /// onto destPath by the commit stage; removed on cancel/failure.
+    std::string stagingDestPath;
+    /// Zip is built here over the staged tree, then renamed onto zipPath.
+    std::string stagingZipPath;
+};
+
+/// Worker-side packaging outcome (values only).
+struct AssetExportOutcome
+{
+    SpatialToolResult result;   ///< envelope as the inline path assembles it (staged paths pre-commit)
+    bool cancelled = false;     ///< shouldStop fired: staging removed, destination untouched
+    bool kernelOk = false;      ///< kernel produced Success/Partial (publishable staged tree)
+    std::string stagedManifest; ///< manifest.json inside the staging destination
+    std::string stagedZip;      ///< zip over the staged tree (when requested and built)
+};
+
+/// Stage 1 (main thread). Returns std::nullopt on any typed refusal, with
+/// *inlineResult carrying the exact inline-path failure.
+std::optional<AssetExportStage> prepareAssetExportStage( const Json::Value &input,
+                                                         SpatialToolResult *inlineResult );
+
+/// Stage 2 (worker thread). @p shouldStop cooperatively cancels; a cancelled
+/// run removes the staging tree and returns .cancelled set (the destination
+/// was never touched). Worker exceptions propagate to the caller's future.
+AssetExportOutcome runAssetExportStage( const AssetExportStage &stage,
+                                        const std::function<bool()> &shouldStop = {} );
+
+/// Stage 3 (main thread): rename the staged tree/zip onto the requested
+/// destination and repoint manifestPath/zipPath in the envelope. Publish
+/// races map to the kernel's fail-closed envelopes; the staging destination
+/// is removed on failure.
+SpatialToolResult commitAssetExportStage( const AssetExportStage &stage,
+                                          const AssetExportOutcome &outcome );
 
 } // namespace sicnu::agent::spatial_tools

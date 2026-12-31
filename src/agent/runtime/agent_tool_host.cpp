@@ -5,6 +5,7 @@
 #include "agent/harness/tool_manifest.h"
 #include "agent/interaction_tool_registry.h"
 #include "agent/output_verifier.h"
+#include "agent/spatial_tools/governance_tools.h"
 #include "agent/spatial_tools/spatial_tool.h"
 #include "agent/tool_catalog/agent_tool_catalog.h"
 #include "agent/tool_catalog/meta_protocol_tools.h"
@@ -36,6 +37,7 @@
 #include <atomic>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -964,6 +966,62 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
             catch ( ... )
             {
               return { spatial_tools::SpatialToolResult(), true };
+            }
+          } ) );
+          return;
+        }
+        // Background-export track: asset:export is split (thread affinity
+        // stays intact — the AG3-02-F06 refusal to offload the whole
+        // execute() still holds). Stage 1 (main thread) snapshots the
+        // workspace state and either produces a typed refusal (delivered
+        // verbatim) or a value-only plan; stage 2 packages on the
+        // QtConcurrent worker touching no main-thread object; stage 3
+        // commits on this thread through the same complete() call. The
+        // heavy-path safeguards apply unchanged: worker exceptions convert
+        // to the inline path's native_dispatch_error, and in-flight calls
+        // drain at destruction.
+        if ( id == QLatin1String( "asset:export" ) )
+        {
+          spatial_tools::SpatialToolResult inlineResult;
+          std::optional<spatial_tools::AssetExportStage> stage =
+            spatial_tools::prepareAssetExportStage( args, &inlineResult );
+          if ( !stage.has_value() )
+          {
+            complete( run, call, spatialToolResult( inlineResult ) );
+            return;
+          }
+          auto stageKeeper = std::make_shared<spatial_tools::AssetExportStage>( std::move( *stage ) );
+          using ExportOutcomePair = std::pair<spatial_tools::AssetExportOutcome, bool>;
+          auto *watcher = new QFutureWatcher<ExportOutcomePair>( keeper );
+          watcher->setObjectName( kHeavyWatcherName );
+          QObject::connect( watcher, &QFutureWatcher<ExportOutcomePair>::finished, keeper,
+                            [self, run, call, watcher, stageKeeper]() {
+                              watcher->deleteLater();
+                              if ( call->terminal || run->cancelling ) return;
+                              auto [ outcome, threw ] = watcher->result();
+                              if ( threw )
+                              {
+                                self->complete( run, call, errorResult( QStringLiteral( "native_dispatch_error" ),
+                                                                        AgentToolHost::tr( "Native tool dispatch failed." ) ) );
+                                return;
+                              }
+                              if ( outcome.cancelled )
+                              {
+                                self->complete( run, call, errorResult( QStringLiteral( "cancelled" ),
+                                                                        AgentToolHost::tr( "Asset export cancelled." ) ) );
+                                return;
+                              }
+                              self->complete( run, call, spatialToolResult(
+                                spatial_tools::commitAssetExportStage( *stageKeeper, outcome ) ) );
+                            } );
+          watcher->setFuture( QtConcurrent::run( [stage = *stageKeeper, cancel = run->cancelFlag]() -> ExportOutcomePair {
+            try
+            {
+              return { spatial_tools::runAssetExportStage( stage, [cancel] { return cancel->load(); } ), false };
+            }
+            catch ( ... )
+            {
+              return { spatial_tools::AssetExportOutcome(), true };
             }
           } ) );
           return;
