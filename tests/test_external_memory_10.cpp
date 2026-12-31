@@ -238,7 +238,7 @@ TEST_CASE( "ScratchLease digest streams in chunks without changing the hash (#14
     // definition, computed in one pass here): the streamed digest must be
     // byte-identical — streaming may change the allocation profile, never
     // the hash.
-    std::uint64_t expected = 1469598103934665603ull;
+    std::uint64_t expected = 14695981039346656037ull; // standard FNV-1a 64-bit offset basis (matches production EN-08-F16/EN-20-F10)
     for ( const char c : payload )
     {
         expected ^= static_cast< unsigned char >( c );
