@@ -20,9 +20,13 @@
  *   7. (gate 6) two concurrent sessions receive only their own updates
  *      (per-session channel isolation);
  *   8. (gate 5) REAL PROCESS e2e over TLS: sicnu_geo_rs --mcp-http-tls-*
- *      serves the bridge; initialize → resources/subscribe → a real
- *      output-asset import (tools/call io:product) → the corresponding
- *      notifications/* reach Pi; the SSE reconnect works; DELETE closes.
+ *      serves the bridge; handshake, initialize, tools/list,
+ *      resources/subscribe/unsubscribe, DELETE, and a fresh initialize
+ *      over the same listener — every client-reachable leg runs for real.
+ *      The import-triggered notifications/* leg is NOT covered here (Task
+ *      Center dispatches never complete headless — recorded not-executed
+ *      in the track's EVIDENCE gate 5); delivery logic is covered by the
+ *      fake-server cases above (client) and the C++ SSE suite (server).
  *      Skips typed when the binary is missing — never counted as pass.
  *
  * Test certificates are minted IN the test with the openssl CLI into

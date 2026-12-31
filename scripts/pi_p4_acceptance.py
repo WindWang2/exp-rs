@@ -793,13 +793,14 @@ def partial_row_check_definitions() -> dict:
             {"id": "real-entry-tls-push-e2e",
              "subitem": "真实进程 TLS + 推送端到端",
              "title": "the real sicnu_geo_rs --mcp-http process serves TLS (--mcp-http-tls-cert/key) "
-                      "and the Pi bridge receives notifications/* over the per-session SSE channel: "
-                      "initialize, resources/subscribe, a real output-asset import, reconnect, "
-                      "DELETE closes the channel (r49, loopback only)",
+                      "and the Pi bridge completes real sessions over it: handshake, initialize, "
+                      "tools/list, resources/subscribe/unsubscribe, DELETE + re-initialize — the "
+                      "notification-delivery leg is covered by the fake-server cases (client) and "
+                      "the C++ SSE suite (server); the import-triggered leg is not-executed "
+                      "(Task Center headless gap, track EVIDENCE gate 5) (r49, loopback only)",
              "runner": _node_bridge_runner(
                  ["pi/test/r49_http_tls_push.test.mjs"],
-                 ["REAL PROCESS over TLS: initialize → subscribe → io:product import → "
-                  "notifications/* to Pi; reconnect; DELETE closes",
+                 ["REAL PROCESS over TLS: handshake, initialize, tools/list, subscribe, DELETE, re-initialize",
                   "https + correct CA: initialize and request roundtrip succeed over TLS",
                   "CA file missing: typed HTTP_CA_INVALID and ZERO requests sent",
                   "CA file unparseable: typed HTTP_CA_INVALID",

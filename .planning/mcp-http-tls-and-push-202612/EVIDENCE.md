@@ -88,7 +88,15 @@
 
 ## Phase 4（工作包 D + local-gate）
 
-（待填）
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| `python3 scripts/pi_p4_acceptance.py --preflight --json` \| `grep -c mcp_http_tls_push` | 0 | **1**（矩阵行 `mcp_http_tls_push` 已登记） |
+| `python3 scripts/pi_p4_acceptance.py --row mcp_http_tls_push`（首跑） | 1 | **发现真实缺陷**：行定义的 required_tests[0] 写的是设想中的导入触发全链（"initialize → subscribe → io:product import → notifications/* to Pi"），而 r49 真实进程用例的实际标题是 "handshake, initialize, tools/list, subscribe, DELETE, re-initialize"——runner 按**精确匹配**核对 `required_tests ∈ passed_names`，行必失败（"required test(s) not observed passing"）。措辞夸大同时存在于 r49 文件头注释与 runbook 第 64 行成功判据格。三处改为与实际执行一致的诚实措辞（导入触发腿如实 `not-executed`：Task Center 无头派发不落地，gate 5 申报；投递逻辑由假服务器用例 + C++ SSE 套件双覆盖） |
+| 同命令（修后） | 0 | **passed（1/1，0 failed，0 not-executed）**；行报告 `build-logs/pi-acceptance/rows/mcp_http_tls_push.json`：check `real-entry-tls-push-e2e` → `node exit=0 pass=9 fail=0 cancelled=0 skipped=0`——r49 全部 9 用例（含真实进程 TLS e2e）零跳过全过 |
+| `ls docs/adr/0225-mcp-http-tls-and-push.md` / `rg 'mcp-http-allow-plaintext' docs/...` | 0 | ADR 0225 在库；flag 文档三处：headless/README:131、network-boundaries（:90/:222 + 入口行 16 传输加密段）、ADR 0225 |
+| runbook/ledger 行核对 | 0 | `acceptance-runbook.md:64` 矩阵行、`implementation-ledger.md:381` 交付段均在 |
+
+教训：矩阵行的 required_tests 必须与测试文件的实际标题逐字一致——preflight 只查登记不执行 runner，**首跑 `--row` 是唯一的真验证**（这也是验收矩阵设计"本地命令 + 退出码"的意义）。
 
 ## Phase 5（交叉复核）
 
