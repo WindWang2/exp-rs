@@ -27,6 +27,15 @@ namespace
 
 /// Expect a typed RSOperatorError whose message contains @p needle; the
 /// throw is REQUIRED (a silent success would be the defect).
+/// Source text of a tracked file (source-contract pins).
+std::string sourceOf( const std::string &relative )
+{
+    const std::string path = std::string( CMAKE_SOURCE_DIR ) + "/" + relative;
+    QFile file( QString::fromStdString( path ) );
+    REQUIRE( file.open( QIODevice::ReadOnly ) );
+    return QString::fromUtf8( file.readAll() ).toStdString();
+}
+
 void expectTypedError( const std::string &opId, const Json::Value &params,
                        const std::string &workDir, ErrorCode code,
                        const std::string &needle )
@@ -150,4 +159,25 @@ TEST_CASE( "X-IO-01-F05: rs:temporal_extract_regions bounds the regions_file "
     deepParams["regions_file"] = deep.toStdString();
     expectTypedError( "rs:temporal_extract_regions", deepParams, dir.path().toStdString(),
                       ErrorCode::InvalidParameter, "JSON" );
+}
+
+TEST_CASE( "X-EN-01-F01: the morphology window-budget refusal rides "
+           "failMorphology so the .morph~ stage never strands (source contract)",
+           "[c1_w3][tile_inference]" )
+{
+    // The budget branch fires AFTER GDALCreate staged the .morph~ intermediate
+    // — the bare throw it used to hold bypassed failMorphology and stranded
+    // the file plus the open dataset handle. Driving the refusal needs a
+    // width×kernel combination beyond allocatable rasters, so the pin is the
+    // source contract: the refusal text is launched through the failMorphology
+    // cleanup (red pre-fix: origin/master's branch held a bare
+    // `throw RSOperatorError` — see BASELINE row 6).
+    const std::string text =
+        sourceOf( "src/operators/runtime/tile_inference_engine.cpp" );
+    CHECK( text.find( "failMorphology(\n      ErrorCode::InvalidInputData,\n"
+                      "      \"raster width \"" ) != std::string::npos );
+    // The cleanup closure itself stays the single launch point for every
+    // post-create failure exit.
+    CHECK( text.find( "auto failMorphology = [ & ]( ErrorCode code, const std::string &what )" )
+           != std::string::npos );
 }

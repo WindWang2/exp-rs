@@ -251,3 +251,28 @@ TEST_CASE( "X-EN-02-F01: the SAR complex tile stream computes its ceil grid in "
     // 64-bit grid lives in ComplexBandTileStream) — no private int grid.
     CHECK_THAT( phaseFilter, ContainsSubstring( "ComplexBandTileStream stream(" ) );
 }
+
+TEST_CASE( "X-EN-05-F02 + X-UI-07-F04: conformance unloads drain the "
+           "detached probe-runner gate before touching the plugin DSO "
+           "(source contract)",
+           "[c1_w3][cli_commands]" )
+{
+    // The plugin-test conformance flow needs a real plugin kit (cancel /
+    // crash targets) to drive behaviorally; the pin is the source contract:
+    // runBounded's runner registers itself for its WHOLE lifetime (the
+    // budget loop may detach it) and every unload site waits for the gate.
+    const std::string text = sourceOf( "src/cli/cli_commands.cpp" );
+    CHECK_THAT( text, ContainsSubstring(
+        "ScopedBoundedProbe probeInFlight;" ) );
+    // Both conformance unload sites go through the drain, never straight to
+    // registry.unload:
+    CHECK_THAT( text, ContainsSubstring(
+        "if ( waitForBoundedProbesDrained( 30000 ) )\n"
+        "                {\n"
+        "                    registry.unload( pluginId );" ) );
+    CHECK_THAT( text, ContainsSubstring(
+        "const bool unloadOk = probesDrainedForRevoke && registry.unload( pluginId );" ) );
+    // A skipped restore fails the PT_RESTART check honestly.
+    CHECK_THAT( text, ContainsSubstring(
+        "restored.find( \"SKIPPED\" ) == std::string::npos" ) );
+}
