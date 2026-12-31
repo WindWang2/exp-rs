@@ -26864,6 +26864,27 @@ target_link_libraries(test_c1a_w3 PRIVATE test_fixture_fault_registry)
 sicnu_discover_tests(test_c1a_w3 TEST_PREFIX "test_c1a_w3::" TIMEOUT 120)
 # --- end goal-01 p2p3-inline-c c1a registration ---
 
+# Goal-01 p2p3-inline-c wave 3 C1b lane: operator-refusal pins on the light
+# R4 recipe (registry/run seam + r4 fixtures, no qgis_gui chain).
+add_executable(test_c1b_w3
+  test_c1b_w3.cpp
+)
+target_link_libraries(test_c1b_w3 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_operators
+  sicnu_processing
+)
+target_include_directories(test_c1b_w3 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_c1b_w3 PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+sicnu_discover_tests(test_c1b_w3 TEST_PREFIX "test_c1b_w3::" TIMEOUT 300)
+# --- end goal-01 p2p3-inline-c c1b registration ---
+
 # Finaliser sweeps (#2361 / #2355) — kept after EVERY registration in this file.
 get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)

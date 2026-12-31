@@ -233,3 +233,21 @@ TEST_CASE( "X-IO-01-F07: a malformed cli-tool manifest is surfaced as a "
     CHECK_THAT( text, ContainsSubstring( "cli tool manifest is not valid JSON, skipped" ) );
     CHECK_THAT( text, ContainsSubstring( "cli tool manifest exceeds the 256 KiB bound, skipped" ) );
 }
+
+TEST_CASE( "X-EN-02-F01: the SAR complex tile stream computes its ceil grid in "
+           "64-bit and refuses an int-overflowing tile count (source contract)",
+           "[c1_w3][sar_complex]" )
+{
+    // Extreme VRT dimensions are not allocatable in a test; the pin is the
+    // source contract: the grid arithmetic is int64 and a total above INT_MAX
+    // is a typed refusal, never a wrapped empty stream.
+    const std::string text = sourceOf( "src/processing/algorithms/sar/sar_complex.cpp" );
+    CHECK_THAT( text, ContainsSubstring( "64-bit grid arithmetic (X-EN-02-F01)" ) );
+    CHECK_THAT( text, ContainsSubstring( "const std::int64_t cols =" ) );
+    CHECK_THAT( text, ContainsSubstring( "static_cast<std::int64_t>( std::numeric_limits<int>::max() )" ) );
+    const std::string phaseFilter =
+        sourceOf( "src/operators/rs/rs_sar_phase_filter_operator.cpp" );
+    // The phase filter consumes the SAME shared stream class (the fixed
+    // 64-bit grid lives in ComplexBandTileStream) — no private int grid.
+    CHECK_THAT( phaseFilter, ContainsSubstring( "ComplexBandTileStream stream(" ) );
+}
