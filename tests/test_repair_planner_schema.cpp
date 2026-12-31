@@ -15,10 +15,13 @@
 #include <catch2/catch_approx.hpp>
 
 #include "repair_planner/repair_schema.h"
-#include "repair_planner/repair_sha256.h"
+#include "platform/digest.h" // former repair_planner digest wrapper (removed by standing-gates-green)
 
 #include <string>
 
+namespace {
+using sicnu::digest::sha256Hex; // wrapper gone: the authority is sicnu::digest
+}
 using namespace sicnu::repair;
 
 namespace {

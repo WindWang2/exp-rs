@@ -48,8 +48,6 @@ add_library( sicnu_preflight_rules OBJECT
 
 # 3) Evaluation engine, canonical-JSON digest report & renderer (isolates sicnu_data R12-E D8)
 add_library( sicnu_preflight_engine OBJECT
-    # ADR 0218: the repository's single SHA-256 (compiled in; no new link).
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     report.cpp
     engine.cpp
     render.cpp
@@ -131,6 +129,9 @@ if ( _SICNU_PREFLIGHT_JSONCPP_INCLUDE_DIRS )
     target_include_directories( sicnu_preflight SYSTEM PUBLIC ${_SICNU_PREFLIGHT_JSONCPP_INCLUDE_DIRS} )
 endif()
 target_link_libraries( sicnu_preflight PUBLIC ${_SICNU_PREFLIGHT_JSONCPP_TARGET} )
+# ADR 0218: digest symbols ride the shared sicnu_digest authority instead of
+# a compiled-in copy (standing-gates-green track).
+target_link_libraries( sicnu_preflight PRIVATE sicnu_digest )
 
 # R12-E D8 — the ONE recorded exception to the no-Qt/GDAL leaf rule above:
 # the report/request digests must ride the platform's single canonical JSON

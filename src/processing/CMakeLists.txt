@@ -129,8 +129,6 @@ add_library(rs_processing_framework OBJECT
     framework/output_catalog.cpp
     framework/output_export.cpp
     framework/output_crypto.cpp
-    # ADR 0218: vault/export digests ride the repository's single SHA-256.
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     framework/export_archive.cpp
     framework/output_retention.cpp
     framework/collection_import_service.cpp
@@ -467,6 +465,9 @@ target_link_libraries(sicnu_processing PRIVATE
   # provenance (noteTaskSurface) — sicnu_processing is built with
   # --no-undefined, so the leaf must be linked here directly.
     sicnu_run_history_core
+  # ADR 0218: vault/export digests ride the shared sicnu_digest authority
+  # instead of a compiled-in copy (standing-gates-green track).
+    sicnu_digest
 )
 # jsoncpp: the canonical `jsoncpp` target (and JSONCPP_INCLUDE_DIRS/LIBRARIES)
 # is resolved once at the top level (see root CMakeLists.txt) — distro configs

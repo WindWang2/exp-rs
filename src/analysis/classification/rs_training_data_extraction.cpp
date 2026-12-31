@@ -786,6 +786,14 @@ RsTrainingDataResult RsTrainingDataExtraction::extractFromVector(
   OGRFeatureH feat = nullptr;
   bool cancelled = false;
   int transformFailed = 0;
+  int skippedClassValues = 0;
+  // EN-30-F19: the class value is read per its declared field type. The old
+  // unconditional OGR_F_GetFieldAsInteger coerced OFTReal 1.5 into class 1
+  // and OFTString "2.5" into class 2 — silently merging distinct classes.
+  // Non-exact-integer values are skipped and counted, never coerced.
+  OGRFieldType classFieldType = OFTInteger;
+  if ( OGRFieldDefnH classField = OGR_FD_GetFieldDefn( defn, fieldIdx ) )
+    classFieldType = OGR_Fld_GetType( classField );
   while ( ( feat = OGR_L_GetNextFeature( layer ) ) != nullptr )
   {
     ++out.featuresRead;
@@ -797,9 +805,38 @@ RsTrainingDataResult RsTrainingDataExtraction::extractFromVector(
       break;
     }
 
-    const int classId = OGR_F_GetFieldAsInteger( feat, fieldIdx );
+    int classId = 0;
+    if ( classFieldType == OFTInteger )
+    {
+      classId = OGR_F_GetFieldAsInteger( feat, fieldIdx );
+    }
+    else if ( classFieldType == OFTInteger64 )
+    {
+      // A plain SQL INTEGER column reads back as Integer64 (GPKG through
+      // the sqlite driver); the old unconditional GetFieldAsInteger accepted
+      // it, so it must keep counting — within the int class-id range only.
+      const GIntBig v = OGR_F_GetFieldAsInteger64( feat, fieldIdx );
+      if ( v >= 1 && v <= std::numeric_limits<int>::max() )
+        classId = static_cast<int>( v );
+    }
+    else if ( classFieldType == OFTReal )
+    {
+      const double v = OGR_F_GetFieldAsDouble( feat, fieldIdx );
+      if ( std::isfinite( v ) && std::floor( v ) == v && v >= 1.0
+           && v <= static_cast<double>( std::numeric_limits<int>::max() ) )
+        classId = static_cast<int>( v );
+    }
+    else if ( classFieldType == OFTString )
+    {
+      const QString text = QString::fromUtf8( OGR_F_GetFieldAsString( feat, fieldIdx ) );
+      bool ok = false;
+      const qlonglong v = text.toLongLong( &ok );
+      if ( ok && v >= 1 && v <= std::numeric_limits<int>::max() )
+        classId = static_cast<int>( v );
+    }
     if ( classId <= 0 )
     {
+      ++skippedClassValues;
       OGR_F_Destroy( feat );
       continue;
     }
@@ -859,6 +896,14 @@ RsTrainingDataResult RsTrainingDataExtraction::extractFromVector(
     SICNU_LOG_WARN( SicnuLogTags::Classification,
                     QStringLiteral( "Skipped %1 of %2 training geometries whose reprojection to the raster CRS failed" )
                       .arg( transformFailed )
+                      .arg( out.featuresRead ) );
+  }
+  // EN-30-F19: same visibility for the non-exact-integer class values.
+  if ( skippedClassValues > 0 )
+  {
+    SICNU_LOG_WARN( SicnuLogTags::Classification,
+                    QStringLiteral( "Skipped %1 of %2 training features whose class field is not an exact positive integer" )
+                      .arg( skippedClassValues )
                       .arg( out.featuresRead ) );
   }
 

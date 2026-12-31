@@ -30,8 +30,6 @@ add_library( sicnu_faultlab_core OBJECT
     deterministic.cpp
     fault_types.cpp
     fault_scenario.cpp
-    # ADR 0218: the repository's single SHA-256 (compiled in; no new link).
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     util/canonical_json.cpp
 )
 
@@ -97,3 +95,6 @@ if ( _SICNU_FAULTLAB_JSONCPP_INCLUDE_DIRS )
     target_include_directories( sicnu_faultlab SYSTEM PUBLIC ${_SICNU_FAULTLAB_JSONCPP_INCLUDE_DIRS} )
 endif()
 target_link_libraries( sicnu_faultlab PUBLIC ${_SICNU_FAULTLAB_JSONCPP_TARGET} )
+# ADR 0218: digest symbols ride the shared sicnu_digest authority instead of
+# a compiled-in copy (standing-gates-green track).
+target_link_libraries( sicnu_faultlab PRIVATE sicnu_digest )

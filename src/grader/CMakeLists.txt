@@ -8,7 +8,6 @@
 # 1) Grader errors, SHA-256 digest, JSON codec & schema types
 add_library( sicnu_grader_model OBJECT
   grader_error.cpp
-  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
   grader_json.cpp
   grader_types.cpp
 )
@@ -25,7 +24,10 @@ add_library( sicnu_grader_io OBJECT
   grader_render.cpp
 )
 
-set( SICNU_GRADER_ALLOWED_LINKS jsoncpp jsoncpp_lib )
+# sicnu_digest: the shared std-only SHA-256 authority (ADR 0218) — carries
+# the digest symbols the grader previously compiled into itself, same
+# dependency-free discipline as jsoncpp itself.
+set( SICNU_GRADER_ALLOWED_LINKS jsoncpp jsoncpp_lib sicnu_digest )
 
 foreach( _gr_obj
   sicnu_grader_model
@@ -52,6 +54,9 @@ add_library( sicnu_grader STATIC
 )
 set_target_properties( sicnu_grader PROPERTIES POSITION_INDEPENDENT_CODE ON )
 target_link_libraries( sicnu_grader PUBLIC jsoncpp )
+# ADR 0218: digest symbols ride the shared sicnu_digest authority instead of
+# a compiled-in copy (standing-gates-green track).
+target_link_libraries( sicnu_grader PRIVATE sicnu_digest )
 target_include_directories( sicnu_grader PUBLIC ${CMAKE_SOURCE_DIR}/src )
 target_compile_features( sicnu_grader PUBLIC cxx_std_20 )
 

@@ -202,9 +202,17 @@ void RecoveryDialog::onRecover()
     }
     const QString staged = QString::fromStdString(
       sicnu::geo::atomic_fs::reservedStagedPathFor( target.toStdString() ) );
+    // UI3-02-F16: a leftover staged file on a read-only/locked path must be
+    // reported, not silently leaked (the recovery target itself stays
+    // untouched either way); a failed copy that left no file is silent.
+    const auto dropStaged = [ &staged ] {
+      if ( QFileInfo::exists( staged ) && !QFile::remove( staged ) )
+        qWarning( "recovery: staged copy could not be removed: %s",
+                  qUtf8Printable( staged ) );
+    };
     if ( !QFile::copy( sidecarCopy, staged ) )
     {
-      QFile::remove( staged );
+      dropStaged();
       QMessageBox::warning( this, tr( "Session recovery" ),
                             tr( "Cannot copy the autosave copy to:\n%1" ).arg( target ) );
       return;
@@ -216,7 +224,7 @@ void RecoveryDialog::onRecover()
     }
     catch ( const std::exception &e )
     {
-      QFile::remove( staged );
+      dropStaged();
       QMessageBox::warning( this, tr( "Session recovery" ),
                             tr( "Cannot copy the autosave copy to:\n%1\n%2" )
                               .arg( target, QString::fromUtf8( e.what() ) ) );
@@ -238,8 +246,20 @@ void RecoveryDialog::onDiscard()
 {
   // Destructive only after an explicit click; the markers go too (this
   // session continues normally).
-  if ( !m_context.sidecarProjectPath.empty() )
-    AutosaveStore::clearSidecar( m_context.sidecarProjectPath );
+  // UI3-02-F16: a sidecar that cannot be removed (directory read-only, file
+  // held open on Windows) used to report "discarded" anyway — the copy then
+  // reappeared as a recovery offer at the next start and the click had
+  // silently done nothing. The failure is named and the dialog stays open,
+  // the same contract as the failed-copy paths in onRecover().
+  if ( !m_context.sidecarProjectPath.empty()
+       && !AutosaveStore::clearSidecar( m_context.sidecarProjectPath ) )
+  {
+    QMessageBox::warning(
+      this, tr( "Session recovery" ),
+      tr( "Cannot discard the autosave copy:\n%1\nIt will be offered again at the next start." )
+        .arg( QString::fromStdString( m_context.sidecarProjectPath ) ) );
+    return;
+  }
   m_action = RecoveryAction::Discard;
   sicnu::app::NotificationStore::instance().append(
     "session", "warning", tr( "Session recovery" ).toStdString(),

@@ -753,6 +753,13 @@ class Sentinel1Adapter final : public ProductAdapter
       {
         result.notes["metadata"] = error.what();
       }
+      // EN-18-F03: a truncated/unclosed manifest.safe can surface non-Geo
+      // library exceptions too — the registry must still produce its one
+      // usable report per product.
+      catch ( const std::exception &error )
+      {
+        result.notes["metadata"] = error.what();
+      }
       result.productId = baseNameOf( root );
 
       ProductAsset manifestAsset;

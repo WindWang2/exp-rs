@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <system_error>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -1580,7 +1581,19 @@ std::string cnLocateRpcFile( const std::string &path, const std::string &imagePa
 
   if ( !imagePath.empty() && extensionOfLower( baseNameOf( imagePath ) ) != ".xml" )
   {
-    const std::string sibling = rpcSibling( imagePath );
+    // EN-17-F09: a bare relative name has no parent, so the sibling probe
+    // used to bail out — resolve it against the current directory first so
+    // a co-located .rpb is found.
+    std::string probe = imagePath;
+    if ( parentOf( imagePath ).empty() )
+    {
+      std::error_code absEc;
+      const std::filesystem::path absolute =
+        std::filesystem::absolute( sicnu::portable::pathFromUtf8( imagePath ), absEc );
+      if ( !absEc )
+        probe = sicnu::portable::pathToUtf8( absolute );
+    }
+    const std::string sibling = rpcSibling( probe );
     if ( !sibling.empty() )
       return sibling;
   }

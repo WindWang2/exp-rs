@@ -205,7 +205,23 @@ ReproBundleReport ReproBundleExporter::exportBundle( const ReproBundleOptions &o
                                          ? QStringLiteral( "data/unhashed_%1" ).arg( inputArray.size() )
                                          : QStringLiteral( "data/%1.%2" ).arg( digest, suffix.isEmpty() ? QStringLiteral( "bin" ) : suffix );
             const QString destination = QDir( bundleOptions.outputDir ).filePath( relative );
-            const bool exists = QFileInfo::exists( destination );  // same digest = same content
+            // EN-29-F06: the digest name alone does not vouch for whatever
+            // sits at the destination — a previous interrupted export can
+            // leave a truncated partial, and a directory or foreign file can
+            // occupy the path. Trust an existing blob only when it is a
+            // regular file of the source's size; otherwise drop it and copy.
+            // A non-empty directory cannot be removed here: the copy below
+            // fails and the input degrades to a reference with a warning,
+            // never a false bundlePath.
+            const qint64 sourceSize = QFileInfo( snapshot.source().canonicalSource ).size();
+            bool exists = QFileInfo( destination ).isFile() && sourceSize >= 0
+                          && QFileInfo( destination ).size() == sourceSize;
+            if ( !exists && QFileInfo::exists( destination ) )
+            {
+                QFile::remove( destination );
+                exists = QFileInfo( destination ).isFile() && sourceSize >= 0
+                         && QFileInfo( destination ).size() == sourceSize;
+            }
             if ( exists || ( QDir().mkpath( QFileInfo( destination ).absolutePath() )
                              && QFile::copy( snapshot.source().canonicalSource, destination ) ) )
             {

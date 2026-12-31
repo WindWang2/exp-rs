@@ -146,6 +146,28 @@ PluginRegistry::~PluginRegistry()
     gDestructing = false;
 }
 
+// EN-23-F08: these pointers are consumed by load()/unload() under
+// gRegistryMutex (snapshot into locals before delivery). Publishing and
+// reading them through the same lock keeps the concurrent-reconfiguration
+// case free of unsynchronized pointer stores.
+void PluginRegistry::setContributionSink( PluginContributionSink *sink )
+{
+    std::lock_guard<std::recursive_mutex> lock( gRegistryMutex );
+    mSink = sink;
+}
+
+void PluginRegistry::setHostProcessRuntime( HostProcessRuntime *runtime )
+{
+    std::lock_guard<std::recursive_mutex> lock( gRegistryMutex );
+    mHostProcessRuntime = runtime;
+}
+
+HostProcessRuntime *PluginRegistry::hostProcessRuntime() const
+{
+    std::lock_guard<std::recursive_mutex> lock( gRegistryMutex );
+    return mHostProcessRuntime;
+}
+
 void PluginRegistry::configure( const PluginRegistryOptions &options )
 {
     // Reconfiguration may redirect the snapshot root: captures in flight

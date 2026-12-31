@@ -63,12 +63,24 @@ VsiObjectIdentityFacts probeVsiObjectIdentity( const std::string &vsiPath )
       rawEtag = value;
     else if ( name == "content-length" )
     {
-      try
+      // EN-38-F03: std::stoull accepts a leading '-' (wrapping a hostile
+      // "Content-Length: -1" into ~2^64) and silently consumes only the
+      // numeric prefix ("12junk" → 12, claimed as a trusted size). Accept
+      // digits-only strings that parse fully and without overflow.
+      if ( !value.empty() && value.find_first_not_of( "0123456789" ) == std::string::npos )
       {
-        facts.sizeBytes = static_cast<std::uintmax_t>( std::stoull( value ) );
-        facts.hasSize = true;
+        try
+        {
+          std::size_t consumed = 0;
+          facts.sizeBytes = static_cast<std::uintmax_t>( std::stoull( value, &consumed ) );
+          facts.hasSize = consumed == value.size();
+        }
+        catch ( const std::exception & )
+        {
+          facts.hasSize = false;
+        }
       }
-      catch ( const std::exception & )
+      else
       {
         facts.hasSize = false;
       }

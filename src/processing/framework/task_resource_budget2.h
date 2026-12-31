@@ -1,5 +1,5 @@
 // task_resource_budget2.h — Multi-dimension resource scheduler contracts
-// (Data Plane 3.0, Phase G). Extends (does not replace) TaskResourceBudget:
+// (Data Plane 3.0, Phase G). Sibling of (not derived from) TaskResourceBudget:
 //
 //   TaskResourceBudget2 gates on {cpu_threads, ram_mb, vram_mb, disk_read_w,
 //   disk_write_w, network_w} with latency classes, per-dimension caps, an
@@ -10,9 +10,12 @@
 //   - pure accounting helper, no Qt/GDAL dependencies, unit-testable;
 //   - the gate only DELAYS launches, never drops work;
 //   - a never-starve rule always allows progress (see canLaunch docs).
+//
+// Self-contained on purpose: nothing here references TaskResourceBudget's
+// symbols (the mirroring is convention, not code), so there is no include —
+// this header must not reintroduce a processing → task_center include edge
+// (see tests/test_task_center_seam.cpp).
 #pragma once
-
-#include "task_resource_budget.h"
 
 #include <algorithm>
 #include <chrono>

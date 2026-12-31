@@ -178,6 +178,19 @@ sicnu::data::Result<void> LabelSchema::validate() const
     if ( m_classes.isEmpty() )
         return fail( QStringLiteral( "schema must declare at least one class" ) );
 
+    // Per-class requirements mirror LabelClass::fromJson() so a schema that
+    // passes validate() and saveLabelSchema() cannot come back unreadable
+    // from labelSchema() (the read path rejects an empty code / invalid
+    // stable_id outright).
+    for ( const LabelClass &labelClass : m_classes )
+    {
+        if ( labelClass.code().isEmpty() )
+            return fail( QStringLiteral( "class without code" ) );
+        if ( !validIdText( labelClass.stableId() ) )
+            return fail( QStringLiteral( "class '%1' requires a valid stable_id" )
+                             .arg( labelClass.code() ) );
+    }
+
     QHash<QString, int> codeCount;
     QHash<QString, int> stableIdCount;
     for ( const LabelClass &labelClass : m_classes )

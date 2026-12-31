@@ -244,6 +244,61 @@ sicnu::data::Result<void> DatasetStore::addSamples( const QVector<SampleRecord> 
             return Result::failure( notDraft( versionId ) );
         }
     }
+    // EN-25-F07: a Pair payload pins two member samples by id, and the
+    // promoter's existence checks run OUTSIDE this write transaction — a
+    // concurrent removeSample could slip between them and commit a pair
+    // pointing at deleted members. Re-verify the references here, inside
+    // BEGIN IMMEDIATE under the store mutex, where the outcome cannot
+    // interleave with a concurrent removal. References satisfied by an
+    // earlier/later row in this same batch count as present.
+    {
+        QSet<QString> batchIds;
+        QVector<const SampleRecord *> pairRecords;
+        for ( const SampleRecord &record : samples )
+        {
+            batchIds.insert( record.sampleId() );
+            if ( record.kind() == SampleKind::Pair )
+                pairRecords.append( &record );
+        }
+        if ( !pairRecords.isEmpty() )
+        {
+            StoreStmt lookup( m_impl->db, QStringLiteral(
+                "SELECT 1 FROM samples WHERE dataset_version_id=? AND sample_id=?" ) );
+            if ( !lookup )
+            {
+                const QString message = lookup.error( m_impl->db );
+                m_impl->rollback();
+                return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
+                                                   message ) );
+            }
+            for ( const SampleRecord *pairRecord : pairRecords )
+            {
+                const auto &payload = std::get<PairSample>( pairRecord->payload() );
+                for ( const QString &ref : { payload.primaryRef, payload.secondaryRef } )
+                {
+                    if ( batchIds.contains( ref ) )
+                        continue;
+                    lookup.reset();
+                    lookup.bind( 1, versionId );
+                    lookup.bind( 2, ref );
+                    if ( lookup.stepRow() )
+                        continue;
+                    if ( lookup.stepFailed() )
+                    {
+                        const QString message = lookup.error( m_impl->db );
+                        m_impl->rollback();
+                        return Result::failure( storeDiag(
+                            QStringLiteral( "dataset.store_query_failed" ), message ) );
+                    }
+                    m_impl->rollback();
+                    return Result::failure( storeDiag(
+                        QStringLiteral( "dataset.sample_not_found" ),
+                        QStringLiteral( "pair sample %1 references missing member %2" )
+                            .arg( pairRecord->sampleId(), ref ) ) );
+                }
+            }
+        }
+    }
     qint64 nextOrder = 0;
     {
         StoreStmt maxOrder( m_impl->db, QStringLiteral(

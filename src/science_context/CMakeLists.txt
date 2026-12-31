@@ -17,8 +17,6 @@ endif()
 
 # 1) Core bundle, budget, cache, observability, observed state & sha256
 add_library( sicnu_science_context_core OBJECT
-    # ADR 0218: goal fingerprints ride the repository's single SHA-256.
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     bundle.cpp
     context_budget.cpp
     context_cache.cpp
@@ -113,6 +111,10 @@ target_link_libraries( sicnu_science_context PUBLIC
     # planner is a Qt-free leaf (contracts + jsoncpp), so this stays inside
     # the module's no-GUI discipline.
     sicnu_planner
+)
+# ADR 0218: goal fingerprints ride the shared sicnu_digest authority instead
+# of a compiled-in copy (standing-gates-green track).
+target_link_libraries( sicnu_science_context PRIVATE sicnu_digest
 )
 
 # Live recipe authority: the registry stays the only store; the broker's

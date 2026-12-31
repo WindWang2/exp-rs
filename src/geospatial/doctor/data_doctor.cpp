@@ -202,7 +202,9 @@ DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &optio
   if ( path.empty() )
   {
     addFinding( report.findings, "readability", "error", "Empty path" );
-    report.errorCount = 1;
+    // EN-16-P3-6: route through the shared tail so the empty-path report
+    // carries the same remediation shape as every other (partial) report.
+    finalizeDoctorReport( report );
     return report;
   }
 
@@ -389,7 +391,14 @@ DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &optio
                       + meta.radiometricState );
       // 8.0: categorical resampling risk — averaging category codes corrupts
       // them; surface the risk wherever a categorical band is declared.
-      if ( band.hasColorTable || band.role == "QA" || band.role == "SceneClassification" )
+      // EN-16-P3-7: the canonical classifier (grid_descriptor's
+      // resamplingCategoryFor) is the single criterion — the inline
+      // palette/QA/role heuristic here diverged from it. It classifies a
+      // whole dataset, so ask it about THIS band alone: a dataset-level
+      // answer repeated per band flagged every band of a mixed raster.
+      RasterMetadata bandMeta = meta;
+      bandMeta.bands.assign( 1, band );
+      if ( resamplingCategoryFor( bandMeta ) == ResamplingCategory::Categorical )
         addFinding( report.findings, "resampling_risk", "warning",
                     "Band " + std::to_string( band.index ) + " is categorical (palette/QA/classification); "
                     "any resampling or COG production must use nearest neighbour" );

@@ -376,35 +376,41 @@ bool QgsGDALGeorefTransform::updateParametersFromGcps( const QVector<QgsPointXY>
   SICNU_LOG_DEBUG( SicnuLogTags::Georeferencing, QString( "GDALGeorefTransform: updating with %1 GCPs (TPS=%2, order=%3)" )
       .arg( sourceCoordinates.size() ).arg( mIsTPSTransform ).arg( mPolynomialOrder ) );
 
-  assert( sourceCoordinates.size() == destinationCoordinates.size() );
+  // EN-30-F21: the length gate is authoritative and ordered FIRST — the
+  // assert above it crashed Debug builds on the very input the typed
+  // refusal exists for.
   if ( sourceCoordinates.size() != destinationCoordinates.size() )
     return false;
   const int n = sourceCoordinates.size();
 
-  GDAL_GCP *GCPList = new GDAL_GCP[n];
+  // EN-30-F23: RAII owns the GCP list and its id strings — the hand-rolled
+  // new[]/delete[] pair leaked both when GDALCreate*Transformer threw
+  // (bad_alloc inside GDAL) or when any intermediate allocation failed.
+  const auto idFor = []( int i ) {
+    return QStringLiteral( "gcp%1" ).arg( i ).toUtf8();
+  };
+  std::vector<QByteArray> gcpIds;
+  gcpIds.reserve( static_cast<std::size_t>( n ) );
+  std::vector<GDAL_GCP> gcpList( static_cast<std::size_t>( n ) );
   for ( int i = 0; i < n; i++ )
   {
-    GCPList[i].pszId = new char[20];
-    snprintf( GCPList[i].pszId, 19, "gcp%i", i );
-    GCPList[i].pszInfo = nullptr;
-    GCPList[i].dfGCPPixel = sourceCoordinates[i].x();
-    GCPList[i].dfGCPLine = ( mInvertYAxis ? -1 : 1 ) * sourceCoordinates[i].y();
-    GCPList[i].dfGCPX = destinationCoordinates[i].x();
-    GCPList[i].dfGCPY = destinationCoordinates[i].y();
-    GCPList[i].dfGCPZ = 0;
+    gcpIds.push_back( idFor( i ) );
+    GDAL_GCP &gcp = gcpList[static_cast<std::size_t>( i )];
+    gcp.pszId = gcpIds.back().data();
+    gcp.pszInfo = nullptr;
+    gcp.dfGCPPixel = sourceCoordinates[i].x();
+    gcp.dfGCPLine = ( mInvertYAxis ? -1 : 1 ) * sourceCoordinates[i].y();
+    gcp.dfGCPX = destinationCoordinates[i].x();
+    gcp.dfGCPY = destinationCoordinates[i].y();
+    gcp.dfGCPZ = 0;
   }
   destroyGdalArgs();
 
+  GDAL_GCP *GCPList = gcpList.data();
   if ( mIsTPSTransform )
     mGDALTransformerArgs = GDALCreateTPSTransformer( n, GCPList, false );
   else
     mGDALTransformerArgs = GDALCreateGCPTransformer( n, GCPList, mPolynomialOrder, false );
-
-  for ( int i = 0; i < n; i++ )
-  {
-    delete[] GCPList[i].pszId;
-  }
-  delete[] GCPList;
 
   return nullptr != mGDALTransformerArgs;
 }

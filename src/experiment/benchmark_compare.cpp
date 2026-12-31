@@ -86,6 +86,15 @@ BenchmarkComparison compareBenchmarkResults( const BenchmarkResult &a, const Ben
         comparison.reasons.append( QStringLiteral( "dataset/split pin mismatch" ) );
         return comparison;
     }
+    // EN-26-F05: identical pins do not make the runs comparable — a
+    // different benchmark definition digest means the numbers answer
+    // different questions. Same id/version/data pins with diverging
+    // definitions used to compare silently.
+    if ( a.definitionDigest() != b.definitionDigest() )
+    {
+        comparison.reasons.append( QStringLiteral( "benchmark definition digest mismatch" ) );
+        return comparison;
+    }
 
     comparison.comparable = true;
     QHash<QString, const MetricResult *> indexB;
@@ -111,7 +120,10 @@ BenchmarkComparison compareBenchmarkResults( const BenchmarkResult &a, const Ben
         delta.a = metricA.value;
         delta.b = ( *it )->value;
         delta.absolute = delta.b - delta.a;
-        if ( qFuzzyIsNull( delta.a ) )
+        // EN-26-F15: the header contract is exact — relative is undefined
+        // iff a == 0. qFuzzyIsNull also flagged tiny-but-nonzero baselines
+        // as relative-undefined, hiding real relative deltas.
+        if ( delta.a == 0.0 )
         {
             delta.relative = 0.0;
             delta.relativeUndefined = true;

@@ -20,11 +20,22 @@ double msToDouble( qint64 ms )
     return static_cast<double>( ms );
 }
 
-qint64 doubleToMs( double value )
+// EN-29-F05: audit detail survives a DB/backup round trip in front of this
+// parser. A count field must be a JSON number inside the lossless double
+// range — a string ("42"), a boolean, 1e300 (int64 cast is UB), NaN/inf all
+// mean the record is foreign or corrupt, and tail() must skip it instead of
+// silently reading 0.
+bool strictCount( const QJsonObject &json, const QString &key, qint64 *out )
 {
-    if ( !qIsFinite( value ) || value < 0.0 )
-        return 0;
-    return static_cast<qint64>( value );
+    const QJsonValue value = json.value( key );
+    if ( !value.isDouble() )
+        return false;
+    const double number = value.toDouble();
+    constexpr double kMaxLossless = 9007199254740992.0; // 2^53
+    if ( !qIsFinite( number ) || number < 0.0 || number > kMaxLossless )
+        return false;
+    *out = static_cast<qint64>( number );
+    return true;
 }
 } // namespace
 
@@ -54,14 +65,21 @@ std::optional<RetentionRecord> RetentionRecord::fromJson( const QJsonObject &jso
     if ( !json.contains( QStringLiteral( "evaluatedAt" ) ) )
         return std::nullopt;
     RetentionRecord record;
-    record.evaluatedAtMs = doubleToMs( json.value( QStringLiteral( "evaluatedAt" ) ).toDouble() );
+    qint64 evaluatedAtMs = 0;
+    if ( !strictCount( json, QStringLiteral( "evaluatedAt" ), &evaluatedAtMs ) )
+        return std::nullopt;
+    record.evaluatedAtMs = evaluatedAtMs;
     record.dryRun = json.value( QStringLiteral( "dryRun" ) ).toBool( true );
     record.actor = json.value( QStringLiteral( "actor" ) ).toString();
     record.kept = json.value( QStringLiteral( "kept" ) ).toInt( 0 );
     record.archived = json.value( QStringLiteral( "archived" ) ).toInt( 0 );
     record.purged = json.value( QStringLiteral( "purged" ) ).toInt( 0 );
     record.markedOrphaned = json.value( QStringLiteral( "markedOrphaned" ) ).toInt( 0 );
-    record.totalBytes = doubleToMs( json.value( QStringLiteral( "totalBytes" ) ).toDouble() );
+    qint64 totalBytes = 0;
+    if ( json.contains( QStringLiteral( "totalBytes" ) )
+         && !strictCount( json, QStringLiteral( "totalBytes" ), &totalBytes ) )
+        return std::nullopt;
+    record.totalBytes = totalBytes;
     const QJsonArray failedArray = json.value( QStringLiteral( "failed" ) ).toArray();
     for ( const auto &entry : failedArray )
         record.failed.append( entry.toString() );

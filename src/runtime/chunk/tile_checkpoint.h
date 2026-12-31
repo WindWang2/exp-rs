@@ -73,6 +73,12 @@ class TileCheckpointWriter
 
 /// FNV-1a 64-bit — the identity/digest primitive for checkpoint fields.
 /// Match the scratch-store digest family: corruption tripwire, not crypto.
+/// EN-20-F10: the chunk family (checkpoint / scratch / disk-tile header)
+/// previously carried a TRUNCATED offset basis (…603 instead of the standard
+/// …6037), so digests were silently incompatible with every other FNV family
+/// in the repo and with standard FNV-1a tooling. The whole family now uses
+/// the standard basis; existing on-disk digests mismatch once and self-heal
+/// by the documented re-execute contract.
 std::uint64_t tileCheckpointHash( const void *data, std::size_t size );
 
 /// Incremental form of the same family (execution 11.0): fold bytes starting
@@ -80,7 +86,7 @@ std::uint64_t tileCheckpointHash( const void *data, std::size_t size );
 /// a's bytes from init — one family, one constant set.
 inline constexpr std::uint64_t tileCheckpointHashInit()
 {
-    return 1469598103934665603ull;
+    return 14695981039346656037ull; // standard FNV-1a 64-bit offset basis
 }
 inline std::uint64_t tileCheckpointHashStep( std::uint64_t hash, const void *data, std::size_t size )
 {

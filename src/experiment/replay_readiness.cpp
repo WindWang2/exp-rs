@@ -123,12 +123,17 @@ void addArtifactChecks( QVector<ReplayCheck> &checks, const ExperimentRun &run,
         }
         else
         {
-            // Fall back to a plain existence probe; without the recorded size
-            // check this stays honest but weaker.
+            // EN-27-F12: an unwired hook is checked-nothing — existence
+            // alone cannot verify the recorded size (a truncated artifact
+            // passes), so a present-but-unverifiable artifact reports
+            // Unknown, never a plain Ok (the unwired-hooks discipline:
+            // unchecked evidence keeps the readiness ceiling honest).
             const QFileInfo info( artifact.path );
-            check.status = info.exists() ? ReplayCheckStatus::Ok : ReplayCheckStatus::Missing;
-            check.detail = info.exists() ? QStringLiteral( "file present (existence only)" )
-                                         : QStringLiteral( "file missing" );
+            check.status = info.exists() ? ReplayCheckStatus::Unknown : ReplayCheckStatus::Missing;
+            check.detail = info.exists()
+                               ? QStringLiteral( "file present (existence only; recorded size"
+                                                 " not verified — no artifactAvailable hook)" )
+                               : QStringLiteral( "file missing" );
         }
         checks.append( check );
     }

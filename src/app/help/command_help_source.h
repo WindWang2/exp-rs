@@ -12,17 +12,17 @@
 namespace sicnu::app
 {
 
-class CommandRegistry;
+class CommandSurfaceSeam;
 
 class CommandHelpSource : public sicnu::help::CommandCatalogSource
 {
   public:
-    explicit CommandHelpSource( const CommandRegistry &registry );
+    explicit CommandHelpSource( const CommandSurfaceSeam &registry );
 
     QVector<sicnu::help::CommandFact> commands() const override;
 
   private:
-    const CommandRegistry &m_registry;
+    const CommandSurfaceSeam &m_registry;
 };
 
 } // namespace sicnu::app

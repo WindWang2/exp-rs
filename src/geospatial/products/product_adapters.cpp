@@ -498,10 +498,16 @@ ProductMetadata readSentinel2( const std::string &path )
     const std::string cloudy = scanValue( scan, "cloudy_pixel_percentage" );
     if ( !product.hasCloudCover && !cloudy.empty() )
     {
+      // X-EN-02-F07: std::stod accepts "nan"/"inf" as valid literals — a
+      // non-finite percentage must not poison the metadata as a real value.
       try
       {
-        product.cloudCover = std::stod( cloudy );
-        product.hasCloudCover = true;
+        const double parsed = std::stod( cloudy );
+        if ( std::isfinite( parsed ) )
+        {
+          product.cloudCover = parsed;
+          product.hasCloudCover = true;
+        }
       }
       catch ( const std::exception & ) { /* ignore */ }
     }

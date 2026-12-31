@@ -2532,11 +2532,25 @@ sicnu::data::Result<void> ExperimentStore::savePromotionRecord( const PromotionR
     insert.bind( 11, QString::fromUtf8( QJsonDocument( record.toJson() ).toJson() ) );
     if ( !insert.step() )
     {
+        // EN-27-F15: only a UNIQUE constraint failure is a content conflict —
+        // IOERR/FULL/CORRUPT must not masquerade as one (the caller would
+        // believe a different-content promotion exists while the disk is
+        // actually full). Same classification discipline as the dataset
+        // store's addSamples.
+        const int sqliteCode = sqlite3_errcode( m_impl->db );
+        const int extendedSqliteCode = sqlite3_extended_errcode( m_impl->db );
+        const QString message = insert.error( m_impl->db );
         m_impl->rollback();
-        return ResultT::failure( storeDiag(
-            QStringLiteral( "experiment.promotion_conflict" ),
-            QStringLiteral( "promotion %1 already exists with different content" )
-                .arg( record.promotionId ) ) );
+        if ( ( sqliteCode & 0xff ) == SQLITE_CONSTRAINT
+             && extendedSqliteCode != SQLITE_CONSTRAINT_TRIGGER )
+        {
+            return ResultT::failure( storeDiag(
+                QStringLiteral( "experiment.promotion_conflict" ),
+                QStringLiteral( "promotion %1 already exists with different content" )
+                    .arg( record.promotionId ) ) );
+        }
+        return ResultT::failure( storeDiag( QStringLiteral( "experiment.store_write_failed" ),
+                                            message ) );
     }
     if ( !m_impl->commit( nullptr ) )
     {

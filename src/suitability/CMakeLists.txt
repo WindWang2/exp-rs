@@ -61,27 +61,52 @@ set(SICNU_SUITABILITY_ADAPTER_SOURCES
   suitability_agent_adapter.h
 )
 
-foreach(_sub_tgt sicnu_suitability_core sicnu_suitability_criteria sicnu_suitability_adapters)
-  if(_sub_tgt STREQUAL "sicnu_suitability_core")
-    add_library(${_sub_tgt} OBJECT ${SICNU_SUITABILITY_CORE_SOURCES})
-  elseif(_sub_tgt STREQUAL "sicnu_suitability_criteria")
-    add_library(${_sub_tgt} OBJECT ${SICNU_SUITABILITY_CRITERIA_SOURCES})
-  else()
-    add_library(${_sub_tgt} OBJECT ${SICNU_SUITABILITY_ADAPTER_SOURCES})
-  endif()
-  target_include_directories(${_sub_tgt} PUBLIC ${CMAKE_SOURCE_DIR}/src)
-  target_link_libraries(${_sub_tgt}
-    PUBLIC
-      Qt6::Core
-      Sicnu::data
-      Sicnu::dataset
-  )
-  set_target_properties(${_sub_tgt} PROPERTIES
-    CXX_STANDARD 20
-    CXX_STANDARD_REQUIRED ON
-    POSITION_INDEPENDENT_CODE ON
-  )
-endforeach()
+# The three OBJECT sub-targets are spelled out explicitly (no foreach over a
+# variable target name): the module-registry tooling parses CMake text, so
+# sub-target names must be literal to be registrable in cmake/modules.json.
+# Source lists, include dirs, links and properties are byte-identical to the
+# former foreach body.
+add_library(sicnu_suitability_core OBJECT ${SICNU_SUITABILITY_CORE_SOURCES})
+target_include_directories(sicnu_suitability_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(sicnu_suitability_core
+  PUBLIC
+    Qt6::Core
+    Sicnu::data
+    Sicnu::dataset
+)
+set_target_properties(sicnu_suitability_core PROPERTIES
+  CXX_STANDARD 20
+  CXX_STANDARD_REQUIRED ON
+  POSITION_INDEPENDENT_CODE ON
+)
+
+add_library(sicnu_suitability_criteria OBJECT ${SICNU_SUITABILITY_CRITERIA_SOURCES})
+target_include_directories(sicnu_suitability_criteria PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(sicnu_suitability_criteria
+  PUBLIC
+    Qt6::Core
+    Sicnu::data
+    Sicnu::dataset
+)
+set_target_properties(sicnu_suitability_criteria PROPERTIES
+  CXX_STANDARD 20
+  CXX_STANDARD_REQUIRED ON
+  POSITION_INDEPENDENT_CODE ON
+)
+
+add_library(sicnu_suitability_adapters OBJECT ${SICNU_SUITABILITY_ADAPTER_SOURCES})
+target_include_directories(sicnu_suitability_adapters PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(sicnu_suitability_adapters
+  PUBLIC
+    Qt6::Core
+    Sicnu::data
+    Sicnu::dataset
+)
+set_target_properties(sicnu_suitability_adapters PROPERTIES
+  CXX_STANDARD 20
+  CXX_STANDARD_REQUIRED ON
+  POSITION_INDEPENDENT_CODE ON
+)
 
 qt_add_library(sicnu_suitability STATIC
   $<TARGET_OBJECTS:sicnu_suitability_core>

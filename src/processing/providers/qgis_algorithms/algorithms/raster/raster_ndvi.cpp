@@ -139,6 +139,9 @@ QVariantMap RasterNdviAlgorithm::processAlgorithm( const QVariantMap &parameters
     GDALDatasetH dataset = GDALCreate( driver, dest.toUtf8().constData(), nCols, nRows, 1, GDT_Float32, nullptr );
     if ( !dataset )
         throw QgsProcessingException( QObject::tr( "Could not create output file: %1" ).arg( dest ) );
+    // EN-08-F17: the row buffer allocation below may throw — the scope then
+    // closes the handle instead of leaking it with the output still open.
+    sicnu::processing::toolbox::detail::GdalDatasetScope datasetScope( dataset );
 
     // Set projection and geotransform
     double geoTransform[6] = { extent.xMinimum(), extent.width() / nCols, 0,
@@ -162,7 +165,7 @@ QVariantMap RasterNdviAlgorithm::processAlgorithm( const QVariantMap &parameters
         // report success with a truncated output (#631 P1-25).
         if ( GDALRasterIO( band, GF_Write, 0, row, nCols, 1, rowData.data(), nCols, 1, GDT_Float32, 0, 0 ) != CE_None )
         {
-            GDALClose( dataset );
+            GDALClose( datasetScope.release() );
             // Remove the truncated output: a failed run must not leave a
             // plausible-looking partial raster behind (#1043).
             VSIUnlink( dest.toUtf8().constData() );
@@ -174,7 +177,7 @@ QVariantMap RasterNdviAlgorithm::processAlgorithm( const QVariantMap &parameters
     // checks only covered the driver's cache — GDALClose is where deferred
     // write failures (disk full, quota) surface.
     QString closeError;
-    if ( !closeDatasetFailClosed( dataset, &closeError ) )
+    if ( !closeDatasetFailClosed( datasetScope.release(), &closeError ) )
     {
         VSIUnlink( dest.toUtf8().constData() );
         throw QgsProcessingException( closeError.isEmpty()

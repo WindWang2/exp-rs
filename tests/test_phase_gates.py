@@ -45,6 +45,7 @@ GATES = [
     ("check_phase7_display_cli", True, True, 120),
     ("check_domain_targets", False, True, 120),
     ("check_module_includes", True, True, 240),
+    ("check_phase8_processing_shell", True, False, 120),
 ]
 
 

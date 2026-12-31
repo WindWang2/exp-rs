@@ -99,7 +99,11 @@ class MultidimView
                             std::size_t maxCells = 64ull * 1024 * 1024 );
 
     /// Convenience: fix every non-spatial dimension to index 0 except the
-    /// named one (e.g. slice only time). Extra dims beyond one are an error.
+    /// named one (e.g. slice only time); exactly two free dimensions remain
+    /// (rows × cols). The named dimension must exist — unknown names raise
+    /// GeoError — and any OTHER leading dimension is pinned to 0, it is not
+    /// an error (EN-38-F05: the comment used to claim otherwise; the
+    /// implementation in readTemporalOrLevelSlice has always pinned).
     MultidimGrid readTemporalOrLevelSlice( const std::string &variable,
                                            const std::string &dimensionName,
                                            std::int64_t index,

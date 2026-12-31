@@ -188,6 +188,13 @@ bool WorkflowExperimentMonitor::enable( const QString &experimentDbPath,
             *error = ensured.diagnostics().isEmpty()
                          ? QStringLiteral( "failed without a diagnostic" )
                          : ensured.diagnostics().first().message;
+        // EN-26-F13: an enable whose experiment upsert failed (disk full,
+        // constraint, …) must not leave a half-bound monitor — the caller
+        // legitimately retries with a different DB path, and the stale
+        // open store/path binding would reject it with "already bound".
+        m_bridge.reset();
+        m_store.close();
+        m_experimentDbPath.clear();
         return false;
     }
 

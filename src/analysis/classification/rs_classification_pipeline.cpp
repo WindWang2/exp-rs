@@ -201,14 +201,24 @@ bool RsClassificationPipeline::loadModelSidecarFull( const QString &modelPath,
   // source, so a torn main (a kill mid-save used to leave one) recovers from
   // the generation the last successful save rotated. Missing and Corrupt both
   // stay a plain refusal — the schema/version gate below is unchanged.
+  // EN-30-F05: the resolved outcome is carried in out.readStatus so callers
+  // can tell "nothing existed" (proceed unscaled) from "something did but
+  // was unreadable" (refuse) — and a deleted main with a live .last-good
+  // loads instead of degrading to unscaled prediction.
   const sicnu::platform::sidecar::ReadResult read = sicnu::platform::sidecar::read(
     sidecarPathForModel( modelPath ).toUtf8().constData(),
     sicnu::platform::sidecar::kDefaultLastGoodSuffix );
   if ( read.source == sicnu::platform::sidecar::ReadSource::Missing
        || read.source == sicnu::platform::sidecar::ReadSource::Corrupt )
   {
+    out.readStatus = read.source == sicnu::platform::sidecar::ReadSource::Missing
+                       ? SidecarReadStatus::Missing
+                       : SidecarReadStatus::Corrupt;
     return false;
   }
+  // From here on an artifact existed: any later refusal is content-level
+  // corruption, not absence.
+  out.readStatus = SidecarReadStatus::Corrupt;
   const QJsonDocument doc = QJsonDocument::fromJson(
     QByteArray( read.bytes.data(), static_cast<int>( read.bytes.size() ) ) );
   if ( !doc.isObject() )
@@ -290,6 +300,7 @@ bool RsClassificationPipeline::loadModelSidecarFull( const QString &modelPath,
     out.trainingSampleCount = training.value( QStringLiteral( "trainSamples" ) ).toInt( 0 );
   }
 
+  out.readStatus = SidecarReadStatus::Loaded;
   return true;
 }
 
@@ -323,20 +334,27 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
     QVector<int> sidecarFeatures;
     RsAccuracyAssessment::Result sidecarAccuracy;
     QHash<int, int> sidecarRemap;
-    const QString sidecarPath = sidecarPathForModel( config.modelLoadPath );
-    const bool sidecarExists = !config.modelLoadPath.isEmpty() && QFile::exists( sidecarPath );
-
+    // EN-30-F05: the resolved read (main -> .last-good) decides, not a
+    // QFile::exists probe on the main sidecar — a deleted main with a live
+    // .last-good used to fall through to unscaled prediction.
     SidecarData sidecarData;
-    if ( sidecarExists )
+    SidecarReadStatus sidecarStatus = SidecarReadStatus::Missing;
+    if ( !config.modelLoadPath.isEmpty() )
     {
-      if ( !loadModelSidecarFull( config.modelLoadPath, sidecarData ) )
-      {
-        result.ok = false;
-        result.error = RsClassificationPipelineResult::Error::ModelSidecarMissing;
-        result.errorMessage = QStringLiteral( "Failed to load model sidecar for %1 (corrupted or invalid JSON)" )
-                                .arg( config.modelLoadPath );
-        return result;
-      }
+      const bool sidecarLoaded = loadModelSidecarFull( config.modelLoadPath, sidecarData );
+      sidecarStatus = sidecarLoaded ? SidecarReadStatus::Loaded : sidecarData.readStatus;
+    }
+
+    if ( sidecarStatus == SidecarReadStatus::Corrupt )
+    {
+      result.ok = false;
+      result.error = RsClassificationPipelineResult::Error::ModelSidecarMissing;
+      result.errorMessage = QStringLiteral( "Failed to load model sidecar for %1 (corrupted or invalid JSON)" )
+                              .arg( config.modelLoadPath );
+      return result;
+    }
+    if ( sidecarStatus == SidecarReadStatus::Loaded )
+    {
       sidecarMethod = sidecarData.methodName;
       sidecarScaler = sidecarData.scaler;
       sidecarColors = sidecarData.classColors;

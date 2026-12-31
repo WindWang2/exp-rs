@@ -218,6 +218,15 @@ bool RsCalibrationModel::fromJson( const QJsonObject &obj )
     }
     for ( int i = 0; i < a.size(); ++i )
     {
+      // EN-40-F04: a string/bool/null element used to coerce to 0.0 via
+      // toDouble() — a Platt model of all-zero coefficients silently
+      // flattens every class probability to 0.5. Non-number elements are
+      // malformed and reject the whole calibration.
+      if ( !a.at( i ).isDouble() || !b.at( i ).isDouble() )
+      {
+        *this = RsCalibrationModel();
+        return false;
+      }
       plattA.append( a.at( i ).toDouble() );
       plattB.append( b.at( i ).toDouble() );
     }
@@ -246,6 +255,13 @@ bool RsCalibrationModel::fromJson( const QJsonObject &obj )
       yv.reserve( yr.size() );
       for ( int j = 0; j < xr.size(); ++j )
       {
+        // EN-40-F04: non-number knot coordinates are malformed (see the
+        // Platt branch) — reject instead of coercing to 0.0.
+        if ( !xr.at( j ).isDouble() || !yr.at( j ).isDouble() )
+        {
+          *this = RsCalibrationModel();
+          return false;
+        }
         xv.append( xr.at( j ).toDouble() );
         yv.append( yr.at( j ).toDouble() );
       }
