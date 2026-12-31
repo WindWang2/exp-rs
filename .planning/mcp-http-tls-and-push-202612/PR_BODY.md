@@ -10,10 +10,10 @@ MCP Streamable HTTP 传输在 #3017（多会话 + Bearer 鉴权）与 #3024（�
 
 | 工作包 | 交付 | 本地证据 |
 | --- | --- | --- |
-| A 进程内 TLS | `McpHttpTlsServer`（`src/agent/mcp_http_tls.{h,cpp}`，登记于 `src/agent/CMakeLists.txt`）：接入即升级 `QSslSocket`，握手完成才进 accept 队列——明文接入/坏握手/超时（10 s 常量）全部到不了 HTTP 解析层，逐连接 abort、监听不倒；`--mcp-http-tls-cert <pem>` / `--mcp-http-tls-key <pem>`（成对）；私钥文件与令牌同一 owner-only 契约（`McpHttpAuth::checkSecretFile` 复用）；过期证书、密钥不匹配、`QSslSocket::supportsSsl()` 为假 → 类型化拒绝启动；`--mcp-http-allow-plaintext`：非回环明文绑定未给即拒（点名两种解除方式）、给了放行 + 入口 stderr 一句告警 | `ctest -R test_mcp_http_tls`（8 用例）+ `test_mcp_http_entry` +6（数值见 EVIDENCE Phase 1） |
+| A 进程内 TLS | `McpHttpTlsServer`（`src/agent/mcp_http_tls.{h,cpp}`，登记于 `src/agent/CMakeLists.txt`）：接入即升级 `QSslSocket`，握手完成才进 accept 队列——明文接入/坏握手/超时（10 s 常量）全部到不了 HTTP 解析层，逐连接 abort、监听不倒；`--mcp-http-tls-cert <pem>` / `--mcp-http-tls-key <pem>`（成对）；私钥文件与令牌同一 owner-only 契约（`mcp_http_tls.cpp` 内置探针逐字镜像令牌规则——auth 核心在另一链接闭包，跨库复用会让 `libsicnu_agent.so` 符号未解析）；过期证书、`QSslSocket::supportsSsl()` 为假 → listen 类型化拒绝；密钥/证书不匹配不做 listen 期预检（Qt 无私钥→公钥比对），由后端逐握手 typed 拒绝、监听不倒；`--mcp-http-allow-plaintext`：非回环明文绑定未给即拒（点名两种解除方式）、给了放行 + 入口 stderr 一句告警 | `ctest -R test_mcp_http_tls`（8 用例）+ `test_mcp_http_entry` +6（数值见 EVIDENCE Phase 1） |
 | B 桥接侧 TLS 客户端 | 传输从全局 `fetch` 迁到 `node:http`/`node:https`（内置模块，接口形状不变；`agent: false` 每请求一连接）；`https://` 即 TLS（loopback 规则与 scheme 无关）；`EXP_RS_MCP_HTTP_CA_FILE` 构造期一次读取 + X509 校验——缺失/不可解析 → 类型化 `HTTP_CA_INVALID` 且**零请求发出**，绝不回退系统信任；主机名与链校验常开 | r49 gate-4 四用例 + r45/r47 回归 |
 | C 通知推送网络化 | 桥接侧 initialize 后为每个 HTTP 会话开一条同端点 GET SSE 流，无 id 的 JSON-RPC 帧进 `onNotificationFrame`（与 stdio 完全同路）；服务端帧加每会话单调 `id:`（1 起），`Last-Event-ID` 原样接受（**无积压、不补发**——文档写明）；断流 250 ms×2、上限 30 s 退避重连并携带 `Last-Event-ID`；DELETE/404/stop/重新握手 → 关通道且零重连 | r49 gate-5/6 用例 + `test_mcp_http_bridge` 追加事件 id 用例（ADDITION-only） |
-| D 矩阵、文档与 ADR | 验收矩阵新行 `mcp_http_tls_push`（`--row` 与 `--preflight --json` 双路径）；ADR 0225；network-boundaries 残差 R4 关闭（被 `--mcp-http-allow-plaintext` 显式残差取代）；headless/README、pi/README、mcp-resources、runbook、ledger | `python3 scripts/pi_p4_acceptance.py --preflight --json` 含新行 |
+| D 矩阵、文档与 ADR | 验收矩阵新行 `mcp_http_tls_push`（`--row` 与 `--preflight --json` 双路径）；ADR 0225；network-boundaries 残差 R4 关闭（被 `--mcp-http-allow-plaintext` 显式残差取代）；headless/README、pi/README、mcp-resources、runbook、ledger | `--row mcp_http_tls_push` **passed（1/1；行报告 node exit=0 pass=9 fail=0 skipped=0）** + `--preflight --json` 含新行（报告 `build-logs/pi-acceptance/rows/mcp_http_tls_push.json`） |
 
 ## 默认姿态不变（验证口径）
 

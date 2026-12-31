@@ -35,10 +35,16 @@ the bridge deliberately opened no SSE channel, so consumers fell back to
    minimum protocol version TLS 1.2, ALPN advertises `http/1.1` only,
    handshake ceiling 10 s (`mcp_http_limits.h`), no client certificates
    (the bearer token stays the credential). The key file rides the SAME
-   owner-only secret-file contract as a token file (shared
-   `McpHttpAuth::checkSecretFile` probe); an expired certificate, a
-   key/certificate mismatch, or a Qt runtime without SSL support
-   (`QSslSocket::supportsSsl()` false) refuse the listen typed. The
+   owner-only secret-file contract as a token file (a probe local to
+   `mcp_http_tls.cpp`, mirroring the token-file rules verbatim — the
+   auth core lives in a different link closure, so a cross-library
+   call would leave `libsicnu_agent.so` with an unresolvable symbol);
+   an expired certificate or a Qt runtime without SSL support
+   (`QSslSocket::supportsSsl()` false) refuse the listen typed. A
+   key/certificate MISMATCH is not pre-checked at listen time (Qt
+   exposes no public-key comparison for a private key); the backend
+   rejects it per handshake instead — each connection fails typed and
+   the listener stays up. The
    registration line lives in `src/agent/CMakeLists.txt`
    (`sicnu_agent_core`) so `src/app/CMakeLists.txt` stays untouched; the
    symbol reaches the executable and the tests through `sicnu_agent`.
