@@ -635,6 +635,7 @@ def probe_host(root: Path, managed_root: Path, build_dir: Path) -> dict:
         "staged_python": staged_python,
         "tools": {name: _tool(name) for name in ("cmake", "ninja", "git", "bash", "node", "python3", "pwsh")},
         "binaries": {
+            "sicnu_geo_rs": _first_executable([build_dir / "sicnu_geo_rs"]),
             "gui_delivery": _first_executable([tests_dir / "test_python_agent_gui_delivery"]),
             "visible_rows": _first_executable([tests_dir / "test_pi_p5_visible_rows"]),
             "surface_mcp_host": _first_executable(
@@ -770,6 +771,23 @@ def partial_row_check_definitions() -> dict:
              "runner": _visible_runner("process_tree"),
              "evidence_level": "本机实跑（Linux /proc process-tree oracle）",
              "negative": _negative("oracle-mutation", "inject a synthetic `--mcp` command into the recorded child list; the Python oracle must fail", "visible-process-inject-mcp")},
+        ],
+        "mcp_http_network_posture": [
+            {"id": "real-entry-posture-e2e",
+             "subitem": "真实进程网络形态端到端",
+             "title": "the real sicnu_geo_rs --mcp-http process serves scopes, no-restart rotation, "
+                      "per-client caps and the origin-flag startup refusal (r48, loopback only)",
+             "runner": _node_bridge_runner(
+                 ["pi/test/r48_http_network_posture_e2e.test.mjs"],
+                 ["real entry: scopes, rotation-without-restart and per-client caps over one server (loopback only)",
+                  "real entry: --mcp-http-max-sessions-per-client 1 caps one origin at one session",
+                  "real entry: --mcp-http-allowed-origin on the loopback posture refuses at startup"]),
+             "evidence_level": "本机实跑（真实 sicnu_geo_rs 进程 + Pi 桥 + raw fetch，loopback）",
+             "negative": _negative("embedded-hostile",
+                                   "the r48 floors are hostile by construction (wrong-token 401s, "
+                                   "out-of-surface tools/call refusals, per-origin 503s); an empty "
+                                   "evidence run must be rejected by the parser",
+                                   "r48-posture-empty-evidence")},
         ],
         "approval": [
             {"id": "approved-single-call-delivery",
@@ -2193,6 +2211,16 @@ def preflight_rows(host: dict) -> list:
             "verdict": "passed", "evidence_level": "打包测试级（prepare/verify/install 三级 hash 链）",
             "evidence_anchor": "tests/test_pi_*packaging.py 全绿记录（EVIDENCE.md Phase 1/5）",
             "missing": [] if tools["python3"] else [{"kind": "tool", "name": "python3", "remedy": "install python >= 3.12"}],
+        }
+        yield {
+            "row": "mcp_http_network_posture", "title": "MCP HTTP 网络形态", "parent": None,
+            "verdict": "passed",
+            "evidence_level": "本机实跑（真实 sicnu_geo_rs --mcp-http 进程的 r48 e2e：作用域/轮换/每客户端上限/Origin 拒绝；"
+                              "wire 级 CORS 由 test_mcp_http_network_posture 钉住）",
+            "evidence_anchor": "build-logs/pi-acceptance/rows/mcp_http_network_posture.json",
+            "missing": ([] if binaries["sicnu_geo_rs"] is not None
+                        else [{"kind": "binary", "name": "sicnu_geo_rs",
+                               "remedy": _build_remedy("sicnu_geo_rs")}]),
         }
         regression_missing = list(gui_missing)
         if not binaries["surface_mcp_host"]:

@@ -248,6 +248,56 @@ sicnu_geo_rs --mcp-http 8765 \
   <token>`; failures answer one uniform 401 (`WWW-Authenticate: Bearer`)
   before any session or endpoint routing — missing/duplicate/wrong-shape/
   wrong-token are indistinguishable, and the comparison is constant-time.
+
+Network-posture track additions (ADR 0223):
+
+```bash
+sicnu_geo_rs --mcp-http 8765 \
+  --mcp-http-host 192.168.1.10 \                 # non-loopback literal (binds only with a token source)
+  --mcp-http-token-file ~/.exp-rs/mcp.token \    # multi-line: one token per line
+  --mcp-http-token-grace 300 \                   # rotation grace seconds (default 300, 0 = none)
+  --mcp-http-max-sessions-per-client 2 \          # one origin holds at most 2 sessions
+  --mcp-http-allowed-origin http://rs-console.lan:5173 \  # repeatable; exact matches
+  --mcp-http-allowed-origin https://viewer.lan
+```
+
+- **Token file scopes**: each file line is `<token>` (full authority, the
+  #3017 single-line form) or `<token> <scope>` with scope exactly `full`
+  or `read-only` (case-sensitive). A read-only token may use `initialize`,
+  `ping`, `tools/list`, `resources/list`, `resources/templates/list`,
+  `resources/read` and — filtered per call — `tools/call` against the
+  allow-listed inspection tools (`spatial:raster_inspect`,
+  `spatial:vector_inspect`, `spatial:list_models`); anything else answers
+  a JSON-RPC error `-32001` naming the item and "read-only", and the
+  session STAYS CONNECTED. Notifications outside the surface are dropped.
+- **Rotation without restart**: the file's (mtime, size) is probed at
+  most once per second per origin; a changed file re-reads under the same
+  contract. New tokens work on the next request; tokens REMOVED from the
+  file keep authenticating for `--mcp-http-token-grace` seconds (their
+  original scope), then 401. An unreadable/invalid rewrite keeps the
+  previous token set in service (a warning names the reason, never the
+  bytes).
+- **Per-client caps**: `--mcp-http-max-sessions-per-client` bounds one
+  origin address's concurrent sessions; the pre-auth connection slots
+  (16 / 30 s) are additionally capped at 8 per origin — a single host
+  cannot squat the whole accept table, and both overflow shapes answer
+  503 with `Retry-After: 1`.
+- **Origin allow-list / CORS**: without the flag the loopback-shaped
+  origin check is unchanged (a remote origin 403s). With the flag
+  (non-loopback bind + token source only), an exactly matching Origin
+  gets `Access-Control-Allow-Origin: <that origin>` + `Vary: Origin`;
+  CORS preflight (`OPTIONS`) is answered 204 before auth. Responses never
+  carry `Access-Control-Allow-Credentials`.
+- **401 throttle**: consecutive authentication failures from one origin
+  answer with growing delays (0, 100, 200, 400, 800, 1600, 2000 ms —
+  capped at 2 s); one success resets the origin. The wait is queued, so a
+  throttled origin cannot stall other clients.
+- **Mixing scopes**: set `--mcp-http-max-sessions` to at least the number
+  of concurrent clients when mixing full and read-only tokens — the
+  default single-session posture's crash recovery (a header-less
+  initialize replaces the lone session) is scope-blind, so with
+  `maxSessions = 1` a read-only viewer could evict the operator's
+  session.
   The token file must be a regular file with owner-only permissions
   (`chmod 600`; a 0644 default-umask file is REFUSED), ≤ 4 KiB, ≥ 16
   bytes after trimming one trailing newline, visible ASCII only (both

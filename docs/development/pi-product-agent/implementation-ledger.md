@@ -358,3 +358,14 @@ Windows 一键 lane 为 `scripts/dev/run_pi_windows_acceptance.ps1`：三 stage 
 `P4 真实云端采样` 仍 `not-executed`：凭据角色在本机不存在（presence-only，不打印值），不以本地 OpenAI 兼容服务冒充真实云端。Windows offline/relocation 形态仍 `not-executed-on-this-host`。因此方案 §10 双条件仍不满足，`default-flip: not-executed`，默认后端保持 Native。
 
 边界如实记录：本 track 的提交不包含 open PR #3003 的 master-red hotfix 文件；为了在本机编译 GUI 验收二进制，hotfix 曾作为未提交的本地 overlay 应用。所有矩阵行都在该 overlay 存在时构建/执行；最终 PR diff 只含本 track 文件，#3003 合入后 overlay 变为 no-op。该限制与全部命令/退出码见 `.planning/pi-acceptance-partial-rows-202612/EVIDENCE.md`。
+
+## MCP HTTP 网络形态（`zcode/mcp-http-network-posture-202612`，2026-12-30，基于 `origin/master@08653f39d8`）
+
+ADR 0223 兑现 #3017 正文「后续项」四项，**默认姿态逐字不变**（既有 bridge/auth/sessions/entry 与 r45、r47、no_drift 零改动通过）：
+
+1. **每令牌作用域（WP A）**：令牌文件多行化（≤ 64 行；`<token>` = full / `<token> <scope>`，scope 关键字大小写敏感）；单行文件语义逐字保留（先严格解析 `<token> [full|read-only]`，失败回落整文件旧契约，拒绝措辞不变）；只读面 = 固定六方法 + `tools/call` 按 `kReadOnlyTools` 过滤（`spatial:raster_inspect` / `spatial:vector_inspect` / `spatial:list_models`，依据表在 track BASELINE §3）；越权 → JSON-RPC `-32003`（消息含条目名与 read-only；`-32001` 已被 mcp_resources 的 resource-missing 类型化错误占用——复核 #1 修正），会话保持，通知静默丢弃（`m_initialized` 由 initialize 置位，生命周期不受影响）。
+2. **不重启轮换（WP B）**：令牌文件 (mtime, size) 指纹探测（每来源 ≤ 1 次/秒，请求到达触发）；变化即全契约重读，新令牌当次请求生效；被移除令牌按原作用域保留 `--mcp-http-token-grace` 秒（默认 300，0 = 无），期满统一 401；非法重写保留旧令牌表 + 无令牌字节告警。内存来源（`SICNU_MCP_HTTP_TOKEN`）永不轮换。
+3. **每客户端上限与节流（WP C）**：`--mcp-http-max-sessions-per-client`（0 = 跟随全局，默认姿态跳过检查）；pre-auth 连接槽按来源封顶 `kMaxConnectionsPerClient = 8`（总 16），超限与总溢出一律 503 + `Retry-After: 1`；`McpHttpThrottle`（Qt-free、注入时钟）连续鉴权失败延迟 0/100/200/400/800/1600/2000 ms（单调不减、上限 2 s），成功即清零；401 经 `QTimer::singleShot` 排队应答——绝不阻塞事件循环。节流键 = socket 对端地址，不解析代理头；表界 1024 来源（先淘汰空闲 > 60 s，再清空——弱化而永不锁死）。
+4. **远程 Origin 允许清单与 CORS（WP D）**：入口仅对"非回环 host + 令牌来源"接受 `--mcp-http-allowed-origin`（回环或无令牌启动即拒）；桥内再强制清单 ⇔ 令牌；wire 上清单配置后 Origin 按 RFC 6454 序列化逐字节精确匹配（大小写敏感、尾斜杠/缺省端口/`null` 不匹配），允许者响应带 `Access-Control-Allow-Origin: <该 Origin>` + `Vary: Origin`（POST/GET-SSE/DELETE 统一），清单外维持 403 且无 ACAO；OPTIONS 预检仅清单配置时于鉴权前应答（204 + Allow-Methods/Headers/Max-Age）；**任何响应不含 `Access-Control-Allow-Credentials`**。无清单时全部路径与 ADR 0222 逐字相同。
+
+测试：`test_mcp_http_auth` 14（+5 作用域）、新 `test_mcp_http_network_posture` 11（作用域 wire、轮换+2 s 宽限、非法重写保留、假时钟节流序列+wire 时序、每客户端会话上限（127.0.0.1 vs 127.0.0.2 源绑定模拟双来源）、每来源槽 503+RA、Origin/CORS 全形状）、`test_mcp_http_entry` +4（旗标门）、r48（新，真进程 e2e）+ 验收矩阵新行 `mcp_http_network_posture`（`--row` 与 `--preflight --json` 双路径，负例 `embedded-hostile` 空证据过滤器）。进程内 47/47、r45/r47 fail 0、no_drift exit 0（详细数值与调试修复记录在 `.planning/mcp-http-network-posture-202612/EVIDENCE.md`）。范围外（OUT_OF_SCOPE 登记）：TLS 终止、OAuth/Resource Server、`resources/subscribe` 网络化推送、Pi 默认后端切换、Pi 桥客户端的 loopback 限制。

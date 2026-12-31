@@ -807,3 +807,90 @@ TEST_CASE( "program entry SICNU_MCP_HTTP_TOKEN is the second token source; two s
     requireRefusal( run, joinArgs( args ), "minimum token length" );
     REQUIRE( run.stderrText.find( "tooshort" ) == std::string::npos );
 }
+
+// --- network-posture track (GOAL 04 WP-D): --mcp-http-allowed-origin gate -
+
+TEST_CASE( "program entry --mcp-http-allowed-origin on the loopback posture refuses to start",
+           "[mcp][http][entry][origin]" )
+{
+    // Entry-level rule (DECISIONS D-2): the flag requires a NON-loopback
+    // host AND a token source. Loopback + no token is the default posture
+    // — giving an allow-list there is a startup refusal naming the rule.
+    ScratchDir scratch( "mcp-http-entry-origin-loopback" );
+    const std::vector<std::string> args = { "--mcp-http", "0",
+                                            "--mcp-http-allowed-origin",
+                                            "http://192.0.2.77:8080" };
+    const RefusalRun run = runEntry( scratch, args, std::chrono::seconds( 120 ) );
+    requireRefusal( run, joinArgs( args ), "non-loopback" );
+}
+
+TEST_CASE( "program entry --mcp-http-allowed-origin on loopback with a token source "
+           "still refuses (the flag is for remote clients)",
+           "[mcp][http][entry][origin]" )
+{
+    ScratchDir scratch( "mcp-http-entry-origin-loopback-token" );
+    const std::filesystem::path tokenPath = scratch.path() / "token.hex";
+    writeFileMode( tokenPath, std::string( kEntryToken ) + "\n", 0600 );
+    const std::vector<std::string> args = { "--mcp-http", "0",
+                                            "--mcp-http-token-file", tokenPath.string(),
+                                            "--mcp-http-allowed-origin",
+                                            "http://192.0.2.77:8080" };
+    const RefusalRun run = runEntry( scratch, args, std::chrono::seconds( 120 ) );
+    requireRefusal( run, joinArgs( args ), "non-loopback" );
+}
+
+TEST_CASE( "program entry --mcp-http-allowed-origin with a non-loopback host and a token "
+           "source passes the origin gate and fails at the kernel bind (documentation address)",
+           "[mcp][http][entry][origin]" )
+{
+    // RFC 5737 documentation address: the origin gate ACCEPTS this
+    // configuration (that is the point of the case — the refusal below is
+    // the LISTEN failure, not the origin rule), and the bind then fails
+    // because the address is not local. No reachable address is ever
+    // bound (the #3017 D-16 discipline).
+    ScratchDir scratch( "mcp-http-entry-origin-remote" );
+    const std::filesystem::path tokenPath = scratch.path() / "token.hex";
+    writeFileMode( tokenPath, std::string( kEntryToken ) + "\n", 0600 );
+    const std::vector<std::string> args = { "--mcp-http", "0",
+                                            "--mcp-http-host", "192.0.2.77",
+                                            "--mcp-http-token-file", tokenPath.string(),
+                                            "--mcp-http-allowed-origin",
+                                            "http://192.0.2.77:8080" };
+    const RefusalRun run = runEntry( scratch, args, std::chrono::seconds( 120 ) );
+    REQUIRE( run.status != 0 );
+    REQUIRE( run.stderrText.find( "could not start" ) != std::string::npos );
+    // the ORIGIN gate did not fire — the failure is the bind
+    REQUIRE( run.stderrText.find( "requires a non-loopback" ) == std::string::npos );
+    REQUIRE( run.stderrText.find( kEntryToken ) == std::string::npos );
+}
+
+TEST_CASE( "program entry --mcp-http-allowed-origin refuses malformed origins",
+           "[mcp][http][entry][origin]" )
+{
+    struct BadOrigin
+    {
+        const char *value;
+        const char *reason;
+    };
+    const BadOrigin cases[] = {
+        { "ftp://192.0.2.77", "http/https schemes only" },
+        { "192.0.2.77:8080", "no scheme separator" },
+        { "http://", "non-empty host" },
+        { "http://192.0.2.77:8080/x", "path" },
+        { "http://user@192.0.2.77:8080", "userinfo" },
+        { "http://*.example.com", "wildcard" },
+        { "http://192.0.2.77:notaport", "port must be 1..65535" },
+        { "", "non-empty origin" },
+    };
+    for ( const BadOrigin &bad : cases )
+    {
+        ScratchDir scratch( "mcp-http-entry-origin-bad" );
+        const std::vector<std::string> args = { "--mcp-http", "0",
+                                                "--mcp-http-host", "192.0.2.77",
+                                                "--mcp-http-token-file", "/unused",
+                                                "--mcp-http-allowed-origin", bad.value };
+        const RefusalRun run = runEntry( scratch, args, std::chrono::seconds( 120 ) );
+        INFO( "origin: " << bad.value );
+        requireRefusal( run, joinArgs( args ), bad.reason );
+    }
+}

@@ -370,3 +370,197 @@ TEST_CASE( "refusal errors never echo token bytes", "[mcp_http_auth]" )
         REQUIRE( !auth.enabled() );
     }
 }
+
+// --- network-posture track (GOAL 04 WP-A): per-token scopes -------------
+
+TEST_CASE( "single-line token files keep the #3017 semantics and the Full scope",
+           "[mcp_http_auth][scopes]" )
+{
+    ScratchDir scratch;
+    mcphttp::McpHttpAuth auth;
+    writeFile( scratch.file( "token.hex" ), std::string( kCanaryToken ) + "\n", 0600 );
+    REQUIRE( loadExpect( scratch.file( "token.hex" ), true, auth ).empty() );
+    const mcphttp::McpHttpAuth::AuthResult result = auth.authenticate( kCanaryToken );
+    REQUIRE( result.ok );
+    REQUIRE( result.scope == mcphttp::Scope::Full );
+    REQUIRE( !auth.authenticate( kOtherToken ).ok );
+
+    // in-memory source: same Full semantics
+    mcphttp::McpHttpAuth memory;
+    REQUIRE( memory.installToken( kCanaryToken, "SICNU_MCP_HTTP_TOKEN" ).ok );
+    REQUIRE( memory.authenticate( kCanaryToken ).scope == mcphttp::Scope::Full );
+}
+
+TEST_CASE( "multi-line token files carry one scope per line", "[mcp_http_auth][scopes]" )
+{
+    ScratchDir scratch;
+    const char *kFullToken = "5f3c9a17b2e84d60af15c8b39e72d4061a9c5e83f702b4d61893ac5f0e72b4d1";
+    const char *kRoToken = "77b2e84d60af15c8b39e72d4061a9c5e83f702b4d61893ac5f0e72b4d15f3c9a";
+    REQUIRE( std::string( kFullToken ) != std::string( kRoToken ) );
+
+    // bare line = full; "read-only" keyword = read-only; "full" spelled out = full
+    {
+        mcphttp::McpHttpAuth auth;
+        writeFile( scratch.file( "tokens.hex" ),
+                   std::string( kFullToken ) + "\n" + kRoToken + " read-only\n", 0600 );
+        REQUIRE( loadExpect( scratch.file( "tokens.hex" ), true, auth ).empty() );
+        REQUIRE( auth.enabled() );
+        const auto full = auth.authenticate( kFullToken );
+        REQUIRE( full.ok );
+        REQUIRE( full.scope == mcphttp::Scope::Full );
+        const auto ro = auth.authenticate( kRoToken );
+        REQUIRE( ro.ok );
+        REQUIRE( ro.scope == mcphttp::Scope::ReadOnly );
+        REQUIRE( !auth.authenticate( kCanaryToken ).ok );
+        REQUIRE( !auth.authenticate( "" ).ok );
+    }
+    // explicit "full" keyword is legal and CRLF files parse per line
+    {
+        mcphttp::McpHttpAuth auth;
+        writeFile( scratch.file( "tokens.crlf" ),
+                   std::string( kFullToken ) + " full\r\n" + kRoToken + " read-only\r\n", 0600 );
+        REQUIRE( loadExpect( scratch.file( "tokens.crlf" ), true, auth ).empty() );
+        REQUIRE( auth.authenticate( kFullToken ).scope == mcphttp::Scope::Full );
+        REQUIRE( auth.authenticate( kRoToken ).scope == mcphttp::Scope::ReadOnly );
+    }
+    // a read-only entry never matches as full: the scope rides the ENTRY
+    {
+        mcphttp::McpHttpAuth auth;
+        writeFile( scratch.file( "tokens.ro" ), std::string( kRoToken ) + " read-only\n", 0600 );
+        REQUIRE( loadExpect( scratch.file( "tokens.ro" ), true, auth ).empty() );
+        REQUIRE( auth.authenticate( kRoToken ).scope == mcphttp::Scope::ReadOnly );
+        REQUIRE( auth.tokenMatches( kRoToken ) );
+    }
+}
+
+TEST_CASE( "scope keywords are case-sensitive; malformed lines refuse the whole file",
+           "[mcp_http_auth][scopes]" )
+{
+    ScratchDir scratch;
+    const std::string token = kCanaryToken;
+    const std::string other = kOtherToken;
+    struct BadCase
+    {
+        const char *name;
+        std::string content;
+        const char *expectedSubstring;
+    };
+    const BadCase cases[] = {
+        // two-line files: the bad line goes through the per-line parser
+        { "upper-full", token + " FULL\n" + other + "\n", "unknown scope keyword" },
+        { "mixed-ro", token + " Read-Only\n" + other + "\n", "unknown scope keyword" },
+        { "nospace-ro", token + " readonly\n" + other + "\n", "unknown scope keyword" },
+        { "trailing-space-scope", token + " read-only \n" + other + "\n", "unknown scope keyword" },
+        { "double-space", token + "  read-only\n" + other + "\n", "unknown scope keyword" },
+        { "empty-line", token + "\n\n" + other + "\n", "whitespace" },
+        { "duplicate", token + "\n" + token + " read-only\n", "duplicate token line" },
+        { "short-second-line", token + "\nshort-but-fine\n", "minimum token length" },
+        { "space-in-second-token", token + "\nabc def ghijkl mn\n", "minimum token length" },
+    };
+    for ( const BadCase &bad : cases )
+    {
+        INFO( "case: " << bad.name );
+        mcphttp::McpHttpAuth auth;
+        const std::string path = scratch.file( bad.name );
+        writeFile( path, bad.content, 0600 );
+        const std::string error = loadExpect( path, false, auth );
+        REQUIRE_THAT( error, ContainsSubstring( bad.expectedSubstring ) );
+        REQUIRE( !auth.enabled() );
+        // refused bytes never ride the error message
+        REQUIRE( error.find( token ) == std::string::npos );
+        REQUIRE( error.find( other ) == std::string::npos );
+    }
+    // 65 lines (one past kMaxTokenFileLines) refuse on the line ceiling;
+    // 16-byte minimum tokens keep the file inside the 4 KiB byte ceiling
+    // so the LINE ceiling is what fires
+    {
+        mcphttp::McpHttpAuth auth;
+        const std::string base( 16, 'x' );
+        std::string content;
+        for ( int i = 0; i < 65; ++i )
+        {
+            std::string line = base;
+            line[0] = static_cast<char>( 'a' + ( i % 26 ) );
+            line[2] = static_cast<char>( '0' + ( i % 10 ) );
+            line[3] = static_cast<char>( '0' + ( i / 10 ) );
+            content += line + "\n";
+        }
+        const std::string path = scratch.file( "lines" );
+        writeFile( path, content, 0600 );
+        const std::string error = loadExpect( path, false, auth );
+        REQUIRE_THAT( error, ContainsSubstring( "token-line ceiling" ) );
+        REQUIRE( !auth.enabled() );
+    }
+    // exactly 64 lines load fine (still under the byte ceiling)
+    {
+        mcphttp::McpHttpAuth auth;
+        const std::string base( 16, 'x' );
+        std::string content;
+        for ( int i = 0; i < 64; ++i )
+        {
+            std::string line = base;
+            line[0] = static_cast<char>( 'a' + ( i % 26 ) );
+            line[2] = static_cast<char>( '0' + ( i % 10 ) );
+            line[3] = static_cast<char>( '0' + ( i / 10 ) );
+            content += line + ( i % 2 == 1 ? " read-only\n" : "\n" );
+        }
+        const std::string path = scratch.file( "lines64" );
+        writeFile( path, content, 0600 );
+        REQUIRE( loadExpect( path, true, auth ).empty() );
+        REQUIRE( auth.enabled() );
+    }
+}
+
+TEST_CASE( "a failed multi-line load leaves the previously loaded table untouched",
+           "[mcp_http_auth][scopes]" )
+{
+    ScratchDir scratch;
+    const char *kFullToken = "5f3c9a17b2e84d60af15c8b39e72d4061a9c5e83f702b4d61893ac5f0e72b4d1";
+    const char *kRoToken = "77b2e84d60af15c8b39e72d4061a9c5e83f702b4d61893ac5f0e72b4d15f3c9a";
+    mcphttp::McpHttpAuth auth;
+    writeFile( scratch.file( "good.hex" ),
+               std::string( kFullToken ) + "\n" + kRoToken + " read-only\n", 0600 );
+    REQUIRE( loadExpect( scratch.file( "good.hex" ), true, auth ).empty() );
+
+    // a later bad load must not clobber the working table
+    writeFile( scratch.file( "bad.hex" ), std::string( kFullToken ) + "\nBROKEN scope\n", 0600 );
+    REQUIRE( !loadExpect( scratch.file( "bad.hex" ), false, auth ).empty() );
+    REQUIRE( auth.enabled() );
+    REQUIRE( auth.authenticate( kFullToken ).scope == mcphttp::Scope::Full );
+    REQUIRE( auth.authenticate( kRoToken ).scope == mcphttp::Scope::ReadOnly );
+    // a successful re-load REPLACES the whole table (no accumulation)
+    writeFile( scratch.file( "swap.hex" ), std::string( kCanaryToken ) + "\n", 0600 );
+    REQUIRE( loadExpect( scratch.file( "swap.hex" ), true, auth ).empty() );
+    REQUIRE( !auth.authenticate( kFullToken ).ok );
+    REQUIRE( !auth.authenticate( kRoToken ).ok );
+    REQUIRE( auth.authenticate( kCanaryToken ).scope == mcphttp::Scope::Full );
+}
+
+TEST_CASE( "single-line fallback: a one-line file that is not a clean token line "
+           "keeps the legacy refusal wording", "[mcp_http_auth][scopes]" )
+{
+    ScratchDir scratch;
+    // a single-line "token Read-Only" is NOT a clean line (bad keyword) —
+    // the legacy whole-content contract refuses it as whitespace
+    mcphttp::McpHttpAuth auth;
+    writeFile( scratch.file( "legacy-mixed" ),
+               std::string( kCanaryToken ) + " Read-Only\n", 0600 );
+    const std::string error = loadExpect( scratch.file( "legacy-mixed" ), false, auth );
+    REQUIRE_THAT( error, ContainsSubstring( "whitespace" ) );
+    REQUIRE( !auth.enabled() );
+
+    // legacy interior-space token still refuses verbatim on one line
+    writeFile( scratch.file( "legacy-space" ),
+               std::string( kCanaryToken ).substr( 0, 32 ) + " "
+                   + std::string( kCanaryToken ).substr( 32 ) + "\n",
+               0600 );
+    REQUIRE_THAT( loadExpect( scratch.file( "legacy-space" ), false, auth ),
+                  ContainsSubstring( "whitespace" ) );
+
+    // a clean single-line scope declaration is accepted with its scope
+    mcphttp::McpHttpAuth scoped;
+    writeFile( scratch.file( "scoped-one" ), std::string( kCanaryToken ) + " read-only\n", 0600 );
+    REQUIRE( loadExpect( scratch.file( "scoped-one" ), true, scoped ).empty() );
+    REQUIRE( scoped.authenticate( kCanaryToken ).scope == mcphttp::Scope::ReadOnly );
+    REQUIRE( !scoped.authenticate( kOtherToken ).ok );
+}

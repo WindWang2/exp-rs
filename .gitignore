@@ -1124,3 +1124,8 @@ r6_dev.cmd
 !.planning/fast-suite-last-nine-202612/
 .planning/fast-suite-last-nine-202612/*
 !.planning/fast-suite-last-nine-202612/*.md
+
+# MCP HTTP network-posture track (GOAL 04: scopes / rotation / per-client caps / origins) planning notes (markdown only).
+!.planning/mcp-http-network-posture-202612/
+.planning/mcp-http-network-posture-202612/*
+!.planning/mcp-http-network-posture-202612/*.md
