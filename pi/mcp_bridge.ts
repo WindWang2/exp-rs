@@ -8,6 +8,16 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
+// tls-and-push WP-B (D-6): the transport lives on the built-in modules, not
+// global fetch — only node:https can take a pinned CA at runtime without a
+// third-party dependency.
+import {
+  request as nodeHttpRequest,
+  type ClientRequest,
+  type RequestOptions,
+} from "node:http";
+import { request as nodeHttpsRequest } from "node:https";
+import { X509Certificate } from "node:crypto";
 
 /** Max characters of a tool result kept (tail preserved). */
 export const MAX_RESULT_CHARS = 50_000;
@@ -78,6 +88,11 @@ export const BRIDGE_ERRORS = {
    * http URL. NOT retryable — the configuration itself is wrong, and the
    * bridge deliberately does NOT fall back to spawning a child. */
   HTTP_ENDPOINT_INVALID: "HTTP_ENDPOINT_INVALID",
+  /** tls-and-push WP-B: EXP_RS_MCP_HTTP_CA_FILE is set but the file is
+   * missing or holds no parseable PEM certificate. NOT retryable — a
+   * configuration error; the bridge deliberately does NOT fall back to the
+   * system trust store for an https endpoint. */
+  HTTP_CA_INVALID: "HTTP_CA_INVALID",
 } as const;
 export type BridgeErrorCode = (typeof BRIDGE_ERRORS)[keyof typeof BRIDGE_ERRORS];
 
@@ -94,8 +109,9 @@ export function bridgeFailure(
 }
 
 /** GOAL 01 WP D (wiring follow-up): when this env var names a loopback
- * Streamable HTTP endpoint (`http://127.0.0.1:<port>`, `http://localhost:<port>`
- * or `http://[::1]:<port>`), the bridge drives that endpoint instead of
+ * Streamable HTTP endpoint (`http://127.0.0.1:<port>`, `http://localhost:<port>`,
+ * `http://[::1]:<port>` — or the same hosts over `https://`, tls-and-push
+ * WP-B), the bridge drives that endpoint instead of
  * spawning `--mcp` child processes. Unset/empty → stdio, byte-for-byte
  * unchanged. Anything else → a typed configuration error (never a silent
  * fallback to spawning). */
@@ -110,6 +126,21 @@ export const HTTP_TRANSPORT_ENV = "EXP_RS_MCP_HTTP";
  * unset) the variable is ignored entirely — the default path stays
  * byte-for-byte unchanged. */
 export const HTTP_TOKEN_FILE_ENV = "EXP_RS_MCP_HTTP_TOKEN_FILE";
+
+/** tls-and-push WP-B (ADR 0225): when set together with EXP_RS_MCP_HTTP
+ * naming an `https://` endpoint, the file supplies the ONLY trust anchor
+ * (a PEM certificate or bundle) — the system store is never consulted for
+ * that endpoint. Missing/unparseable is a typed constructor error (every
+ * request fails before leaving the process), never a silent fallback. The
+ * variable is ignored for http:// endpoints and with stdio. The bytes are
+ * validated, never logged. */
+export const HTTP_CA_FILE_ENV = "EXP_RS_MCP_HTTP_CA_FILE";
+
+/** tls-and-push WP-C (Autonomy default #1): the SSE channel's reconnect
+ * backoff ladder — start at 250 ms, double per consecutive failure, cap at
+ * 30 s. A successful (200) (re)connection resets the ladder. */
+export const HTTP_SSE_BACKOFF_START_MS = 250;
+export const HTTP_SSE_BACKOFF_MAX_MS = 30_000;
 
 /** Minimum token length and the byte contract check shared with the
  * server's McpHttpAuth (ADR 0222 §4): every byte visible ASCII. Returns the
@@ -126,6 +157,31 @@ export function tokenContractViolation(token: string): string | null {
 }
 
 const HTTP_LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+/** tls-and-push WP-B: reads and validates a PEM CA file (the ONLY trust
+ * anchor for an https endpoint). Every PEM CERTIFICATE block must parse
+ * (node's X509Certificate throws on garbage — the typed refusal the GOAL
+ * demands instead of a silent system-trust fallback). Returns the raw PEM
+ * buffer on success (node:https takes it verbatim as `ca`). */
+function loadCaFile(path: string): { ca: Buffer; error: null } | { ca: null; error: string } {
+  let content: Buffer;
+  try {
+    content = readFileSync(path);
+  } catch (err) {
+    return { ca: null, error: err instanceof Error ? err.message : String(err) };
+  }
+  const text = content.toString("utf8");
+  const blocks = text.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? [];
+  if (blocks.length === 0) return { ca: null, error: "no PEM CERTIFICATE block found" };
+  for (const block of blocks) {
+    try {
+      new X509Certificate(Buffer.from(block));
+    } catch {
+      return { ca: null, error: "contains an unparseable PEM certificate" };
+    }
+  }
+  return { ca: content, error: null };
+}
 
 /** WHATWG URL normalization drops a default port (`:80` for http), so the
  * normalized `url.port` cannot tell whether the user wrote one. Inspect the
@@ -147,7 +203,9 @@ function rawAuthorityHasExplicitPort(raw: string): boolean {
 
 /** Invariant: a valid loopback URL → {endpoint, error: null}; unset/empty →
  * {endpoint: null, error: null} (stdio stays); anything else →
- * {endpoint: null, error: <typed reason>}. */
+ * {endpoint: null, error: <typed reason>}. tls-and-push WP-B: `https://`
+ * selects TLS (the loopback host/port/path rules are scheme-independent —
+ * DECISIONS D-8 keeps the client loopback-only for both schemes). */
 export function parseHttpEndpoint(
   raw: string | undefined,
 ): { endpoint: URL | null; error: string | null } {
@@ -158,10 +216,10 @@ export function parseHttpEndpoint(
   } catch {
     return { endpoint: null, error: `${HTTP_TRANSPORT_ENV} is not a valid URL: ${raw}` };
   }
-  if (url.protocol !== "http:") {
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
     return {
       endpoint: null,
-      error: `${HTTP_TRANSPORT_ENV} must be an http:// loopback URL (got ${url.protocol})`,
+      error: `${HTTP_TRANSPORT_ENV} must be an http:// or https:// loopback URL (got ${url.protocol})`,
     };
   }
   if (!HTTP_LOOPBACK_HOSTS.has(url.hostname.toLowerCase())) {
@@ -203,15 +261,14 @@ export type Pending = {
   timer: NodeJS.Timeout;
 };
 
-/** fetch options of one HTTP transport call. `redirect: "error"` is part of
- * the type: every call goes through McpBridge.httpFetchInit, so no call site
- * can opt into following a redirect off the loopback endpoint. */
-type HttpFetchInit = {
-  method: "POST" | "DELETE";
-  redirect: "error";
+/** node:http(s) request options of one HTTP transport call (tls-and-push
+ * WP-B: the transport moved off global fetch — only node:https takes a
+ * pinned CA at runtime without a third-party dependency). Built by
+ * McpBridge.httpRequestOptions, the single place the endpoint, scheme and
+ * CA pinning are enforced; no call site builds its own options. */
+type HttpEndpointOptions = {
+  method: "POST" | "DELETE" | "GET";
   headers: Record<string, string>;
-  body?: string;
-  signal?: AbortSignal;
 };
 
 /** MCP ids contain ":" which some providers reject; sanitize for Pi/OpenAI.
@@ -405,6 +462,10 @@ export class McpBridge {
    * httpConfigError — requests fail typed instead of falling back. */
   private httpEndpoint: URL | null = null;
   private httpConfigError: string | null = null;
+  /** The typed code httpStart answers with when httpConfigError is set
+   * (HTTP_ENDPOINT_INVALID by default; HTTP_CA_INVALID for a broken CA
+   * file — tls-and-push WP-B). */
+  private httpConfigErrorCode: BridgeErrorCode = "HTTP_ENDPOINT_INVALID";
   private httpSessionId: string | null = null;
   private httpInitialized = false;
   /** GOAL 04 WP-D: bearer token from HTTP_TOKEN_FILE_ENV (read once at
@@ -412,6 +473,23 @@ export class McpBridge {
    * Bearer <token>` on every HTTP call; null when no token source is
    * configured. Never logged — errors name the file path, not the bytes. */
   private httpToken: string | null = null;
+  /** tls-and-push WP-B: the PEM bytes of HTTP_CA_FILE_ENV — the ONLY trust
+   * anchor for an https endpoint (never the system store). Null = system
+   * trust (no CA file given). Read and validated once at construction;
+   * the bytes are never logged. */
+  private httpCaCertificates: Buffer | null = null;
+  /** tls-and-push WP-C: this session's SSE channel state. The channel
+   * opens right after the initialize handshake mints a session, feeds
+   * every notifications/* frame into the SAME dispatch path the stdio
+   * transport uses (onNotificationFrame), reconnects with an exponential
+   * backoff carrying Last-Event-ID, and closes — without a reconnect —
+   * when the session ends (DELETE / 404 / stop). */
+  private httpSseRequest: ClientRequest | null = null;
+  private httpSseLastEventId: string | null = null;
+  private httpSseReconnectTimer: NodeJS.Timeout | null = null;
+  private httpSseBackoffMs = HTTP_SSE_BACKOFF_START_MS;
+  /** True from httpCloseSseChannel on: the session is over, no reconnect. */
+  private httpSseClosed = true;
 
   readonly bin: string;
   readonly extraArgs: string[];
@@ -470,6 +548,25 @@ export class McpBridge {
             `${HTTP_TOKEN_FILE_ENV} must name a token file meeting the byte contract ` +
             `(got ${tokenPath}): ${reason}`;
           this.startError = this.httpConfigError;
+        }
+      }
+      // tls-and-push WP-B: the CA file is read and validated ONCE here.
+      // A missing or unparseable file is a typed constructor error on the
+      // same channel as a bad endpoint — every request fails before
+      // leaving the process, and an https endpoint NEVER falls back to
+      // the system trust store (Autonomy default #2). Only meaningful for
+      // https endpoints; ignored for http and stdio.
+      const caPath = process.env[HTTP_CA_FILE_ENV];
+      if (caPath !== undefined && caPath !== "" && this.httpEndpoint.protocol === "https:") {
+        const loaded = loadCaFile(caPath);
+        if (loaded.error !== null) {
+          this.httpConfigError =
+            `${HTTP_CA_FILE_ENV} must name a file of parseable PEM certificates ` +
+            `(got ${caPath}): ${loaded.error}`;
+          this.httpConfigErrorCode = BRIDGE_ERRORS.HTTP_CA_INVALID;
+          this.startError = this.httpConfigError;
+        } else {
+          this.httpCaCertificates = loaded.ca;
         }
       }
     }
@@ -1246,32 +1343,107 @@ export class McpBridge {
     };
   }
 
-  /** fetch options for every HTTP transport call — the single place the
-   * loopback invariant is enforced on the wire: fetch follows redirects by
-   * default, so a 307/308 answered by whatever listens on the loopback port
-   * would re-send this request's body to a non-loopback location. A redirect
-   * is a transport error instead. */
-  private httpFetchInit(
-    method: HttpFetchInit["method"],
-    headers: Record<string, string>,
-    body?: string,
-    signal?: AbortSignal,
-  ): HttpFetchInit {
-    const init: HttpFetchInit = { method, redirect: "error", headers };
-    if (body !== undefined) init.body = body;
-    if (signal) init.signal = signal;
-    return init;
+  /** node:http(s) request options for every HTTP transport call (tls-and-push
+   * WP-B, DECISIONS D-6) — the single place the endpoint, scheme and CA
+   * pinning are enforced. Over https the ONLY trust anchor is
+   * EXP_RS_MCP_HTTP_CA_FILE when set (rejectUnauthorized stays true — a
+   * pinned CA that does not sign the server's certificate is a typed
+   * failure, never a system-store fallback); over http the options are the
+   * plain node ones. node never follows redirects, which preserves the old
+   * `redirect: "error"` invariant (a 3xx comes back as a status for the
+   * caller to judge, the body is never re-sent anywhere). */
+  private httpRequestOptions(method: HttpEndpointOptions["method"], headers: Record<string, string>): RequestOptions & { method: string } {
+    const endpoint = this.httpEndpoint!;
+    const isTls = endpoint.protocol === "https:";
+    const options: RequestOptions & { method: string } = {
+      method,
+      host: endpoint.hostname,
+      port: endpoint.port ? Number(endpoint.port) : isTls ? 443 : 80,
+      path: `${endpoint.pathname}${endpoint.search}`,
+      headers,
+      // One connection per request (no keep-alive pool): node's default
+      // agent reuses pooled sockets, and a request issued against a socket
+      // the server just closed surfaces as a spurious "socket hang up" —
+      // the stale-keep-alive race the fetch transport hid. The loopback
+      // per-request connect cost is negligible and the C++ bridge handles
+      // each connection independently anyway.
+      agent: false,
+    };
+    if (isTls) {
+      options.rejectUnauthorized = true;
+      if (this.httpCaCertificates !== null) options.ca = this.httpCaCertificates;
+    }
+    return options;
   }
 
-  /** One HTTP POST carrying one JSON-RPC message. Enforces the same
-   * outbound byte cap as stdio. The per-request deadline (@p timeoutMs) and
-   * an external @p signal both abort the fetch; which one fired is reported
-   * through @p outcome.timedOut so callers classify without sniffing error
-   * names. Only transport-level failures reject this promise (connection
-   * refused, redirect, dropped connection, deadline, abort) — HTTP statuses
-   * and bodies are returned for the caller to judge. The deadline timer and
-   * the abort listener are always released, so a settled request never pins
-   * the event loop. */
+  /** One buffered HTTP(S) request over node:http / node:https. The
+   * per-request deadline (@p timeoutMs) and an external @p signal both
+   * abort the request; which one fired is reported through
+   * @p outcome.timedOut so callers classify without sniffing error names.
+   * Only transport-level failures reject this promise (connection refused,
+   * TLS alert, dropped connection, deadline, abort) — HTTP statuses and
+   * bodies are returned for the caller to judge. The deadline timer and
+   * the abort listener are always released, so a settled request never
+   * pins the event loop. */
+  private async httpRawRequest(
+    method: HttpEndpointOptions["method"],
+    headers: Record<string, string>,
+    body: string | undefined,
+    timeoutMs: number,
+    signal?: AbortSignal,
+    outcome?: { timedOut: boolean },
+  ): Promise<{ status: number; sessionId: string | null; text: string }> {
+    const endpoint = this.httpEndpoint!;
+    const isTls = endpoint.protocol === "https:";
+    const requestFactory = isTls ? nodeHttpsRequest : nodeHttpRequest;
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    }
+    const timer = setTimeout(() => {
+      if (outcome) outcome.timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+    try {
+      return await new Promise((resolve, reject) => {
+        const options = this.httpRequestOptions(method, headers);
+        if (controller.signal.aborted) {
+          reject(controller.signal.reason ?? new Error("aborted"));
+          return;
+        }
+        const request = requestFactory(options, (response) => {
+          const chunks: Buffer[] = [];
+          response.on("data", (chunk: Buffer) => chunks.push(chunk));
+          response.on("end", () => {
+            const headerSession = response.headers["mcp-session-id"];
+            const sessionId = Array.isArray(headerSession) ? headerSession[0] : headerSession;
+            resolve({
+              status: response.statusCode ?? 0,
+              sessionId: sessionId ?? null,
+              text: Buffer.concat(chunks).toString("utf8"),
+            });
+          });
+          response.on("error", reject);
+        });
+        request.on("error", reject);
+        controller.signal.addEventListener(
+          "abort",
+          () => request.destroy(controller.signal.reason ?? new Error("aborted")),
+          { once: true },
+        );
+        if (body !== undefined) request.write(body);
+        request.end();
+      });
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    }
+  }
+
+  /** One HTTP POST carrying one JSON-RPC message (over httpRawRequest,
+   * tls-and-push WP-B). Enforces the same outbound byte cap as stdio. */
   private async httpPostMessage(
     message: any,
     timeoutMs: number,
@@ -1287,36 +1459,23 @@ export class McpBridge {
         false,
       );
     }
-    const controller = new AbortController();
-    const onAbort = () => controller.abort();
-    if (signal) {
-      if (signal.aborted) onAbort();
-      else signal.addEventListener("abort", onAbort, { once: true });
-    }
-    const timer = setTimeout(() => {
-      outcome.timedOut = true;
-      controller.abort();
-    }, timeoutMs);
-    try {
-      const response = await fetch(
-        this.httpEndpoint!,
-        this.httpFetchInit("POST", this.httpJsonHeaders(), payload, controller.signal),
-      );
-      const sessionId = response.headers.get("mcp-session-id");
-      const text = await response.text();
-      let body: any = null;
-      if (text) {
-        try {
-          body = JSON.parse(text);
-        } catch {
-          body = null;
-        }
+    const { status, sessionId, text } = await this.httpRawRequest(
+      "POST",
+      this.httpJsonHeaders(),
+      payload,
+      timeoutMs,
+      signal,
+      outcome,
+    );
+    let body: any = null;
+    if (text) {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = null;
       }
-      return { status: response.status, sessionId, body, text };
-    } finally {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
     }
+    return { status, sessionId, body, text };
   }
 
   /** The HTTP initialize handshake: POST initialize (no session header —
@@ -1324,8 +1483,16 @@ export class McpBridge {
    * spawnAndInitialize, then POST notifications/initialized (202). */
   private async httpStart(): Promise<void> {
     if (this.httpConfigError) {
-      throw bridgeFailure(this.httpConfigError, BRIDGE_ERRORS.HTTP_ENDPOINT_INVALID, false);
+      throw bridgeFailure(
+        this.httpConfigError,
+        this.httpConfigErrorCode,
+        false,
+      );
     }
+    // A re-handshake is a NEW session: the previous generation's channel
+    // must not survive it (same replay reason as the stdio notification
+    // queue reset).
+    this.httpCloseSseChannel();
     this.httpSessionId = null;
     this.httpInitialized = false;
     this.startError = null;
@@ -1418,6 +1585,11 @@ export class McpBridge {
       );
     }
     this.notify("notifications/initialized", {});
+    // tls-and-push WP-C: the session exists — open its SSE channel so
+    // notifications/* reach Pi on the same dispatch path as stdio. A
+    // server-side notification emitted before this line is not replayed
+    // (the server keeps no backlog; documented in ADR 0225).
+    this.httpOpenSseChannel();
   }
 
   /** One correlated JSON-RPC request over POST. Mirrors sendRequest's
@@ -1461,6 +1633,7 @@ export class McpBridge {
       // so the next request re-initializes, and answer typed + retryable.
       this.httpSessionId = null;
       this.httpInitialized = false;
+      this.httpCloseSseChannel();
       throw bridgeFailure(
         `exp-rs MCP HTTP request failed: ${err instanceof Error ? err.message : String(err)}`,
         BRIDGE_ERRORS.CHILD_EXITED,
@@ -1473,6 +1646,7 @@ export class McpBridge {
       // so the next request re-initializes onto the new session.
       this.httpSessionId = null;
       this.httpInitialized = false;
+      this.httpCloseSseChannel();
       throw bridgeFailure(
         "exp-rs MCP HTTP session ended server-side (404); re-initializing on next use",
         BRIDGE_ERRORS.CHILD_EXITED,
@@ -1518,23 +1692,176 @@ export class McpBridge {
       );
       return;
     }
-    fetch(this.httpEndpoint!, this.httpFetchInit("POST", this.httpJsonHeaders(), payload)).catch(
+    this.httpRawRequest("POST", this.httpJsonHeaders(), payload, REQUEST_TIMEOUT_MS).catch(
       (err) => {
         console.error(`exp-rs bridge: notification ${method} failed: ${err?.message ?? err}`);
       },
     );
   }
 
+  // ── tls-and-push WP-C: the per-session SSE channel ──────────────────────
+  // One GET stream per HTTP session on the same /mcp endpoint; frames are
+  // parsed per the SSE grammar (event:/id:/data:) and every id-less JSON-RPC
+  // frame — a notification — is fed into onNotificationFrame, the SAME
+  // dispatch path the stdio transport uses. The server may close the stream
+  // at any time (its idle ceiling, backpressure): the client reconnects with
+  // an exponential backoff (Autonomy default #1: 250 ms ×2, 30 s cap) and
+  // carries Last-Event-ID from the last seen id. The server does NOT
+  // backfill events (ADR 0225) — the header is resumability bookkeeping,
+  // not a redelivery guarantee. Session teardown (DELETE / 404 / stop)
+  // closes the channel without a reconnect.
+
+  /** Opens the channel for the live session (no-op when there is none). */
+  private httpOpenSseChannel(): void {
+    if (this.stopped || !this.httpEndpoint || !this.httpSessionId) return;
+    this.httpSseClosed = false;
+    this.httpSseBackoffMs = HTTP_SSE_BACKOFF_START_MS;
+    this.httpOpenSseSocket();
+  }
+
+  /** One GET request for the stream. Non-200 answers and transport errors
+   * schedule a reconnect (unless the session is over); a 200 response is
+   * parsed frame by frame until it ends. */
+  private httpOpenSseSocket(): void {
+    const endpoint = this.httpEndpoint;
+    const session = this.httpSessionId;
+    if (!endpoint || !session || this.httpSseClosed || this.stopped) return;
+    const isTls = endpoint.protocol === "https:";
+    const requestFactory = isTls ? nodeHttpsRequest : nodeHttpRequest;
+    const headers: Record<string, string> = {
+      Accept: "text/event-stream",
+      "Cache-Control": "no-store",
+      "Mcp-Session-Id": session,
+      ...(this.httpToken ? { Authorization: `Bearer ${this.httpToken}` } : {}),
+      ...(this.httpSseLastEventId ? { "Last-Event-ID": this.httpSseLastEventId } : {}),
+    };
+    const request = requestFactory(this.httpRequestOptions("GET", headers), (response) => {
+      if (response.statusCode !== 200) {
+        response.resume(); // drain and discard
+        this.httpScheduleSseReconnect(`HTTP ${response.statusCode}`);
+        return;
+      }
+      // A connected stream resets the backoff ladder (the next drop starts
+      // at the floor again, Autonomy default #1).
+      this.httpSseBackoffMs = HTTP_SSE_BACKOFF_START_MS;
+      response.setEncoding("utf8");
+      let buffer = "";
+      response.on("data", (chunk: string) => {
+        buffer += chunk;
+        // SSE allows blank-line delimiters as \r\n\r\n or \n\n; the server
+        // writes the former, the parser accepts both.
+        let boundary = buffer.indexOf("\r\n\r\n");
+        let alternate = buffer.indexOf("\n\n");
+        while (boundary >= 0 || alternate >= 0) {
+          const splitAt =
+            boundary >= 0 && (alternate < 0 || boundary < alternate)
+              ? boundary + 4
+              : alternate + 2;
+          const frame = buffer.slice(0, splitAt);
+          buffer = buffer.slice(splitAt);
+          this.httpHandleSseFrame(frame);
+          boundary = buffer.indexOf("\r\n\r\n");
+          alternate = buffer.indexOf("\n\n");
+        }
+      });
+      response.on("close", () => {
+        if (this.httpSseRequest === request) this.httpSseRequest = null;
+        this.httpScheduleSseReconnect(
+          response.complete ? "server closed the stream" : "connection dropped",
+        );
+      });
+    });
+    request.on("error", (err) => {
+      if (this.httpSseRequest === request) this.httpSseRequest = null;
+      this.httpScheduleSseReconnect(err instanceof Error ? err.message : String(err));
+    });
+    this.httpSseRequest = request;
+    request.end();
+  }
+
+  /** Parses one SSE frame (field lines + the trailing blank line) and
+   * dispatches its payload: an id updates Last-Event-ID bookkeeping; an
+   * id-less JSON-RPC frame is a notification and rides onNotificationFrame
+   * (the stdio path verbatim). This build's server never sends frames with
+   * an rpc id on the stream (no server→client requests exist), so those —
+   * and non-JSON payloads — are counted on stderr and dropped. */
+  private httpHandleSseFrame(frame: string): void {
+    let data = "";
+    let id: string | null = null;
+    for (const line of frame.split(/\r?\n/)) {
+      if (line === "" || line.startsWith(":")) continue;
+      const colon = line.indexOf(":");
+      const field = colon >= 0 ? line.slice(0, colon) : line;
+      let value = colon >= 0 ? line.slice(colon + 1) : "";
+      if (value.startsWith(" ")) value = value.slice(1);
+      if (field === "data") data += (data ? "\n" : "") + value;
+      else if (field === "id" && value !== "") id = value;
+      // "event:" is always "message" on this transport; retry: is unused
+    }
+    if (id !== null) this.httpSseLastEventId = id;
+    if (!data) return;
+    let msg: any;
+    try {
+      msg = JSON.parse(data);
+    } catch {
+      console.error("[exp-rs-spatial] dropping non-JSON SSE frame");
+      return;
+    }
+    if (msg && (msg.id === undefined || msg.id === null)) {
+      this.onNotificationFrame(msg);
+      return;
+    }
+    console.error("[exp-rs-spatial] dropping id-carrying SSE frame (no server→client requests)");
+  }
+
+  /** Backoff reconnect for the channel. Honest stderr note per drop; the
+   * timer is unref'd so a live reconnect never pins a dying event loop
+   * (same posture as the process-exit hook, whose timers cannot fire). */
+  private httpScheduleSseReconnect(reason: string): void {
+    if (this.httpSseClosed || this.stopped || !this.httpSessionId) return;
+    const delay = this.httpSseBackoffMs;
+    this.httpSseBackoffMs = Math.min(this.httpSseBackoffMs * 2, HTTP_SSE_BACKOFF_MAX_MS);
+    console.error(
+      `exp-rs bridge: SSE channel lost (${reason}); reconnecting in ${delay} ms` +
+        (this.httpSseLastEventId ? " with Last-Event-ID" : ""),
+    );
+    this.httpSseReconnectTimer = setTimeout(() => {
+      this.httpSseReconnectTimer = null;
+      if (this.httpSseClosed || this.stopped || !this.httpSessionId) return;
+      this.httpOpenSseSocket();
+    }, delay);
+    this.httpSseReconnectTimer.unref?.();
+  }
+
+  /** Closes the channel and cancels any pending reconnect. Called from
+   * httpStop (DELETE), the 404/transport session-drop branches and the
+   * start of a re-handshake — every point where the session is over. */
+  private httpCloseSseChannel(): void {
+    this.httpSseClosed = true;
+    this.httpSseLastEventId = null;
+    if (this.httpSseReconnectTimer !== null) {
+      clearTimeout(this.httpSseReconnectTimer);
+      this.httpSseReconnectTimer = null;
+    }
+    if (this.httpSseRequest !== null) {
+      const request = this.httpSseRequest;
+      this.httpSseRequest = null;
+      request.destroy();
+    }
+  }
+
   /** HTTP stop: end the server-side session with DELETE and reset the
    * transport state. Fire-and-forget (same posture as stdio stop inside the
    * process-exit hook); an orphaned loopback session is reaped by the
-   * server's crash-recovery rule. */
+   * server's crash-recovery rule. Also closes this session's SSE channel
+   * (tls-and-push WP-C): no reconnect may fire after stop. */
   private httpStop(): void {
     const endpoint = this.httpEndpoint;
     const session = this.httpSessionId;
     this.httpInitialized = false;
     this.httpSessionId = null;
     this.child = null;
+    this.httpCloseSseChannel();
     activeBridges.delete(this);
     if (endpoint && session) {
       const deleteHeaders: Record<string, string> = {
@@ -1542,9 +1869,9 @@ export class McpBridge {
         // the token gate covers DELETE too (GOAL 04 WP-D)
         ...(this.httpToken ? { Authorization: `Bearer ${this.httpToken}` } : {}),
       };
-      fetch(endpoint, this.httpFetchInit("DELETE", deleteHeaders))
+      this.httpRawRequest("DELETE", deleteHeaders, undefined, REQUEST_TIMEOUT_MS)
         .then((response) => {
-          if (!response.ok && response.status !== 404) {
+          if (response.status !== 200 && response.status !== 404) {
             console.error(
               `exp-rs bridge: DELETE on ${endpoint.origin} answered HTTP ${response.status}`,
             );

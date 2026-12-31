@@ -218,7 +218,6 @@ test("endpoint parsing accepts only loopback http URLs with an explicit port", (
     "http://127.0.0.1:80@example.invalid", // loopback text is only the userinfo
     "http://0.0.0.0:8765", // unspecified address, not a loopback name
     "http://localhost.:8765", // trailing-dot form is not whitelisted
-    "https://127.0.0.1:8765", // wrong scheme
     "http://127.0.0.1", // no port
     "ftp://127.0.0.1:9",
     "not a url",
@@ -227,6 +226,15 @@ test("endpoint parsing accepts only loopback http URLs with an explicit port", (
     assert.equal(parsed.endpoint, null, raw);
     assert.match(String(parsed.error), /EXP_RS_MCP_HTTP/, raw);
   }
+  // tls-and-push track (WP-B): `https://` selects TLS — same loopback
+  // host/port/path rules, scheme-independent. (This raw URL was pinned as
+  // a wrong-scheme rejection before the track; the scheme gate moved to
+  // http-or-https by design, DECISIONS D-6/D-8 of
+  // mcp-http-tls-and-push-202612.)
+  const httpsParsed = parseHttpEndpoint("https://127.0.0.1:8765");
+  assert.equal(httpsParsed.error, null);
+  assert.equal(httpsParsed.endpoint?.protocol, "https:");
+  assert.equal(httpsParsed.endpoint?.pathname, "/mcp");
 });
 
 test("a misconfigured endpoint is typed-rejected and never spawns a child", async () => {
@@ -286,7 +294,10 @@ test("EXP_RS_MCP_HTTP drives a Streamable HTTP endpoint end to end (strict stub)
       await new Promise((resolve) => setTimeout(resolve, 100));
       assert.equal(stub.seen.deleteWithSession, `stub-session-${"1".padEnd(51, "0")}`);
       // Every message rode the single /mcp endpoint (origin-only env value).
-      assert.deepEqual([...stub.seen.paths], ["POST /mcp", "DELETE /mcp"]);
+      // tls-and-push WP-C adds the per-session SSE channel: the bridge now
+      // also opens ONE GET stream after initialize (between the POSTs and
+      // the DELETE).
+      assert.deepEqual([...stub.seen.paths], ["POST /mcp", "GET /mcp", "DELETE /mcp"]);
     });
   } finally {
     await stub.close();

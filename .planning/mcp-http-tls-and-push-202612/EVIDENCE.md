@@ -24,15 +24,26 @@
 
 ## Phase 1（工作包 A）
 
-（待填）
+（待填——构建与 ctest 于 2027-01-01 进行中；CMake 登记 = `src/agent/CMakeLists.txt` sicnu_agent_core 块 + `tests/CMakeLists.txt` test_mcp_http_tls 块）
 
 ## Phase 2（工作包 B）
 
-（待填）
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| `node --test pi/test/r45_c_http_transport.test.mjs`（传输迁移后首跑） | 1 | 2 失败：(1) r45 钉住 `https://127.0.0.1:8765` 为 wrong-scheme——WP-B 按设计放开（r45 该行已移至 https 接受断言，注明 DECISIONS D-6/D-8）；(2) node 默认 keep-alive agent 复用已死 socket → "socket hang up"——修复：`agent: false`（每请求一连接，DECISIONS D-6 补注）。修后 ↓ |
+| `node --test pi/test/r45_c_http_transport.test.mjs` | 0 | 9 用例：8 pass / 1 skip（真实进程二进制未出）/ 0 fail |
+| `node --test pi/test/r47_http_auth.test.mjs pi/test/no_drift.test.mjs pi/test/resources_subscribe_bridge.test.mjs pi/test/bridge_parity.test.mjs pi/test/r43_push_forward.test.mjs pi/test/scientific_workflow_compiler_11.test.mjs pi/test/mcp_bridge.test.mjs` | 0 | 59 用例：58 pass / 1 skip（同一真实进程用例）/ 0 fail——no_drift 位置锚点、bridge_parity 的 failDesyncedStream 计数、r43 的 push 断言全部完好 |
 
 ## Phase 3（工作包 C）
 
-（待填）
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| `node --test pi/test/r49_http_tls_push.test.mjs`（首跑） | 1 | 测试侧缺 import / 缺 caFile 传参 / 假服务器 minted id < 32 字节——逐项修复（桥实现无误） |
+| `node --test pi/test/r49_http_tls_push.test.mjs`（修后） | 0 | 9 用例：8 pass / 0 fail / 1 skip（真实进程 e2e——二进制未出，gate 5 待 Phase 3 末回填）。覆盖：正确 CA 往返 ✓、CA 缺失类型化失败且 **0 请求发出** ✓、CA 不可解析 ✓、错误 CA 无系统信任回退 ✓、SSE 通知达 stdio 同路 ✓、断流退避重连带 Last-Event-ID ✓、DELETE 后 1.5 s 零重连 ✓、双会话通道隔离 ✓ |
+
+### 服务端 SSE 事件 id（WP-C 服务端半）
+
+- `writeSseEvent` 帧前加 `id: <n>`（每会话计数器，1 起）；`handleGetSse` 记录 `Last-Event-ID` 原文（不重放）；`tests/test_mcp_http_bridge.cpp` 追加新用例（"SSE frames carry per-session event ids; Last-Event-ID is accepted without replay"——ADDITION-only，未改任何既有用例）。验证随 Phase 1 的 ctest 回填。
 
 ## Phase 4（工作包 D + local-gate）
 
