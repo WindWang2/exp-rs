@@ -346,8 +346,11 @@ sicnu_geo_rs --mcp-http 8765 \
   client session at a time unless the session/auth flags above say
   otherwise**; Origin header validated (DNS-rebinding MUST), 8 MiB
   request-body cap (413), 16 KiB header cap (431), SSE idle closes at
-  90 s; the transport is plaintext HTTP — non-loopback exposure is for
-  trusted segments or a TLS-terminating reverse proxy (ADR 0222 §7).
+  90 s; the transport is plaintext loopback HTTP by default — since
+  ADR 0225 it can serve TLS in-process (`--mcp-http-tls-cert`/`-key`),
+  and a non-loopback plaintext bind refuses at startup unless
+  `--mcp-http-allow-plaintext` is passed explicitly (see
+  `docs/security/network-boundaries.md`).
 - HTTP edge behavior, for client implementers: `Transfer-Encoding: chunked`
   requests are rejected with 400 (loopback clients send `Content-Length`);
   a second concurrent SSE stream is refused with 503 (single-channel

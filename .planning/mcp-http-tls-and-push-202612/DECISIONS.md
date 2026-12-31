@@ -58,6 +58,7 @@
 
 - **服务端**：`writeSseEvent` 帧前加 `id: <N>`（每会话计数器，Session 持有，从 1 单调递增）；`handleGetSse` 读取 `Last-Event-ID` 头：存在即接受并**按会话记录**（可见于 transportRejected 计数类日志的口径之外——不打印值，防伪造值刷日志），**不重放**——BASELINE §4(b) 证实无缓存可重放，Autonomy default #2 指定"只原样回传、文档写明不保证补发"。
 - **客户端**（`pi/mcp_bridge.ts`）：HTTP 会话 initialize 成功后打开一条 GET SSE（同端点、`Accept: text/event-stream`、会话头、令牌头）；解析 `id:`/`event:`/`data:` 帧；**无 id 的 JSON-RPC 帧（通知）→ `onNotificationFrame`**（与 stdio 同一派发路径，BASELINE §4(c)）；带 id 的帧（本构建服务端不发——既无 server→client 请求）计数忽略。断线按指数退避重连（250 ms 起、倍增、30 s 上限——Autonomy default #1），重连带 `Last-Event-ID: <最后收到的 id>`（没收到过 id 就不带）；会话 DELETE / stop() / 404 → 关闭通道且不再重连。响应流上的非 200 → 停通道（stderr 一句），不打断 POST 路径。
+- **修订（Phase 5 审查后，终版行为）**：非 200 的终版实现是**退避重连**（除非会话已终结：DELETE/stop 后、或 404 会话不存在）——与 stdio 断流语义一致，比初稿"停通道"更符合 MCP GET 流语义；上句"停通道"为记录滞后（审查 #3 S-F7），以本条与代码注释为准。重连调度**单一化**：pending-timer 去重 + in-flight GET 守卫，杜绝非 200 分支与 `close` 事件的双重调度（审查 #3 S-F2）。
 - **Pi 侧行为不变**：shell 的 push/fallback 轮询选择只看 `serverCapabilities` 与事件到达——桥把通知送达后，`resources_subscribe_bridge.test.mjs` 钉住的 shell 合同自然成立，shell 零改动。
 - 依据：GOAL Work package C、Autonomy defaults #1/#2、Completion gates 5/6；MCP 规范摘录（BASELINE §5）。
 
@@ -78,3 +79,9 @@
 
 - **取舍**：C++ 扩展（`test_mcp_http_bridge.cpp` 追加用例，不改既有用例体）+ r49 假服务器用例双覆盖：两个并发会话各自开 SSE、各自触发本会话 server 的通知，断言"对方通道的字节流不含本会话的 uri"。服务端既有路由（`onServerNotification` 按 server 实例定位，BASELINE §4(b)）是该保证的机制，用例把它钉住。
 - 依据：GOAL Completion gate 6（"用例断言在 C 或 r49 中"）。
+
+## D-11 r45 既有用例的两处改动与 gate-1 ADDITION-only 之 letter 偏离（审查 #3 S-F1 补记）
+
+- **事实**：GOAL 的 Tests 条款写"既有用例体未被改写（diff 只含新增）"并把 `pi/test/` 下的许可文件只列为 `r49*`；`pi/test/r45_c_http_transport.test.mjs`（−2/+13）是 Write scope 字面之外唯一的既有文件改动，含两处：(a) **WP-B 语义**——`https://127.0.0.1:8765` 从 wrong-scheme 拒绝断言移为 https 接受断言（ADR 0225 §5 已记录）；(b) **WP-C 语义**——fake-server 的 method log 期望从 `["POST /mcp","DELETE /mcp"]` 改为 `["POST /mcp","GET /mcp","DELETE /mcp"]`（桥现在为每个 HTTP 会话开 GET SSE 流，旧期望必然失配）。审查 #3 指出 (b) 未记录、ledger "仅按 WP-B 语义"措辞不准。
+- **裁定**：改动保留、偏离如实申报。理由：r45 的严格桩是 WP-B/WP-C 之前的线行为快照，而这两处 wire 行为变化**正是**本 track 的交付本身；不改 r45 则套件永久红（虚报"没破坏"）。两处改动均为期望值随交付语义同步，非放宽断言；C++ 侧既有用例体仍严格 ADDITION-only（gate-1 对 `tests/test_mcp_http_*.cpp` 的 letter 保持满足）。ledger 措辞改为"两处"。
+- 依据：Autonomy default #5（诚实申报先例）、审查 #3 S-F1。

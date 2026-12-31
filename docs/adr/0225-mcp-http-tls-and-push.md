@@ -67,10 +67,13 @@ the bridge deliberately opened no SSE channel, so consumers fell back to
    fetch cannot take a runtime CA without a third-party dependency; the
    default agent is disabled per request because node's keep-alive pool
    re-raises a server-closed socket as a spurious "socket hang up").
-   `EXP_RS_MCP_HTTP_CA_FILE` supplies the ONLY trust anchor for an https
-   endpoint: read and X509-validated once at construction; missing or
-   unparseable is a typed `HTTP_CA_INVALID` failure before any request
-   leaves the process — never a silent system-store fallback. Server
+   `EXP_RS_MCP_HTTP_CA_FILE`, when set, supplies the ONLY trust anchor for
+   an https endpoint: read and X509-validated once at construction;
+   missing or unparseable is a typed `HTTP_CA_INVALID` failure before any
+   request leaves the process — never a silent fallback to another store
+   for a pin the operator asked for. Leaving the variable unset keeps
+   node's standard system-trust validation (rejectUnauthorized stays on);
+   an operator who needs pinned trust names the file. Server
    hostname and chain verification stay on (rejectUnauthorized).
 
 4. **Networked push (WP-C).** After the initialize handshake the bridge

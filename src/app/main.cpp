@@ -737,20 +737,6 @@ int main(int argc, char *argv[])
             httpOptions.tlsKeyPath = mcpHttpTlsKey;
             httpOptions.allowPlaintextNonLoopback = mcpHttpAllowPlaintext;
             bridge.setOptions( httpOptions );
-            // The plaintext warning rides the SUCCESS path (DECISIONS D-5):
-            // a non-loopback bind without TLS and WITH the explicit
-            // allowance starts, and stderr must say so once. The refusal
-            // variant (no allowance) needs no line here — the bridge's
-            // typed rejection names both remedies and the failure path
-            // prints it. With TLS configured the flag is moot (TLS is on)
-            // and nothing is printed.
-            if (mcpHttpTlsCert.isEmpty()
-                && !QHostAddress(mcpHttpHost).isLoopback()
-                && mcpHttpAllowPlaintext) {
-                std::fputs("sicnu_geo_rs: warning: plaintext transport on a non-loopback bind "
-                           "(--mcp-http-allow-plaintext); tokens and payloads are visible on "
-                           "the wire\n", stderr);
-            }
             ProcessingJobAdapter::registerProcessingJobExecutor();
             // Same provider the stdio start() installs (mcp_server.cpp — the
             // verbatim twin), so MCP sessions persist run records per
@@ -775,6 +761,22 @@ int main(int argc, char *argv[])
                 std::fputs( "\n", stderr );
                 result = EXIT_FAILURE;
             } else {
+                // The plaintext warning rides the SUCCESS path (DECISIONS
+                // D-5; review #2 F-4): the line describes a transport that
+                // is actually running, so it prints only after listen()
+                // succeeded — a failed start (port occupied, refused bind)
+                // must not be logged as plaintext-exposed. The refusal
+                // variant (no allowance) needs no line here — the bridge's
+                // typed rejection names both remedies and the failure path
+                // prints it. With TLS configured the flag is moot (TLS is
+                // on) and nothing is printed.
+                if (mcpHttpTlsCert.isEmpty()
+                    && !QHostAddress(mcpHttpHost).isLoopback()
+                    && mcpHttpAllowPlaintext) {
+                    std::fputs("sicnu_geo_rs: warning: plaintext transport on a non-loopback bind "
+                               "(--mcp-http-allow-plaintext); tokens and payloads are visible on "
+                               "the wire\n", stderr);
+                }
                 std::printf( "{\"mcp_http_port\": %u}\n", static_cast<unsigned>( bridge.port() ) );
                 std::fflush( stdout );
                 result = app->exec();

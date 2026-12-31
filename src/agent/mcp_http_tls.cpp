@@ -108,14 +108,32 @@ bool McpHttpTlsServer::setMaterial( const QString &certPath, const QString &keyP
     if ( !tlsSecretFileContractOk( certPath.toStdString(), &contractReason ) )
         return reject( QStringLiteral( "invalid TLS certificate: secret file rejected: %1: %2" )
                            .arg( certPath, QString::fromLatin1( contractReason ) ) );
+    // Open first, judge on the open handle (review #2 F-6): the pre-open
+    // stat above can be raced by a file swap, and an uncapped read would
+    // swallow whatever the swap installed — the size ceiling is enforced
+    // on the OPEN HANDLE and the bytes come from that same descriptor, so
+    // the read is bounded by the value just checked. The permission probe
+    // above stays pre-open (a raced permission change is operator-local;
+    // whoever can swap the file already controls the material served).
+    QFile certFile( certPath );
+    if ( !certFile.open( QIODevice::ReadOnly ) )
+        return reject( QStringLiteral( "the TLS certificate is not readable: %1" ).arg( certPath ) );
+    if ( certFile.size() > mcphttp::kTlsMaxFileBytes )
+        return reject( QStringLiteral(
+            "invalid TLS certificate: secret file rejected: %1: exceeds the file byte ceiling" )
+                           .arg( certPath ) );
     const QList<QSslCertificate> chain =
-        QSslCertificate::fromPath( certPath, QSsl::EncodingFormat::Pem );
+        QSslCertificate::fromData( certFile.readAll(), QSsl::EncodingFormat::Pem );
     if ( chain.isEmpty() )
         return reject( QStringLiteral( "the TLS certificate is not parseable PEM: %1" )
                            .arg( certPath ) );
     QFile keyFile( keyPath );
     if ( !keyFile.open( QIODevice::ReadOnly ) )
         return reject( QStringLiteral( "the TLS private key is not readable: %1" ).arg( keyPath ) );
+    if ( keyFile.size() > mcphttp::kTlsMaxFileBytes )
+        return reject( QStringLiteral(
+            "invalid TLS private key: secret file rejected: %1: exceeds the file byte ceiling" )
+                           .arg( keyPath ) );
     const QByteArray keyBytes = keyFile.readAll();
     QSslKey privateKey;
     for ( const QSsl::KeyAlgorithm algorithm :
@@ -162,9 +180,8 @@ void McpHttpTlsServer::setHandshakeTimeoutMs( int timeoutMs )
     m_handshakeTimeoutMs = timeoutMs > 0 ? timeoutMs : mcphttp::kTlsHandshakeTimeoutMs;
 }
 
-void McpHttpTlsServer::abortHandshake( QSslSocket *socket, const QString &reason )
+void McpHttpTlsServer::abortHandshake( QSslSocket *socket )
 {
-    Q_UNUSED( reason )
     socket->abort();
     socket->deleteLater();
 }
@@ -204,7 +221,7 @@ void McpHttpTlsServer::incomingConnection( qintptr socketDescriptor )
     connect( handshakeTimer, &QTimer::timeout, this, [this, live] {
         if ( live.isNull() )
             return;
-        abortHandshake( live, QStringLiteral( "TLS handshake exceeded the ceiling" ) );
+        abortHandshake( live );
     } );
     handshakeTimer->start( m_handshakeTimeoutMs );
 
@@ -216,7 +233,7 @@ void McpHttpTlsServer::incomingConnection( qintptr socketDescriptor )
     const QMetaObject::Connection errorConnection =
         connect( socket, &QSslSocket::errorOccurred, this, [this, live]( QAbstractSocket::SocketError ) {
             if ( !live.isNull() )
-                abortHandshake( live, QStringLiteral( "TLS handshake failed" ) );
+                abortHandshake( live );
         } );
     connect( socket, &QSslSocket::encrypted, this, [this, live, handshakeTimer, errorConnection] {
         if ( live.isNull() )

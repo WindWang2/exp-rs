@@ -138,9 +138,18 @@ export const HTTP_CA_FILE_ENV = "EXP_RS_MCP_HTTP_CA_FILE";
 
 /** tls-and-push WP-C (Autonomy default #1): the SSE channel's reconnect
  * backoff ladder — start at 250 ms, double per consecutive failure, cap at
- * 30 s. A successful (200) (re)connection resets the ladder. */
+ * 30 s. The ladder resets once the stream has proven alive (first frame
+ * delivered), not on response headers — a flapping endpoint that answers
+ * 200 and closes immediately must not pin the client at the floor. */
 export const HTTP_SSE_BACKOFF_START_MS = 250;
 export const HTTP_SSE_BACKOFF_MAX_MS = 30_000;
+
+/** tls-and-push WP-C: deadline for the SSE GET's response headers. The
+ * stream itself has no timeout once established (it is long-lived by
+ * design), but a server that accepts and never answers would otherwise
+ * strand the channel silently — this converts the stall into a normal
+ * drop that the backoff reconnect handles. */
+export const HTTP_SSE_RESPONSE_TIMEOUT_MS = 30_000;
 
 /** Minimum token length and the byte contract check shared with the
  * server's McpHttpAuth (ADR 0222 §4): every byte visible ASCII. Returns the
@@ -1316,13 +1325,13 @@ export class McpBridge {
   // ── GOAL 01 WP D: Streamable HTTP transport (loopback only) ─────────────
   // One POST per JSON-RPC message on the single /mcp endpoint; the session
   // id comes from the initialize response's Mcp-Session-Id header and rides
-  // every later request; stop() DELETEs it. No SSE GET channel is opened:
-  // server→client push is dropped server-side (with a note) and consumers
-  // fall back to polling, the same degradation a stdio server without the
-  // resources subscribe capability already exercises (r43 fallback). The
-  // generation/handshake bookkeeping (serverInfo, protocolVersion,
-  // capabilities, onGeneration) mirrors spawnAndInitialize so the shell's
-  // drift detection works unchanged over HTTP.
+  // every later request; stop() DELETEs it. After the handshake the bridge
+  // opens ONE per-session SSE GET channel (tls-and-push WP-C, below) so
+  // notifications/* arrive on the stdio dispatch path instead of consumers
+  // falling back to polling. The generation/handshake bookkeeping
+  // (serverInfo, protocolVersion, capabilities, onGeneration) mirrors
+  // spawnAndInitialize so the shell's drift detection works unchanged over
+  // HTTP.
 
   /** True when the env var selected the HTTP transport — with a valid
    * endpoint or with a rejected value (the HTTP branch then fails typed). The
@@ -1726,11 +1735,15 @@ export class McpBridge {
 
   /** One GET request for the stream. Non-200 answers and transport errors
    * schedule a reconnect (unless the session is over); a 200 response is
-   * parsed frame by frame until it ends. */
+   * parsed frame by frame until it ends. Single-flight: a second open while
+   * one GET is still in flight is a bug-shaped double schedule, not a
+   * refresh — the server's single-channel rule would 503 the loser into a
+   * reconnect churn (review #3 S-F2 / #2 F-2). */
   private httpOpenSseSocket(): void {
     const endpoint = this.httpEndpoint;
     const session = this.httpSessionId;
     if (!endpoint || !session || this.httpSseClosed || this.stopped) return;
+    if (this.httpSseRequest !== null) return;
     const isTls = endpoint.protocol === "https:";
     const requestFactory = isTls ? nodeHttpsRequest : nodeHttpRequest;
     const headers: Record<string, string> = {
@@ -1740,15 +1753,41 @@ export class McpBridge {
       ...(this.httpToken ? { Authorization: `Bearer ${this.httpToken}` } : {}),
       ...(this.httpSseLastEventId ? { "Last-Event-ID": this.httpSseLastEventId } : {}),
     };
+    // Response-header deadline (HTTP_SSE_RESPONSE_TIMEOUT_MS): a server
+    // that accepts and stalls must not strand the channel silently. The
+    // long-lived stream itself is never timed out.
+    let headerTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearHeaderTimer = () => {
+      if (headerTimer !== null) {
+        clearTimeout(headerTimer);
+        headerTimer = null;
+      }
+    };
+    let sawFrame = false;
     const request = requestFactory(this.httpRequestOptions("GET", headers), (response) => {
+      clearHeaderTimer();
       if (response.statusCode !== 200) {
+        // The response listeners that retire the single-flight slot are
+        // registered on the 200 path only — retire it HERE, or the slot
+        // stays claimed forever and the scheduled reconnect cannot open
+        // (found by the r49 non-200 regression case).
+        if (this.httpSseRequest === request) this.httpSseRequest = null;
         response.resume(); // drain and discard
+        if (response.statusCode === 404) {
+          // The session is gone server-side (reaper or a peer DELETE): the
+          // same reset as the POST 404 branch — no reconnect may chase a
+          // dead session at the backoff cap forever.
+          this.httpSessionId = null;
+          this.httpInitialized = false;
+          this.httpCloseSseChannel();
+          console.error(
+            `exp-rs bridge: SSE stream on ${endpoint.origin} answered 404; session ended server-side`,
+          );
+          return;
+        }
         this.httpScheduleSseReconnect(`HTTP ${response.statusCode}`);
         return;
       }
-      // A connected stream resets the backoff ladder (the next drop starts
-      // at the floor again, Autonomy default #1).
-      this.httpSseBackoffMs = HTTP_SSE_BACKOFF_START_MS;
       response.setEncoding("utf8");
       let buffer = "";
       response.on("data", (chunk: string) => {
@@ -1765,6 +1804,14 @@ export class McpBridge {
           const frame = buffer.slice(0, splitAt);
           buffer = buffer.slice(splitAt);
           this.httpHandleSseFrame(frame);
+          if (!sawFrame) {
+            // The ladder resets once the stream has proven alive — first
+            // frame delivered, not headers — so a flapping endpoint that
+            // answers 200 and closes immediately keeps backing off instead
+            // of pinning the client at the 250 ms floor (review #2 F-8).
+            sawFrame = true;
+            this.httpSseBackoffMs = HTTP_SSE_BACKOFF_START_MS;
+          }
           boundary = buffer.indexOf("\r\n\r\n");
           alternate = buffer.indexOf("\n\n");
         }
@@ -1777,10 +1824,15 @@ export class McpBridge {
       });
     });
     request.on("error", (err) => {
+      clearHeaderTimer();
       if (this.httpSseRequest === request) this.httpSseRequest = null;
       this.httpScheduleSseReconnect(err instanceof Error ? err.message : String(err));
     });
     this.httpSseRequest = request;
+    headerTimer = setTimeout(() => {
+      request.destroy(new Error(`SSE response deadline (${HTTP_SSE_RESPONSE_TIMEOUT_MS} ms)`));
+    }, HTTP_SSE_RESPONSE_TIMEOUT_MS);
+    headerTimer.unref?.();
     request.end();
   }
 
@@ -1821,9 +1873,13 @@ export class McpBridge {
 
   /** Backoff reconnect for the channel. Honest stderr note per drop; the
    * timer is unref'd so a live reconnect never pins a dying event loop
-   * (same posture as the process-exit hook, whose timers cannot fire). */
+   * (same posture as the process-exit hook, whose timers cannot fire).
+   * Deduped: several drop paths can fire for one stream (non-200 response
+   * status, then its 'close', then an 'error') — one pending timer is the
+   * truth, a second schedule for an already-pending reconnect is dropped. */
   private httpScheduleSseReconnect(reason: string): void {
     if (this.httpSseClosed || this.stopped || !this.httpSessionId) return;
+    if (this.httpSseReconnectTimer !== null) return;
     const delay = this.httpSseBackoffMs;
     this.httpSseBackoffMs = Math.min(this.httpSseBackoffMs * 2, HTTP_SSE_BACKOFF_MAX_MS);
     console.error(

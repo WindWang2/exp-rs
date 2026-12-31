@@ -125,6 +125,9 @@ class FakeTlsMcpServer {
     this.deletedSessions = [];
     this.sessions = new Map(); // sessionId → { res, counter, notifyLog }
     this.nextId = 1;
+    // when set, the NEXT GET answers this status once (reconnect-path
+    // fixtures); cleared after that single answer
+    this.nextGetStatus = null;
     this.server = createHttpsServer(
       { cert: readText(certPath), key: readText(keyPath) },
       (req, res) => this.route(req, res),
@@ -169,6 +172,13 @@ class FakeTlsMcpServer {
     const session = req.headers["mcp-session-id"];
     if (req.method === "GET") {
       this.getAttempts.push({ session, lastEventId: req.headers["last-event-id"] ?? null });
+      if (this.nextGetStatus !== null) {
+        const status = this.nextGetStatus;
+        this.nextGetStatus = null;
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000 } }));
+        return;
+      }
       this.openSse(session, res, req.headers["last-event-id"] ?? null);
       return;
     }
@@ -751,6 +761,117 @@ test(
       }, { caFile: material.certPath, tokenFile: tokenPath });
     } finally {
       await server.waitForExit();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+// ── review #3 S-F2 / #2 F-2 / F-7 regression: the reconnect paths ────────
+
+test(
+  "a non-200 SSE answer reconnects exactly once and recovers (single-flight, no churn)",
+  { skip: HAVE_OPENSSL ? false : "openssl CLI missing — TLS cases not-executed" },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "r49-tls-reconnect-"));
+    const material = generateMaterial(dir);
+    const server = new FakeTlsMcpServer(material);
+    const port = await server.listen();
+    try {
+      await withHttpEnv(`https://127.0.0.1:${port}`, async () => {
+        // the FIRST channel GET answers 503; the reconnect must come back
+        // exactly once and open the stream — a double schedule would show
+        // up as extra GET attempts (the loser 503s on the live channel and
+        // re-schedules: chronic churn)
+        server.nextGetStatus = 503;
+        const received = [];
+        const bridge = new McpBridge("unused-bin", [], {
+          startupTimeoutMs: 8000,
+          onNotification: (notification) => received.push(notification),
+        });
+        try {
+          await bridge.start();
+          assert.equal(bridge.serverInfo?.name, "fake-tls-mcp");
+          assert.ok(
+            await until(() => server.getAttempts.length >= 2, 4000),
+            "reconnected after the 503",
+          );
+          const session = [...server.sessions.keys()][0];
+          assert.ok(
+            server.notify(session, {
+              jsonrpc: "2.0",
+              method: "notifications/resources/updated",
+              params: { uri: "exp-rs://outputs/after-503" },
+            }),
+          );
+          assert.ok(
+            await until(
+              () => received.some((n) => n?.method === "notifications/resources/updated"),
+              4000,
+            ),
+            "notification delivered over the recovered channel",
+          );
+          // quiet period: a deduped reconnect leaves NO background churn —
+          // no further GET attempts while the channel is open
+          await sleep(1200);
+          assert.equal(server.getAttempts.length, 2, "no 503/reconnect churn after recovery");
+        } finally {
+          bridge.stop();
+        }
+      }, { caFile: material.certPath });
+    } finally {
+      await server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "a 404 on the SSE GET ends the session like the POST 404 branch (no dead-session retry loop)",
+  { skip: HAVE_OPENSSL ? false : "openssl CLI missing — TLS cases not-executed" },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "r49-tls-404-"));
+    const material = generateMaterial(dir);
+    const server = new FakeTlsMcpServer(material);
+    const port = await server.listen();
+    try {
+      await withHttpEnv(`https://127.0.0.1:${port}`, async () => {
+        const bridge = new McpBridge("unused-bin", [], { startupTimeoutMs: 8000 });
+        try {
+          await bridge.start();
+          const firstSession = [...server.sessions.keys()][0];
+          assert.ok(firstSession);
+          // the channel's first GET must have opened (200) before the
+          // teardown — otherwise the knob would 404 the FIRST GET and the
+          // fixture would race itself
+          assert.ok(
+            await until(() => Boolean(server.sessions.get(firstSession)?.res), 2000),
+            "the channel stream opened",
+          );
+          // kill the session server-side WITHOUT telling the client (the
+          // reaper shape), then force the channel to redial: the GET must
+          // answer 404 ONCE and the client must reset — no retries at the
+          // backoff cap against a session that no longer exists
+          server.nextGetStatus = 404;
+          server.sessions.get(firstSession)?.res?.end();
+          server.sessions.delete(firstSession);
+          assert.ok(await until(() => server.getAttempts.length >= 2, 4000));
+          assert.equal(server.getAttempts.at(-1)?.session, firstSession);
+          await sleep(1500);
+          assert.equal(server.getAttempts.length, 2, "no retries after the 404 reset");
+          // the next USE re-initializes onto a fresh session (POST-404 parity)
+          const result = await bridge.request("tools/list", {});
+          assert.deepEqual(result, { ok: true });
+          const secondSession = [...server.sessions.keys()][0];
+          assert.ok(
+            secondSession && secondSession !== firstSession,
+            "fresh session after the reset",
+          );
+        } finally {
+          bridge.stop();
+        }
+      }, { caFile: material.certPath });
+    } finally {
+      await server.close();
       rmSync(dir, { recursive: true, force: true });
     }
   },

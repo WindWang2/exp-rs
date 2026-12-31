@@ -100,11 +100,50 @@
 
 ## Phase 5（交叉复核）
 
-（待填）
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| 只读子代理 #2（对抗审查 + 终审，HEAD d080f2aa34） | 完成 | 六面审计（降级路径/证书校验/SSE 隔离与关闭/setMaterial/守卫组合/入口成对门），Qt 6.12.1 + Node 24 探针佐证。**P0=0、P1=1（A-F1 记录先于实现——审查 #3 的修复批尚未落盘即标 fixed，本 Phase 5→6 修复批消除）、P2=2（A-F2 重连双调度抖动、A-F3 映射形态+ip_nonlocal_bind 守卫完备性）、P3=6**。全文与逐条处置在 REVIEW_LOG.md |
+| 只读子代理 #3（Standards/Spec，HEAD d080f2aa34） | 完成 | AGENTS.md 四纪律 + ADR 0222/0223 默认姿态 byte-level 验证（拒绝消息逐字、明文 QTcpServer 路径、TEST-NET OS 形态、OPTIONS/Origin/401、stdio 区零 diff）+ MCP/SSE 线格式 + gate 命令 8 条复跑。**P0=0、P1=0、P2=3、P3=4**。全文在 REVIEW_LOG.md |
+| `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md`（修复落盘后） | 0 | 输出 **0**（gate 9 ✓） |
+
+### Phase 5→6 修复批（审查发现全部落盘）
+
+| 代码项 | 修复 | 佐证 |
+| --- | --- | --- |
+| A-F2/S-F2 SSE 重连双调度 | `httpScheduleSseReconnect` pending-timer 去重 + `httpOpenSseSocket` in-flight 守卫 + 非 200 分支显式退役单飞槽位（回归用例抓出的实现缺陷） | r49 新用例 `a non-200 SSE answer reconnects exactly once and recovers (single-flight, no churn)` PASS（安静期零抖动） |
+| A-F7a SSE GET 404 死会话重试 | 404 分支复刻 POST-404 重置（session/initialized/SSE 通道全清，零重连） | r49 新用例 `a 404 on the SSE GET ends the session like the POST 404 branch` PASS（零重试 + 下次使用重新握手） |
+| A-F7b reaper 收割订阅会话 | `reapIdleSessions` 跳过有活 SSE 通道的会话 | `test_mcp_http_sessions` 全过（多会话 reaper 用例不受影响） |
+| A-F8 退避钉地板 + GET 黑洞 | 梯在**首帧送达**才复位（200 头不再复位）；`HTTP_SSE_RESPONSE_TIMEOUT_MS=30s` 只约束响应头 | r49 重连/DELETE 用例仍全过（退避语义不变处不变） |
+| A-F3 守卫完备性 | `guardAddress()` 解码 ::ffff:0:0/96（手工前缀比对）；**令牌守卫保持 raw 判定逐字 master**；ip_nonlocal_bind 残差登记 boundaries | bridge 新用例（ADDITION-only）`the plaintext guard judges the decoded address` PASS——家族总数 69→70 |
+| A-F6 材料读 TOCTOU/无界 | 先 open、句柄上判尺寸上限、从同一描述符读（证书 `fromData`、密钥字节循环） | tls 新用例 `material files over the byte ceiling are refused` PASS——tls 总数 8→9 |
+| A-F4 告警先于 listen | 移入 `listen()` 成功分支（gate 3 第三句语义不变） | `test_mcp_http_entry` 既有 allowance 用例零改动通过 |
+| S-F5 死参数 | `abortHandshake(socket)` 单参 | 编译过 + 套件全过 |
+| S-F4/F9/S-F3/F1 文档漂移 | tls.h 注释（本地镜像 + 不匹配语义）、mcp_bridge.ts 类注释、README/mcp-resources 旧段改写、ledger "仅 WP-B"→"两处"（D-11） | 相应文件 grep 无旧措辞残留 |
+| S-F6 / A-F5 措辞 | boundaries `-32003`（-32001 被占用注明）+ 残差段；ADR CA 句限定 "when set" | `rg '\-32001' docs/security/network-boundaries.md` 仅剩既有的 scope 拒绝行（非本 track diff） |
+
+### 修复后全套件重跑（gate 1/2 复核）
+
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| `ctest -N -R '<五家族正则>'` | 0 | **匹配 70**（= 基线 62 + 本 track 8 新增：原 7 + 映射形态守卫 1；ADDITION-only 保持） |
+| 同正则 `-j1` 运行 | 0 | **70/70 全过**（~70 s real） |
+| `ctest -R 'test_mcp_http_tls::' -j1` | 0 | **9/9 全过，0 跳过**（8 + 超限材料 1） |
+| `node --test r45 r47 r48 r49` | 0 | **29/29，0 fail 0 skip**（含 r49 两个新回归用例） |
+| `node --test no_drift resources_subscribe_bridge` | 0 | **16/16** |
+| `node --test bridge_parity r43_push_forward scientific_workflow_compiler_11 mcp_bridge` | 0 | **37/37**（mcp_bridge.ts 改动后 parity/push 全绿） |
+| `python3 scripts/pi_p4_acceptance.py --row mcp_http_tls_push` | 0 | **passed（1/1）**，行报告 node exit=0 pass=11 fail=0 skipped=0 |
+
+教训（修复批）：`httpOpenSseSocket` 的单飞守卫与非 200 早退分支有交互——该分支的 response 监听（退役槽位的 `close`）只在 200 分支注册，先加守卫会让非 200 后的重连永远打不开；**r49 回归用例先于守卫落地抓出了它**（测试先行的一次真实兑现）。
 
 ## Phase 6（修复 + Rebase + PR）
 
-（待填）
+### local-gate --fast 初跑诊断（2027-01-01）
+
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| `bash scripts/local-gate.sh --fast`（初跑） | 1 | 7 步中 5 过（configure/build/node/words/github）；2 失败，诊断如下 |
+| 失败 1 诊断：`ctest` | — | 78 匹配中 18 失败**全部**是 `*_NOT_BUILT` 占位（`Not Run`，无真实用例失败）；gate 脚本注释明示"fail closed: build them, then rerun"。修复：按占位名单 `cmake --build --preset linux-dev --target <18 目标>` → **BUILD-EXIT=0**（/tmp/tls-notbuilt-build.log，116 步全链接成功） |
+| 失败 2 诊断：`translations` | — | `check_translation_freshness.py` 14 条"new untranslated message"全部位于本 track **未触碰**的文件（GDAL 包装 THRESHOLD/ZFACTOR、QgisDesktopWindow autosave、RoiStatisticsWidget、RsObiaMainWindow、RecoveryDialog）。**在 master 主工作树复核同命令 → 同样 14 条 FAIL**（/tmp 无关，输出直录 EVIDENCE）——master 既有状态，非本 track 引入。佐证：`git diff origin/master -- src \| grep -cE '^\+.*\btr\('` = **0**（本 track 零新增可翻译串）。.ts 再生成/提交不在 Write scope → 按失败纪律以 `--skip translations` 跳过并如实申报（gate 脚本内建 `--skip <step>` 用法），裁决记录见下 |
 
 ## OUT_OF_SCOPE（Autonomy default #6 登记；持续追加）
 

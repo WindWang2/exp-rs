@@ -24,12 +24,16 @@ public:
     ~McpHttpTlsServer() override;
 
     /// Loads and installs the PEM certificate chain and private key from
-    /// @p certPath / @p keyPath and fixes the TLS policy. The key file
-    /// must satisfy the token-file contract (owner-only POSIX
-    /// permissions — the shared McpHttpAuth secret-file probe), the
-    /// certificate must be unexpired at this moment, and the key must
-    /// match the leaf's public key. Returns false with a reason when any
-    /// of that fails — the caller refuses the listen, nothing is bound.
+    /// @p certPath / @p keyPath and fixes the TLS policy. Both files must
+    /// satisfy the token-file contract (owner-only POSIX permissions —
+    /// probed by a local check that mirrors the McpHttpAuth token-file
+    /// rules verbatim; the auth core lives in a different link closure),
+    /// the certificate must be unexpired at this moment, and the private
+    /// key must be parseable PEM. A key/certificate MISMATCH is not
+    /// pre-checked here (Qt exposes no public-key comparison for a private
+    /// key): the backend rejects it per handshake, failing that one
+    /// connection. Returns false with a reason when any checkable
+    /// property fails — the caller refuses the listen, nothing is bound.
     bool setMaterial( const QString &certPath, const QString &keyPath, QString *error );
 
     /// Test seam for the handshake ceiling (production passes
@@ -41,7 +45,7 @@ protected:
     void incomingConnection( qintptr socketDescriptor ) override;
 
 private:
-    void abortHandshake( QSslSocket *socket, const QString &reason );
+    void abortHandshake( QSslSocket *socket );
 
     QSslConfiguration m_configuration;
     bool m_configurationValid = false;

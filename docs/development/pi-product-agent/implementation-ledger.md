@@ -372,7 +372,7 @@ ADR 0223 兑现 #3017 正文「后续项」四项，**默认姿态逐字不变**
 
 ## MCP HTTP TLS 与通知推送（`zcode/mcp-http-tls-and-push-202612`，2027-01-01，基于 `origin/master@f4ac91982`）
 
-ADR 0225 兑现 #3017/#3024 正文共同留下的「后续项」两项（T1 传输加密、T2 通知推送网络化），**默认姿态逐字不变**（不给新参数：监听仍是明文回环 `QTcpServer`、桥传输仍是 `http://`；`test_mcp_http_*` 既有用例 ADDITION-only、r45 仅按 WP-B 语义把 `https://` 从 wrong-scheme 拒绝移为接受断言、no_drift/bridge_parity/r43 锚点全部完好）：
+ADR 0225 兑现 #3017/#3024 正文共同留下的「后续项」两项（T1 传输加密、T2 通知推送网络化），**默认姿态逐字不变**（不给新参数：监听仍是明文回环 `QTcpServer`、桥传输仍是 `http://`；`test_mcp_http_*` 既有用例 ADDITION-only、r45 两处期望值随交付语义同步（WP-B：`https://` 从 wrong-scheme 拒绝移为接受断言；WP-C：method log 加入 `GET /mcp`——桥现在为每个 HTTP 会话开 GET SSE 流，DECISIONS D-11）、no_drift/bridge_parity/r43 锚点全部完好）：
 
 1. **进程内 TLS（WP A）**：`McpHttpTlsServer`（`src/agent/mcp_http_tls.{h,cpp}`，登记于 `src/agent/CMakeLists.txt` 的 sicnu_agent_core——gate 8 保持 `src/app/CMakeLists.txt` 零改动）在 `incomingConnection` 接入即升级 `QSslSocket`：握手完成才入 pending 队列——明文接入、坏握手、超时（10 s 常量）全部到不了 HTTP 解析层，逐连接 abort、监听不倒。策略固定：TLS ≥ 1.2、ALPN 只通告 `http/1.1`、无客户端证书。`--mcp-http-tls-cert/key`（必须成对）；私钥文件走令牌同一 owner-only 契约（`mcp_http_tls.cpp` 内置探针逐字镜像令牌规则——auth 核心在另一链接闭包，跨库复用会让 `libsicnu_agent.so` 符号未解析，DECISIONS D-2）；过期证书 / `QSslSocket::supportsSsl()` 为假 → listen 类型化拒绝；密钥/证书不匹配不做 listen 期预检（Qt 无私钥→公钥比对），由后端逐握手 typed 拒绝、监听不倒。`--mcp-http-allow-plaintext`：非回环明文绑定未给即拒（措辞点名两种解除方式）、给了放行 + 入口 stderr 一句告警（network-boundaries 残差 R4 就此关闭，该旗标成为新的显式残差）。
 2. **桥接侧 TLS 客户端（WP B）**：传输从全局 `fetch` 迁到 `node:http`/`node:https`（内置模块；`agent: false` 每请求一连接——默认 keep-alive 池把服务端已关 socket 的复用放大成 "socket hang up"）；`https://` 即 TLS（loopback 规则与 scheme 无关，客户端仍只收 loopback——#3024 既有限制延续）；`EXP_RS_MCP_HTTP_CA_FILE` 构造期一次读取 + X509 校验，缺失/不可解析 → 类型化 `HTTP_CA_INVALID` 且零请求发出，绝不回退系统信任；主机名与链校验常开。

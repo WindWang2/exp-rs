@@ -2,7 +2,7 @@
 
 > **未使用 CI，验收全部来自本地命令**（`.planning/mcp-http-tls-and-push-202612/EVIDENCE.md`：每条能力声明 = 本地命令 + 退出码；不读取任何 workflow 运行或 PR 检查状态）。
 >
-> **诚实申报（gate 5 子句部分未达成）**：真实进程的"产物提交 → `notifications/*` 送达"腿 **not-executed**——MCP 表面上可触达的提交路径（`rs:radiometric_calibration` / `rs:cn_product_import` / `run_workflow`）全部经 Task Center 异步执行，实测在无头 HTTP 模式下派发任务永不完成（平台缺口，属 Task Center/ExecutionPlane，不在本 track Write scope）。r49 真实进程用例改为覆盖全部客户端可达的真实环节（TLS 握手、initialize、tools/list、subscribe/unsubscribe、DELETE、二次 initialize——全部真实执行、未跳过）；通知投递腿由假服务器用例（客户端逻辑）+ C++ 套件（真实 `notifyOutputEvent` 服务端逻辑）双覆盖。其余 gates 全部达成（gate 1：69/69 + 27/27 + 16/16；gate 2：8/8；gate 3/4/6/7/8/9/10：见 EVIDENCE）。
+> **诚实申报（gate 5 子句部分未达成）**：真实进程的"产物提交 → `notifications/*` 送达"腿 **not-executed**——MCP 表面上可触达的提交路径（`rs:radiometric_calibration` / `rs:cn_product_import` / `run_workflow`）全部经 Task Center 异步执行，实测在无头 HTTP 模式下派发任务永不完成（平台缺口，属 Task Center/ExecutionPlane，不在本 track Write scope）。r49 真实进程用例改为覆盖全部客户端可达的真实环节（TLS 握手、initialize、tools/list、subscribe/unsubscribe、DELETE、二次 initialize——全部真实执行、未跳过）；通知投递腿由假服务器用例（客户端逻辑）+ C++ 套件（真实 `notifyOutputEvent` 服务端逻辑）双覆盖。其余 gates 全部达成（gate 1：ctest 70/70 + node r45/r47/r48/r49 29/29 + no_drift/resources 16/16；gate 2：tls 9/9；gate 3/4/6/7/8/9/10：见 EVIDENCE）。
 
 MCP Streamable HTTP 传输在 #3017（多会话 + Bearer 鉴权）与 #3024（只读令牌、不重启轮换、每客户端上限与节流、远程 Origin 允许清单）之后，还差两件事——两条 PR 正文共同留下的「后续项」：**传输加密**（令牌与产物在链路上明文，非回环暴露仍需自备反向代理）与**通知推送网络化**（HTTP 会话订阅了 `resources/subscribe` 也收不到 `notifications/*`，只能靠轮询）。本 PR 兑现这两项（ADR 0225），**默认配置的行为逐字不变**：不给新参数时，监听、鉴权、会话与桥接侧行为与 `origin/master` 一致。
 
@@ -37,4 +37,4 @@ MCP Streamable HTTP 传输在 #3017（多会话 + Bearer 鉴权）与 #3024（�
 
 ## 审查
 
-三份独立只读审查（基线审计 / 对抗审查 / Standards-Spec）全文在 `.planning/mcp-http-tls-and-push-202612/REVIEW_LOG.md`；P0/P1 = 0，P2/P3 fixed or justified。
+三份独立只读审查（基线审计 / 对抗审查 / Standards-Spec）全文在 `.planning/mcp-http-tls-and-push-202612/REVIEW_LOG.md`：**P0 = 0，无任何开放 P1**；对抗审查与 Standards 审查的 P2/P3 发现（SSE 重连双调度抖动、守卫对 IPv4 映射形态的完备性、reaper 收割订阅会话、SSE 404 死会话重试、退避复位时机与 GET 响应头超时、材料读取的尺寸上限、入口告警位置、若干文档漂移）**全部在同一修复批落盘**，修复后全套件重跑全绿（ctest 70/70 + tls 9/9 + node 82/82 + 验收行 1/1），r49 为重连路径新增两个回归用例（非 200 → 恰好一次重连并恢复、404 → 会话重置零重试）。

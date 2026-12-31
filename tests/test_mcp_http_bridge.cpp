@@ -993,3 +993,59 @@ TEST_CASE( "SSE frames carry per-session event ids; Last-Event-ID is accepted wi
 
     bridge.close();
 }
+
+TEST_CASE( "the plaintext guard judges the decoded address: an IPv4-mapped IPv6 form "
+           "cannot slip past as unbindable",
+           "[mcp_http_bridge][tls_and_push]" )
+{
+    ensureApp();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QByteArray token = QByteArrayLiteral(
+        "3f8a1c5e7b9d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f3a" );
+    const QString tokenPath = writeTokenFile( dir, token );
+
+    // ::ffff:0.0.0.0 is the IPv4-mapped spelling of the wildcard: the raw
+    // form matches neither the wildcard enums nor any interface address,
+    // but it names the real 0.0.0.0 surface. The guard judges the decoded
+    // value (review #2 F-3) — Linux happens to refuse a mapped bind, but
+    // the refusal must not rest on that accident.
+    const QHostAddress mappedAny( QStringLiteral( "::ffff:0.0.0.0" ) );
+    REQUIRE( !mappedAny.isNull() );
+
+    // no token source: the historical binding guard answers first (raw
+    // judgment, master verbatim)
+    McpHttpBridge refused;
+    QString bindError;
+    REQUIRE( !refused.listen( mappedAny, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "token source" ) );
+
+    // with a token source the NEW guard fires on the decoded wildcard and
+    // names both remedies, exactly like the plain 0.0.0.0 form
+    McpHttpBridge::Options options;
+    options.tokenSource = tokenPath;
+    refused.setOptions( options );
+    REQUIRE( !refused.listen( mappedAny, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(),
+                  ContainsSubstring( "refuses a non-loopback plaintext bind" ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "--mcp-http-allow-plaintext" ) );
+    REQUIRE( refused.port() == 0 );
+
+    // the mapped LOOPBACK form stays loopback under the decoded judgment:
+    // the new guard must NOT fire (whatever the OS does with the mapped
+    // bind is the historical answer)
+    McpHttpBridge mappedLoopback;
+    mappedLoopback.setOptions( options );
+    const bool bound = mappedLoopback.listen(
+        QHostAddress( QStringLiteral( "::ffff:127.0.0.1" ) ), 0, &bindError );
+    if ( bound )
+    {
+        REQUIRE( mappedLoopback.port() != 0 );
+        mappedLoopback.close();
+    }
+    else
+    {
+        REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "listen failed" ) );
+    }
+    REQUIRE( !bindError.contains( "plaintext" ) );
+}

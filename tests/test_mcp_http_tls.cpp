@@ -478,3 +478,32 @@ TEST_CASE( "without TLS options the default posture is unchanged (plain HTTP rou
     socket.abort();
     bridge.close();
 }
+
+TEST_CASE( "material files over the byte ceiling are refused (pre-open contract probe)",
+           "[mcp_http_tls][contract]" )
+{
+    ensureApp();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString certPath = dir.filePath( QStringLiteral( "big-cert.pem" ) );
+    const QString keyPath = dir.filePath( QStringLiteral( "big-key.pem" ) );
+    // junk over the ceiling — the contract probe must refuse before any
+    // parsing is attempted; owner-only permissions so the permission rule
+    // is not what fires here
+    const QByteArray junk( mcphttp::kTlsMaxFileBytes + 1024, 'x' );
+    QFile certFile( certPath );
+    REQUIRE( certFile.open( QIODevice::WriteOnly ) );
+    REQUIRE( certFile.write( junk ) == junk.size() );
+    certFile.close();
+    QFile keyFile( keyPath );
+    REQUIRE( keyFile.open( QIODevice::WriteOnly ) );
+    REQUIRE( keyFile.write( junk ) == junk.size() );
+    keyFile.close();
+    QFile::setPermissions( certPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner );
+    QFile::setPermissions( keyPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner );
+
+    McpHttpTlsServer listener;
+    QString error;
+    REQUIRE( !listener.setMaterial( certPath, keyPath, &error ) );
+    REQUIRE_THAT( error.toStdString(), ContainsSubstring( "exceeds the file byte ceiling" ) );
+}

@@ -204,16 +204,15 @@ channel closes — with no reconnect — when the session ends (DELETE at
 a fake TLS server and the real `sicnu_geo_rs --mcp-http-tls-*` entry
 (honest skip when the binary or the openssl CLI is missing).
 
-Known shape differences over HTTP (all deliberate, documented): the bridge
-opens **no SSE channel**, so server→client push (`resources/updated`) is
-dropped server-side with a note and consumers fall back to polling — the
-same degradation a push-less stdio server exercises (`r43` fallback); a
+Known shape differences over HTTP (all deliberate, documented): a
 `bridge.stop()` inside the process-exit hook cannot await the `DELETE`, so
 an orphaned loopback session may survive until the server's crash-recovery
 rule reaps it (a header-less `initialize` replaces it). Loopback-only is a
-**transport invariant**, not just an env check: every request is sent with
-`redirect: "error"`, so a 307/308 answered by whatever listens on the
-loopback port can never forward the request body elsewhere. Failure
+**transport invariant**, not just an env check: the `node:http`/`node:https`
+transport never follows redirects (node answers them as plain statuses and
+the bridge treats a 3xx as a transport failure), so a 307/308 answered by
+whatever listens on the loopback port can never forward the request body
+elsewhere. Failure
 semantics mirror the stdio path's typed contract: a server-originated
 JSON-RPC error passes through untyped and keeps the session; a request past
 its deadline is `REQUEST_TIMEOUT` and sends `notifications/cancelled`; a

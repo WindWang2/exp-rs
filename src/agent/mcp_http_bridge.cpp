@@ -28,6 +28,7 @@
 
 #include <array>
 #include <cstdio>
+#include <cstring>
 #include <exception>
 
 namespace
@@ -39,6 +40,26 @@ constexpr qint64 kMaxSseBacklogBytes = 4 * 1024 * 1024;
 const char kCrlfcrlf[] = "\r\n\r\n";
 constexpr char kSseEventName[] = "message";
 
+/// The address as the binding guards should JUDGE it: an IPv4-mapped IPv6
+/// text form (::ffff:a.b.c.d) decodes to its IPv4 value so isLoopback()
+/// and bindWouldExpose() see the surface the address really names
+/// (review #2 F-3: Linux happens to refuse a mapped bind, but the refusals
+/// must not rest on that accident). The ::ffff:0:0/96 prefix is tested by
+/// hand — toIPv4Address()'s compatibility conversions would fold ::1 into
+/// a v4 quad too, changing loopback judgment. The bind itself still uses
+/// the address the operator typed.
+QHostAddress guardAddress( const QHostAddress &address )
+{
+    if ( address.protocol() != QAbstractSocket::IPv6Protocol )
+        return address;
+    const Q_IPV6ADDR v6 = address.toIPv6Address();
+    static constexpr quint8 kMappedPrefix[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff };
+    if ( memcmp( v6.c, kMappedPrefix, sizeof( kMappedPrefix ) ) != 0 )
+        return address;
+    return QHostAddress( ( quint32( v6.c[12] ) << 24 ) | ( quint32( v6.c[13] ) << 16 )
+                             | ( quint32( v6.c[14] ) << 8 ) | quint32( v6.c[15] ) );
+}
+
 /// True when @p address would actually BIND on this host and therefore
 /// become a real listening surface: the wildcard enums always bind; a
 /// specific address binds when it is one of THIS host's configured
@@ -46,7 +67,10 @@ constexpr char kSseEventName[] = "message";
 /// RFC 3849 TEST-NET families the tests use) can only bind with the
 /// ip_nonlocal_bind sysctl — there the historical OS bind refusal answers
 /// verbatim, exactly as before this track (tls-and-push DECISIONS D-5:
-/// the plaintext guard never shadows observable master behavior).
+/// the plaintext guard never shadows observable master behavior; that
+/// sysctl's bypass residual is registered in network-boundaries.md and
+/// DECISIONS D-5). Callers pass guardAddress() output — mapped forms are
+/// decoded before they get here.
 bool bindWouldExpose( const QHostAddress &address )
 {
     if ( address == QHostAddress::AnyIPv4 || address == QHostAddress::AnyIPv6
@@ -474,6 +498,7 @@ bool McpHttpBridge::listen( const QHostAddress &address, quint16 port, QString *
     // loopback bind without ANY of the new flags still answers the
     // historical "token source" refusal verbatim — the ADR 0222 message
     // and ordering are part of the unchanged default posture (gate 1).
+    // The RAW address is judged here, exactly as master judged it.
     if ( !address.isLoopback() && !loaded.enabled() )
         return reject( QStringLiteral(
             "MCP HTTP transport refuses non-loopback binding: %1 without a token source "
@@ -483,8 +508,13 @@ bool McpHttpBridge::listen( const QHostAddress &address, quint16 port, QString *
     // bind without TLS needs the explicit allowance; the refusal names
     // BOTH remedies (enable TLS, or pass --mcp-http-allow-plaintext). It
     // runs only once a token source exists (or loopback), so it never
-    // shadows the binding guard above.
-    if ( !address.isLoopback() && bindWouldExpose( address ) && !tlsRequested )
+    // shadows the binding guard above. It judges the DECODED address
+    // (review #2 F-3): an IPv4-mapped form must not slip past as "not a
+    // wildcard, not an interface address" while naming a real IPv4
+    // surface. Refusal messages still print the address the operator
+    // typed; the token guard above keeps master's raw judgment.
+    const QHostAddress judged = guardAddress( address );
+    if ( !judged.isLoopback() && bindWouldExpose( judged ) && !tlsRequested )
     {
         if ( !m_options.allowPlaintextNonLoopback )
             return reject( QStringLiteral(
@@ -666,6 +696,11 @@ void McpHttpBridge::reapIdleSessions()
     {
         Session *session = findSession( id );
         if ( session != nullptr && !session->dispatching
+             // An open SSE channel IS session activity (review #2 F-7): a
+             // subscriber parked on the push stream makes no requests, and
+             // reaping it would kill exactly the delivery this transport
+             // now promises. The channel's own idle ceiling still applies.
+             && session->sseChannel == nullptr
              && now - session->lastActivityMs > m_options.idleTimeoutMs )
         {
             emit transportRejected( QStringLiteral( "an idle session was reaped after the idle ceiling" ) );
