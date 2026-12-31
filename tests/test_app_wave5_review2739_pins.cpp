@@ -84,19 +84,25 @@ TEST_CASE( "wave5 #2724: STAC batch progress callbacks marshal to qApp",
   CHECK_FALSE( text.contains( QStringLiteral( "self.data(), [self, generation" ) ) );
 }
 
-TEST_CASE( "wave5 #2725: data doctor export warns on failure and writes via QFile",
+TEST_CASE( "wave5 #2725: data doctor export warns on failure and writes via QSaveFile",
            "[app][wave5][contract]" )
 {
   const QString text = readSource( QStringLiteral( "src/app/dialogs/data_doctor_dialog.cpp" ) );
   REQUIRE_FALSE( text.isEmpty() );
 
-  // Export handlers check the writer result and warn; the writer is QFile
-  // (QString path — ofstream(toStdString()) drops non-ASCII paths through
-  // the narrow ANSI code page).
+  // Export handlers check the writer result and warn; the writer is a
+  // QSaveFile carrying the QString path (ofstream(toStdString()) drops
+  // non-ASCII paths through the narrow ANSI code page) staged atomically:
+  // bytes land via a write/flush that is cancelWriting() on failure and
+  // commit() (a rename) on success, so a torn report can never replace a
+  // complete previous one (X-EN-04 idiom; 13300e82aa / PR #3011 moved the
+  // writer off plain QFile).
   CHECK( text.contains( QStringLiteral( "Failed to write the report." ) ) );
   CHECK( text.contains( QStringLiteral( "!exportReport( file, QStringLiteral( \"json\" ) )" ) ) );
   CHECK( text.contains( QStringLiteral( "!exportReport( file, QStringLiteral( \"html\" ) )" ) ) );
-  CHECK( text.contains( QStringLiteral( "QFile out( filePath );" ) ) );
+  CHECK( text.contains( QStringLiteral( "QSaveFile out( filePath );" ) ) );
+  CHECK( text.contains( QStringLiteral( "out.cancelWriting();" ) ) );
+  CHECK( text.contains( QStringLiteral( "return out.commit();" ) ) );
   CHECK_FALSE( text.contains( QStringLiteral( "std::ofstream out( filePath.toStdString()" ) ) );
 }
 

@@ -178,7 +178,54 @@ elif [ "${SUMMARY_STATE[build]:-}" = "FAIL" ] || [ "${SUMMARY_STATE[configure]:-
   fail ctest
   note "ctest skipped: build did not succeed"
 else
-  echo "[gate] ctest: QT_QPA_PLATFORM=offscreen ctest --preset $PRESET -j1 -R '$TEST_REGEX'"
+  # GOAL-02 work package D (防复发): when a changed file is pinned by a test as
+  # a source-contract string, those tests ride along in this run — the
+  # recurring red shape #3016/#3019 kept re-discovering. The pinned-file →
+  # test map is derived from the tests themselves at run time (no hand
+  # registry). An explicit --tests overrides the selection wholesale and is
+  # left alone. Pin tests whose binary is not built enter as their FAILING
+  # <exe>_NOT_BUILT placeholder (fail closed: build them, then rerun); a
+  # checker that cannot evaluate revokes a ctest PASS below.
+  PIN_IMPACT_FAILED=0
+  if [ -z "$TESTS_OVERRIDE" ]; then
+    if ! command -v python3 >/dev/null 2>&1; then
+      note "pin-impact: not-executed (python3 unavailable) — pinned-test impact NOT evaluated"
+    else
+      # Committed changes count too: the gate runs after the commit, and a
+      # status-only view would switch the check off exactly then. Diff base =
+      # merge-base with origin/master when it resolves; otherwise the
+      # working tree alone (said out loud).
+      PIN_IMPACT_BASE="$(git -C "$REPO_ROOT" merge-base HEAD origin/master 2>/dev/null || true)"
+      PIN_IMPACT_DIFF_ARGS=()
+      if [ -n "$PIN_IMPACT_BASE" ]; then
+        PIN_IMPACT_DIFF_ARGS=(--diff "$PIN_IMPACT_BASE")
+      else
+        note "pin-impact: origin/master not resolvable — working-tree changes only"
+      fi
+      PIN_IMPACT_ERR="/tmp/local-gate-$$-pin-impact.log"
+      PIN_IMPACT_FRAGMENT="$(python3 "$REPO_ROOT/scripts/dev/check_source_pin_impact.py" \
+        --root "$REPO_ROOT" --build-dir "$BUILD_DIR" \
+        ${PIN_IMPACT_DIFF_ARGS[@]+"${PIN_IMPACT_DIFF_ARGS[@]}"} --tests 2>"$PIN_IMPACT_ERR")" \
+        && PIN_IMPACT_RC=0 || PIN_IMPACT_RC=$?
+      if [ "$PIN_IMPACT_RC" -ne 0 ]; then
+        # 3 = a pinning test cannot be run at all (UNMAPPED); 4 = selection
+        # too large for one command line; anything else = checker failure.
+        # All three mean the impact was NOT evaluated to a runnable selection.
+        PIN_IMPACT_FAILED=1
+        note "pin-impact: checker exit $PIN_IMPACT_RC — pinned-test impact NOT turned into a runnable selection"
+        head -60 "$PIN_IMPACT_ERR" | sed 's/^/[gate]     /'
+      elif [ -n "${PIN_IMPACT_FRAGMENT:-}" ]; then
+        TEST_REGEX="${TEST_REGEX}|${PIN_IMPACT_FRAGMENT}"
+        grep -m1 '^pin-impact:' "$PIN_IMPACT_ERR" | sed 's/^/[gate]   /'
+        grep -vE '^pin-impact:' "$PIN_IMPACT_ERR" | head -40 | sed 's/^/[gate]     /'
+      fi
+    fi
+  fi
+  if [ "${#TEST_REGEX}" -gt 600 ]; then
+    echo "[gate] ctest: QT_QPA_PLATFORM=offscreen ctest --preset $PRESET -j1 -R '${TEST_REGEX:0:300} …(+$(( ${#TEST_REGEX} - 300 )) chars, see pin-impact lines)'"
+  else
+    echo "[gate] ctest: QT_QPA_PLATFORM=offscreen ctest --preset $PRESET -j1 -R '$TEST_REGEX'"
+  fi
   # Empty-selection guard FIRST (GOAL completion gate 4): a selection that
   # matches zero tests is a mistake, never a pass. A ctest -N that fails
   # outright (unconfigured/corrupt build tree) is a DIFFERENT failure and
@@ -208,6 +255,14 @@ else
       grep -E "Failed|FAILED:|\*\*\*" /tmp/local-gate-$$-ctest.log | head -20 | sed 's/^/[gate]     /'
     fi
   fi
+fi
+# GOAL-02 D: a ctest PASS earned without evaluating pinned-test impact is not
+# a pass. Flip the existing entry in place (a second fail ctest would print
+# the step twice in the summary).
+if [ "${PIN_IMPACT_FAILED:-0}" -ne 0 ] && [ "${SUMMARY_STATE[ctest]:-}" = "PASS" ]; then
+  SUMMARY_STATE[ctest]="FAIL"
+  FAILED_STEPS="$FAILED_STEPS ctest"
+  note "ctest PASS revoked: the pin-impact checker failed (see pin-impact lines above)"
 fi
 
 # --full additionally runs the WHOLE suite after the targeted selection.

@@ -14385,7 +14385,10 @@ target_link_libraries(test_faultlab_params_r8 PRIVATE
 target_compile_definitions(test_faultlab_params_r8 PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-sicnu_discover_tests(test_faultlab_params_r8)
+# TEST_PREFIX so the discovered names are "<binary>::<case>": without it they
+# are bare Catch2 case names, so `-R test_faultlab_params_r8…` matched zero
+# tests and this binary's cases silently never ran (GOAL-02 I3; #3002 §6).
+sicnu_discover_tests(test_faultlab_params_r8 TEST_PREFIX "test_faultlab_params_r8::")
 
 # R16-A T02: canonical/digest fail-closed alignment + scenario loader operand
 # honesty (faultlab track; same leaf lane, no new links).
@@ -21160,6 +21163,24 @@ if(UNIX)
   set_tests_properties(test_local_gate_semantics PROPERTIES
     TIMEOUT 600
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    LABELS SLOW)
+endif()
+
+# GOAL-02 I1 (#3002 §6): PRE_TEST discovery writes the shared per-binary
+# registries inside every ctest process; concurrent ctests on one tree raced
+# writers/readers and burned two full-suite baselines. SicnuCatchAddTests now
+# serializes generation behind a lock and publishes atomically; this harness
+# takes a serial baseline, then races two full `ctest -N` processes for 20
+# rounds and requires both lists to equal that baseline byte for byte.
+# SLOW tier: it must never overlap another ctest on the same build tree
+# (single-ctest rule), and it performs 21 full discovery passes — its TIMEOUT
+# is budgeted for a fully built tree.
+if(UNIX)
+  add_test(NAME test_catch_discovery_concurrency
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/test_catch_discovery_concurrency.sh" "${CMAKE_BINARY_DIR}")
+  set_tests_properties(test_catch_discovery_concurrency PROPERTIES
+    TIMEOUT 14400
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
     LABELS SLOW)
 endif()
 

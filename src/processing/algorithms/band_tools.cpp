@@ -253,7 +253,7 @@ bool BandTools::processExtractBandsFile( const QString &sourcePath, const QStrin
         if ( hasNodata && !dst.setBandNoDataValue( ob + 1, nd ) )
         {
             dst.abandon();
-            return fail( errorMessage, QStringLiteral( "无法写入输出 NoData 声明。" ) );
+            return fail( errorMessage, QStringLiteral( "Failed to write the output NoData declaration." ) );
         }
         // Band-level affine stamps travel with the band (mixed stacks carry
         // them per band — #1740 review R2 P2-1).
@@ -268,7 +268,7 @@ bool BandTools::processExtractBandsFile( const QString &sourcePath, const QStrin
             if ( !v.isEmpty() && !dst.setBandMetadataItem( ob + 1, QLatin1String( key ), v ) )
             {
                 dst.abandon();
-                return fail( errorMessage, QStringLiteral( "无法写入输出波段元数据 %1。" ).arg( QLatin1String( key ) ) );
+                return fail( errorMessage, QStringLiteral( "Failed to write the output band metadata %1." ).arg( QLatin1String( key ) ) );
             }
         }
     }
@@ -281,7 +281,7 @@ bool BandTools::processExtractBandsFile( const QString &sourcePath, const QStrin
         if ( raw && !dst.setMetadataItem( QLatin1String( dsKey ), QString::fromUtf8( raw ) ) )
         {
             dst.abandon();
-            return fail( errorMessage, QStringLiteral( "无法写入输出数据集元数据 %1。" ).arg( QLatin1String( dsKey ) ) );
+            return fail( errorMessage, QStringLiteral( "Failed to write the output dataset metadata %1." ).arg( QLatin1String( dsKey ) ) );
         }
     }
 

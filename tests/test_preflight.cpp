@@ -247,28 +247,31 @@ TEST_CASE( "Dynamic estimates reflect actual working sets (QUAC / mosaic)", "[pr
         REQUIRE( writeGdalOutput( rasterB, 32, 32, bands, gt, "EPSG:32648", &err ) );
     }
 
-    // QUAC is full-raster: the dynamic estimate scales with the scene, not the
-    // 0.5 MiB tile-streaming fallback.
+    // QUAC streams per band in 256x256 tiles (EN-10-F16, PR #3007, #634):
+    // the estimate declares the actual tile working set — two stream tiles
+    // plus the streaming-percentile bins — instead of the removed
+    // scene-scaled full-raster shape, so the admission gate stops
+    // false-rejecting large scenes.
     {
         RsAtmosphericCorrectionOperator op;
         Json::Value params( Json::objectValue );
         params["method"] = "quac";
         params["input"] = rasterA.toStdString();
         const Json::Value est = op.estimateExecution( params );
-        REQUIRE( est["basis"].asString() == "dynamic" );
-        // 32x32 x 1 band x 4 B x 2 buffers = 8192 B — small scene, but the
-        // point is the basis is dynamic (not the static 512 KiB).
-        REQUIRE( est["estimatedRamBytes"].asUInt64() > 0 );
-        REQUIRE( est["estimatedRamBytes"].asUInt64() != 524288 );
+        REQUIRE( est["tileWidth"].asInt() == 256 );
+        REQUIRE( est["tileHeight"].asInt() == 256 );
+        REQUIRE( est["estimatedRamBytes"].asUInt64() == 1048576 );
 
-        // DOS stays tile-streaming (static fallback — the preflight layer
-        // annotates basis="static" when consuming; the raw estimate carries
-        // the static tile figure).
+        // The estimator no longer branches on method: DOS reports the same
+        // tile-streaming working set (the preflight layer annotates
+        // basis="static" when consuming, not the raw estimate).
         Json::Value dosParams( Json::objectValue );
         dosParams["method"] = "dos1";
         dosParams["input"] = rasterA.toStdString();
         const Json::Value dosEst = op.estimateExecution( dosParams );
-        REQUIRE( dosEst["estimatedRamBytes"].asUInt64() == 524288 );
+        REQUIRE( dosEst["tileWidth"].asInt() == 256 );
+        REQUIRE( dosEst["tileHeight"].asInt() == 256 );
+        REQUIRE( dosEst["estimatedRamBytes"].asUInt64() == 1048576 );
     }
 
     // Mosaic: streaming tile working set estimate (bounded, O(tile))
