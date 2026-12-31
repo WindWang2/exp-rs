@@ -26890,7 +26890,30 @@ sicnu_discover_tests(test_c1b_w3 TEST_PREFIX "test_c1b_w3::" TIMEOUT 300)
 sicnu_add_test(test_c2_w3 TEST_PREFIX "test_c2_w3::" TIMEOUT 300)
 # --- end goal-01 p2p3-inline-c c2 registration ---
 
-
+# Goal-01 p2p3-inline-c wave 3 C3 lane: operators runtime (device planner,
+# detection postprocess) — same guarded recipe as test_detection_nms_10.
+if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
+  add_executable(test_c3_w3 test_c3_w3.cpp)
+  target_link_libraries(test_c3_w3 PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    qgis_core
+    sicnu_processing
+    sicnu_task_center
+    sicnu_operators
+    ${OpenCV_LIBS}
+  )
+  sicnu_link_jsoncpp(test_c3_w3)
+  target_include_directories(test_c3_w3 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_BINARY_DIR}
+  )
+  target_compile_definitions(test_c3_w3 PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(test_c3_w3 TEST_PREFIX "test_c3_w3::" TIMEOUT 300)
+endif()
+# --- end goal-01 p2p3-inline-c c3 registration ---
 
 # Finaliser sweeps (#2361 / #2355) — kept after EVERY registration in this file.
 get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)

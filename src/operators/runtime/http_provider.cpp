@@ -21,6 +21,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <limits>
 #include <atomic>
 #include <cstdint>
 #include <cctype>
@@ -182,7 +183,14 @@ class HttpRuntimeSession final : public IModelRuntime
       // after a few ms of setup and be refused before the request is
       // dispatched. Add one second of slack so a sub-second provider timeout
       // (e.g. 400 ms) still reaches the wire before the budget expires.
-      fetchOptions.timeoutSeconds = std::max( 1, ( m_timeoutMs + 999 ) / 1000 ) + 1;
+      // EN-14-F03: the catalog accepts timeout_ms up to INT_MAX (~24.8
+      // days) — the conversion runs in 64-bit (the int arithmetic used to
+      // overflow INT_MAX negative and collapse the budget to ~2 s, the
+      // opposite of the declared contract) and clamps at the int ceiling of
+      // the transport knob.
+      fetchOptions.timeoutSeconds = static_cast<int>(
+        std::clamp<long long>( ( static_cast<long long>( m_timeoutMs ) + 999 ) / 1000 + 1,
+                               1, std::numeric_limits<int>::max() ) );
       fetchOptions.connectTimeoutSeconds = std::min( 5, fetchOptions.timeoutSeconds );
       fetchOptions.maxRetries = 0; // inference is not an idempotent probe
       fetchOptions.maxResponseBytes = static_cast<std::uintmax_t>( m_maxBodyBytes );

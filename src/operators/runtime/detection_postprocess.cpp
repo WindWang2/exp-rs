@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <cstdint>
 #include <limits>
 #include <map>
 #include <set>
@@ -27,18 +29,24 @@ double iou( const DetectionBox &a, const DetectionBox &b )
   return unionArea > 0.0 ? inter / unionArea : 0.0;
 }
 
-/// Quantize a box edge to the dedup key. llround is undefined when the
-/// rounded value does not fit in long long; a finite coordinate of 1e30
-/// used to reach that cast after the non-finite gate.
+/// Key a box edge into the exact-duplicate pass. EN-14-F05: the pass must
+/// collapse EXACT duplicates only — the old llround(v*100) quantization
+/// merged boxes that merely quantize alike (x=0 and x=0.001 collided, their
+/// IoU is strictly below 1, and the NMS phase the collapse feeds would have
+/// kept both). The key is now the float's bit pattern: identical bits mean
+/// an identical coordinate; -0.0f folds onto +0.0f (equal coordinates, one
+/// key). The caller gates non-finite geometry before this call, and the
+/// same absurd-coordinate ceiling as cellOf() stays defensive here.
 bool dedupKeyComponent( float v, long long *out )
 {
-  const double scaled = static_cast<double>( v ) * 100.0;
-  // Same absurd-coordinate ceiling as cellOf() in this file. 1e15 is exact
-  // and far inside the llround domain; 2^63 is not a safe double literal.
-  constexpr double kLimit = 1e15;
-  if ( !std::isfinite( scaled ) || std::abs( scaled ) > kLimit )
+  if ( !std::isfinite( v ) || std::abs( v ) > 1e15 )
     return false;
-  *out = std::llround( scaled );
+  if ( v == 0.0f )
+    v = 0.0f; // -0.0f folds onto +0.0f
+  static_assert( sizeof( std::uint32_t ) == sizeof( v ), "float must be 32-bit" );
+  std::uint32_t bits = 0;
+  std::memcpy( &bits, &v, sizeof( bits ) );
+  *out = static_cast<long long>( bits );
   return true;
 }
 
