@@ -147,7 +147,7 @@ TEST_CASE( "OTB Segmentation: buildArgs MeanShift with label raster", "[otb][seg
     REQUIRE( args.indexOf( "-filter.meanshift.spatialr" ) >= 0 );
     REQUIRE( args[args.indexOf( "-filter.meanshift.spatialr" ) + 1] == "7" );
     REQUIRE( args.indexOf( "-filter.meanshift.ranger" ) >= 0 );
-    REQUIRE( args[args.indexOf( "-filter.meanshift.ranger" ) + 1] == "20.00" );
+    REQUIRE( args[args.indexOf( "-filter.meanshift.ranger" ) + 1] == "20" ); // EN-08-F16: round-trip precision (g,15) — 20.0 serializes as "20", not the old 0.01-snap "20.00"
     REQUIRE( args.indexOf( "-filter.meanshift.minsize" ) >= 0 );
     REQUIRE( args[args.indexOf( "-filter.meanshift.minsize" ) + 1] == "50" );
     REQUIRE( args.indexOf( "-filter.meanshift.maxiter" ) >= 0 );
