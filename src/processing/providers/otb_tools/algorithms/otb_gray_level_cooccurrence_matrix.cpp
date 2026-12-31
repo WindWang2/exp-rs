@@ -4,6 +4,8 @@
 #include <processing/qgsprocessingparameters.h>
 #include <qgsrasterlayer.h>
 
+#include <cmath>
+
 void OtbGrayLevelCooccurrenceMatrixAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
     Q_UNUSED(configuration);
@@ -51,6 +53,18 @@ QStringList OtbGrayLevelCooccurrenceMatrixAlgorithm::buildArgs(const QVariantMap
 {
     Q_UNUSED(context);
     Q_UNUSED(feedback);
+
+    // EN-08-F16: the quantization range is MIN < MAX by OTB contract — an
+    // inverted or degenerate range used to reach the tool verbatim and
+    // produce either an error deep in OTB with no parameter context or a
+    // blank histogram. Validate the pair here, with the values named.
+    const double glcmMin = parameters.value("MIN").toDouble();
+    const double glcmMax = parameters.value("MAX").toDouble();
+    if (!std::isfinite(glcmMin) || !std::isfinite(glcmMax) || !(glcmMin < glcmMax)) {
+        throw QgsProcessingException(
+            QObject::tr("MIN must be a finite value strictly less than MAX (got MIN=%1, MAX=%2)")
+                .arg(parameters.value("MIN").toString(), parameters.value("MAX").toString()));
+    }
 
     QStringList args;
     args << "-in" << rasterLayerSource(parameters.value("INPUT"));

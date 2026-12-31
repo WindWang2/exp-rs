@@ -3,6 +3,8 @@
 
 #include "lab_report.h"
 
+#include "geospatial/util/atomic_fs.h"
+
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -659,44 +661,74 @@ Result<QStringList> writeLabReportFiles( const QJsonObject &document, const QStr
     };
     const QStringList payloads{ json, markdown.value(), html.value() };
 
+    // EN-26-F08: rewrite-safety for the report triple. The old single-phase
+    // loop truncated the targets in place — a .md that failed (permissions,
+    // disk full) after .json was already rewritten tore the previous report
+    // apart (mixed generations, or a destroyed set with only .json left).
+    // Phase 1 stages every payload beside its target and proves the bytes;
+    // phase 2 renames them into place, so the previous complete report
+    // survives any phase-1 failure and a rename can only swap in COMPLETE
+    // files.
+    QStringList stagedPaths;
+    auto stageFailure = [ & ]( const QString &what, const QString &target,
+                               const QString &detail ) {
+        for ( const QString &staged : stagedPaths )
+            QFile::remove( staged );
+        return Result<QStringList>::failure( Diagnostic{
+            QStringLiteral( "lab.report_write_failed" ),
+            QStringLiteral( "%1 %2: %3" ).arg( what, target, detail ),
+            sicnu::dataset::DiagnosticSeverity::Error } );
+    };
+    for ( int i = 0; i < targets.size(); ++i )
+    {
+        // Process-unique staging leaf (pid + counter + entropy): a fixed
+        // ".tmp~" name let two report writers in one directory clobber each
+        // other's staged generation. Text mode keeps the platform's line
+        // endings exactly as the single-phase writer produced them.
+        const QString stagedPath = QString::fromStdString(
+            sicnu::geo::atomic_fs::reservedStagedPathFor( targets.at( i ).toStdString() ) );
+        QFile stagedFile( stagedPath );
+        if ( !stagedFile.open( QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text ) )
+            return stageFailure( QStringLiteral( "cannot stage" ), targets.at( i ),
+                                 stagedFile.errorString() );
+        const QByteArray bytes = payloads.at( i ).toUtf8();
+        if ( stagedFile.write( bytes ) != bytes.size() )
+        {
+            const QString err = stagedFile.errorString();
+            stagedFile.close();
+            return stageFailure( QStringLiteral( "short write" ), targets.at( i ), err );
+        }
+        if ( !stagedFile.flush() )
+        {
+            const QString err = stagedFile.errorString();
+            stagedFile.close();
+            return stageFailure( QStringLiteral( "flush failed" ), targets.at( i ), err );
+        }
+        stagedFile.close();
+        if ( stagedFile.error() != QFile::NoError )
+            return stageFailure( QStringLiteral( "close failed" ), targets.at( i ),
+                                 stagedFile.errorString() );
+        stagedPaths << stagedPath;
+    }
+
     QStringList written;
     for ( int i = 0; i < targets.size(); ++i )
     {
-        QFile file( targets.at( i ) );
-        if ( !file.open( QIODevice::WriteOnly | QIODevice::Text ) )
+        // Replace in place: removing the target first opened a window in
+        // which a failed rename left NO report at all (the adjacent comment
+        // promises complete generations only).
+        if ( !sicnu::geo::atomic_fs::renameReplaceQuiet( stagedPaths.at( i ).toStdString(),
+                                                         targets.at( i ).toStdString() ) )
         {
+            // A rename that fails mid-group leaves a MIXED set (some new,
+            // some old generations). Name it — every file on disk is at
+            // least a complete generation, never a truncated one.
+            for ( int j = i; j < stagedPaths.size(); ++j )
+                QFile::remove( stagedPaths.at( j ) );
             return Result<QStringList>::failure( Diagnostic{
                 QStringLiteral( "lab.report_write_failed" ),
-                QStringLiteral( "cannot write %1: %2" )
-                    .arg( targets.at( i ), file.errorString() ),
-                sicnu::dataset::DiagnosticSeverity::Error } );
-        }
-        const QByteArray bytes = payloads.at( i ).toUtf8();
-        if ( file.write( bytes ) != bytes.size() )
-        {
-            const QString err = file.errorString();
-            file.close();
-            return Result<QStringList>::failure( Diagnostic{
-                QStringLiteral( "lab.report_write_failed" ),
-                QStringLiteral( "short write %1: %2" ).arg( targets.at( i ), err ),
-                sicnu::dataset::DiagnosticSeverity::Error } );
-        }
-        if ( !file.flush() )
-        {
-            const QString err = file.errorString();
-            file.close();
-            return Result<QStringList>::failure( Diagnostic{
-                QStringLiteral( "lab.report_write_failed" ),
-                QStringLiteral( "flush failed %1: %2" ).arg( targets.at( i ), err ),
-                sicnu::dataset::DiagnosticSeverity::Error } );
-        }
-        file.close();
-        if ( file.error() != QFile::NoError )
-        {
-            return Result<QStringList>::failure( Diagnostic{
-                QStringLiteral( "lab.report_write_failed" ),
-                QStringLiteral( "close failed %1: %2" )
-                    .arg( targets.at( i ), file.errorString() ),
+                QStringLiteral( "cannot publish %1: rename from %2 failed" )
+                    .arg( targets.at( i ), stagedPaths.at( i ) ),
                 sicnu::dataset::DiagnosticSeverity::Error } );
         }
         written << targets.at( i );

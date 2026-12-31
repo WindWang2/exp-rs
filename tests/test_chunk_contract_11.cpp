@@ -45,7 +45,7 @@ namespace
 /// production digest can't manufacture its own expectation).
 struct OracleFnv
 {
-    std::uint64_t h = 1469598103934665603ull;
+    std::uint64_t h = 14695981039346656037ull; // EN-20-F10: mirrors the production family basis
     void byte( std::uint8_t b )
     {
         h ^= b;

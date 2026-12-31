@@ -585,7 +585,13 @@ bool PluginRuntimeHost::registerModelRuntime(
             return false;
     }
     std::lock_guard<std::mutex> lock( mMutex );
-    storePluginModelRuntimeFactory( framework, pluginId, factory );
+    // EN-24-F02: the bridge's first-owner refusal (another plugin already
+    // owns the framework) is the honest signal — ignoring it made the host
+    // report success while loader/host owner bookkeeping disagreed, leaving
+    // the conflicting plugin's runtime unreachable and its revocation able
+    // to clear the first owner's entry.
+    if ( !storePluginModelRuntimeFactory( framework, pluginId, factory ) )
+        return false;
     mModelRuntimeFactories[framework] = std::move( factory );
     return true;
 }
@@ -597,8 +603,10 @@ bool PluginRuntimeHost::registerAgentTool( const std::string &pluginId, const st
         return false;
     // Manifest-declared tools surface through PluginAgentToolProvider; the
     // executor lookup happens by id at execute time.
-    PluginAgentToolProvider::registerExecutor( pluginId, toolId, std::move( tool ) );
-    return true;
+    // EN-24-F05: propagate the provider's first-owner refusal instead of
+    // always reporting success — a second plugin registering the same tool
+    // id must fail its load, not silently shadow the first owner.
+    return PluginAgentToolProvider::registerExecutor( pluginId, toolId, std::move( tool ) );
 }
 
 } // namespace sicnu::plugins

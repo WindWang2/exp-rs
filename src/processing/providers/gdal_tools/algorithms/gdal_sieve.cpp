@@ -27,7 +27,16 @@ QStringList GdalSieveAlgorithm::buildArgs(const QVariantMap &parameters,
 
     QStringList args;
 
-    int threshold = parameters.value("THRESHOLD", 2).toInt();
+    // EN-08-F12: a non-numeric or negative THRESHOLD used to fold to 0/absurd
+    // through the unchecked toInt() and the tool sieved with an undeclared
+    // minimum polygon size. Refuse explicitly (0 is legal — "any size").
+    bool thresholdOk = false;
+    const int threshold = parameters.value("THRESHOLD", 2).toInt(&thresholdOk);
+    if (!thresholdOk || threshold < 0) {
+        throw QgsProcessingException(
+            QObject::tr("THRESHOLD must be an integer of zero or greater (got '%1')")
+                .arg(parameters.value("THRESHOLD", 2).toString()));
+    }
     args << "-st" << QString::number(threshold);
 
     // Options precede the positional srcfile/dstfile: trailing options are

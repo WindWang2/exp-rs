@@ -1,7 +1,7 @@
 // src/repair_planner/repair_schema.cpp
 #include "repair_schema.h"
 
-#include "repair_sha256.h"
+#include "platform/digest.h" // former repair_planner digest wrapper (removed by standing-gates-green)
 
 #include <set>
 
@@ -373,7 +373,7 @@ Json::Value fingerprintContent( const RepairPlan &plan )
 std::string repairPlanFingerprint( const RepairPlan &plan )
 {
     const std::string serialized = jsonToString( fingerprintContent( plan ) );
-    std::string hex = sha256Hex( serialized );
+    std::string hex = sicnu::digest::sha256Hex( serialized );
     hex.resize( 16 );
     return hex;
 }

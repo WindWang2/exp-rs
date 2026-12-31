@@ -9,7 +9,8 @@
  *
  * The resolver owns no facts: availability truth stays in ContextRules
  * (requirementFacts), help topics stay in the global help registry, and the
- * enabled state stays in CommandRegistry. It only composes projections.
+ * enabled state stays behind the CommandSurfaceSeam. It only composes
+ * projections.
  ***************************************************************************/
 #pragma once
 
@@ -20,7 +21,7 @@
 namespace sicnu::app
 {
 
-class CommandRegistry;
+class CommandSurfaceSeam;
 
 struct SelectionContextSnapshot;
 
@@ -46,7 +47,7 @@ class ContextualHelpResolver
     /// ("command.<id>") + next step. @p registry may be null (suggested
     /// titles then resolve empty; ids are still returned).
     static ContextualGuidance resolve( const SelectionContextSnapshot &snapshot,
-                                       const CommandRegistry *registry,
+                                       const CommandSurfaceSeam *registry,
                                        const QString &focusCommandId );
 
     /// Guidance for a surface (workbench/panel) rather than a command: the

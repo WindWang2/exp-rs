@@ -288,6 +288,12 @@ RsCrossValidation::Result RsCrossValidation::kFold(
           pVal = 0;
         else
           pVal = clusterRemap.value( pVal, 0 );
+        // EN-30-F08: 0 here means UNCLASSIFIED, never a prediction — the
+        // Hungarian targets exclude class 0 by construction, so counting
+        // "unclassified == class 0" as a correct vote inflated folds on
+        // datasets that legitimately contain a class 0.
+        if ( pVal == 0 )
+          continue;
       }
       if ( pVal == testY.at<int>( i, 0 ) )
         ++correct;

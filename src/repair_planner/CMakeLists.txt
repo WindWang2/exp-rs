@@ -23,7 +23,6 @@ endif()
 
 # 1) Digest, repair schema, requirements & provider interfaces
 add_library( sicnu_repair_planner_model OBJECT
-    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     repair_schema.cpp
     repair_requirement.cpp
     repair_provider.cpp
@@ -82,3 +81,6 @@ if ( _SICNU_REPAIR_PLANNER_JSONCPP_INCLUDE_DIRS )
     target_include_directories( sicnu_repair_planner SYSTEM PUBLIC ${_SICNU_REPAIR_PLANNER_JSONCPP_INCLUDE_DIRS} )
 endif()
 target_link_libraries( sicnu_repair_planner PUBLIC ${_SICNU_REPAIR_PLANNER_JSONCPP_TARGET} )
+# ADR 0218: digest symbols ride the shared sicnu_digest authority instead of
+# a compiled-in copy (standing-gates-green track).
+target_link_libraries( sicnu_repair_planner PRIVATE sicnu_digest )

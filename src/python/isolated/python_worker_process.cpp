@@ -33,6 +33,13 @@ PythonWorkerProcess::PythonWorkerProcess( QObject *parent )
            this, &PythonWorkerProcess::onProcessFinished );
   connect( m_process, &QProcess::errorOccurred, this, &PythonWorkerProcess::onProcessError );
   connect( m_process, &QProcess::readyReadStandardError, this, &PythonWorkerProcess::onReadyReadStderr );
+  // EN-23-F05: drain-and-discard stdout. A plugin/library printing heavily to
+  // stdout used to grow QProcess's internal buffer without bound (or block
+  // the worker on a full pipe). stderr is the diagnostics channel with its
+  // own bounded tail; stdout has no consumer, so it is counted and dropped.
+  connect( m_process, &QProcess::readyReadStandardOutput, this, [this] {
+    m_discardedStdoutBytes += m_process->readAllStandardOutput().size();
+  } );
 #if defined(Q_OS_UNIX)
   // Own process group: lets stopWorker() sweep TERM-ignoring workers WITH
   // their grandchildren (see killProcessTree).
@@ -149,7 +156,10 @@ bool PythonWorkerProcess::startWorker( const QString &socketName, const QString 
       for ( const QString &name : { QStringLiteral( "LD_LIBRARY_PATH" ),
                                     QStringLiteral( "HF_HOME" ), QStringLiteral( "TORCH_HOME" ),
                                     QStringLiteral( "HF_ENDPOINT" ),
-                                    QStringLiteral( "CUDA_VISIBLE_DEVICES" ) } )
+                                    QStringLiteral( "CUDA_VISIBLE_DEVICES" ),
+                                    // EN-24-F08: opt-in flag for the worker's
+                                    // test-only ui.test_register_action surface.
+                                    QStringLiteral( "SICNU_WORKER_TEST_UI" ) } )
       {
         if ( systemEnv.contains( name ) )
           env.insert( name, systemEnv.value( name ) );
@@ -208,6 +218,10 @@ void PythonWorkerProcess::ensureSignalsConnected()
            this, &PythonWorkerProcess::onProcessFinished, Qt::UniqueConnection );
   connect( m_process, &QProcess::errorOccurred, this, &PythonWorkerProcess::onProcessError, Qt::UniqueConnection );
   connect( m_process, &QProcess::readyReadStandardError, this, &PythonWorkerProcess::onReadyReadStderr, Qt::UniqueConnection );
+  // EN-23-F05: re-arm the stdout drain too (see the constructor lambda).
+  connect( m_process, &QProcess::readyReadStandardOutput, this, [this] {
+    m_discardedStdoutBytes += m_process->readAllStandardOutput().size();
+  }, Qt::UniqueConnection );
 }
 
 bool PythonWorkerProcess::isRunning() const

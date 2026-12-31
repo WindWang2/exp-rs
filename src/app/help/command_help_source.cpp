@@ -3,12 +3,12 @@
  ***************************************************************************/
 #include "app/help/command_help_source.h"
 
-#include "workbench/command_registry.h"
+#include "app/help/command_surface_seam.h" // sunk contract (was app/workbench/command_registry.h)
 
 namespace sicnu::app
 {
 
-CommandHelpSource::CommandHelpSource( const CommandRegistry &registry )
+CommandHelpSource::CommandHelpSource( const CommandSurfaceSeam &registry )
     : m_registry( registry )
 {
 }

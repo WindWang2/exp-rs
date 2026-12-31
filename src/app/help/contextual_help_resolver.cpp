@@ -6,14 +6,14 @@
 #include "app/help/availability_facts_adapter.h"
 #include "help/help_presenter.h"
 #include "help/help_registry.h"
-#include "workbench/command_registry.h"
-#include "workbench/selection_context.h"
+#include "app/help/command_surface_seam.h" // sunk contract (was app/workbench/command_registry.h)
+#include "help/selection_snapshot.h" // sunk contract (was app/workbench/selection_context.h)
 
 namespace sicnu::app
 {
 
 ContextualGuidance ContextualHelpResolver::resolve( const SelectionContextSnapshot &snapshot,
-                                                    const CommandRegistry *registry,
+                                                    const CommandSurfaceSeam *registry,
                                                     const QString &focusCommandId )
 {
     ContextualGuidance guidance;

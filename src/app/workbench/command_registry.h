@@ -21,6 +21,7 @@
 
 #include <functional>
 
+#include "app/help/command_surface_seam.h" // CommandDefinition + read-only seam (help layer's contract)
 #include "selection_context.h"
 
 class QAction;
@@ -28,39 +29,18 @@ class QAction;
 namespace sicnu::app
 {
 
-struct CommandDefinition
-{
-    /// Stable, dotted id (e.g. "project.open", "map.zoomIn", "rs.bandMath").
-    QString id;
-    /// User-facing label (中文, no "..." suffix — surfaces add ellipsis).
-    QString title;
-    /// Tooltip / palette subtitle.
-    QString description;
-    /// Resource alias under :/icons (e.g. "new_project").
-    QString iconName;
-    QKeySequence shortcut;      ///< canonical binding; registry enforces uniqueness
-    QString category;           ///< grouping (ribbon tab / palette section)
-    QStringList keywords;       ///< palette search terms (中/EN)
-    bool checkable = false;
-    bool destructive = false;   ///< confirm-on-trigger surfaces may consult
-    /// Availability against the current selection context (default: true).
-    std::function<bool( const SelectionContextSnapshot & )> availability;
-    /// For checkable commands: current state (default: false).
-    std::function<bool( const SelectionContextSnapshot & )> checkedState;
-    /// Human reason when unavailable (default: ContextRules::unavailabilityReason).
-    std::function<QString( const SelectionContextSnapshot & )> explain;
-    /// The ONE execution path (forwards to an existing shell slot/service).
-    std::function<void()> handler;
-};
-
 /**
  * Registry of CommandDefinitions with projection QActions whose enabled /
  * checked state follows the attached SelectionContext. Shortcut uniqueness
  * is enforced at registration (duplicate id or shortcut → rejected, warning
  * logged) — the machine-checkable form of the "no two actions claim one
  * binding" rule.
+ *
+ * Implements the help layer's CommandSurfaceSeam (see
+ * app/help/command_surface_seam.h): the help system depends on the abstract
+ * read-only surface, not on this header.
  */
-class CommandRegistry : public QObject
+class CommandRegistry : public QObject, public CommandSurfaceSeam
 {
     Q_OBJECT
   public:
@@ -104,6 +84,12 @@ class CommandRegistry : public QObject
     /// Selection snapshot source; registry refreshes projections on change.
     void setSnapshotProvider( std::function<SelectionContextSnapshot()> provider );
 
+    /// CommandSurfaceSeam: availability notification as a callback. Invoked
+    /// from refreshAll() right after availabilityChanged() is emitted; the
+    /// help controller registers here because it depends on the seam, not on
+    /// this class. Replaces any previous callback.
+    void setAvailabilityCallback( std::function<void()> callback ) override;
+
   signals:
     void commandRegistered( const QString &id );
     /// Emitted from refreshAll() so surfaces can update derived chrome.
@@ -123,6 +109,8 @@ class CommandRegistry : public QObject
     /// command's installation).
     QSet<QString> m_shortcutOwners;
     std::function<SelectionContextSnapshot()> m_snapshotProvider;
+    /// CommandSurfaceSeam availability callback (help controller).
+    std::function<void()> m_availabilityCallback;
 };
 
 } // namespace sicnu::app

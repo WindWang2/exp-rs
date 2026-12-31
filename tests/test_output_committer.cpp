@@ -670,3 +670,49 @@ TEST_CASE( "Commit publishes the GDAL PAM .aux.xml sidecar with the dataset",
   CHECK_FALSE( QFile::exists( tempPam ) );
   CHECK_FALSE( QFile::exists( tempPath ) );
 }
+
+// EN-06-F08: re-publishing to the same stable path must REMOVE sidecars the
+// PREVIOUS output had but the new output does not — a stale .aux.xml (GDAL
+// PAM) or .prj otherwise survives the swap and pollutes the new dataset with
+// the old CRS/statistics while the run reports success.
+TEST_CASE( "Re-commit to the same stable path drops stale sidecars",
+           "[output_committer][w2-r11]" )
+{
+  QTemporaryDir dir;
+  DataManager manager;
+  OutputCommitter committer( &manager );
+
+  const auto makeRequest = [&]( const QString &tempName, const QString &stableName ) {
+    AlgorithmOutputRequest request;
+    request.kind = AssetKind::Raster;
+    request.tempPath = stageFixture( dir, QStringLiteral( "samples/dem_sample.tif" ), tempName );
+    request.stablePath = dir.filePath( stableName );
+    request.persistence = PersistencePolicy::SessionTemporary;
+    return request;
+  };
+
+  // First commit publishes the raster PLUS a PAM sidecar riding the full name.
+  AlgorithmOutputRequest first =
+    makeRequest( QStringLiteral( "out_a.tif" ), QStringLiteral( "out.tif" ) );
+  {
+    QFile pam( first.tempPath + QStringLiteral( ".aux.xml" ) );
+    REQUIRE( pam.open( QIODevice::WriteOnly | QIODevice::Text ) );
+    pam.write( "<PAMDataset><Metadata><MDI key=\"stats\">OLD</MDI></Metadata></PAMDataset>" );
+  }
+  const CommitResult firstResult = committer.commit( first );
+  REQUIRE( firstResult );
+  const QString stablePam = first.stablePath + QStringLiteral( ".aux.xml" );
+  REQUIRE( QFile::exists( stablePam ) );
+
+  // Second commit: a NEW output at the SAME stable path WITHOUT a PAM — the
+  // stale sidecar must not survive the swap (and must leave no backup).
+  const AlgorithmOutputRequest second =
+    makeRequest( QStringLiteral( "out_b.tif" ), QStringLiteral( "out.tif" ) );
+  REQUIRE( QFile::exists( second.tempPath ) );
+  REQUIRE_FALSE( QFile::exists( second.tempPath + QStringLiteral( ".aux.xml" ) ) );
+  const CommitResult secondResult = committer.commit( second );
+  REQUIRE( secondResult );
+  REQUIRE( QFile::exists( second.stablePath ) );
+  REQUIRE_FALSE( QFile::exists( stablePam ) );
+  REQUIRE_FALSE( QFile::exists( stablePam + QStringLiteral( ".old" ) ) );
+}

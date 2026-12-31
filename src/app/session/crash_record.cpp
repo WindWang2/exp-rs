@@ -315,14 +315,45 @@ std::string CrashRecord::buildLivePayload( const std::vector<CrashRecordEntry> &
     taskArray.append( item );
   }
 
-  std::string bytes;
-  bytes.reserve( 64 );
-  bytes += "\"notifications\":";
-  bytes += Json::writeString( builder, notes );
-  bytes += ",\"tasks\":";
-  bytes += Json::writeString( builder, taskArray );
-  if ( bytes.size() >= kLivePayloadBytes )
-    bytes.resize( kLivePayloadBytes - 1 ); // build-time bounded; honest clamp.
+  // UI3-02-F15: the payload must stay a VALID JSON fragment. A raw byte
+  // clamp cut mid-token and left the live record unparseable — the recovery
+  // reader then discarded the recent notifications and task diagnostics
+  // entirely. Shrink by dropping ENTRIES (oldest appended last, so resize
+  // drops the tail) and, in the limit of one giant string field, fall back
+  // to a minimal valid document with an explicit truncation marker.
+  const auto assemble = [ & ]() {
+    std::string out;
+    out.reserve( 64 );
+    out += "\"notifications\":";
+    out += Json::writeString( builder, notes );
+    out += ",\"tasks\":";
+    out += Json::writeString( builder, taskArray );
+    return out;
+  };
+  std::string bytes = assemble();
+  const Json::ArrayIndex originalNotes = notes.size();
+  const Json::ArrayIndex originalTasks = taskArray.size();
+  while ( bytes.size() >= kLivePayloadBytes && notes.size() > 0 )
+  {
+    notes.resize( notes.size() - 1 );
+    bytes = assemble();
+  }
+  while ( bytes.size() >= kLivePayloadBytes && taskArray.size() > 0 )
+  {
+    taskArray.resize( taskArray.size() - 1 );
+    bytes = assemble();
+  }
+  // Honesty: an empty list after shrinking must not read as "there were no
+  // notifications". Whenever entries were dropped the fragment carries the
+  // marker; if even the marker no longer fits, the minimal document does.
+  static constexpr char kTruncatedTag[] = ",\"truncated\":true";
+  if ( notes.size() < originalNotes || taskArray.size() < originalTasks )
+  {
+    if ( bytes.size() + sizeof( kTruncatedTag ) - 1 < kLivePayloadBytes )
+      bytes += kTruncatedTag;
+    else
+      bytes = "\"notifications\":[],\"tasks\":[],\"truncated\":true";
+  }
   return bytes;
 }
 
@@ -337,8 +368,15 @@ void CrashRecord::publishLivePayload( const std::string &payloadJsonFragment )
   }
   else
   {
-    std::memcpy( g_payload[ inactive ], payloadJsonFragment.data(), kLivePayloadBytes - 1 );
-    g_payload[ inactive ][ kLivePayloadBytes - 1 ] = '\0';
+    // UI3-02-F15: never a raw clamp at this seam either — a caller that
+    // publishes an oversized fragment without the builder used to land a
+    // mid-token cut here, making the live record unparseable. Publish the
+    // minimal valid document with the explicit truncation marker instead.
+    static constexpr char kTruncated[] =
+      "\"notifications\":[],\"tasks\":[],\"truncated\":true";
+    static_assert( sizeof( kTruncated ) <= kLivePayloadBytes,
+                   "truncated fallback must fit the live payload slot" );
+    std::memcpy( g_payload[ inactive ], kTruncated, sizeof( kTruncated ) );
   }
   g_payloadIndex.store( inactive, std::memory_order_release );
 }

@@ -11,6 +11,7 @@
 #include <qgsrectangle.h>
 
 #include <QFile>
+#include <QSaveFile>
 #include <QTextStream>
 
 #include <cmath>
@@ -88,7 +89,10 @@ QVariantMap RasterStatisticsAlgorithm::processAlgorithm( const QVariantMap &para
          !parameterAsFileOutput( parameters, QStringLiteral( "OUTPUT" ), context ).isEmpty() )
     {
         output = parameterAsFileOutput( parameters, QStringLiteral( "OUTPUT" ), context );
-        QFile file( output );
+        // EN-08-F14: atomic write with the commit gate — the QFile + close()
+        // flow silently reported success through short writes and disk-full
+        // flush failures.
+        QSaveFile file( output );
         if ( !file.open( QIODevice::WriteOnly | QIODevice::Text ) )
         {
             throw QgsProcessingException( QObject::tr( "Cannot write output file: %1" ).arg( output ) );
@@ -96,7 +100,12 @@ QVariantMap RasterStatisticsAlgorithm::processAlgorithm( const QVariantMap &para
         QTextStream ts( &file );
         for ( const QString &line : lines )
             ts << line << "\n";
-        file.close();
+        ts.flush();
+        if ( !file.commit() )
+        {
+            throw QgsProcessingException( QObject::tr( "Cannot write output file: %1 (%2)" )
+                                              .arg( output, file.errorString() ) );
+        }
         results[QStringLiteral( "OUTPUT" )] = output;
     }
 

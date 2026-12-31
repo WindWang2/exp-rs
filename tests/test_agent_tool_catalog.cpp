@@ -593,3 +593,39 @@ TEST_CASE( "AgentTool: Schema Normalization and Fail-Fast Validation", "[agent][
     CHECK_THROWS_AS( tool.toMcpToolDefinition(), std::invalid_argument );
   }
 }
+
+// AG3-02-F12: modalities is an ANY-of facet list — a tool matching ANY of
+// the wanted modalities passes. The old all-of loop required every entry
+// simultaneously, so "optical,sar" matched only tools naming both.
+TEST_CASE( "AgentToolCatalog: modality facets are ANY-of", "[agent][tool_catalog][search][w2-r10]" )
+{
+  auto &catalog = AgentToolCatalog::instance();
+  catalog.reset();
+
+  // A tool naming ONLY "optical" — under the old all-of rule it could never
+  // satisfy a query that also asked for an unrelated modality.
+  AgentTool opticalOnly;
+  opticalOnly.name = "w2:any_of_probe";
+  opticalOnly.displayName = "ANY-of probe";
+  opticalOnly.category = ToolCategory::Custom;
+  opticalOnly.description = "optical probe";
+  catalog.registerCustomTool( opticalOnly );
+
+  const auto listsProbe = [&]( const SearchQuery &q ) {
+    for ( const auto &tool : catalog.searchTools( q ) )
+      if ( tool.name == "w2:any_of_probe" )
+        return true;
+    return false;
+  };
+
+  SearchQuery any;
+  any.modalities = { "optical", "completely-unknown-modality" };
+  REQUIRE( listsProbe( any ) ); // ANY-of: one matching facet is enough
+
+  // The facet still FILTERS: a modality the tool does not name excludes it.
+  SearchQuery none;
+  none.modalities = { "completely-unknown-modality" };
+  REQUIRE_FALSE( listsProbe( none ) );
+
+  catalog.unregisterCustomTool( "w2:any_of_probe" );
+}

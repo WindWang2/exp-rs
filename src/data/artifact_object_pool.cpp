@@ -390,7 +390,12 @@ std::optional<PoolExecution> ArtifactObjectPool::lookupExecution( const QString 
         object.digest = record.contentDigest;
         object.poolPath = record.storagePath;
         object.size = record.sizeBytes;
-        object.msecs = record.mtimeMs;
+        // EN-28-F03: serve-time expectations must describe the bytes actually
+        // being vouched for. The digest above re-reads the pool file, so state
+        // the file's CURRENT mtime rather than the store record's snapshot —
+        // a restored/moved pool otherwise fails the serve-time mtime
+        // revalidation forever (the record is never refreshed).
+        object.msecs = QFileInfo( record.storagePath ).lastModified().toMSecsSinceEpoch();
         object.declared = meta.value( QStringLiteral( "declaredRole" ) ).toBool();
         execution.objects.append( object );
     }
@@ -425,8 +430,18 @@ bool ArtifactObjectPool::forgetExecution( const QString &fingerprintHex )
     // physically removes the objects; trash + zero refs is exactly what
     // reapable() returns, which is what makes the eviction budget real.
     const QVector<ArtifactRecord> records = m_store.byProducerFingerprint( fingerprintHex );
+    // EN-27-F14: a failed scan or a failed trash update must not be reported
+    // as a successful forget — the caller relies on the answer when deciding
+    // whether a cached execution can still be served. Trash updates are
+    // idempotent, so a mid-set failure leaves the remaining rows trashable by
+    // a repeated forget; report false and let it retry.
+    if ( m_store.stepFailed() )
+        return false;
     for ( const ArtifactRecord &record : records )
-        m_store.markTrash( record.artifactId );
+    {
+        if ( !m_store.markTrash( record.artifactId ) )
+            return false;
+    }
     return true;
 }
 

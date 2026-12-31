@@ -1101,6 +1101,25 @@ r6_dev.cmd
 !.planning/foundation-fast-suite-last-mile-202612/
 .planning/foundation-fast-suite-last-mile-202612/*
 !.planning/foundation-fast-suite-last-mile-202612/*.md
+
+# swarm-p2p3-wave2-202612 track planning artifacts (markdown only).
+!.planning/swarm-p2p3-wave2-202612/
+.planning/swarm-p2p3-wave2-202612/*
+!.planning/swarm-p2p3-wave2-202612/*.md
+!.planning/swarm-p2p3-wave2-202612/lists/
+.planning/swarm-p2p3-wave2-202612/lists/*
+!.planning/swarm-p2p3-wave2-202612/lists/*.md
+
+# standing-gates-green-202612 track (常设门禁转绿: Phase 8 门禁入汇总、模块图补全、包含方向、摘要单一归属) planning notes (markdown only).
+!.planning/standing-gates-green-202612/
+.planning/standing-gates-green-202612/*
+!.planning/standing-gates-green-202612/*.md
+
+# p2p3-inline-a-agent-app-vendored-202612 track (GOAL 03: agent/app/vendored 三张清单从未认领的 39 条 P2/P3) planning notes (markdown only).
+!.planning/p2p3-inline-a-agent-app-vendored-202612/
+.planning/p2p3-inline-a-agent-app-vendored-202612/*
+!.planning/p2p3-inline-a-agent-app-vendored-202612/*.md
+
 # fast-suite-last-nine-202612 track (GOAL 02: 全量快速套件最后九条 —— 源码钉住裁决、偶发消除、测试发现并发安全与钉住影响检查) planning notes (markdown only).
 !.planning/fast-suite-last-nine-202612/
 .planning/fast-suite-last-nine-202612/*

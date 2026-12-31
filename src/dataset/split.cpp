@@ -726,8 +726,25 @@ sicnu::data::Result<SplitManifest> SplitManifest::fromJson( const QJsonObject &j
     // sample to train and test simultaneously (silent leakage) or carry
     // fold values outside the -1/0..n-1 domain. Both are malformed input,
     // not legal degenerate cases.
+    // EN-25-F10: the fold domain is also method-conditional — a fold-method
+    // manifest must name a real fold (a missing key used to default to -1
+    // and pass), and no fold may reach the fold ceiling (an INT_MAX fold
+    // passed the old negative-only gate). The ceiling is the config's fold
+    // count only for the k-fold family; the leave-one-{region,scene,year}-out
+    // methods number one fold per distinct grouping key and never touch
+    // foldCount (fold_audit.cpp derives the same base), so their ceiling is
+    // the assignment count.
+    const bool foldBasedMethod = SplitEngine::methodUsesFolds( manifest.m_config.method );
+    const bool foldCountFromConfig =
+        manifest.m_config.method == SplitMethod::KFold ||
+        manifest.m_config.method == SplitMethod::SpatialKFold ||
+        manifest.m_config.method == SplitMethod::GroupKFold;
+    const QJsonArray assignmentItems = json.value( QStringLiteral( "assignments" ) ).toArray();
+    const qint64 foldCeiling = foldCountFromConfig
+                                   ? manifest.m_config.foldCount
+                                   : qint64( assignmentItems.size() );
     QSet<QString> seenSampleIds;
-    for ( const auto &value : json.value( QStringLiteral( "assignments" ) ).toArray() )
+    for ( const auto &value : assignmentItems )
     {
         const QJsonObject item = value.toObject();
         SplitAssignment assignment;
@@ -740,7 +757,11 @@ sicnu::data::Result<SplitManifest> SplitManifest::fromJson( const QJsonObject &j
         seenSampleIds.insert( assignment.sampleId );
         assignment.role = *role;
         assignment.fold = item.value( QStringLiteral( "fold" ) ).toInt( -1 );
-        if ( assignment.fold < -1 )
+        const bool foldInDomain =
+            assignment.fold >= -1 &&
+            ( !foldBasedMethod ||
+              ( assignment.fold >= 0 && qint64( assignment.fold ) < foldCeiling ) );
+        if ( !foldInDomain )
             return Result::failure( splitError( QStringLiteral( "assignment fold out of domain" ) ) );
         manifest.m_assignments.append( assignment );
     }
@@ -952,7 +973,14 @@ sicnu::data::Result<SplitManifest> SplitEngine::generatePlain( SplitManifest man
             random.shuffle( order );
             QSet<int> accepted;
             QSet<int> excluded;
-            const int targetTest = int( std::floor( config.testRatio * inputs.size() ) );
+            int targetTest = int( std::floor( config.testRatio * inputs.size() ) );
+            // EN-25-F05: floor(0.15 * 6) == 0 — a requested test share must
+            // not silently produce a split with zero Test assignments (and a
+            // success return). Any nonzero testRatio yields at least one test
+            // pick; a fully-unlocatable input set still ends Unassigned via
+            // the buffer-exclusion path (#2729).
+            if ( config.testRatio > 0.0 && targetTest == 0 && !inputs.isEmpty() )
+                targetTest = 1;
             for ( const int candidate : order )
             {
                 const SplitInput &input = inputs.at( candidate );
@@ -1219,7 +1247,9 @@ sicnu::data::Result<SplitManifest> SplitEngine::generateFolds( SplitManifest man
                         .arg( byBlock.size() )
                         .arg( config.foldCount ) ) );
             QList<QPair<qint64, qint64>> blocks = byBlock.keys();
-            std::sort( blocks.begin(), blocks.end() );
+            // EN-25-F11: QMap::keys() is already ordered by the block key —
+            // the redundant std::sort fed the shuffle nothing (dead work,
+            // old R1/096-02 residual).
             random.shuffle( blocks );
             int foldCursor = 0;
             for ( const auto &block : blocks )

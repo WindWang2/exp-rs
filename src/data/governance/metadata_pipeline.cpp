@@ -223,10 +223,19 @@ void MetadataPipeline::runPass( Config config, QVector<QPair<QString, QString>> 
             if ( config.recomputeFingerprints || row->contentFingerprint.isEmpty() )
             {
                 const QString digest = WorkspaceService::contentFingerprint( path );
-                if ( !digest.isEmpty() && !row->contentFingerprint.isEmpty() && digest != row->contentFingerprint )
+                // EN-28-F02: stat success says nothing about read success
+                // (Windows sharing violation, transient I/O error). An empty
+                // digest here must not be papered over by stamping the row
+                // fresh/verified — the next incremental pass would then trust
+                // size/mtime alone and keep a stale fingerprint forever.
+                if ( digest.isEmpty() )
+                {
+                    ++summary.failed;
+                    continue;
+                }
+                if ( !row->contentFingerprint.isEmpty() && digest != row->contentFingerprint )
                     row->availability = QStringLiteral( "stale" );
-                if ( !digest.isEmpty() )
-                    row->contentFingerprint = digest;
+                row->contentFingerprint = digest;
             }
             row->sizeBytes = size;
             row->mtimeMs = mtime;

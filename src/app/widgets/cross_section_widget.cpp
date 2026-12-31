@@ -122,8 +122,17 @@ void CrossSectionWidget::extractProfile(const QgsPointXY &start, const QgsPointX
                                 const double dy = ey - sy;
                                 const double length = std::sqrt(dx * dx + dy * dy);
                                 constexpr int kMaxProfileSamples = 10000;
-                                const int steps = std::clamp(static_cast<int>(std::ceil(length)), 2,
-                                                             kMaxProfileSamples);
+                                // UI3-03-F05: clamp in the double domain BEFORE
+                                // the int conversion — a transect longer than
+                                // INT_MAX pixels (a huge sparse VRT) made the
+                                // float→int conversion undefined; a degenerate
+                                // inverse geotransform (NaN/inf) folds to the
+                                // minimum instead of the same UB.
+                                const int steps = static_cast<int>(
+                                    std::isfinite(length)
+                                        ? std::clamp(std::ceil(length), 2.0,
+                                                     static_cast<double>(kMaxProfileSamples))
+                                        : 2.0);
 
                                 values.resize(steps);
                                 distances.resize(steps);

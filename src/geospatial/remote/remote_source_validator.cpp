@@ -90,13 +90,18 @@ CapturedHeaders parseEntityHeaders( const HttpFetchResult &fetch )
       const std::string total = contentRange.substr( slash + 1 );
       if ( !total.empty() && total != "*" )
       {
-        try
+        // EN-18-F05: stoull ACCEPTS "-1" (wraps to 2^64-1) and prefix-junk
+        // like "12junk" — digit-only bytes parse, everything else refuses.
+        if ( total.find_first_not_of( "0123456789" ) == std::string::npos )
         {
-          captured.rangeTotal = std::stoull( total );
-          captured.hasContentRange = true;
-        }
-        catch ( const std::exception & )
-        {
+          try
+          {
+            captured.rangeTotal = std::stoull( total );
+            captured.hasContentRange = true;
+          }
+          catch ( const std::exception & )
+          {
+          }
         }
       }
     }
@@ -107,13 +112,18 @@ CapturedHeaders parseEntityHeaders( const HttpFetchResult &fetch )
   const std::string lengthText = fetch.headerValue( "content-length" );
   if ( !captured.hasContentRange && !lengthText.empty() )
   {
-    try
+    // EN-18-F05: digit-only bytes parse — "-1"/"12junk" must not wrap or
+    // prefix-parse into a phantom length.
+    if ( lengthText.find_first_not_of( "0123456789" ) == std::string::npos )
     {
-      captured.contentLength = std::stoull( lengthText );
-      captured.hasContentLength = true;
-    }
-    catch ( const std::exception & )
-    {
+      try
+      {
+        captured.contentLength = std::stoull( lengthText );
+        captured.hasContentLength = true;
+      }
+      catch ( const std::exception & )
+      {
+      }
     }
   }
   return captured;

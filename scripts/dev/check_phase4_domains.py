@@ -19,13 +19,17 @@ import re
 import sys
 from pathlib import Path
 
+# TU expectations reflect the tree after the digest-unification follow-up
+# (standing-gates-green-202612): src/platform/digest.cpp no longer compiles
+# into the *_core/*_model/*_engine sub-targets — every consumer links the
+# shared sicnu_digest target instead (one count lower than the split baselines).
 SPLITS = [
     {
         "cmake": "src/verification/CMakeLists.txt",
         "parent": "sicnu_verification",
-        "expected_tu_count": 31,
+        "expected_tu_count": 30,
         "subtargets": {
-            "sicnu_verification_core": 9,
+            "sicnu_verification_core": 8,
             "sicnu_verification_checks": 9,
             "sicnu_verification_packs": 4,
             "sicnu_verification_legacy_engine": 9,
@@ -59,9 +63,9 @@ SPLITS = [
     {
         "cmake": "src/science_context/CMakeLists.txt",
         "parent": "sicnu_science_context",
-        "expected_tu_count": 15,
+        "expected_tu_count": 14,
         "subtargets": {
-            "sicnu_science_context_core": 6,
+            "sicnu_science_context_core": 5,
             "sicnu_science_context_routing": 3,
             "sicnu_science_context_assets": 3,  # 2 unconditional + 1 conditional gdal_asset_source.cpp
             "sicnu_science_context_projections": 3,
@@ -94,9 +98,9 @@ SPLITS = [
     {
         "cmake": "src/faultlab/CMakeLists.txt",
         "parent": "sicnu_faultlab",
-        "expected_tu_count": 14,
+        "expected_tu_count": 13,
         "subtargets": {
-            "sicnu_faultlab_core": 5,
+            "sicnu_faultlab_core": 4,
             "sicnu_faultlab_transforms": 4,
             "sicnu_faultlab_runner": 5,
         },

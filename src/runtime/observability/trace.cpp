@@ -282,7 +282,10 @@ FileTraceSink::FileTraceSink( Options options )
     : m_options( std::move( options ) )
 {
     std::error_code ec;
-    std::filesystem::create_directories( m_options.directory, ec ); // best effort
+    // EN-21-F01: the directory string is UTF-8 (envUtf8); decode it through
+    // the platform path policy so a non-ASCII SICNU_TRACE_DIR survives
+    // Windows' narrow-ANSI default conversion instead of mojibake-ing.
+    std::filesystem::create_directories( sicnu::portable::pathFromUtf8( m_options.directory ), ec ); // best effort
     if ( m_options.maxFileBytes < 4096 )
         m_options.maxFileBytes = 4096;
     if ( m_options.maxFiles == 0 )

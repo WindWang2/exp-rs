@@ -303,6 +303,9 @@ QVariantMap SpectralIndexAlgorithm::processAlgorithm( const QVariantMap &paramet
     GDALDatasetH outDs = GDALCreate( driver, dest.toUtf8().constData(), nCols, nRows, 1, GDT_Float32, nullptr );
     if ( !outDs )
         throw QgsProcessingException( QObject::tr( "Could not create output file: %1" ).arg( dest ) );
+    // EN-08-F17: the row buffer allocation below may throw — the scope then
+    // closes the handle instead of leaking it with the output still open.
+    sicnu::processing::toolbox::detail::GdalDatasetScope outDsScope( outDs );
 
     double geoTransform[6] = { extent.xMinimum(), extent.width() / nCols, 0,
                                extent.yMaximum(), 0, -extent.height() / nRows };
@@ -324,20 +327,20 @@ QVariantMap SpectralIndexAlgorithm::processAlgorithm( const QVariantMap &paramet
             rowBuf[col] = result[offset + col];
         if ( GDALRasterIO( outBand, GF_Write, 0, row, nCols, 1, rowBuf.data(), nCols, 1, GDT_Float32, 0, 0 ) != CE_None )
         {
-            GDALClose( outDs );
+            GDALClose( outDsScope.release() );
             VSIUnlink( dest.toUtf8().constData() );
             throw QgsProcessingException( QObject::tr( "Failed to write output raster at row %1" ).arg( row ) );
         }
         if ( feedback->isCanceled() )
         {
-            GDALClose( outDs );
+            GDALClose( outDsScope.release() );
             VSIUnlink( dest.toUtf8().constData() );
             return {};
         }
     }
 
     QString closeError;
-    if ( !closeDatasetFailClosed( outDs, &closeError ) )
+    if ( !closeDatasetFailClosed( outDsScope.release(), &closeError ) )
     {
         VSIUnlink( dest.toUtf8().constData() );
         throw QgsProcessingException( closeError.isEmpty()

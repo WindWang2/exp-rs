@@ -265,6 +265,12 @@ class QGIS_ANALYSIS_EXPORT RsClassificationPipeline
 
     // -- Classification & Object Intelligence 11.0: sidecar v2 ------------
 
+    /// Why a sidecar load failed (EN-30-F05): callers refuse on Corrupt but
+    /// may proceed unscaled on Missing. The read resolves main ->
+    /// .last-good, so a recoverable sidecar reports Loaded even when the
+    /// main file is gone.
+    enum class SidecarReadStatus { Loaded, Missing, Corrupt };
+
     /// Full sidecar content: the v1 sections plus the F12 additions.
     /// Sections absent from a v1 file stay at their default (empty).
     struct SidecarData
@@ -281,6 +287,10 @@ class QGIS_ANALYSIS_EXPORT RsClassificationPipeline
       unsigned int trainingSeed = 42u;
       int trainingSampleCount = 0;
       bool hasCalibration = false;
+      /// Valid after loadModelSidecarFull(): Loaded on success; on failure,
+      /// whether NOTHING existed (Missing) or something did but was
+      /// unreadable (Corrupt) — the .last-good recovery is inside.
+      SidecarReadStatus readStatus = SidecarReadStatus::Missing;
     };
 
     /// Write the superset sidecar from \a data (version 2). Returns false

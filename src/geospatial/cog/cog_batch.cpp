@@ -119,15 +119,25 @@ std::vector<CogBatchItem> validateCogBatch(
   std::atomic<std::size_t> next{ 0 };
   std::atomic<int> finished{ 0 };
   const auto worker = [&]() {
-    for ( ;; )
+    // EN-16-P3-8: runOneAsset contains its own unwinding, but a throwing
+    // progress callback (or user cancellation predicate outside that wrap)
+    // escaping a bare std::thread is std::terminate for the whole process —
+    // absorb it; the per-asset item already carries its own verdict.
+    try
     {
-      const std::size_t index = next.fetch_add( 1 );
-      if ( index >= urls.size() )
-        return;
-      items[index] = runOneAsset( urls[index], options, cancelled );
-      const int done = finished.fetch_add( 1 ) + 1;
-      if ( onProgress )
-        onProgress( done, static_cast<int>( urls.size() ) );
+      for ( ;; )
+      {
+        const std::size_t index = next.fetch_add( 1 );
+        if ( index >= urls.size() )
+          return;
+        items[index] = runOneAsset( urls[index], options, cancelled );
+        const int done = finished.fetch_add( 1 ) + 1;
+        if ( onProgress )
+          onProgress( done, static_cast<int>( urls.size() ) );
+      }
+    }
+    catch ( ... )
+    {
     }
   };
 

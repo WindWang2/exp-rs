@@ -1,6 +1,6 @@
 #include "preflight/report.h"
 
-#include "preflight/sha256.h"
+#include "platform/digest.h" // former preflight digest wrapper (removed by standing-gates-green)
 
 #include "data/execution_fingerprint.h" // canonicalizeJsonRfc8785 (#1387)
 
@@ -189,7 +189,7 @@ std::string canonicalReportJson( const PreflightReport &report )
 
 std::string reportDigest( const PreflightReport &report )
 {
-  return sha256Hex( canonicalReportJson( report ) );
+  return sicnu::digest::sha256Hex( canonicalReportJson( report ) );
 }
 
 } // namespace sicnu::preflight

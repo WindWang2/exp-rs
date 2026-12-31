@@ -63,7 +63,17 @@ bool cfUnitEpoch( const std::string &unit, double &multiplierOut, std::int64_t &
   double count = 1.0;
   if ( cursor > digitsStart )
   {
-    count = std::stod( unitName.substr( digitsStart, cursor - digitsStart ) );
+    // EN-17-F04: an absurdly long numeric prefix raises std::out_of_range.
+    // The CF contract is "unparseable ⇒ instantsResolved=false", so the
+    // throw folds into the same typed-false return.
+    try
+    {
+      count = std::stod( unitName.substr( digitsStart, cursor - digitsStart ) );
+    }
+    catch ( const std::exception & )
+    {
+      return false;
+    }
     if ( !( count > 0.0 ) )
       return false;   // CF counts are positive
   }

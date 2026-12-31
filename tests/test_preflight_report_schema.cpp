@@ -14,7 +14,7 @@
 #include "preflight/finding.h"
 #include "preflight/render.h"
 #include "preflight/report.h"
-#include "preflight/sha256.h"
+#include "platform/digest.h" // former preflight digest wrapper (removed by standing-gates-green)
 
 #include "preflight/engine.h"
 
@@ -23,6 +23,13 @@
 #include "data/execution_fingerprint.h" // canonicalizeJsonRfc8785 (#1387)
 
 using namespace sicnu::preflight;
+namespace {
+using sicnu::digest::sha256Hex;
+std::string shortDigest( const std::string &s )
+{
+  return sicnu::digest::sha256Hex( s ).substr( 0, 16 );
+}
+} // namespace
 
 namespace {
 

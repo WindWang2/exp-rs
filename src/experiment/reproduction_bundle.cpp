@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -634,9 +635,36 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
         auto addCandidate = [&]( const QString &role, const QString &rawPath ) {
             if ( rawPath.isEmpty() )
                 return;
+            // EN-27-F05: a dropped RUN ARTIFACT must be named — a portable
+            // bundle that silently omits the run's primary output looks
+            // complete on the receiving machine. (Silent param-file skips
+            // keep their quieter semantics.)
+            const bool isRunArtifact = role.startsWith( QLatin1String( "artifact:" ) );
             const QFileInfo fi( rawPath );
-            if ( !fi.exists() || !fi.isFile() || fi.isSymLink() )
+            if ( !fi.exists() )
+            {
+                if ( isRunArtifact )
+                    report.warnings.append(
+                        QStringLiteral( "portable export: run artifact %1 (%2) does not exist" )
+                            .arg( role, rawPath ) );
                 return;
+            }
+            if ( fi.isSymLink() )
+            {
+                if ( isRunArtifact )
+                    report.warnings.append(
+                        QStringLiteral( "portable export: run artifact %1 (%2) is a symlink; refused" )
+                            .arg( role, rawPath ) );
+                return;
+            }
+            if ( !fi.isFile() )
+            {
+                if ( isRunArtifact )
+                    report.warnings.append(
+                        QStringLiteral( "portable export: run artifact %1 (%2) is not a regular file" )
+                            .arg( role, rawPath ) );
+                return;
+            }
             const QString canon = fi.canonicalFilePath();
             if ( canon.isEmpty() || seenPaths.contains( canon ) )
                 return;
@@ -663,6 +691,7 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
         QDir dataDir( dir.filePath( QStringLiteral( "data" ) ) );
         const bool hadPreexistingDataDir = dataDir.exists();
         QSet<QString> copiedRelPaths;
+        QHash<QString, QString> copiedDigestByRelPath; // EN-27-F06: digest of the COPY
         QStringList newlyCopiedRelPaths;
         QStringList payloadChecksums;
         qint64 copiedBytes = 0;
@@ -678,7 +707,10 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
             const QString digest = hashFileSha256( cand.path, &hashErr );
             if ( digest.isEmpty() )
             {
-                report.warnings.append( hashErr );
+                // EN-27-F05: the failure names the payload and its role.
+                report.warnings.append(
+                    QStringLiteral( "portable export: cannot hash %1 (%2): %3" )
+                        .arg( cand.role, cand.path, hashErr ) );
                 continue;
             }
             const QString suffix = fi.suffix();
@@ -714,10 +746,34 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
                         QStringLiteral( "cannot copy portable payload %1 into bundle" ).arg( cand.path ) );
                     continue;
                 }
+                // EN-27-F06: the source can change between the hash above
+                // and this copy (another writer), which would put bytes into
+                // the bundle that checksums.txt does not describe. Re-hash
+                // the COPY and pin the bundle to what it actually contains.
+                QString copyHashErr;
+                const QString copiedDigest = hashFileSha256( dstPath, &copyHashErr );
+                if ( copiedDigest.isEmpty() )
+                {
+                    report.warnings.append(
+                        QStringLiteral( "cannot verify copied payload %1: %2" )
+                            .arg( dstPath, copyHashErr ) );
+                    QFile::remove( dstPath );
+                    continue;
+                }
+                if ( copiedDigest != digest )
+                {
+                    report.warnings.append(
+                        QStringLiteral( "portable payload %1 changed during export;"
+                                        " the bundle pins the copied bytes" )
+                            .arg( cand.path ) );
+                }
                 copiedRelPaths.insert( relPath );
+                copiedDigestByRelPath.insert( relPath, copiedDigest );
                 newlyCopiedRelPaths.append( relPath );
-                copiedBytes += sz;
-                payloadChecksums.append( digest + QStringLiteral( "  " ) + relPath );
+                // The budget and metadata pin the COPY (the source may have
+                // changed size mid-export — EN-27-F06).
+                copiedBytes += QFileInfo( dstPath ).size();
+                payloadChecksums.append( copiedDigest + QStringLiteral( "  " ) + relPath );
                 ++report.payloadFileCount;
                 ++report.fileCount;
             }
@@ -726,8 +782,18 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
             entry.insert( QStringLiteral( "role" ), cand.role );
             entry.insert( QStringLiteral( "original_path" ), cand.path );
             entry.insert( QStringLiteral( "bundle_path" ), relPath );
-            entry.insert( QStringLiteral( "sha256" ), digest );
-            entry.insert( QStringLiteral( "size_bytes" ), sz );
+            // EN-27-F06: a copied payload is pinned by the digest of the bytes
+            // actually in the bundle (they may differ from the source hash
+            // when the source changed mid-export); only a de-duplicated
+            // candidate that was never re-copied falls back to its own hash,
+            // which is the content-addressed name it shares.
+            entry.insert( QStringLiteral( "sha256" ),
+                          copiedDigestByRelPath.value( relPath, digest ) );
+            // The metadata pins the copy's actual size (EN-27-F06).
+            entry.insert( QStringLiteral( "size_bytes" ),
+                          copiedRelPaths.contains( relPath )
+                              ? QFileInfo( dir.filePath( relPath ) ).size()
+                              : sz );
             portablePayloads.append( entry );
         }
 
@@ -947,10 +1013,16 @@ ReproductionValidation ReproductionBundleExporter::validateBundle(
 
     // 3. Algorithm availability.
     const QString algorithmId = runConfig.value( QStringLiteral( "algorithm_id" ) ).toString();
+    // EN-27-F04: an unwired algorithm-availability hook is checked-nothing
+    // — it must keep the verdict out of Exact exactly like an unwired
+    // artifact hook (the header contract: unwired hooks never fabricate
+    // Exact).
+    bool algorithmChecked = algorithmId.isEmpty();
     if ( !algorithmId.isEmpty() )
     {
         if ( hooks.algorithmAvailable )
         {
+            algorithmChecked = true;
             if ( hooks.algorithmAvailable( algorithmId ) )
                 validation.reasons.append( QStringLiteral( "algorithm available" ) );
             else
@@ -1029,7 +1101,7 @@ ReproductionValidation ReproductionBundleExporter::validateBundle(
     // mean the identity is not bound to an upstream point, so byte-identical
     // replay is not actually guaranteed — the honest ceiling is Compatible.
     if ( artifactsOk && artifactsChecked && environmentIdentical && strictRun && modelChecked
-         && provenancePinned && fingerprintPinned )
+         && algorithmChecked && provenancePinned && fingerprintPinned )
         validation.level = dataset::ReproductionLevel::Exact;
     else if ( artifactsOk && modelChecked && fingerprintPinned )
         validation.level = dataset::ReproductionLevel::Compatible;
@@ -1078,6 +1150,45 @@ ReplayComparisonReport ReproductionBundleExporter::compareBundleWithRun(
     if ( !actualRun )
     {
         report.warnings.append( QStringLiteral( "actual run %1 not found in store" ).arg( actualRunId ) );
+        return report;
+    }
+
+    // EN-27-F03: identical numeric metrics on DIFFERENT inputs are not a
+    // reproduction — the identity pins come before the numbers. run B may
+    // use another dataset, algorithm, version, split, or parameters and
+    // still match every metric value; the compare used to report ok.
+    bool okConfig = false;
+    const QJsonObject bundleRunConfig =
+        loadBundleJson( bundleDir, QStringLiteral( "run_config.json" ), &okConfig );
+    if ( !okConfig )
+    {
+        report.warnings.append( QStringLiteral( "run_config.json missing in bundle" ) );
+        return report;
+    }
+    const QString redactedParamsHash =
+        runConfigHash( RunEnvironment::redactSecretKeys( actualRun->parameters() ) );
+    const bool identityMatches =
+        bundleRunConfig.value( QStringLiteral( "algorithm_id" ) ).toString()
+            == actualRun->algorithmId()
+        && bundleRunConfig.value( QStringLiteral( "algorithm_version" ) ).toString()
+            == actualRun->algorithmVersion()
+        && bundleRunConfig.value( QStringLiteral( "dataset_version_id" ) ).toString()
+            == actualRun->datasetVersionId()
+        && bundleRunConfig.value( QStringLiteral( "dataset_fingerprint" ) ).toString()
+            == actualRun->datasetFingerprint()
+        && bundleRunConfig.value( QStringLiteral( "split_manifest_id" ) ).toString()
+            == actualRun->splitManifestId()
+        && bundleRunConfig.value( QStringLiteral( "split_fingerprint" ) ).toString()
+            == actualRun->splitFingerprint()
+        && bundleRunConfig.value( QStringLiteral( "config_hash" ) ).toString()
+            == redactedParamsHash;
+    if ( !identityMatches )
+    {
+        report.warnings.append(
+            QStringLiteral( "identity pins differ between the bundle and run %1"
+                            " (algorithm/dataset/split/parameters); the metric values"
+                            " are not a reproduction" )
+                .arg( actualRunId ) );
         return report;
     }
 

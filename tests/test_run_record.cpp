@@ -11,6 +11,8 @@
 #include <json/json.h>
 
 #include <algorithm>
+#include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -277,6 +279,56 @@ TEST_CASE( "Parameter sanitization: paths to basename, credentials redacted, tex
     REQUIRE( sanitizeParamText( longValue ).size()
              == sicnu::run_history::kMaxParamTextLength );
     REQUIRE( sanitizeParamText( longValue ).ends_with( "..." ) );
+}
+
+// EN-06-F10: an integer parameter beyond 2^53 must render from the EXACT
+// 64-bit jsoncpp value — the old asDouble()-first path silently rounded
+// 9007199254740993 to "9007199254740992", so a history re-run received
+// different parameters than the recorded run.
+TEST_CASE( "Parameter summary keeps >2^53 integers exact",
+           "[run_history][sanitize][w2-r11]" )
+{
+    // Directly constructed Int64 value (what a live run records).
+    Json::Value live( Json::objectValue );
+    live["bigParam"] = Json::Value( Json::Int64( 9007199254740993LL ) );
+    live["uintParam"] = Json::Value( Json::UInt64( 18446744073709551615ULL ) );
+    const std::vector<RunParamValue> liveSummary =
+        sicnu::run_history::sanitizeParamSummary( live );
+    REQUIRE( liveSummary.size() == 2 );
+    REQUIRE( liveSummary[0].name == "bigParam" );
+    REQUIRE( liveSummary[0].value == "9007199254740993" );
+    REQUIRE( liveSummary[1].name == "uintParam" );
+    REQUIRE( liveSummary[1].value == "18446744073709551615" );
+
+    // Parsed-from-history value: the JSON text round-trips through jsoncpp's
+    // reader — if this build's reader keeps integral tokens exact (int64
+    // backed), the summary must print them exactly too.
+    const char *historyJson = "{\"bigParam\": 9007199254740993}";
+    Json::Value parsed;
+    {
+        Json::CharReaderBuilder builder;
+        std::string errors;
+        std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+        REQUIRE( reader->parse( historyJson, historyJson + std::strlen( historyJson ),
+                                &parsed, &errors ) );
+    }
+    const std::vector<RunParamValue> historySummary =
+        sicnu::run_history::sanitizeParamSummary( parsed );
+    REQUIRE( historySummary.size() == 1 );
+    if ( parsed["bigParam"].isInt64() )
+    {
+        // Exact storage → exact rendering (the EN-06-F10 contract).
+        REQUIRE( historySummary[0].value == "9007199254740993" );
+    }
+    else
+    {
+        // Double storage already lost the unit at parse time; the summary
+        // must not make it WORSE than the stored double (shortest round
+        // trip equals the stored value's exact decimal).
+        INFO( "jsoncpp stored the parsed token as double; summary prints "
+              << historySummary[0].value );
+        REQUIRE( historySummary[0].value == "9007199254740992" );
+    }
 }
 
 TEST_CASE( "Log tail keeps the last 200 lines", "[run_history][logtail]" )

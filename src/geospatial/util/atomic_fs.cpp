@@ -239,6 +239,13 @@ void publishStagedFile( const std::string &stagedPath, const std::string &target
   if ( !MoveFileExW( staged.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH ) )
     throwLastWindowsError( "publish: rename failed for " + targetPath, targetPath );
 #else
+  // EN-19-F05: a same-device rename is metadata-atomic but not a
+  // durability barrier — the staged member's data blocks must reach the
+  // disk BEFORE the name flips, or a power cut can leave the committed
+  // target (and its journal record) pointing at a truncated/empty file.
+  // The EXDEV fallback below already fsyncs its copy; the Windows lane
+  // rides MOVEFILE_WRITE_THROUGH.
+  fsyncFile( stagedPath );
   if ( ::rename( stagedPath.c_str(), targetPath.c_str() ) != 0 )
   {
     // #807: rename(2) fails with EXDEV when staged and target live on
@@ -604,6 +611,12 @@ bool recoverFromJournalFile( const std::string &journalPath, bool isCommitted )
     }
     else
     {
+      // EN-19-F03: a failed removal or restore must not consume the journal
+      // — it is the only retry record. Windows alone can keep the target
+      // file locked long after the publishing process died; failing the
+      // recovery (journal AND backups kept) lets a later call finish the
+      // rollback instead of silently dropping the sole old-version copy.
+      bool fullyRecovered = true;
       // Remove newly created targets that had no prior target
       for ( Json::ArrayIndex i = 0; i < members.size(); ++i )
       {
@@ -615,8 +628,8 @@ bool recoverFromJournalFile( const std::string &journalPath, bool isCommitted )
         const bool hadTarget = members[i].isMember( "had_target" ) && members[i]["had_target"].isBool()
                                    ? members[i]["had_target"].asBool()
                                    : false;
-        if ( !hadTarget && !target.empty() )
-          removeFileQuiet( target );
+        if ( !hadTarget && !target.empty() && !removeFileQuiet( target ) )
+          fullyRecovered = false;
       }
 
       // Restore backed-up members: restore main target first (if present), then others
@@ -654,6 +667,8 @@ bool recoverFromJournalFile( const std::string &journalPath, bool isCommitted )
         {
           removeFileQuiet( target );
           restored = renameReplaceQuiet( backup, target );
+          if ( !restored )
+            fullyRecovered = false;
         }
         if ( !hadTarget || restored )
           removeFileQuiet( backup );
@@ -679,10 +694,19 @@ bool recoverFromJournalFile( const std::string &journalPath, bool isCommitted )
         {
           removeFileQuiet( target );
           restored = renameReplaceQuiet( backup, target );
+          if ( !restored )
+            fullyRecovered = false;
         }
         if ( !hadTarget || restored )
           removeFileQuiet( backup );
       }
+
+      // Keep the journal (and every unrestored backup) when any member
+      // failed: the caller can retry once the lock clears, and the only
+      // old-version copy is not destroyed behind a recovery that reports
+      // success while it restored nothing.
+      if ( !fullyRecovered )
+        return false;
     }
 
     removeFileQuiet( journalPath );
@@ -820,6 +844,16 @@ void publishStagedGroup( const std::string &stagedMainPath, const std::string &t
 
   // Auto-recover any leftover journal from previous interrupted runs
   recoverDatasetGroup( targetMainPath );
+  // EN-19-F03: a rollback that could not complete keeps its uncommitted
+  // journal (and every unrestored backup) for a retry — the stale-backup
+  // sweep below would otherwise consume the only copies that retry needs and
+  // the new journal would overwrite the kept one. Refuse instead.
+  if ( hasUncommittedPublishJournal( targetMainPath ) )
+  {
+    throw GeoError( ErrorCode::IoError,
+                    "group publish: a previous interrupted publish of " + targetMainPath +
+                      " could not be recovered; its journal was kept for a retry" );
+  }
 
   // One suffix table for the pair: conditional entries are keyed on both
   // main extensions, so the staged and target vectors are index-aligned even

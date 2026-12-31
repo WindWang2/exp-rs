@@ -331,10 +331,30 @@ PairedRunSummary pairedRunComparison( const MetricRecord &a, const MetricRecord 
             const qint64 familySupportB = supportB.value( family ).value( code, -1 );
             delta.supportA = familySupportA;
             delta.supportB = familySupportB;
+            // Present-but-malformed support resolves to -1 too, but it is
+            // DISCLOSED as an invalid_support note below and — per the
+            // F-S-experiment-01-06 contract — does not trip the gate.
+            const QString supportLeaf =
+                family + QLatin1String( "::" ) + code + QLatin1String( "::support" );
+            const bool invalidReportedA = invalidSupportA.contains( supportLeaf );
+            const bool invalidReportedB = invalidSupportB.contains( supportLeaf );
             if ( familySupportA >= 0 && familySupportA < minTestClassSupport )
                 delta.insufficientSupport = true;
             if ( familySupportB >= 0 && familySupportB < minTestClassSupport )
                 delta.insufficientSupport = true;
+            // EN-26-F06: an ABSENT support value (-1 with no invalid_support
+            // disclosure — the key, the class or the whole family is simply
+            // not there) cannot prove the threshold was met — that is
+            // insufficient EVIDENCE, not sufficient support. The -1 lookup
+            // used to pass the gate silently. Only enforced while the gate
+            // is active (threshold > 0).
+            if ( minTestClassSupport > 0 )
+            {
+                if ( familySupportA < 0 && !invalidReportedA )
+                    delta.insufficientSupport = true;
+                if ( familySupportB < 0 && !invalidReportedB )
+                    delta.insufficientSupport = true;
+            }
             summary.deltas.append( delta );
         }
     }
