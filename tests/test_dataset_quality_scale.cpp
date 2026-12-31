@@ -208,8 +208,14 @@ void ingestSamples( DatasetStore &store, const QString &versionId, int count )
         sample.setKind( SampleKind::Patch );
         sample.setGroupId( QStringLiteral( "scene-%1" ).arg( i % 500 ) );
         PatchSample payload;
-        const qint64 x = ( i % 500 ) * 128;   // half-window overlaps inside scenes
-        const qint64 y = ( i / 500 ) * 256;
+        // Scenes must be spatially disjoint: overlapping patches in DIFFERENT
+        // scenes become cross-role pairs after the grouped split, and at this
+        // density they exceed the auditor's hard findings cap, which refuses
+        // the audit by contract. The overlap the comment below wants lives
+        // INSIDE each scene instead — same-role pairs exercise the scan
+        // without producing findings.
+        const qint64 x = ( i % 500 ) * 384;   // scene columns 128px apart: no cross-scene overlap
+        const qint64 y = ( i / 500 ) * 128;   // half-window overlaps inside scenes
         payload.window = PixelWindow{ x, y, 256, 256 };
         payload.generatorConfigHash = QStringLiteral( "bench" );
         sample.payload() = payload;
