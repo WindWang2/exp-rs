@@ -108,7 +108,7 @@
 | X-UI-07-F04 | P2 | src/cli/cli_commands.cpp（runBounded/unload 两处） | fixed | test_c1a_w3 同名 pin（与 X-EN-05-F02 同点一修） |
 | EN-05-F02 | P2 | src/processing/framework/algorithm_preflight.cpp:455-560 | fixed | test_c2_w3::EN-05-F02（先红后绿 4 断言）+ test_preflight:: 11/11 无回归 |
 | EN-05-F03 | P2 | src/processing/framework/fused_chain.cpp:118-131 | fixed | test_c2_w3::EN-05-F03（先红后绿 + 2 正控）+ test_fused_chain 4/4 无回归 |
-| EN-05-F04 | P2 | src/operators/algorithms/terrain_analysis.cpp:818-842 | already-fixed | test_c2_w3::EN-05-F04（行为级 3×3 nodata 中心） |
+| EN-05-F04 | P2 | src/processing/algorithms/terrain_analysis.cpp:817-842 | already-fixed | test_c2_w3::EN-05-F04（行为级 3×3 nodata 中心） |
 | EN-05-F05 | P2 | src/processing/features/feature_cube.cpp:344-357 | already-fixed | test_c2_w3::EN-05-F05（行为级深嵌套 typed 失败） |
 | EN-05-F06 | P2 | src/processing/features/feature_cube.cpp:122-137 | already-fixed | test_c2_w3::EN-05-F06（source pin） |
 | EN-05-F07 | P2 | src/processing/framework/algorithm_meta_store.cpp:318-352 | already-fixed | test_c2_w3::EN-05-F07（source pin UTF-8 原子写） |

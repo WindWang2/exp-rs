@@ -67,6 +67,26 @@ cmake --build --preset linux-dev --target test_c1_w3 test_c1a_w3 test_c1b_w3 tes
 
 * `ctest -N -R 'X-|EN-05-|EN-14-'` → **Total Tests: 42** = fixed(11) + already-fixed(31) = 42 ✓
 * `ctest -R 'X-|EN-05-|EN-14-' -j1` → **100% tests passed out of 42**，rc=0
+* 评审 #3 复核实测注记（22 目标全部构建后）：同一命令现在打印 **44** —— 多出的 2 个是
+  origin/master 既有 `test_app_swarm_w4_21` 用例（`[X-UI-02-F03]`/`[X-UI-02-F04]`）被松散的
+  `'X-'` 前缀巧合命中，非本 track 条目；阈值判据（≥ fixed+already-fixed = 42）不受影响。
+
+**修复前：失败（断言原文）→ 修复后：通过 —— 4 项补全（评审 #3 P2-3）**：
+
+* X-EN-01-F01（test_c1b_w3.cpp:176，source contract）：修复前 `CHECK( text.find(
+  "failMorphology(\n      ErrorCode::InvalidInputData,\n      \"raster width \"" )
+  != std::string::npos )` 展开 **false**（预算分支为裸 `throw RSOperatorError`，BASELINE 行 6）
+  → 修复后 **true**（拒绝经 failMorphology 清理 `.morph~` 与句柄）。
+* X-EN-05-F01（test_c2_w3.cpp:394）：修复前 `CHECK( delivered );`（原文行内注释
+  `// pre-fix: the dead center's listener consumed the record`）展开 **false**——shutdown 后
+  迟到记录投递进已析构中心的旧 listener 槽 → 修复后 **true**（撤下后新装测试 listener 收到）。
+* X-EN-05-F02/X-UI-07-F04（test_c1a_w3.cpp:264-276，source contract）：修复前
+  `CHECK_THAT( text, ContainsSubstring( "if ( waitForBoundedProbesDrained( 30000 ) )…" ) )`
+  与 `ContainsSubstring( "const bool unloadOk = probesDrainedForRevoke && registry.unload( pluginId );" )`
+  展开 **false**（两处 unload 直连 `registry.unload`、无排水门）→ 修复后 **true**。
+* EN-14-F03（test_provider_http.cpp:679）：修复前 `CHECK( inferOk );`（原文行内注释
+  `// pre-fix: budget wrapped to ~2 s → 2.5 s response timed out`）展开 **false**——INT_MAX
+  预算被 int 溢出坍缩为 ~2 s，2.5 s 延时响应到不了 → 修复后 **true**（预算 ~24.8 天，响应到达）。
 
 ### gate 3 —— 新增/修改测试目标逐一（最终 rebase 之后）
 
@@ -115,7 +135,7 @@ git diff --name-only origin/master -- .github                    → (空输出)
 
 ### gate 7 —— changed-file 全集与 OWNED_BY_OPEN_PR 无交集
 
-`git diff --name-only origin/master` 全集（27 个路径）：`.gitignore`、
+`git diff --name-only origin/master` 全集（26 个路径）：`.gitignore`、
 `docs/development/master-residuals.md`、`.planning/p2p3-inline-c-xcut-and-processing-202612/{BASELINE,DECISIONS,EVIDENCE,GOAL,PLAN,PR_BODY}.md`、
 `src/cli/cli_commands.cpp`、`src/operators/runtime/{detection_postprocess,device_planner,http_provider,tile_inference_engine}.cpp`、
 `src/processing/framework/{algorithm_preflight,fused_chain,output_committer,task_center}.cpp`、
@@ -166,7 +186,7 @@ pristine-master 对照证明与本 track 零相关、且修复面在写范围之
 * gate 1：PR_BODY 处置表 43 行 / 43 个编号；与 GOAL 三表编号集合逐一对应
   （唯一差集 `X-BUILD-01-F06` = GOAL 明文的清单外项，记入 OUT_OF_SCOPE）；
   状态计数 fixed 11 + already-fixed 31 + not-reproduced 1 = 43；deferred-* + needs-product-track = 0 ≤ 6。
-* gate 6：`grep -c 'run_fast_suite' EVIDENCE.md` → 0（无全量快速套件调用记录）。
+* gate 6：本文件无全量快速套件脚本（名称按 `run_fast_`+`suite` 拆写，避免自引用使命令计数非零）的调用记录；对本文重跑裸 `grep -c` = 0。
 * gate 9：`grep -E "尽量|适当|必要时|合理|充分|酌情" GOAL.md | grep -vc "grep -E"` → 0。
 * DECISIONS.md：D1–D8 全部在案（D8 为本次 R10 补记）。
 
@@ -175,3 +195,18 @@ pristine-master 对照证明与本 track 零相关、且修复面在写范围之
 rebase 成本（ccache 命中，54 步 + 复跑约 6 分钟）远小于解释成本。② local-gate 两次子步
 失败的处置：ctest 侧按门禁自身教义构建缺失目标后重跑；translations 侧以 pristine-master
 对照证明既有性，不越写范围修 .ts，如实记录 rc 与归因。
+
+### 复核跟进（Phase 6，评审 #1/#3 的 P2 修正）
+
+* **EN-05-F04 位置列订正（评审 #1 P2）**：三处文档（PR_BODY / BASELINE /
+  master-residuals wave-3）的位置列由 `src/operators/algorithms/terrain_analysis.cpp:818-842`
+  订正为 `src/processing/algorithms/terrain_analysis.cpp:817-842`（GOAL C2 表原本即正确；
+  防护与 test_c2_w3::EN-05-F04 用例不受影响）。
+* **P2-6 风格澄清**：`algorithm_preflight.cpp` span lambda 删除 `const int bits = k;`
+  冗余拷贝（直接用 `k`，消除与 float 位模式 "bits" 的名义冲突）；`detection_postprocess.cpp`
+  的 `-0.0f` 归一改写为 `v = +0.0f;` 并注明"赋值非空操作：修正符号位"。
+  随后重建受影响 6 目标（rc=0）并复跑全绿：test_c2_w3 7/7、test_c3_w3 4/4、
+  test_preflight 11/11、test_agent_golden_workflow 26/1、test_detection_nms_10 18/5、
+  test_r15_C_detection_decode 12/5。
+* **P2-1/P2-2/P2-5**：gate-6 自引用改写（见上）、gate-2 44 实测注记（见 gate-2 节）、
+  changed-file 计数 27→26（本节上方 gate-7）。

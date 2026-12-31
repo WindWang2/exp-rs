@@ -583,7 +583,7 @@ vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp
 | X-UI-07-F04 | P2 | src/cli/cli_commands.cpp（runBounded/unload 两处） | fixed | 与 X-EN-05-F02 同点一修（排水门 + SKIPPED 判负）；test_c1a_w3 同名 pin |
 | EN-05-F02 | P2 | src/processing/framework/algorithm_preflight.cpp:455-560 | fixed | preflight 镜像 runtime 阶梯全序：missing_crs(XOR)/axis_orientation/rotation/pixel_size/origin/extent（相对 1e-9）；test_c2_w3::EN-05-F02（先红 orientation 缺席 → 修复后 4 断言全绿）；test_preflight:: 11/11 无回归（含 R10-A/PR-4 语义 CRS 用例） |
 | EN-05-F03 | P2 | src/processing/framework/fused_chain.cpp:118-131 | fixed | makeNdviStage 对显式 offset（非数值或 ≠0）拒绝融合→未融合路径按 explicit-param 优先级执行；offset=0/无 offset 仍融合；test_c2_w3::EN-05-F03（先红 stepIds 空 → 修复后绿 + 两正控）；test_fused_chain 直跑 66 断言/4 用例无回归（位等价用例） |
-| EN-05-F04 | P2 | src/operators/algorithms/terrain_analysis.cpp:818-842 | already-fixed | 逐像素有效性门 #2094（无 E/W 或 N/S 证据→valid=0）；test_c2_w3::EN-05-F04 行为级（3×3 中心有效/邻域 nodata → 输出 nodata） |
+| EN-05-F04 | P2 | src/processing/algorithms/terrain_analysis.cpp:817-842 | already-fixed | 逐像素有效性门 #2094（无 E/W 或 N/S 证据→valid=0）；test_c2_w3::EN-05-F04 行为级（3×3 中心有效/邻域 nodata → 输出 nodata） |
 | EN-05-F05 | P2 | src/processing/features/feature_cube.cpp:344-357 | already-fixed | #2759 parseBounded（128 深度钉 + 64 MiB）catch std::exception → typed false；test_c2_w3::EN-05-F05 行为级（300 深嵌套 sidecar → false + "invalid"，无异常逃逸） |
 | EN-05-F06 | P2 | src/processing/features/feature_cube.cpp:122-137 | already-fixed | 与 X-EN-04-F19 同点（QSaveFile 失败保留旧 sidecar）；test_c2_w3::EN-05-F06 + test_c1a_w3::X-EN-04-F19（source pin） |
 | EN-05-F07 | P2 | src/processing/framework/algorithm_meta_store.cpp:318-352 | already-fixed | 导出经 writeFileAtomic→pathFromUtf8（UTF-8 全链）；test_c2_w3::EN-05-F07（source pin：writeFileAtomic + pathFromUtf8(targetPath)） |

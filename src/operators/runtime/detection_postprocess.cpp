@@ -42,7 +42,7 @@ bool dedupKeyComponent( float v, long long *out )
   if ( !std::isfinite( v ) || std::abs( v ) > 1e15 )
     return false;
   if ( v == 0.0f )
-    v = 0.0f; // -0.0f folds onto +0.0f
+    v = +0.0f; // -0.0f folds onto +0.0f (assignment, not a no-op: fixes the sign bit)
   static_assert( sizeof( std::uint32_t ) == sizeof( v ), "float must be 32-bit" );
   std::uint32_t bits = 0;
   std::memcpy( &bits, &v, sizeof( bits ) );

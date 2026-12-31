@@ -549,10 +549,9 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
                 double corners[4] = { base };
                 for ( int k = 1; k < 4; ++k )
                 {
-                  const int bits = k;
-                  corners[bits] = base
-                    + ( ( bits & 1 ) ? width : 0 ) * ( alongX ? gt[1] : gt[4] )
-                    + ( ( bits & 2 ) ? height : 0 ) * ( alongX ? gt[2] : gt[5] );
+                  corners[k] = base
+                    + ( ( k & 1 ) ? width : 0 ) * ( alongX ? gt[1] : gt[4] )
+                    + ( ( k & 2 ) ? height : 0 ) * ( alongX ? gt[2] : gt[5] );
                 }
                 const auto [lo, hi] =
                   std::minmax( { corners[0], corners[1], corners[2], corners[3] } );
