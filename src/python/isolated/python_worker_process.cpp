@@ -37,9 +37,7 @@ PythonWorkerProcess::PythonWorkerProcess( QObject *parent )
   // stdout used to grow QProcess's internal buffer without bound (or block
   // the worker on a full pipe). stderr is the diagnostics channel with its
   // own bounded tail; stdout has no consumer, so it is counted and dropped.
-  connect( m_process, &QProcess::readyReadStandardOutput, this, [this] {
-    m_discardedStdoutBytes += m_process->readAllStandardOutput().size();
-  } );
+  connect( m_process, &QProcess::readyReadStandardOutput, this, &PythonWorkerProcess::drainStdout );
 #if defined(Q_OS_UNIX)
   // Own process group: lets stopWorker() sweep TERM-ignoring workers WITH
   // their grandchildren (see killProcessTree).
@@ -208,6 +206,11 @@ void PythonWorkerProcess::killProcessTree()
 #endif
 }
 
+void PythonWorkerProcess::drainStdout()
+{
+  m_discardedStdoutBytes += m_process->readAllStandardOutput().size();
+}
+
 void PythonWorkerProcess::ensureSignalsConnected()
 {
   // stopWorker() blanket-disconnects the QProcess; a reused instance would
@@ -219,9 +222,7 @@ void PythonWorkerProcess::ensureSignalsConnected()
   connect( m_process, &QProcess::errorOccurred, this, &PythonWorkerProcess::onProcessError, Qt::UniqueConnection );
   connect( m_process, &QProcess::readyReadStandardError, this, &PythonWorkerProcess::onReadyReadStderr, Qt::UniqueConnection );
   // EN-23-F05: re-arm the stdout drain too (see the constructor lambda).
-  connect( m_process, &QProcess::readyReadStandardOutput, this, [this] {
-    m_discardedStdoutBytes += m_process->readAllStandardOutput().size();
-  }, Qt::UniqueConnection );
+  connect( m_process, &QProcess::readyReadStandardOutput, this, &PythonWorkerProcess::drainStdout, Qt::UniqueConnection );
 }
 
 bool PythonWorkerProcess::isRunning() const

@@ -61,6 +61,7 @@ class PythonWorkerProcess : public QObject
     /// lose crash diagnostics permanently (#523 family, R5 residual of the
     /// #1353 "stderr re-arm" fix that shipped comment-only).
     void onReadyReadStderr();
+    void drainStdout();
 
     QProcess *m_process = nullptr;
     QByteArray m_stderrBuffer;
