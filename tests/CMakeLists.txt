@@ -26885,6 +26885,13 @@ target_compile_definitions(test_c1b_w3 PRIVATE
 sicnu_discover_tests(test_c1b_w3 TEST_PREFIX "test_c1b_w3::" TIMEOUT 300)
 # --- end goal-01 p2p3-inline-c c1b registration ---
 
+# Goal-01 p2p3-inline-c wave 3 C2 lane: full-stack helper (fused_chain rides
+# sicnu_task_center; preflight + terrain ride sicnu_processing/sicnu_operators).
+sicnu_add_test(test_c2_w3 TEST_PREFIX "test_c2_w3::" TIMEOUT 300)
+# --- end goal-01 p2p3-inline-c c2 registration ---
+
+
+
 # Finaliser sweeps (#2361 / #2355) — kept after EVERY registration in this file.
 get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)

@@ -120,6 +120,111 @@ bool compatHasIssue( const Json::Value &preflight, const std::string &code )
 
 } // namespace
 
+TEST_CASE( "EN-05-F02: preflight mirrors the runtime same-grid refusals for "
+           "orientation, rotation, one-sided CRS and footprint shifts",
+           "[c2_w3][preflight]" )
+{
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+    ContractStubAdapter adapter( "stub:samegrid-w3", sameGridDescriptor( "stub:samegrid-w3" ) );
+
+    // Reference: 16x16, 30 m pixels, UTM-style north-up grid, WGS84 CRS.
+    const std::array<double, 6> refGt = { 500000, 30, 0, 4500000, 0, -30 };
+    const QString ref = tmp.path() + "/ref.tif";
+    writeRasterGrid( ref, refGt, true );
+
+    // (b) south-up mirror: gt[5] positive (and the origin moved so the
+    // origin-offset check alone would NOT flag it).
+    const QString flipped = tmp.path() + "/flipped.tif";
+    const std::array<double, 6> flipGt = { 500000, 30, 0, 4500000 - 16 * 30, 0, +30 };
+    writeRasterGrid( flipped, flipGt, true );
+    Json::Value params;
+    params["a"] = ref.toStdString();
+    params["b"] = flipped.toStdString();
+    Json::Value preflight = preflightAdapter( adapter, params );
+    REQUIRE( compatHasIssue( preflight, "axis_orientation_mismatch" ) );
+
+    // (c) rotated geotransform: gt[2]/gt[4] non-zero, same sizes and pixel
+    // sizes otherwise.
+    const QString rotated = tmp.path() + "/rotated.tif";
+    const std::array<double, 6> rotGt = { 500000, 30, 5, 4500000, -5, -30 };
+    writeRasterGrid( rotated, rotGt, true );
+    params["b"] = rotated.toStdString();
+    preflight = preflightAdapter( adapter, params );
+    REQUIRE( compatHasIssue( preflight, "rotation_mismatch" ) );
+
+    // (a) exactly one side without a CRS — the runtime's MissingCrs refusal.
+    const QString crsLess = tmp.path() + "/crsless.tif";
+    writeRasterGrid( crsLess, refGt, false );
+    params["b"] = crsLess.toStdString();
+    preflight = preflightAdapter( adapter, params );
+    REQUIRE( compatHasIssue( preflight, "missing_crs" ) );
+
+    // (d) same lattice, whole-pixel shift: footprints differ, and the
+    // runtime blocks on extent even though the origin sits on the lattice.
+    const QString shifted = tmp.path() + "/shifted.tif";
+    const std::array<double, 6> shiftGt = { 500000 + 3 * 30, 30, 0, 4500000 + 2 * 30, 0, -30 };
+    writeRasterGrid( shifted, shiftGt, true );
+    params["b"] = shifted.toStdString();
+    preflight = preflightAdapter( adapter, params );
+    REQUIRE( compatHasIssue( preflight, "extent_mismatch" ) );
+
+    // Positive control: identical grids still pass clean.
+    const QString same = tmp.path() + "/same.tif";
+    writeRasterGrid( same, refGt, true );
+    params["b"] = same.toStdString();
+    preflight = preflightAdapter( adapter, params );
+    REQUIRE( preflight["compatibility"]["ok"].asBool() == true );
+}
+
+TEST_CASE( "EN-05-F03: an explicit offset parameter refuses fusion so the "
+           "unfused explicit-param precedence governs",
+           "[c2_w3][fused_chain]" )
+{
+    WorkflowDefinition def;
+    def.id = "offset-w3";
+    StepDef ndvi;
+    ndvi.id = "ndvi";
+    ndvi.kind = StepKind::Operator;
+    ndvi.operatorId = "rs:spectral_index";
+    ndvi.params["input"] = "/data/in.tif";
+    ndvi.params["output"] = "/data/ndvi.tif";
+    ndvi.params["index"] = "NDVI";
+    ndvi.params["nir"] = 1;
+    ndvi.params["red"] = 2;
+    ndvi.params["offset"] = 1000.0;
+    StepDef thr;
+    thr.id = "thr";
+    thr.kind = StepKind::Operator;
+    thr.operatorId = "rs:threshold_raster";
+    thr.params["input"] = "$ndvi.output";
+    thr.params["output"] = "/data/final.tif";
+    thr.params["threshold"] = 0.3;
+    StepConnection conn;
+    conn.fromStepId = "ndvi";
+    conn.fromPort = "output";
+    conn.toPort = "input";
+    thr.inputs.push_back( conn );
+    def.steps = { ndvi, thr };
+
+    const FusedChainPlan plan = planFusedChain( def );
+    // Pre-fix: the chain fuses and silently drops the offset=1000 the
+    // unfused path would apply. Post-fix: fusion is refused and the workflow
+    // runs unfused with the operator's explicit-param precedence.
+    CHECK( plan.stepIds.empty() );
+    CHECK( plan.stages.empty() );
+
+    // offset = 0 is the identity subtraction: still fusable.
+    def.steps[0].params["offset"] = 0.0;
+    const FusedChainPlan zeroPlan = planFusedChain( def );
+    CHECK( zeroPlan.stepIds.size() == 2 );
+
+    // No offset member at all: still fusable (unchanged).
+    def.steps[0].params.removeMember( "offset" );
+    const FusedChainPlan plainPlan = planFusedChain( def );
+    CHECK( plainPlan.stepIds.size() == 2 );
+}
+
 TEST_CASE( "EN-05-F04: hillshadeMultidirectional answers nodata for a valid "
            "centre without gradient evidence on either axis",
            "[c2_w3][terrain]" )

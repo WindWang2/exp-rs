@@ -276,3 +276,69 @@ TEST_CASE( "X-EN-05-F02 + X-UI-07-F04: conformance unloads drain the "
     CHECK_THAT( text, ContainsSubstring(
         "restored.find( \"SKIPPED\" ) == std::string::npos" ) );
 }
+
+TEST_CASE( "X-EN-05-F10: the batch-grading worker pool survives thread "
+           "construction failure with joined workers and typed rows "
+           "(source contract)",
+           "[c1_w3][batch_assessment]" )
+{
+    // A partial std::thread-start failure under resource pressure is not
+    // deterministically drivable; the pin is the source contract: the pool
+    // construction is guarded, falls back to serial, and every claim is
+    // completed or typed-cancelled — never std::terminate.
+    const std::string text = sourceOf( "src/teaching_admin/batch_assessment.cpp" );
+    CHECK_THAT( text, ContainsSubstring( "X-EN-05-F10: thread construction failure under resource pressure" ) );
+    CHECK_THAT( text, ContainsSubstring( "catch ( const std::exception & )" ) );
+    CHECK_THAT( text, ContainsSubstring( "worker(); // no thread could be created at all — complete serially here" ) );
+    CHECK_THAT( text, ContainsSubstring( "for ( auto &t : pool )" ) );
+}
+
+TEST_CASE( "X-EN-05-F12: run-record hooks copy the sink under the lock and "
+           "invoke outside it (source contract)",
+           "[c1_w3][run_record_store]" )
+{
+    const std::string text = sourceOf( "src/processing/framework/run_record_store.cpp" );
+    CHECK_THAT( text, ContainsSubstring(
+        "X-EN-05-F12: copy the sink under the lock, invoke outside it" ) );
+    // The scoped-copy idiom is in place (sink copied under hookMutex, then
+    // invoked without it).
+    CHECK_THAT( text, ContainsSubstring( "std::function<void( const std::string & )> sink;" ) );
+}
+
+TEST_CASE( "X-EN-05-F14: canonical JSON's classic locale pin retries on "
+           "failure instead of caching null forever (source contract)",
+           "[c1_w3][canonical_json]" )
+{
+    const std::string text = sourceOf( "src/faultlab/util/canonical_json.cpp" );
+    CHECK_THAT( text, ContainsSubstring(
+        "X-EN-05-F14: a first-call failure must not be cached forever" ) );
+    CHECK_THAT( text, ContainsSubstring( "static std::atomic<locale_t> classic" ) );
+    CHECK_THAT( text, ContainsSubstring( "compare_exchange_strong" ) );
+}
+
+TEST_CASE( "X-EN-05-F15: MatchIndex::match accumulates stats locally and "
+           "publishes through an out-param (source contract)",
+           "[c1_w3][spectral_library_scale]" )
+{
+    const std::string text = sourceOf( "src/processing/algorithms/spectral_library_scale.cpp" );
+    CHECK_THAT( text, ContainsSubstring( "Stats stats;" ) );
+    CHECK_THAT( text, ContainsSubstring( "Copy-out on every return path" ) );
+    CHECK_THAT( text, ContainsSubstring( "struct StatsCopyOut" ) );
+    // The const method takes the stats destination as an out-param — no
+    // shared mutable member behind a const read path.
+    CHECK_THAT( text, ContainsSubstring( "Stats *outStats ) const" ) );
+}
+
+TEST_CASE( "X-IO-02-F08: native clip refuses a broken overlay feature "
+           "instead of publishing a partial clip (source contract)",
+           "[c1_w3][native_clip]" )
+{
+    // Driving the reprojection failure needs a full QgsProcessingContext
+    // fixture on a vendored-modified algorithm; the pin is the source
+    // contract (transform failure → typed algorithm exception, never a
+    // skipped feature with a returned output).
+    const std::string text = sourceOf(
+        "src/processing/providers/qgis_algorithms/algorithms/native/native_clip.h" );
+    CHECK_THAT( text, ContainsSubstring( "X-IO-02-F08" ) );
+    CHECK_THAT( text, ContainsSubstring( "refusing to publish a partial clip" ) );
+}

@@ -103,6 +103,16 @@ TEST_CASE( "Surface projection legs: session refusal -> CLI exit code", "[harnes
   CHECK( cliExitCodeForSessionRefusal( "SOMETHING_ELSE" ) == 1 );
 }
 
+TEST_CASE( "X-DOC-01-F05: session status without a session maps to NO_SESSION/exit 2; "
+           "session run without seams maps to SEAMS_UNAVAILABLE/exit 5",
+           "[harness][errors][c1_w3]" )
+{
+  // Single mapping home for the agent-ops `session` command refusals; the
+  // exact pairs the deep-audit item names stay on their published codes.
+  CHECK( cliExitCodeForSessionRefusal( "NO_SESSION" ) == 2 );
+  CHECK( cliExitCodeForSessionRefusal( "SEAMS_UNAVAILABLE" ) == 5 );
+}
+
 TEST_CASE( "Surface projection legs: legacy spatial code -> MCP tools/call code",
            "[harness][errors]" )
 {

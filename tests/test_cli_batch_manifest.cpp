@@ -462,3 +462,15 @@ TEST_CASE("params_file resolves beside a Unicode manifest and cannot escape it (
     CHECK(escape.records[0].exitCode == 6);
     CHECK(escape.records[0].error.find("escapes manifest directory") != std::string::npos);
 }
+TEST_CASE( "X-IO-02-F04: an empty tasks array is a typed batch failure, "
+           "never exit 0 for doing nothing",
+           "[cli_batch][c1_w3]" )
+{
+    // The guard's home case is the "empty" entry in the rejects table above;
+    // this numbered pin keeps the item on the ledger with its own case.
+    const Json::Value parsed = parseJsonText( R"( {"tasks": []} )" );
+    Json::Value normalized;
+    std::string error;
+    REQUIRE_FALSE( sicnu::cli::batch::parseManifestDocument( parsed, normalized, &error ) );
+    CHECK( error.find( "empty" ) != std::string::npos );
+}
