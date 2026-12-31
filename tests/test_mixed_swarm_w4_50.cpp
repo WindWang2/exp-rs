@@ -71,8 +71,10 @@ TEST_CASE( "external process fail-closed job setup, truthful start state, bounde
         "Caller-supplied output/cancel callbacks must never bypass process",
         "Caller-supplied output/cancel callbacks must never escape while",
         "reapBlocking();",
-        // Manifest zero timeout is honored as effectively no timeout.
-        "std::numeric_limits<int>::max()",
+        // Manifest zero timeout now falls back to a bounded one-hour budget
+        // (effectiveTimeoutSeconds) — the earlier infinite-timeout contract
+        // was hardened away; the oracle tracks the audited behavior.
+        "ExternalProcessRequest::effectiveTimeoutSeconds( request.timeoutSeconds )",
         // Empty PATH elements mean the current directory in the compat probe.
         "( dir.empty() ? \".\" : dir ) + \"/\" + file",
     } );
@@ -146,7 +148,7 @@ TEST_CASE( "plugin loader preserves services lifetime, canonical payload path, a
         "std::shared_ptr<HostServicesV1> mBaseOwner;",
         "mLoaded.hostServices = std::move( servicesFacade );",
         "std::string libraryPath;",
-        "checkPayloadInsideRoot(\n            record.directory, record.manifest.entrypoint, libraryPath )",
+        "PathPolicy::checkPayloadInsideRoot(\n            record.directory, record.manifest.entrypoint, libraryPath )",
         "bool pluginIdThrew = false;",
         "pluginId() threw an unknown exception",
         "library probe could not close the mapped library cleanly",
