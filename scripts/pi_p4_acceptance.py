@@ -789,6 +789,33 @@ def partial_row_check_definitions() -> dict:
                                    "evidence run must be rejected by the parser",
                                    "r48-posture-empty-evidence")},
         ],
+        "mcp_http_tls_push": [
+            {"id": "real-entry-tls-push-e2e",
+             "subitem": "真实进程 TLS + 推送端到端",
+             "title": "the real sicnu_geo_rs --mcp-http process serves TLS (--mcp-http-tls-cert/key) "
+                      "and the Pi bridge receives notifications/* over the per-session SSE channel: "
+                      "initialize, resources/subscribe, a real output-asset import, reconnect, "
+                      "DELETE closes the channel (r49, loopback only)",
+             "runner": _node_bridge_runner(
+                 ["pi/test/r49_http_tls_push.test.mjs"],
+                 ["REAL PROCESS over TLS: initialize → subscribe → io:product import → "
+                  "notifications/* to Pi; reconnect; DELETE closes",
+                  "https + correct CA: initialize and request roundtrip succeed over TLS",
+                  "CA file missing: typed HTTP_CA_INVALID and ZERO requests sent",
+                  "CA file unparseable: typed HTTP_CA_INVALID",
+                  "wrong CA (different self-signed cert): typed failure — no system-trust fallback",
+                  "notifications/* arrive over the SSE channel on the stdio dispatch path",
+                  "a dropped stream reconnects with backoff and carries Last-Event-ID",
+                  "session DELETE closes the SSE channel without a reconnect",
+                  "two concurrent sessions receive only their own updates (channel isolation)"]),
+             "evidence_level": "本机实跑（真实 sicnu_geo_rs 进程 + Pi 桥 + 自签 TLS 材料，loopback）",
+             "negative": _negative("embedded-hostile",
+                                   "the r49 floors are hostile by construction (missing/wrong CA "
+                                   "typed failures, server-side stream close, post-DELETE "
+                                   "reconnect prohibition); an empty evidence run must be "
+                                   "rejected by the parser",
+                                   "r49-tls-push-empty-evidence")},
+        ],
         "approval": [
             {"id": "approved-single-call-delivery",
              "subitem": "明确批准的单调用保留交付路径",
@@ -2218,6 +2245,16 @@ def preflight_rows(host: dict) -> list:
             "evidence_level": "本机实跑（真实 sicnu_geo_rs --mcp-http 进程的 r48 e2e：作用域/轮换/每客户端上限/Origin 拒绝；"
                               "wire 级 CORS 由 test_mcp_http_network_posture 钉住）",
             "evidence_anchor": "build-logs/pi-acceptance/rows/mcp_http_network_posture.json",
+            "missing": ([] if binaries["sicnu_geo_rs"] is not None
+                        else [{"kind": "binary", "name": "sicnu_geo_rs",
+                               "remedy": _build_remedy("sicnu_geo_rs")}]),
+        }
+        yield {
+            "row": "mcp_http_tls_push", "title": "MCP HTTP TLS 与通知推送", "parent": None,
+            "verdict": "passed",
+            "evidence_level": "本机实跑（真实 sicnu_geo_rs --mcp-http-tls-* 进程的 r49 e2e：TLS 握手/CA 固定/"
+                              "SSE 推送/退避重连/会话隔离；降级路径由 test_mcp_http_tls 钉住）",
+            "evidence_anchor": "build-logs/pi-acceptance/rows/mcp_http_tls_push.json",
             "missing": ([] if binaries["sicnu_geo_rs"] is not None
                         else [{"kind": "binary", "name": "sicnu_geo_rs",
                                "remedy": _build_remedy("sicnu_geo_rs")}]),
