@@ -463,3 +463,57 @@
 | `test_dataset_quality_scale` · `100k metadata catalog` :340 | `REQUIRE(report.hasValue())` 基线即红；把 `leakage_audit.cpp` 换回修复前版本重建仍同一断言失败 | dataset（基线） | `baseline-red` |
 | `test_app_swarm_w4_21` · x-ag-01-p3-5 | wave-1 源码 pin 读取 GOAL 硬排除文件 `src/agent/llm_settings_dialog.cpp`，origin/master 同样不含被 pin 文本 | wave-1（基线） | `baseline-red` |
 | `test_workbench_full_shell_lifecycle` 单进程整跑 | 用例 `a new project cannot export the previous experiment's runs` 仅在同进程先运行其它用例后失败（`exportLabReport` 的进程级 `s_labRecorder`，`src/app/main_window_project.cpp:693`）；规范 ctest 模式 15/15。另：缺少注册环境 `OPENCV_VULKAN_RUNTIME=/nonexistent`（`cmake/SicnuTestEnv.cmake:358`）直跑时，进程在静态析构期 SIGSEGV（`libopencv_dnn` → `libnvidia-glcore`） | app tests（预先存在） | `deferred-owned-by-app-tests` |
+
+# GOAL 03 · OCR 深审 P2/P3 —— agent/app/vendored 三张清单从未认领的 39 条（p2p3-inline-a-agent-app-vendored-202612）
+
+分支基线 `origin/master = 08653f39d8`（2026-12-29，含 #3019）。内嵌清单 39 条逐一处置：
+
+**fixed 12 / already-fixed 25 / wontfix-with-reason 1 / needs-product-track 1**（deferred 0；回归用例 `test_a1_w2` / `test_a2_w2` / `test_a3_w2`，用例名含清单编号）。
+
+vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp-rs <编号>:` 标注约定（仓库原无约定）。
+
+| # | 编号 | 位置 | 状态 | 处置 / 证据 |
+|---|---|---|---|---|
+| 1 | AG3-01-F05 | `src/agent/harness/tool_shortlist.cpp` | fixed | `test_a1_w2::AG3-01-F05`（行为级）。前一批（4251cf9ca7）只挡了非字符串元素；显式 `""` 经 `scoreCandidate` 的 `find("")` 仍全匹配。本 track 在 `boundedFilter` 单一收口点丢弃空白条目（同治 tags/families） |
+| 2 | AG3-01-F06 | `src/agent/harness/context_checkpoint.cpp` | already-fixed | `test_a1_w2::AG3-01-F06`（行为级：object 型 path / string 型 revision → stale-by-construction，无 LogicError）。HEAD `stalenessReport` 已带 isObject/isString/isIntegral 守卫 |
+| 3 | AG3-02-F02 | `src/agent_ops/task_center_executor.cpp` | already-fixed | `test_a1_w2::AG3-02-F02`（源契约钉 #2312 AG-13-F01 仲裁分支：row 消失后由 job snapshot 判 Succeeded/Cancelled/Failed，job 记录也消失才 TASK_NOT_FOUND） |
+| 4 | AG3-02-F03 | `src/agent/spatial_tools/sample_tools.cpp` | already-fixed | `test_a1_w2::AG3-02-F03`（行为级：fields[] 含数字/对象元素 → typed INVALID_PARAMETER，无异常逃逸） |
+| 5 | AG3-02-F04 | `src/agent/spatial_tools/spectral_spatial_tools.cpp` | already-fixed | `test_a1_w2::AG3-02-F04`（行为级：[700,500,600] 与 [500,500,600] → continuum_valid=false；严格递增对照为 true） |
+| 6 | AG3-02-F05 | `src/agent/spatial_tools/spectral_spatial_tools.cpp` | already-fixed | `test_a1_w2::AG3-02-F05`（行为级：WAVELENGTH=0.66 + WAVELENGTH_UNITS=um → 660 nm） |
+| 7 | AG3-02-F06 | `src/agent/runtime/agent_tool_host.cpp` | fixed | `test_a1_w2::AG3-02-F06`（源契约）。`spatial:raster_inspect` / `spatial:vector_inspect` 改经 QtConcurrent 下放（与 python-approval 快照同惯用法），结果文档逐字段不变；worker 异常转换为内联路径同款 `native_dispatch_error`；析构排空在途调用（libgdal exit-139 对等）。`asset:export` **不下放**——其 execute() 读主线程 DataManager/WorkspaceService；`geometric_registration` 本就走 dispatcher→TaskCenter |
+| 8 | AG3-02-F07 | `src/agent/widgets/download_center_widget.cpp` | already-fixed | `test_a1_w2::AG3-02-F07`（源契约钉：16 MiB 字节上限 + schema fail-closed + 条数上限） |
+| 9 | AG3-02-F08 | `src/agent/widgets/output_preview_widget.cpp` | already-fixed | `test_a1_w2::AG3-02-F08`（源契约钉：析构 waitForFinished 排空 thumbnail） |
+| 10 | AG3-02-F09 | `src/agent/widgets/output_preview_widget.cpp` | already-fixed | `test_a1_w2::AG3-02-F09`（源契约钉：±inf 种子 + 非有限跳过） |
+| 11 | AG3-02-F10 | `src/agent_ops/repair_approval.cpp` | already-fixed | `test_a1_w2::AG3-02-F10`（行为级：同参两次铸发 nonce 必异且均可通过 MAC 校验；熵源 getentropy） |
+| 12 | AG3-02-F12 | `src/agent/tool_catalog/agent_tool_catalog.cpp` | fixed | `test_a1_w2::AG3-02-F12`（行为级：ANY-of 单调性 {optical} ⊆ {optical,sar}）。schema 文本与 host 层（AG3-02-F11 注释）均定义 ANY-of，仅 matcher 为 AND |
+| 13 | UI3-02-F05 | `src/app/shell/workflow_session_controller.cpp` | already-fixed | `test_a2_w2::UI3-02-F05`（源契约钉：commit 失败 → failed/setFailed 早退，先于 success） |
+| 14 | UI3-02-F06 | `src/app/qgsclipboard.cpp` | fixed | `test_a2_w2::UI3-02-F06`（源契约钉）。转换失败计数经 messageBar Warning 上报；#2316 的降级粘贴语义保留，不再静默错位 |
+| 15 | UI3-02-F09 | `src/app/obia/rs_obia_operator_adapter.cpp` | already-fixed | `test_a2_w2::UI3-02-F09`（源契约钉：坏表头 / 截断行 / 非数值非有限 三类 typed error） |
+| 16 | UI3-02-F12 | `src/app/main_window.cpp` | fixed | `test_a2_w2::UI3-02-F12`（源契约钉）。catalog 嵌入失败由 qWarning-only 改走 `notifyAutosaveIssue`（日志 + 通知中心） |
+| 17 | UI3-02-F13 | `src/app/main_window.cpp` | needs-product-track | 读法 A = autosave 保持 GUI 线程同步（QgsProject::write 与 layer/provider 线程亲和，以停顿换一致性）；读法 B = 离线化（需 project-write 序列化器重构 + 线程亲和审计）。无法判定哪侧正确 → 两读法并存（DECISIONS D9） |
+| 18 | UI3-02-F15 | `src/app/session/crash_record.cpp` | fixed | `test_a2_w2::UI3-02-F15`（行为级：40×2 KiB 通知 → 片段 < 32 KiB、嵌入后可解析、保留最新且有序）。字节截断改为条目级收缩，片段按构造良构 |
+| 19 | UI3-02-F16 | `src/app/session/recovery_dialog.cpp` | fixed | `test_a2_w2::UI3-02-F16`（源契约钉）。copy-fail 与 publish-catch 两分支均检查 staged 清理结果，失败即 qWarning |
+| 20 | UI3-02-F17 | `src/app/qgis_app_facade.cpp` | already-fixed | `test_a2_w2::UI3-02-F17`（源契约钉：rollBack 失败 → MessageBar Critical） |
+| 21 | UI3-03-F02 | `src/app/widgets/roi_statistics_widget.cpp` | fixed | `test_a2_w2::UI3-03-F02`（源契约钉）。`m_requestEpoch` → `shared_ptr<atomic>`：worker 按值捕获计数器、不再解引用 widget，消除 QPointer 检查后析构的 UAF 窗口；GUI 闭包判定不变 |
+| 22 | UI3-03-F03 | `src/app/workbench/georef_dual_window.cpp` | fixed | `test_a2_w2::UI3-03-F03`（源契约钉）。每次 enable 重设 base/compare 层（重载图层后 swipe 显示新层而非悬垂旧层） |
+| 23 | UI3-03-F04 | `src/app/workbench/classification_studio_widget.cpp` | wontfix-with-reason | `runMagicWandAt` 全仓仅 tests 调用（git grep：定义 + 头 + `tests/test_classification_studio_widget.cpp` 三处）；`.planning/issues-sweep-20261206/ledgers/W4-23.jsonl` 记其为留待接线的集成缝（拟接 main_window_view.cpp canvas 点击，非本 track 写范围）。删除 ~20 行死代码的收益 < 移除已记录集成缝的风险（DECISIONS D10） |
+| 24 | UI3-03-F05 | `src/app/widgets/cross_section_widget.cpp` | fixed | `test_a2_w2::UI3-03-F05`（源契约钉）。采样数在 double 域封顶后再窄化，ceil > INT_MAX 不再 UB |
+| 25 | UI3-03-F06 | `src/app/widgets/roi_statistics_widget.cpp` | fixed | `test_a2_w2::UI3-03-F06`（源契约钉）。bbox floor/ceil 在 double 域 clamp 后再窄化 |
+| 26 | VD-01-F01 | `src/core/pal/feature.cpp` | already-fixed | `test_a3_w2::VD-01-F01`（行为级，公开 PAL API）。清单路径（空 GEOS_POINT 注册到 Layer）在 HEAD 被 `Layer::registerFeature` 的 `GEOSisEmpty_r` 守卫挡住（096194d98c）；用例同时显示空点带 1 个 NaN 坐标（`getNumPoints()==1`），"空数组读 x[0]" 的 UB 前提对点不成立。本 track 初版加在 `createCandidates` 的守卫不触发该场景，已撤回（D20） |
+| 27 | VD-01-F02 | `src/core/pal/geomfunction.cpp` | already-fixed | `test_a3_w2::VD-01-F02`（行为级：共线四边形 reorder 返回 false，无越界） |
+| 28 | VD-02-F01 | `src/core/plugin_host.cpp` | already-fixed | `test_a3_w2::VD-02-F01`（源契约钉：同名即 reportPluginFailure + false，不覆盖属主条目） |
+| 29 | VD-02-F02 | `src/core/proj/qgscoordinatereferencesystem.cpp` | already-fixed | `test_a3_w2::VD-02-F02`（源契约钉：PJ_TYPE_DERIVED_PROJECTED_CRS 的三处使用均在 `PROJ_VERSION ≥ 9.2` 条件内） |
+| 30 | VD-02-F03 | `src/core/proj/qgscoordinatereferencesystem.cpp` | already-fixed | `test_a3_w2::VD-02-F03`（源契约钉：codesQueryFailed → 跳过该 authority，不删 tbl_srs） |
+| 31 | VD-04-F01 | `src/core/qobjectuniqueptr.h` | already-fixed | `test_a3_w2::VD-04-F01`（行为级：reset/operator= 自赋值后对象存活、不 double delete） |
+| 32 | VD-04-F02 | `src/core/qgis.h` | fixed | `test_a3_w2::VD-04-F02`（行为级）。前一批（test_core_swarm_w5_01 只钉 `1e19,-3` 的 long-long 域）未覆盖极负精度：`-INT_MIN` 一元取负 UB、`pow(10,巨值)=inf` 致 `0*inf=NaN` 输出 "nan"。本 track 在 double 域取负并封顶指数（exp-rs 标注）；precision ∈ [-300,-1] 输出逐位不变 |
+| 33 | VD-05-F03 | `src/gui/antigravity_codeeditor_stubs.cpp` | already-fixed | `test_a3_w2::VD-05-F03`（源契约钉：每条编辑路径恰一次 loadHtml——setUrl 内部加载则 stub 不加载；setHtml 不加载则 stub 加载）。指控与 096194d98c 之前的旧版相符 |
+| 34 | VD-05-F04 | `src/gui/antigravity_codeeditor_stubs.cpp` | already-fixed | `test_a3_w2::VD-05-F04`（源契约钉：Manual/Url radio 槽尾部同步 enabled） |
+| 35 | VD-07-F01 | `src/gui/vector/qgsvectorlayerproperties.cpp` | already-fixed | `test_a3_w2::VD-07-F01`（源契约钉："first style is not exempt" + 全样式 exists 避撞） |
+| 36 | VD-09-F04 | `src/core/textrenderer/qgstextrenderer.cpp` | already-fixed | `test_a3_w2::VD-09-F04`（源契约钉：null clone → break，先于 startRender） |
+| 37 | VD-09-F07 | `src/core/vectortile/qgsvectortileutils.cpp` | already-fixed | `test_a3_w2::VD-09-F07`（源契约钉：QUrl::resolved 相对解析） |
+| 38 | VD-09-F08 | `src/gui/auth/qgsauthconfigedit.cpp` | already-fixed | `test_a3_w2::VD-09-F08`（源契约钉：disabled 分支 `if ( buttonBox )` 守卫） |
+| 39 | VD-10-F05 | `src/gui/qgsexpressionbuilderwidget.cpp` | already-fixed | `test_a3_w2::VD-10-F05`（源契约钉：`write() != payload.size()` 短写校验） |
+
+**open = 1**（UI3-02-F13，needs-product-track：两读法见 DECISIONS.md D9）。
+
+备注：两处改判均由行为级用例驱动——VD-04-F02 由 already-fixed **改判 fixed**（HEAD 上复现 "nan"，前一批只挡住了 long-long cast 域的 UB）；VD-01-F01 由 fixed **改判 already-fixed**（清单路径已被前一批 `registerFeature` 守卫挡住，且空点带 1 个 NaN 坐标、UB 前提不成立）。

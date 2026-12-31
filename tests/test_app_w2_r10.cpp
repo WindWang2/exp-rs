@@ -143,15 +143,26 @@ TEST_CASE( "wave-2 R13 source contracts: agent/app guards stay in place",
 
   // AG3-02-F06: raster/vector inspect execute on a worker (QtConcurrent)
   // and complete on the keeper thread; the outputs tools stay synchronous.
+  // p2p3-inline-a folded the inline id check into heavySpatialTool() (same
+  // two ids) and added worker-side exception conversion plus a named watcher
+  // the destructor drains — the routing contract itself is unchanged.
   const QString toolHost = readSource( "/src/agent/runtime/agent_tool_host.cpp" );
-  const qsizetype inspectGate = toolHost.indexOf(
-    QStringLiteral( "id == QLatin1String( \"spatial:raster_inspect\" ) || id == QLatin1String( \"spatial:vector_inspect\" )" ) );
-  REQUIRE( inspectGate >= 0 );
+  const qsizetype heavySet = toolHost.indexOf(
+    QStringLiteral( "bool heavySpatialTool( const QString &id )" ) );
+  REQUIRE( heavySet >= 0 );
+  const qsizetype heavySetEnd = toolHost.indexOf( QStringLiteral( "return ids.contains( id );" ), heavySet );
+  REQUIRE( heavySetEnd > heavySet );
+  const QString heavyBody = toolHost.mid( heavySet, heavySetEnd - heavySet );
+  REQUIRE( heavyBody.contains( QStringLiteral( "spatial:raster_inspect" ) ) );
+  REQUIRE( heavyBody.contains( QStringLiteral( "spatial:vector_inspect" ) ) );
+  REQUIRE( !heavyBody.contains( QStringLiteral( "asset:export" ) ) );
+  const qsizetype inspectGate = toolHost.indexOf( QStringLiteral( "if ( heavySpatialTool( id ) )" ) );
+  REQUIRE( inspectGate > heavySetEnd );
   const qsizetype asyncRun = toolHost.indexOf(
-    QStringLiteral( "watcher->setFuture( QtConcurrent::run( [tool = *spatial, args] { return tool->execute( args ); } ) );" ),
+    QStringLiteral( "watcher->setFuture( QtConcurrent::run( [spatialTool = *spatial, args]() -> HeavyOutcome {" ),
     inspectGate );
   REQUIRE( asyncRun > inspectGate );
-  REQUIRE( asyncRun < toolHost.indexOf( QStringLiteral( "const auto outcome = ( *spatial )->execute( args );" ), inspectGate ) );
+  REQUIRE( asyncRun < toolHost.indexOf( QStringLiteral( "spatialToolResult( ( *spatial )->execute( args ) )" ), inspectGate ) );
 
   // UI3-02-F09: a malformed uncertainty sidecar is surfaced, not swallowed.
   const QString obiaWindow = readSource( "/src/app/obia/rs_obia_main_window.cpp" );

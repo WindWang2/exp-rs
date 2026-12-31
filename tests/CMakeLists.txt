@@ -26738,3 +26738,43 @@ target_include_directories(test_digest_wrappers_removed PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_digest_wrappers_removed TEST_PREFIX "test_digest_wrappers_removed::")
+
+# Goal-03 p2p3-inline-a (OCR deep-audit A1 remainder): pins/completions for
+# AG3-* items; cases carry the checklist id in the TEST_CASE name. Fat-lane
+# macro (sicnu_add_test) because the cases drive the tool catalog search and
+# the spatial-tool registry; GDAL + jsoncpp ride separately as in the narrow
+# lane.
+sicnu_add_test(test_a1_w2 TIMEOUT 300 TEST_PREFIX "test_a1_w2::")
+sicnu_link_jsoncpp(test_a1_w2)
+target_link_libraries(test_a1_w2 PRIVATE GDAL::GDAL)
+target_compile_definitions(test_a1_w2 PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+# --- end goal-03 p2p3-inline-a registration ---
+
+# Goal-03 p2p3-inline-a (OCR deep-audit A2 remainder): session-lane cases
+# link Sicnu::session_core only; app-shell cases get explicit targets below.
+add_executable(test_a2_w2
+  test_a2_w2.cpp
+)
+target_link_libraries(test_a2_w2 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::session_core
+)
+target_include_directories(test_a2_w2 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_a2_w2 PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+sicnu_link_jsoncpp(test_a2_w2)
+sicnu_discover_tests(test_a2_w2 TEST_PREFIX "test_a2_w2::" TIMEOUT 120)
+# --- end goal-03 p2p3-inline-a a2 registration ---
+
+# Goal-03 p2p3-inline-a (OCR deep-audit A3 remainder, vendored local parts):
+# qgis_core contract lane (behavioral where the API is public: reorderPolygon,
+# QObjectUniquePtr, qgsDoubleToString; source contracts for the rest).
+sicnu_add_qgis_core_contract_test(test_a3_w2)
+# --- end goal-03 p2p3-inline-a a3 registration ---

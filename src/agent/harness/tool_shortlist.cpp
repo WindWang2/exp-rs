@@ -66,9 +66,15 @@ Json::Value boundedFilter( const Json::Value &filters )
     if ( out.size() >= 16 )
       break;
     // non-string entries must not degrade to the empty string — an empty
-    // tag matches every tool downstream, silently disabling the filter
+    // tag matches every tool downstream, silently disabling the filter;
+    // explicitly empty/whitespace-only entries are dropped for the same
+    // reason (AG3-01-F05)
     if ( entry.isString() )
-      out.append( entry.asString().substr( 0, 64 ) );
+    {
+      const std::string value = entry.asString();
+      if ( value.find_first_not_of( " \t\r\n" ) != std::string::npos )
+        out.append( value.substr( 0, 64 ) );
+    }
   }
   return out;
 }
