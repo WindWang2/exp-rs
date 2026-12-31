@@ -136,4 +136,10 @@ AssetExportOutcome runAssetExportStage( const AssetExportStage &stage,
 SpatialToolResult commitAssetExportStage( const AssetExportStage &stage,
                                           const AssetExportOutcome &outcome );
 
+/// Best-effort removal of the stage's staging tree and staging zip. Called
+/// when a packaged outcome is dropped without reaching the commit stage
+/// (cancel landing in the host-drop window, worker exception) so no
+/// `.exp-rs-copilot-*` residue survives.
+void abandonAssetExportStaging( const AssetExportStage &stage );
+
 } // namespace sicnu::agent::spatial_tools

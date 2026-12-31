@@ -247,6 +247,24 @@ TEST_CASE( "asset:export split: refusal envelopes are produced by the snapshot s
         REQUIRE( inlineResult.errorCode == "EXPORT_DEST_INVALID" );
         REQUIRE( inlineResult.error.rfind( "destination already exists", 0 ) == 0 );
     }
+
+    SECTION( "an empty destPath refuses with the same envelope as master's overlap gate" )
+    {
+        // pathsOverlap() yields Unknown for an empty canonical destination,
+        // so master's loop refused before its kernel could ever report
+        // "destination is empty" — the split path keeps that exact shape,
+        // with the kernel-shaped empty refusal kept as unreachable-in-
+        // practice defense in depth behind the loop.
+        SpatialToolResult inlineResult;
+        const auto stage = prepareAssetExportStage(
+          parseInput( QStringLiteral( "{\"destPath\":\"\",\"executionId\":\"task-4401\"}" ) ),
+          &inlineResult );
+        REQUIRE_FALSE( stage.has_value() );
+        REQUIRE( inlineResult.errorCode == "EXPORT_DEST_INVALID" );
+        REQUIRE( inlineResult.error.rfind( "destination cannot be resolved safely", 0 ) == 0 );
+        REQUIRE( inlineResult.errorCategory == "validation" );
+        REQUIRE( inlineResult.retryable == false );
+    }
 }
 
 TEST_CASE( "asset:export split: packaging runs off the calling thread and the commit "

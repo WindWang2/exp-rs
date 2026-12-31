@@ -182,7 +182,11 @@ void RsMagicWandTool::startGrowth( const QPoint &seedPixel, const QString &layer
     return;
   }
   mLastTaskId = taskId;
-  mBusy = true;
+  // A synchronous terminal catch-up (#453) can deliver the callbacks inside
+  // submitJob and reset the handle before it returns — mirror its live state
+  // instead of assuming the job is running (otherwise mBusy wedges true and
+  // every further click is ignored).
+  mBusy = mJob->isRunning();
 }
 
 void RsMagicWandTool::cancelGrowth()

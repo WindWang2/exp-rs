@@ -1215,6 +1215,13 @@ QString copilotStagingPath( const QString &destPathQt )
 
 } // namespace
 
+void abandonAssetExportStaging( const AssetExportStage &stage )
+{
+    std::error_code rmEc;
+    std::filesystem::remove_all( sicnu::portable::pathFromUtf8( stage.stagingDestPath ), rmEc );
+    QFile::remove( QString::fromStdString( stage.stagingZipPath ) );
+}
+
 std::optional<AssetExportStage> prepareAssetExportStage( const Json::Value &input,
                                                          SpatialToolResult *inlineResult )
 {
@@ -1232,18 +1239,6 @@ std::optional<AssetExportStage> prepareAssetExportStage( const Json::Value &inpu
     const QString destPath = requireStringField( input, "destPath", &error );
     if ( !error.empty() )
         return fail( SpatialToolResult::failure( error, "INVALID_PARAMETER", "validation", false ) );
-
-    // Kernel parity: the export kernel refuses an existing destination with
-    // this exact envelope; the split path targets a staging destination, so
-    // the check moves here — same message text, code, category, retryable.
-    {
-        std::error_code existsEc;
-        if ( std::filesystem::exists( sicnu::portable::pathFromUtf8( destPath.toStdString() ), existsEc ) )
-            return fail( SpatialToolResult::failure(
-                "destination already exists: " + destPath.toStdString(),
-                sicnu::outputs::exportStatusToString( sicnu::outputs::ExportStatus::InvalidDestination ),
-                "io", false ) );
-    }
 
     QVector<sicnu::outputs::OutputRecord> all = collectOutputRecords( manager, ws );
 
@@ -1358,6 +1353,26 @@ std::optional<AssetExportStage> prepareAssetExportStage( const Json::Value &inpu
                 "EXPORT_DEST_INVALID", "validation", false ) );
     }
 
+    // Kernel parity (order included): inside the kernel the empty- and
+    // already-exists destination refusals are the first destination checks —
+    // they run AFTER the execute-level selection/overlap refusals. The split
+    // path targets a staging destination, so both checks move to this stage
+    // with the exact kernel envelopes (message text, code, category,
+    // retryable unchanged) and keep master's refusal precedence.
+    if ( destPath.isEmpty() )
+        return fail( SpatialToolResult::failure(
+            "destination is empty",
+            sicnu::outputs::exportStatusToString( sicnu::outputs::ExportStatus::InvalidDestination ),
+            "io", false ) );
+    {
+        std::error_code existsEc;
+        if ( std::filesystem::exists( sicnu::portable::pathFromUtf8( destPath.toStdString() ), existsEc ) )
+            return fail( SpatialToolResult::failure(
+                "destination already exists: " + destPath.toStdString(),
+                sicnu::outputs::exportStatusToString( sicnu::outputs::ExportStatus::InvalidDestination ),
+                "io", false ) );
+    }
+
     AssetExportStage stage;
     stage.records.assign( all.cbegin(), all.cend() );
     if ( haveArchiveLedger )
@@ -1369,8 +1384,10 @@ std::optional<AssetExportStage> prepareAssetExportStage( const Json::Value &inpu
     stage.destPathQt = destPath;
     stage.wantZip = wantZip;
     if ( wantZip )
-        stage.zipPath = ( input.isMember( "zipPath" ) && input["zipPath"].isString() &&
-                          !input["zipPath"].asString().empty() )
+        // Master parity: a string zipPath is used verbatim (an empty one
+        // fails the zip attempt into the zipFailed envelope exactly like the
+        // inline path); a non-string falls back to <dest>.zip.
+        stage.zipPath = ( input.isMember( "zipPath" ) && input["zipPath"].isString() )
                             ? input["zipPath"].asString()
                             : ( destPath + QStringLiteral( ".zip" ) ).toStdString();
     stage.verify = input.isMember( "verify" ) && input["verify"].isBool() && input["verify"].asBool();
@@ -1411,9 +1428,7 @@ AssetExportOutcome runAssetExportStage( const AssetExportStage &stage,
     // the copy loop finished (nothing published either way).
     if ( shouldStop && shouldStop() )
     {
-        std::error_code rmEc;
-        std::filesystem::remove_all( sicnu::portable::pathFromUtf8( stage.stagingDestPath ), rmEc );
-        QFile::remove( QString::fromStdString( stage.stagingZipPath ) );
+        abandonAssetExportStaging( stage );
         outcome.cancelled = true;
         outcome.kernelOk = false;
         outcome.stagedManifest.clear();
@@ -1460,6 +1475,19 @@ AssetExportOutcome runAssetExportStage( const AssetExportStage &stage,
         if ( !mismatch.empty() )
             out["verifyError"] = mismatch;
     }
+    // Post-delivery re-poll: a cancel landing after the post-kernel poll but
+    // during the zip/verify tail would strand the staged tree/zip — the host
+    // drops such outcomes (run already cancelling) without committing, so
+    // the worker removes its own staging here as well (D19).
+    if ( shouldStop && shouldStop() )
+    {
+        abandonAssetExportStaging( stage );
+        outcome.cancelled = true;
+        outcome.kernelOk = false;
+        outcome.stagedManifest.clear();
+        outcome.stagedZip.clear();
+        return outcome;
+    }
     outcome.result = SpatialToolResult::ok( out );
     return outcome;
 }
@@ -1491,8 +1519,7 @@ SpatialToolResult commitAssetExportStage( const AssetExportStage &stage,
         std::error_code existsEc;
         if ( fs::exists( dest, existsEc ) )
         {
-            std::error_code rmEc;
-            fs::remove_all( staged, rmEc );
+            abandonAssetExportStaging( stage );
             return SpatialToolResult::failure( "destination appeared concurrently: " + stage.destPath,
                                                sicnu::outputs::exportStatusToString(
                                                    sicnu::outputs::ExportStatus::InvalidDestination ),
@@ -1502,8 +1529,7 @@ SpatialToolResult commitAssetExportStage( const AssetExportStage &stage,
         fs::rename( staged, dest, ec );
         if ( ec )
         {
-            std::error_code rmEc;
-            fs::remove_all( staged, rmEc );
+            abandonAssetExportStaging( stage );
             return SpatialToolResult::failure( "publish failed: " + ec.message(),
                                                sicnu::outputs::exportStatusToString(
                                                    sicnu::outputs::ExportStatus::IoError ),
@@ -1515,8 +1541,6 @@ SpatialToolResult commitAssetExportStage( const AssetExportStage &stage,
     Json::Value &out = finalResult.output;
     // The staged manifest moved with the rename — repoint at its published
     // location (computed on the requested path exactly like the kernel does).
-    std::error_code canonEc;
-    fs::weakly_canonical( dest, canonEc ); // R2-05: best effort — the destination may be new
     out["manifestPath"] = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( stage.destPath ) / "manifest.json" );
 
     // Zip publish: staged zip → final zip path (atomic replace, X-EN-04-F16).

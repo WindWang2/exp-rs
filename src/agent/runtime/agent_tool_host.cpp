@@ -997,10 +997,18 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
           QObject::connect( watcher, &QFutureWatcher<ExportOutcomePair>::finished, keeper,
                             [self, run, call, watcher, stageKeeper]() {
                               watcher->deleteLater();
-                              if ( call->terminal || run->cancelling ) return;
+                              if ( call->terminal || run->cancelling )
+                              {
+                                // Outcome dropped without committing — clear
+                                // the worker's staging so no .exp-rs-copilot-*
+                                // residue survives this cancel window (D19).
+                                spatial_tools::abandonAssetExportStaging( *stageKeeper );
+                                return;
+                              }
                               auto [ outcome, threw ] = watcher->result();
                               if ( threw )
                               {
+                                spatial_tools::abandonAssetExportStaging( *stageKeeper );
                                 self->complete( run, call, errorResult( QStringLiteral( "native_dispatch_error" ),
                                                                         AgentToolHost::tr( "Native tool dispatch failed." ) ) );
                                 return;

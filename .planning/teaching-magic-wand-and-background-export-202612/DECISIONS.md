@@ -56,12 +56,22 @@ emit 既有 `roiPathExtracted` + `roiExtracted`。取 (c)：保持"接收选区�
 拆分后内核目标是暂存路径（唯一名，永不冲突），dest 的存在检查必须在 begin 段补上，
 信封（错误文本、code、category、retryable）与内核完全一致，inline 组合路径行为不变。
 
+复查补充（review #2 P1/P2）：`destPath: ""` 在内核另有独立前置拒绝
+（"destination is empty"，同为 InvalidDestination 信封）——一并搬入 begin 段；
+两条 dest 检查置于 selection/overlap 检查之后，保持 master 的拒绝优先序
+（例：已存在目的地 + 未知 assetId 仍先报 "unknown assetIds"）。
+
 ## D8 — 取消的兜底清理在 worker 侧
 
 取消检测（内核返回 Partial + error=="cancelled"）在 `runAssetExportStage` 内处理：
 `fs::remove_all(暂存)` 后返回类型化 cancelled 标记 → 无论 watcher 是否丢弃结果
 （run 已 cancelling 时 host 直接 return），文件系统都无残留。备选（watcher 里清理）
 存在 run 终止后不执行的窗口，弃用。
+
+复查补充（review #2 P1）：存在第二个窗口——cancel 落在 run 的收尾 poll 之后
+（zip/verify 期间）：run 末尾再 poll 一次并自行清理（主修复）；host 丢弃分支
+（terminal/cancelling、worker 异常）也调 `abandonAssetExportStaging` 兜底，
+两个窗口均无残留。
 
 ## D9 — inline execute() 保留为三段同步组合
 
@@ -122,6 +132,10 @@ Phase 0 盘点保证"字段与错误码逐字段一致"。两处错误**文本**
 （inline 为最终 zip 路径）——成功路径的 `zipPath` 字段不受影响；(b) `verifyError` 的
 不匹配描述可能内嵌暂存树内路径。这两处只影响罕见失败分支的 message 子串；code、
 字段集合、成功路径逐字段不变，PR_BODY 据实列出。
+
+复查补充（review #2 P3）：第三处同类角落——commit 段 zip 发布失败时 `zipError` 为
+"cannot publish zip <最终zip> (fresh archive kept at <暂存zip>)"（inline 同形失败引用
+.tmp 临时路径）。code、字段集合不变，PR_BODY 据实列出。
 
 ## D17 — 魔棒工具无画布级视觉反馈控件，进度/取消走任务中心
 
