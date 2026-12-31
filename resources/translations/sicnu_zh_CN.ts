@@ -9902,7 +9902,7 @@ Revision: %2</source>
     </message>
     <message>
         <source>Skipping argument that resolved to an empty value</source>
-        <translation type="unfinished"></translation>
+        <translation>跳过解析为空值的参数</translation>
     </message>
     <message>
         <source>No command specified in tool configuration</source>
@@ -23123,7 +23123,7 @@ Last frames:
     </message>
     <message>
         <source>MIN must be a finite value strictly less than MAX (got MIN=%1, MAX=%2)</source>
-        <translation type="unfinished"></translation>
+        <translation>MIN 必须为严格小于 MAX 的有限值（MIN=%1，MAX=%2）</translation>
     </message>
     <message>
         <source>glcm</source>
@@ -23759,7 +23759,7 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     </message>
     <message>
         <source>Cannot write output file: %1 (%2)</source>
-        <translation type="unfinished"></translation>
+        <translation>无法写入输出文件：%1（%2）</translation>
     </message>
     <message>
         <source>Reproject Layer</source>
@@ -25095,7 +25095,7 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     </message>
     <message>
         <source>OTB Segmentation timed out after %1 s and was terminated.</source>
-        <translation type="unfinished"></translation>
+        <translation>OTB 分割在 %1 s 后超时并被终止。</translation>
     </message>
     <message>
         <source>OTB Segmentation crashed (killed by signal): %1</source>
@@ -25119,7 +25119,7 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     </message>
     <message>
         <source>OTB segmentation succeeded but the void relabel pass failed (input unreadable or grid mismatch): %1</source>
-        <translation type="unfinished"></translation>
+        <translation>OTB 分割已成功，但空值重标签步骤失败（输入不可读或网格不匹配）：%1</translation>
     </message>
     <message>
         <source>%1 → %2</source>
@@ -25441,19 +25441,19 @@ Remove anyway?</source>
     </message>
     <message>
         <source>SCALE must be a finite value greater than zero (got &apos;%1&apos;)</source>
-        <translation type="unfinished"></translation>
+        <translation>SCALE 必须为大于零的有限值（得到“%1”）</translation>
     </message>
     <message>
         <source>ZFACTOR must be a finite value greater than zero (got &apos;%1&apos;)</source>
-        <translation type="unfinished"></translation>
+        <translation>ZFACTOR 必须为大于零的有限值（得到“%1”）</translation>
     </message>
     <message>
         <source>MAX_DISTANCE must be a finite value of zero or greater (got &apos;%1&apos;)</source>
-        <translation type="unfinished"></translation>
+        <translation>MAX_DISTANCE 必须为不小于零的有限值（得到“%1”）</translation>
     </message>
     <message>
         <source>THRESHOLD must be an integer of zero or greater (got &apos;%1&apos;)</source>
-        <translation type="unfinished"></translation>
+        <translation>THRESHOLD 必须为不小于零的整数（得到“%1”）</translation>
     </message>
 </context>
 <context>
@@ -25704,7 +25704,8 @@ Remove anyway?</source>
     <message>
         <source>The autosave copy was written WITHOUT the SICNU data catalog — recovery from it would lose datasets and labels:
 %1</source>
-        <translation type="unfinished"></translation>
+        <translation>自动保存副本写入时未包含 SICNU 数据目录——从中恢复将丢失数据集与标签：
+%1</translation>
     </message>
     <message>
         <source>Autosave took %1 ms (over the 2 s budget)</source>
@@ -25712,7 +25713,7 @@ Remove anyway?</source>
     </message>
     <message>
         <source>Failed to clear the autosave copy for %1 — it will be offered again at the next start</source>
-        <translation type="unfinished"></translation>
+        <translation>无法清除 %1 的自动保存副本——它将在下次启动时再次提供</translation>
     </message>
     <message>
         <source>Autosave</source>
@@ -91770,7 +91771,7 @@ Error was: %2</source>
     </message>
     <message>
         <source>ROI cannot be mapped into raster pixels.</source>
-        <translation type="unfinished"></translation>
+        <translation>ROI 无法映射到栅格像素。</translation>
     </message>
     <message>
         <source>ROI statistics computed for %1 bands, %2 pixels</source>
@@ -94279,7 +94280,7 @@ A new task will be created with the same parameters.</source>
     </message>
     <message>
         <source>Uncertainty sidecar ignored (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>已忽略不确定性伴随文件（%1）</translation>
     </message>
     <message>
         <source>No uncertainty sidecar (unsupervised method)</source>
@@ -104599,7 +104600,9 @@ Reason: %2</source>
         <source>Cannot discard the autosave copy:
 %1
 It will be offered again at the next start.</source>
-        <translation type="unfinished"></translation>
+        <translation>无法丢弃自动保存副本：
+%1
+它将在下次启动时再次提供。</translation>
     </message>
     <message>
         <source>Autosave copy discarded: %1</source>
