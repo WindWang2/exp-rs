@@ -185,3 +185,51 @@ TEST_CASE( "X-EN-04-F14: cached-hit delivery replaces the destination with one "
     REQUIRE_THAT( text, ContainsSubstring( "atomic_fs::renameReplaceQuiet( transfer.tmp" ) );
     REQUIRE_THAT( text, ContainsSubstring( "(X-EN-04-F14)" ) );
 }
+
+TEST_CASE( "X-EN-04-F19 + EN-05-F06: the feature-cube sidecar write is the "
+           "atomic stage-and-commit primitive (source contract)",
+           "[c1_w3][feature_cube]" )
+{
+    // The sidecar gates raster-contract usability, so an interrupted
+    // overwrite must keep the OLD sidecar (both list items name this site;
+    // Windows truncation is not drivable on this host — the pin is the
+    // source contract: QSaveFile stage + cancelWriting on short write).
+    const std::string text = sourceOf( "src/processing/features/feature_cube.cpp" );
+    CHECK_THAT( text, ContainsSubstring( "Atomic write (X-EN-04-F19)" ) );
+    CHECK_THAT( text, ContainsSubstring( "QSaveFile f( sidecarPath )" ) );
+    CHECK_THAT( text, ContainsSubstring( "f.cancelWriting()" ) );
+    CHECK_THAT( text, ContainsSubstring( "return f.commit()" ) );
+}
+
+TEST_CASE( "X-EN-04-F21: the MNF transform artifact write is atomic and keeps "
+           "the previous artifact on failure (source contract)",
+           "[c1_w3][rs_mnf]" )
+{
+    const std::string text = sourceOf( "src/operators/rs/rs_mnf_operator.cpp" );
+    CHECK_THAT( text, ContainsSubstring( "Atomic artifact write (X-EN-04-F21)" ) );
+    CHECK_THAT( text, ContainsSubstring( "QSaveFile artifactFile" ) );
+    CHECK_THAT( text, ContainsSubstring( "artifactFile.cancelWriting()" ) );
+    CHECK_THAT( text, ContainsSubstring( "artifactFile.commit()" ) );
+}
+
+TEST_CASE( "X-EN-04-F25: retention rollback restores the manifest through the "
+           "atomic path and tracks its own failures (source contract)",
+           "[c1_w3][output_retention]" )
+{
+    const std::string text = sourceOf( "src/processing/framework/output_retention.cpp" );
+    CHECK_THAT( text, ContainsSubstring( "Atomic restore (X-EN-04-F25)" ) );
+    CHECK_THAT( text, ContainsSubstring( "bool rollbackFailed = false" ) );
+    CHECK_THAT( text, ContainsSubstring( "manifest rollback rewrite failed" ) );
+    CHECK_THAT( text, ContainsSubstring( "crash recovery could not move " ) );
+}
+
+TEST_CASE( "X-IO-01-F07: a malformed cli-tool manifest is surfaced as a "
+           "warning naming the file, never silently skipped (source contract)",
+           "[c1_w3][cli_tool_discovery]" )
+{
+    const std::string text = sourceOf( "src/processing/tools/cli_tool_discovery.cpp" );
+    CHECK_THAT( text, ContainsSubstring( "X-IO-01-F07" ) );
+    CHECK_THAT( text, ContainsSubstring( "kMaxManifestBytes" ) );
+    CHECK_THAT( text, ContainsSubstring( "cli tool manifest is not valid JSON, skipped" ) );
+    CHECK_THAT( text, ContainsSubstring( "cli tool manifest exceeds the 256 KiB bound, skipped" ) );
+}
