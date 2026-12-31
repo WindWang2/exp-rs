@@ -178,11 +178,13 @@ TEST_CASE( "huge fields and huge field names parse within bounds",
         return loadContent( "[{\"id\":\"concept.big\",\"title\":\"" + bigTitle + "\",\""
                             + bigName + "\":1,\"summary\":\"s\"}]" );
     } );
-    CHECK( result.errors.isEmpty() );
-    REQUIRE( result.registry.count() == 1 );
-    const HelpDescriptor *d = result.registry.find( QStringLiteral( "concept.big" ) );
-    REQUIRE( d );
-    CHECK( d->title.size() == bigTitle.size() );
+    // #2862 (R1-F06): help documents load on the startup path, so the store
+    // refuses anything over the 1 MiB document bound with a typed error
+    // instead of parsing it (the largest committed help document is ~100
+    // KB). The robustness contract is the bounded refusal itself — fast,
+    // typed, and non-crashing — not acceptance of huge fields.
+    CHECK_FALSE( result.errors.isEmpty() );
+    REQUIRE( result.registry.count() == 0 );
 
     // ~2 MiB CJK glossary definition: load must not exhibit quadratic
     // behavior. "植" is E6 A4 8D in UTF-8; 700000 reps ≈ 2 MB.
