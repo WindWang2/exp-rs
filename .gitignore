@@ -1129,3 +1129,7 @@ r6_dev.cmd
 !.planning/mcp-http-network-posture-202612/
 .planning/mcp-http-network-posture-202612/*
 !.planning/mcp-http-network-posture-202612/*.md
+# MCP HTTP TLS + notification-push track (GOAL 04: in-process TLS / https client / SSE push) planning notes (markdown only).
+!.planning/mcp-http-tls-and-push-202612/
+.planning/mcp-http-tls-and-push-202612/*
+!.planning/mcp-http-tls-and-push-202612/*.md
