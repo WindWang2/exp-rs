@@ -3,7 +3,7 @@
 
 #include "contracts/scientific_contract.h"
 #include "planner/json_util.h"
-#include "planner/sha256_util.h"
+#include "platform/digest.h" // former planner digest wrapper (removed by standing-gates-green)
 #include "preflight/capability_mirror.h"
 #include "preflight/provider.h"
 
@@ -266,7 +266,7 @@ bool LiveCapabilityProvider::create( const sicnu::preflight::CapabilityMirrorPro
     out.mStats.skippedNoContract = std::move( skippedNoContract );
     out.mStats.skippedNoCostClass = std::move( skippedNoCostClass );
     out.mStats.projected = static_cast<int>( out.mFacts.size() );
-    out.mRevision = fingerprint16( revisionMaterial );
+    out.mRevision = sicnu::digest::sha256Hex( revisionMaterial ).substr( 0, 16 );
     return true;
 }
 

@@ -8,8 +8,8 @@
 #include "app/help/help_center_dialog.h"
 #include "app/help/help_event_filter.h"
 #include "help/adapters/operator_help_source.h"
-#include "workbench/command_registry.h"
-#include "workbench/selection_context.h"
+#include "app/help/command_surface_seam.h" // sunk contract (was app/workbench/command_registry.h)
+#include "help/selection_snapshot.h" // sunk contract (was app/workbench/selection_context.h)
 
 #include <help/help_composition.h>
 #include <help/help_presenter.h>
@@ -29,7 +29,7 @@ HelpSystemController &HelpSystemController::instance()
     return controller;
 }
 
-void HelpSystemController::compose( const CommandRegistry &commandRegistry, QStringList *errors )
+void HelpSystemController::compose( const CommandSurfaceSeam &commandRegistry, QStringList *errors )
 {
     // idempotent composition: the registry content is deterministic, so a
     // second call would produce identical descriptors; skip the work.
@@ -90,7 +90,7 @@ void HelpSystemController::openHelpCenter( const QString &helpId )
 }
 
 sicnu::help::AvailabilityExplanation HelpSystemController::explainAvailability(
-    const CommandRegistry &registry, const SelectionContextSnapshot &snapshot,
+    const CommandSurfaceSeam &registry, const SelectionContextSnapshot &snapshot,
     const QString &commandId ) const
 {
     sicnu::help::AvailabilityExplanation explanation =
@@ -105,7 +105,7 @@ sicnu::help::AvailabilityExplanation HelpSystemController::explainAvailability(
 }
 
 void HelpSystemController::attachCommandRegistry(
-    CommandRegistry &commandRegistry,
+    CommandSurfaceSeam &commandRegistry,
     std::function<SelectionContextSnapshot()> snapshotProvider )
 {
     // Bind help texts on every projection action now; the registry keeps the
@@ -121,9 +121,9 @@ void HelpSystemController::attachCommandRegistry(
     // the disabledReason/disabledReasonCode properties — so the explanation
     // is never carried by the tooltip alone (F20 accessibility contract:
     // screen readers and the status bar surface the same reason).
-    CommandRegistry *registryPointer = &commandRegistry;
+    CommandSurfaceSeam *registryPointer = &commandRegistry;
     auto refreshAvailability = [this, registryPointer, snapshotProvider]() {
-        CommandRegistry &registry = *registryPointer;
+        CommandSurfaceSeam &registry = *registryPointer;
         const SelectionContextSnapshot snapshot = snapshotProvider();
         for ( const QString &id : registry.commandIds() ) {
             QAction *action = registry.action( id );
@@ -151,7 +151,18 @@ void HelpSystemController::attachCommandRegistry(
             action->setProperty( "disabledReasonCode", explanation.reasonCode );
         }
     };
-    connect( &commandRegistry, &CommandRegistry::availabilityChanged, this, refreshAvailability );
+    // Availability notification via the seam's callback. Qt-connect
+    // semantics preserved: the QPointer guard makes the callback a no-op
+    // once this controller is destroyed (the signal connection used to
+    // auto-disconnect on receiver destruction). attachCommandRegistry is a
+    // once-per-shell call — the callback replaces, never stacks.
+    QPointer<HelpSystemController> controllerGuard( this );
+    commandRegistry.setAvailabilityCallback( [this, controllerGuard, registryPointer, snapshotProvider,
+                                             refreshAvailability]() {
+        if ( !controllerGuard )
+            return;
+        refreshAvailability();
+    } );
     refreshAvailability();
 }
 

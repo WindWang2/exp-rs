@@ -1,7 +1,7 @@
 // src/repair_planner/repair_state.cpp
 #include "repair_state.h"
 
-#include "repair_sha256.h"
+#include "platform/digest.h" // former repair_planner digest wrapper (removed by standing-gates-green)
 
 #include <algorithm>
 #include <set>
@@ -35,7 +35,7 @@ std::string stateDigest( const std::vector<RepairPlanningRecord> &records,
     Json::Value content( Json::objectValue );
     content["records"] = recordsToJson( records );
     content["evicted"] = static_cast<Json::Int64>( evicted );
-    std::string hex = sha256Hex( jsonToString( content ) );
+    std::string hex = sicnu::digest::sha256Hex( jsonToString( content ) );
     hex.resize( 16 );
     return hex;
 }

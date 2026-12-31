@@ -1,6 +1,6 @@
 #include "preflight/engine.h"
 
-#include "preflight/sha256.h"
+#include "platform/digest.h" // former preflight digest wrapper (removed by standing-gates-green)
 
 #include "data/execution_fingerprint.h" // canonicalizeJsonRfc8785 (#1387)
 // Qt keyword macros clash with preflight identifiers (RuleFacts::slots is
@@ -103,8 +103,10 @@ std::string computeRequestDigest( const PreflightRequest &request )
     // R12-E D8: same authority as the report digest (see report.cpp) — the
     // request's provenance handle must canonicalize through the platform's
     // ONE canonical serializer, not a local jsoncpp writer.
-    return shortDigest(
-        sicnu::data::canonicalizeJsonRfc8785( request.toRequestJson() ).toStdString() );
+    // former shortDigest(): the repo's 16-hex-char content fingerprint width
+    return sicnu::digest::sha256Hex(
+        sicnu::data::canonicalizeJsonRfc8785( request.toRequestJson() ).toStdString() )
+        .substr( 0, 16 );
 }
 
 std::string computeRulesRevision(
@@ -122,7 +124,7 @@ std::string computeRulesRevision(
             joined += '\n';
         joined += lines[i];
     }
-    return shortDigest( joined );
+    return sicnu::digest::sha256Hex( joined ).substr( 0, 16 );
 }
 
 bool totalFindingOrder( const PreflightFinding &a, const PreflightFinding &b )

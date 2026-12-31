@@ -18,7 +18,7 @@
 #include "preflight/provider.h"
 #include "preflight/report.h"
 #include "preflight/rule.h"
-#include "preflight/sha256.h"
+#include "platform/digest.h" // former preflight digest wrapper (removed by standing-gates-green)
 
 #include <map>
 #include <utility>
@@ -148,7 +148,7 @@ TEST_CASE( "rules_revision is the digest of the sorted id@revision set",
     engine.registerRule( std::make_unique<StubRule>( "preflight.a", 1, std::vector<PreflightFinding>{} ) );
 
     const PreflightReport report = engine.evaluate( baseRequest(), SimpleProvider{}, MemoryCapabilityProvider{} );
-    const std::string expected = shortDigest( "preflight.a@1\npreflight.b@2" );
+    const std::string expected = sicnu::digest::sha256Hex( "preflight.a@1\npreflight.b@2" ).substr( 0, 16 );
     REQUIRE( report.rulesRevision == expected );
 
     // A different rule set yields a different revision.

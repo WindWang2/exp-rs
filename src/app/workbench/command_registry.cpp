@@ -160,6 +160,15 @@ void CommandRegistry::refreshAll()
     for ( auto it = m_actions.constBegin(); it != m_actions.constEnd(); ++it )
         updateAction( it.key() );
     emit availabilityChanged();
+    // CommandSurfaceSeam equivalent of the signal above: the help controller
+    // registers a callback because it depends on the seam, not on this class.
+    if ( m_availabilityCallback )
+        m_availabilityCallback();
+}
+
+void CommandRegistry::setAvailabilityCallback( std::function<void()> callback )
+{
+    m_availabilityCallback = std::move( callback );
 }
 
 QString CommandRegistry::unavailabilityReason( const QString &id ) const

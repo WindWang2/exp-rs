@@ -2,7 +2,7 @@
 #include "planner/scientific_plan.h"
 
 #include "planner/json_util.h"
-#include "planner/sha256_util.h"
+#include "platform/digest.h" // former planner digest wrapper (removed by standing-gates-green)
 
 #include <algorithm>
 #include <set>
@@ -760,7 +760,7 @@ std::string scientificPlanFingerprint( const ScientificPlan &plan )
 {
     Json::Value doc = scientificPlanToJson( plan );
     doc.removeMember( "plan_id" ); // identity excludes the mutable plan id
-    return sicnu::planner::fingerprint16( json_util::canonicalCompact( doc ) );
+    return sicnu::digest::sha256Hex( json_util::canonicalCompact( doc ) ).substr( 0, 16 );
 }
 
 std::vector<std::string> validateScientificPlan( const ScientificPlan &plan )

@@ -1109,3 +1109,8 @@ r6_dev.cmd
 !.planning/swarm-p2p3-wave2-202612/lists/
 .planning/swarm-p2p3-wave2-202612/lists/*
 !.planning/swarm-p2p3-wave2-202612/lists/*.md
+
+# standing-gates-green-202612 track (常设门禁转绿: Phase 8 门禁入汇总、模块图补全、包含方向、摘要单一归属) planning notes (markdown only).
+!.planning/standing-gates-green-202612/
+.planning/standing-gates-green-202612/*
+!.planning/standing-gates-green-202612/*.md

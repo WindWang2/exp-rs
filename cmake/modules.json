@@ -65,7 +65,9 @@
         "sicnu_faultlab_transforms",
         "sicnu_faultlab_runner"
       ],
-      "depends_on": [],
+      "depends_on": [
+        "platform"
+      ],
       "description": "Fault lab: deterministic fault injection harness."
     },
     {
@@ -148,7 +150,9 @@
         "sicnu_grader_engine",
         "sicnu_grader_io"
       ],
-      "depends_on": [],
+      "depends_on": [
+        "platform"
+      ],
       "description": "Process-aware experiment grader (Qt-free leaf)."
     },
     {
@@ -175,7 +179,8 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_platform"
+        "sicnu_platform",
+        "sicnu_digest"
       ],
       "depends_on": [],
       "description": "Durable sidecar/atomic-fs leaf (Qt-free): the single sidecar write authority."
@@ -237,7 +242,9 @@
         "sicnu_repair_planner_engine",
         "sicnu_repair_planner_projections"
       ],
-      "depends_on": [],
+      "depends_on": [
+        "platform"
+      ],
       "description": "Scientific repair planner: explicit, auditable repair candidate plans."
     },
     {
@@ -409,7 +416,8 @@
       ],
       "depends_on": [
         "contracts",
-        "geospatial"
+        "geospatial",
+        "platform"
       ],
       "description": "Unified Scientific Verifier (ADR 0172): verifier, verify adapters (+ gdal), result lattice."
     },
@@ -538,6 +546,7 @@
       ],
       "depends_on": [
         "contracts",
+        "platform",
         "preflight"
       ],
       "description": "Planner: plan proposals/validation (+ live planner)."
@@ -558,6 +567,7 @@
       ],
       "depends_on": [
         "data",
+        "platform",
         "scientific_state"
       ],
       "description": "Scientific preflight engine: typed findings + versioned PreflightReport (+ state adapter)."
@@ -656,7 +666,10 @@
         "*.h"
       ],
       "targets": [
-        "sicnu_suitability"
+        "sicnu_suitability",
+        "sicnu_suitability_core",
+        "sicnu_suitability_criteria",
+        "sicnu_suitability_adapters"
       ],
       "depends_on": [
         "data",
@@ -867,6 +880,7 @@
       ],
       "depends_on": [
         "planner",
+        "platform",
         "recipes",
         "scientific_state"
       ],
@@ -1055,19 +1069,32 @@
         "sicnu_cli_agent_ops",
         "sicnu_cli_batch",
         "sicnu_lab_report",
-        "sicnu_lab_self_check"
+        "sicnu_lab_self_check",
+        "sicnu_cli_core",
+        "sicnu_cli_commands",
+        "sicnu_cli_io"
       ],
       "depends_on": [
         "agent",
         "contracts",
         "data",
+        "dataset",
+        "display",
         "experiment",
+        "geospatial",
+        "help",
+        "jobs",
         "operators",
         "platform",
         "plugins",
         "processing",
         "python",
-        "sdk"
+        "qgis_gui",
+        "scientific_state",
+        "sdk",
+        "task_center",
+        "workflow",
+        "workflow_runtime"
       ],
       "description": "CLI: sicnu_geo_rs_cli, sicnu_worker and lab CLI libraries."
     },
@@ -1316,6 +1343,7 @@
         "experiment",
         "experiment_studio",
         "geospatial",
+        "help",
         "jobs",
         "operators",
         "plugins",
@@ -1353,30 +1381,6 @@
     {
       "target": "_sicnu_operators",
       "reason": "pybind11 Python extension module target (optional Python bindings, MODULE library), not a link-time library module"
-    },
-    {
-      "target": "sicnu_suitability_core",
-      "reason": "Phase 3 suitability OBJECT sub-target created via foreach with a variable target name (src/suitability/CMakeLists.txt) - real at configure time but invisible to the text wiring parser (narrow_targets), so it cannot live in a module targets list; in substance part of module suitability (parent sicnu_suitability aggregates all three)."
-    },
-    {
-      "target": "sicnu_suitability_criteria",
-      "reason": "Phase 3 suitability OBJECT sub-target created via foreach with a variable target name (src/suitability/CMakeLists.txt) - real at configure time but invisible to the text wiring parser (narrow_targets), so it cannot live in a module targets list; in substance part of module suitability (parent sicnu_suitability aggregates all three)."
-    },
-    {
-      "target": "sicnu_suitability_adapters",
-      "reason": "Phase 3 suitability OBJECT sub-target created via foreach with a variable target name (src/suitability/CMakeLists.txt) - real at configure time but invisible to the text wiring parser (narrow_targets), so it cannot live in a module targets list; in substance part of module suitability (parent sicnu_suitability aggregates all three)."
-    },
-    {
-      "target": "sicnu_cli_core",
-      "reason": "Phase 7 OBJECT sub-target of the sicnu_geo_rs_cli executable (src/cli/CMakeLists.txt _sicnu_cli_configure_subtarget) - registering it would surface undeclared cross-module link edges at configure (it links targets of 10 modules absent from cli.depends_on: scientific_state, help, dataset, geospatial, display, task_center, jobs, workflow, workflow_runtime, and conditional qgis_gui); amending depends_on is out of scope for the registry track, owned by the module-graph repair follow-up."
-    },
-    {
-      "target": "sicnu_cli_commands",
-      "reason": "Phase 7 OBJECT sub-target of the sicnu_geo_rs_cli executable (src/cli/CMakeLists.txt _sicnu_cli_configure_subtarget) - registering it would surface undeclared cross-module link edges at configure (it links targets of 10 modules absent from cli.depends_on: scientific_state, help, dataset, geospatial, display, task_center, jobs, workflow, workflow_runtime, and conditional qgis_gui); amending depends_on is out of scope for the registry track, owned by the module-graph repair follow-up."
-    },
-    {
-      "target": "sicnu_cli_io",
-      "reason": "Phase 7 OBJECT sub-target of the sicnu_geo_rs_cli executable (src/cli/CMakeLists.txt _sicnu_cli_configure_subtarget) - registering it would surface undeclared cross-module link edges at configure (it links targets of 10 modules absent from cli.depends_on: scientific_state, help, dataset, geospatial, display, task_center, jobs, workflow, workflow_runtime, and conditional qgis_gui); amending depends_on is out of scope for the registry track, owned by the module-graph repair follow-up."
     }
   ]
 }
