@@ -414,6 +414,27 @@ void QgisDesktopWindow::setupWorkbenchInfrastructure()
                  m_commandRegistry->refreshAll();
              } );
 
+
+    // ── Command palette (keyboard-first surface, owns no execution) ──
+    m_commandPalette = new sicnu::app::CommandPalette( m_commandRegistry, this );
+    sicnu::app::CommandDefinition paletteDef;
+    paletteDef.id = QStringLiteral( "app.commandPalette" );
+    paletteDef.title = tr( "Command Palette..." );
+    paletteDef.description = tr( "Search and run any command (keyboard-first)." );
+    paletteDef.iconName = QStringLiteral( "toolbox" );
+    paletteDef.shortcut = QKeySequence( QStringLiteral( "Ctrl+Shift+P" ) );
+    paletteDef.category = tr( "Tools" );
+    paletteDef.keywords = { QStringLiteral( "palette" ), tr("Command") ,
+                            tr("Search") , QStringLiteral( "command" ) };
+    paletteDef.handler = [this] { m_commandPalette->openPalette(); };
+    // The palette itself must not appear inside the palette listing.
+    if ( m_commandRegistry->registerCommand( paletteDef ) )
+    {
+        // Canonical shortcut owner: the hidden action-host menubar.
+        if ( QAction *paletteAction = m_commandRegistry->action( QStringLiteral( "app.commandPalette" ), true ) )
+            appMenuBar()->addAction( paletteAction );
+    }
+
     // ── Unified Help 6.0 ─────────────────────────────────────────────
     // Compose the help knowledge base from the live registries + embedded
     // content, bind command help to every projection action (unavailable
@@ -442,25 +463,6 @@ void QgisDesktopWindow::setupWorkbenchInfrastructure()
                  } );
     }
 
-    // ── Command palette (keyboard-first surface, owns no execution) ──
-    m_commandPalette = new sicnu::app::CommandPalette( m_commandRegistry, this );
-    sicnu::app::CommandDefinition paletteDef;
-    paletteDef.id = QStringLiteral( "app.commandPalette" );
-    paletteDef.title = tr( "Command Palette..." );
-    paletteDef.description = tr( "Search and run any command (keyboard-first)." );
-    paletteDef.iconName = QStringLiteral( "toolbox" );
-    paletteDef.shortcut = QKeySequence( QStringLiteral( "Ctrl+Shift+P" ) );
-    paletteDef.category = tr( "Tools" );
-    paletteDef.keywords = { QStringLiteral( "palette" ), tr("Command") ,
-                            tr("Search") , QStringLiteral( "command" ) };
-    paletteDef.handler = [this] { m_commandPalette->openPalette(); };
-    // The palette itself must not appear inside the palette listing.
-    if ( m_commandRegistry->registerCommand( paletteDef ) )
-    {
-        // Canonical shortcut owner: the hidden action-host menubar.
-        if ( QAction *paletteAction = m_commandRegistry->action( QStringLiteral( "app.commandPalette" ), true ) )
-            appMenuBar()->addAction( paletteAction );
-    }
 
     // ── 窗口 menu → 工作区 switcher ──────────────────────────────────
     if ( m_windowMenu )
