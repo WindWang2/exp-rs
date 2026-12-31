@@ -13,15 +13,19 @@
 
 ## 构建资源记录（硬约束）
 
-- Linux host: RSS measurable (`ps`), load measurable (`uptime`) → both triggers active.
-- Builds run `-j2` (preset cap); ctest `-j1`; drop to `-j1` if RSS > 70% or load > 1.5×16.
-- CPU/RSS log: per-build 60 s sampling appended below when a build exceeds ~2 min.
+- Linux host: RSS measurable (`free`/`ps`), load measurable (`uptime`) → both triggers active.
+- 2027-01-01 00:06 首次 configure+build 采样：load 7.89 / 5.27 / 3.23（< 1.5×16=24）；
+  RSS 13.3 GiB / 62 GiB（21% < 70%）→ 维持 `-j2`。
+- 同宿主并行 epic 共 4 个 worktree 同时构建（p2p3-inline-c / mcp-http-network-posture /
+  gate-self-bootstrap / run-history 类 track），各自 -j2 —— ccache 跨 worktree 共享命中。
+- CPU/RSS 60 s 采样：构建期通过零散 `uptime`/`free` 抽样记录（均低于触发线，未降 -j1）。
 
 ## 轮次处置表（inner loop）
 
 | Round | Items | Dispositions | Commit | ctest evidence |
 |-------|-------|--------------|--------|----------------|
-| (pending R1) | | | | |
+| R1 | X-DATA-01-F03, X-EN-04-F12, X-DATA-01-F11, X-DATA-01-F12, X-EN-04-F14, X-EN-04-F15 | F03+F12=fixed（reconcilePublishedImpl 先试 `<stable>.old` 自愈，失败才 reconcile_missing）；F11/F12/F14/F15=already-fixed+pin | `fix(c1): X-DATA-01-F03/X-EN-04-F12 …` | `ctest -N -R 'test_c1_w3::|test_c1a_w3::'` = 6；修复前 1684 红（`REQUIRE( healed )` ← reconcile_missing）→ 修复后 6/6 绿；`test_output_committer` 直跑 131 assertions/15 cases 全绿（无回归） |
+| R2 | X-EN-04-F19, X-EN-04-F21, X-EN-04-F25, X-IO-01-F07 | 4×already-fixed + source pin | `fix(c1): X-EN-04-F19/F21/F25 + X-IO-01-F07 pins …` | `ctest -N -R 'test_c1a_w3::'` = 8；运行 8/8 绿 |
 
 ## OUT_OF_SCOPE
 

@@ -57,7 +57,31 @@ item-ID pin and/or `git log -S`); TBD = needs round-round diagnosis.
 | 42 | EN-14-F06 | inference_plan.h:105-111, inference_plan.cpp:464/602/640/958 | TBD | fedChannels computed+serialized; batchWorkingSetMiB assigned (:958) + serialized — whether planning consumes it = round check |
 | 43 | EN-14-F07 | model_runtime.h:13-19, http_provider.cpp:403-425 loadContractIdentity | AF | `// R30-T02 (WP03): the factory pins url/timeout/max-body into the session` — identity = url(+userinfo fingerprint)\|t\|b |
 
-Initial tally: AF 27 · STAY 8 (X-DATA-01-F03, X-EN-04-F12, X-EN-01-F01, X-EN-05-F02, X-UI-07-F04, EN-05-F02, EN-05-F03, EN-14-F02, EN-14-F03, EN-14-F05 = 10 actually) · TBD 5 (X-EN-03-F10, X-EN-04-F21, X-EN-04-F25, X-EN-05-F01, EN-14-F06). Recount at round close.
+Initial tally (updated 2027-01-01 after R2 diagnosis): AF 31 · STAY 10
+(X-DATA-01-F03, X-EN-04-F12, X-EN-01-F01, X-EN-05-F01, X-EN-05-F02, X-UI-07-F04,
+EN-05-F02, EN-05-F03, EN-14-F02, EN-14-F03, EN-14-F05) · TBD→resolved:
+X-EN-04-F21 AF (17f816c091), X-EN-04-F25 AF (17f816c091), EN-05-F05 AF
+(#2759 parseBounded, bcbc20ca26 lane), EN-14-F06 AF (plan/engine 同一口径
+源码契约，R6 落 pin)。X-EN-03-F10 → not-reproduced (描述截断，站点核对无缺陷可复现；
+DECISIONS D6)。X-EN-05-F01 → STAY (根因：JobEngine::shutdown 不清 listener，
+TaskCenter listener 捕获裸 this——修复落在 task_center.cpp 的 shutdown 内撤下 listener)。
+
+## 修复提交取证（git log -S，基线内）
+
+| item(s) | fix commit |
+|---------|------------|
+| X-EN-02-F01, X-EN-02-F05, X-EN-02-F06, X-IO-02-F04 | 49f6b80257 (2026-12-24 xcut P2 batch: numerical UB guards) |
+| X-EN-04-F03, X-EN-04-F14, X-EN-04-F15, X-EN-04-F19, X-EN-04-F21, X-EN-04-F25 | 17f816c091 (2026-12-24 xcut P2 batch: atomic-write/publish hardening) |
+| X-IO-01-F05, X-IO-01-F07, X-IO-02-F08 | 309231de73 |
+| X-EN-05-F10 | 79cb150550 |
+| X-EN-05-F12 | 7b61e3d92d |
+| X-EN-05-F14 | 6f56fc5650 |
+| X-EN-05-F15 | bac78de879 |
+| X-IO-02-F05 | 6e48e84dea |
+| X-DATA-01-F11 | ae06ffe6c1 |
+| X-DATA-01-F12 (uniqueSuffix staging) | 5fdae98c7a |
+| EN-05-F04 (#2094 evidence gate) | bcbc20ca26 lane (terrain) |
+| X-BUILD-01-F02 / X-DOC-01-F05 / X-EN-04-F10 / X-EN-04-F02 / EN-14-F07 | 提交号未被 -S 命中（修复早于可达史或字符串分段）；证据 = HEAD 代码核对（BASELINE 主表行内引文） |
 
 ## 测试落点盘点（被改文件 → 既有测试目标）
 
