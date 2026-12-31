@@ -1406,6 +1406,11 @@ export class McpBridge {
       if (outcome) outcome.timedOut = true;
       controller.abort();
     }, timeoutMs);
+    // A body without Content-Length would ride chunked transfer encoding,
+    // which the server's single-request transport refuses (400 "chunked
+    // transfer encoding is not supported"). fetch computed the length
+    // implicitly; node needs it spelled out.
+    if (body !== undefined) headers["Content-Length"] = String(Buffer.byteLength(body, "utf8"));
     try {
       return await new Promise((resolve, reject) => {
         const options = this.httpRequestOptions(method, headers);
