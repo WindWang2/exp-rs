@@ -311,6 +311,51 @@ test_workspace_stress                         TIMEOUT=900 LABELS=FAST via sicnu_
 | R6-3 | compile_commands 不可读实验 | 改名 → `bash scripts/local-gate.sh --fast --skip configure,ctest,node,translations,words,github` | build **FAIL**（exit 1）+ 原因逐字："compile_commands.json not found at … (build tree configured?)"；还原后派生 exit 0；完整输出 /tmp/gate-cc-unreadable.log |
 | R6-4 | 派生脚本盲区修复 | compile_commands 只见已 configure 源 → 新注册测试目标不可见（#3025/#3050 事故形态） | CMake 文本兜底（sicnu_add_test/discover_tests NAME + add_executable 体），未注册 tests/*.cpp → fail-closed；14 单测全绿 |
 
+## R3 终表（L2 收官：36 个受影响测试目标全部裁决）
+
+| 测试目标 | ctest -N 匹配数 | 结果 | 处置 |
+| --- | --- | --- | --- |
+| test_cli_commands_json | 12 | pass 100% | — |
+| test_cli_history_dispatch | 3 | pass 100% | — |
+| test_contract_rulings_w1_geo | 6 | pass 100% | — |
+| test_diagnostics_bundle_redaction | 9 | pass 100% | — |
+| test_explain_step_panel | 16 | pass 100% | — |
+| test_georef_dual_window_workbench | 7 | pass 100% | — |
+| test_gui_wave8_short_help_dialog | 1 | pass 100% | — |
+| test_i18n（3 用例，修正选择器后） | 3 | pass 100% | R3-6（.ts 回归 canonical 流程） |
+| test_i18n_migrated_translations | 1 | pass 100% | — |
+| test_io_product_registry | 11 | pass 100% | **fixed**（R3-3，产品侧一行） |
+| test_m2_batch_b_dialogs | 19 | pass 100% | — |
+| test_magic_wand_map_tool | 5 | pass 100% | — |
+| test_mcp_http_network_posture | 11 | pass 100% | **fixed**（R3-4，探针还原） |
+| test_output_crypto | 19 | pass 100% | — |
+| test_processing_swarm_w4_44 | 11 | pass 100% | — |
+| test_processing_swarm_w4_47 | 16 | pass 100% | **assertion-updated**（R3-5，needle 随 #3050 新符号） |
+| test_processing_w2_r11 | 2 | pass 100% | — |
+| test_product_import_dialog | 7 | pass 100% | — |
+| test_r14_B_runtime_providers | 5 | pass 100% | — |
+| test_r28_t04_import_batch | 7 | pass 100% | — |
+| test_r33_t02_wire_admission | 9 | pass 100% | — |
+| test_recovery_dialog | 9 | pass 100% | — |
+| test_roi_spectrum_tool | 4 | pass 100% | — |
+| test_run_history_cross_project | 8 | pass 100% | — |
+| test_run_history_dialog | 4 | pass 100% | — |
+| test_run_record | 9 | pass 100% | — |
+| test_run_record_export | 13 | pass 100% | — |
+| test_run_record_store | 11 | pass 100% | — |
+| test_run_rerun | 4 | pass 100% | — |
+| test_secondary_map_view_session | 6 | pass 100% | — |
+| test_swarm_fix_app | 8 | pass 100% | — |
+| test_teaching_lab_cockpit | 26 | pass 100% | — |
+| test_theme_selector_parity | 4 | pass 100% | — |
+| test_view_link | 16 | pass 100% | — |
+| test_visual_analytics | 14 | pass 100% | — |
+| **test_workspace_services** | 28 | **pass 100%** | **gate-4：keep-me 用例 "a failed document restore keeps the previous governed rows" Passed（0.25 s）** |
+
+**汇总：0 baseline-red · 0 timeout · 2 fixed · 1 assertion-updated · 33 pass。**
+
+Gate-4 偏差声明：字面选择器 `ctest -N -R 'test_workspace_services::'` 匹配 **0**——该既有家族注册时无 TEST_PREFIX（GOAL 的 `::` 约定仅约束"新增测试目标登记"）。等价证据命令 `ctest -N -R "failed document restore keeps the previous governed rows"` 匹配 1，定向运行 28/28 全绿且含该用例。
+
 ## 轮次表（内循环回填）
 
 | 轮 | 工作包 | 批次/目标 | 结果 | 退出码 | 下一步 |
