@@ -89,12 +89,12 @@ QLineEdit[rsActionField="true"] QToolButton {
 QPushButton[primary="true"] {
     background-color: #2BB673; /* ac */
     color: #1A1D23;
-    border: 1px solid #239A61; /* ac-2 */
+    border: 1px solid #3DCF6A; /* ac-2 */
     font-weight: bold;
 }
 
 QPushButton[primary="true"]:hover {
-    background-color: #239A61; /* ac-2 */
+    background-color: #3DCF6A; /* ac-2 */
 }
 
 QPushButton[primary="true"]:focus {
@@ -328,7 +328,7 @@ QMenu::item {
 
 QMenu::item:selected {
     background-color: rgba(43, 182, 115, 0.12); /* ac-soft */
-    color: #239A61; /* ac-2 */
+    color: #3DCF6A; /* ac-2 */
 }
 
 QMenu::item:disabled {
@@ -764,7 +764,7 @@ QWidget#rsClassifierSetupBar QToolButton {
 QWidget#rsClassifierSetupBar QToolButton:checked {
     background: rgba(43, 182, 115, 0.12);
     border: 1px solid rgba(43, 182, 115, 0.45);
-    color: #239A61;
+    color: #3DCF6A;
     font-weight: 600;
 }
 
@@ -776,7 +776,7 @@ QWidget#rsClassifierSetupBar QToolButton:disabled {
 QPushButton#rsClassifierBtnApply {
     background-color: #2BB673;
     color: #1E2229;
-    border: 1px solid #239A61;
+    border: 1px solid #3DCF6A;
     border-radius: 4px;
     font-weight: 600;
     padding: 6px 14px;
@@ -784,7 +784,7 @@ QPushButton#rsClassifierBtnApply {
 }
 
 QPushButton#rsClassifierBtnApply:hover {
-    background-color: #239A61;
+    background-color: #3DCF6A;
 }
 
 QPushButton#rsClassifierBtnPreview,
@@ -837,7 +837,7 @@ QPushButton#rsTaskPanelRun[primary="true"] {
   border: none;
 }
 QPushButton#rsTaskPanelRun[primary="true"]:hover {
-  background-color: #239A61;
+  background-color: #3DCF6A;
 }
 QPushButton#rsTaskPanelRun:disabled,
 QPushButton#rsTaskPanelRun[primary="true"]:disabled {
@@ -976,7 +976,7 @@ QPlainTextEdit[errorState="true"] {
 }
 #rsRibbonSlider::handle:horizontal {
     width: 12px; height: 12px; margin: -4px 0;
-    background: #2BB673; border-radius: 6px; border: 1px solid #239A61;
+    background: #2BB673; border-radius: 6px; border: 1px solid #3DCF6A;
 }
 #rsRibbonSlider::sub-page:horizontal { background: #2BB673; border-radius: 2px; }
 #rsRibbonSystemMenu {

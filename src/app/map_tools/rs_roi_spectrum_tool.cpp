@@ -54,6 +54,10 @@ RsRoiSpectrumTool::~RsRoiSpectrumTool()
 
 void RsRoiSpectrumTool::deactivate()
 {
+  // Invalidate an in-flight compute before any re-entrant callback. The
+  // watcher must not call onResult — that is what forces the identify tool.
+  ++m_runToken;
+
   // Abandoned polygon: drop the highlight so it is not painted forever, and
   // release the tool when nobody finishes the polygon on our behalf.
   if ( m_rubberBand )
@@ -147,11 +151,17 @@ void RsRoiSpectrumTool::finishPolygon()
 
   const QString rasterSource = m_rasterLayer->source();
   const QString rasterName = m_rasterLayer->name();
+  const unsigned token = ++m_runToken;
 
   auto *watcher = new QFutureWatcher<SpectrumTaskResult>( this );
-  QObject::connect( watcher, &QFutureWatcher<SpectrumTaskResult>::finished, this, [watcher, onResult]() {
+  QObject::connect( watcher, &QFutureWatcher<SpectrumTaskResult>::finished, this, [this, watcher, onResult, token]() {
     SpectrumTaskResult res = watcher->result();
     watcher->deleteLater();
+    // A null canvas tool is not a switch (the tool can be driven directly).
+    // Some other tool, a bumped token, or a dead layer drops the result.
+    const bool switchedAway = mCanvas && mCanvas->mapTool() && mCanvas->mapTool() != this;
+    if ( token != m_runToken || m_rasterLayer.isNull() || switchedAway )
+      return;
     if ( onResult )
     {
       if ( res.success )

@@ -5,20 +5,26 @@
 #include "data/governance/workspace_validator.h"
 
 #include <QComboBox>
-#include <QFileDialog>
-#include <QInputDialog>
 #include <QDateTime>
+#include <QFileDialog>
+#include <QFutureWatcher>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QStringList>
 #include <QTableView>
 #include <QTextEdit>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <QtConcurrent>
+
+#include <memory>
 
 namespace sicnu::app
 {
@@ -454,33 +460,67 @@ void WorkspaceBrowserPanel::runHealthCheck()
 {
     if ( !m_service || !m_service->isStoreOpen() )
         return;
-    // Validation runs inline (bounded diagnostics); the GUI never renders one
-    // widget per finding — findings land in the shared details pane.
+    // validateProject stats every local asset. Doing that on the GUI thread
+    // froze the window with no progress and no cancel. Run the same call on
+    // the pool and land the report in the shared details pane. The validator
+    // has no per-asset cancel hook, so Cancel only stops waiting.
     Q_ASSERT( m_service->dataManager() );
-    WorkspaceValidator validator( *m_service->dataManager(), *m_service );
-    const ValidationReport report = validator.validateProject();
-    QStringList lines;
-    lines << tr( "Errors: %1  Warnings: %2  Infos: %3" )
-                 .arg( report.summary.errors )
-                 .arg( report.summary.warnings )
-                 .arg( report.summary.infos );
-    int shown = 0;
-    for ( const GovernanceDiagnostic &d : report.diagnostics )
+    sicnu::data::DataManager *dataManager = m_service->dataManager();
+    WorkspaceService *service = m_service;
+
+    auto *progress = new QProgressDialog(
+        tr( "Checking workspace health…" ), tr( "Cancel" ), 0, 0, this );
+    progress->setWindowModality( Qt::WindowModal );
+    progress->setMinimumDuration( 0 );
+    progress->show();
+
+    auto *watcher = new QFutureWatcher<ValidationReport>( this );
+    auto canceled = std::make_shared<bool>( false );
+    connect( watcher, &QFutureWatcher<ValidationReport>::finished, this,
+             [this, watcher, progress, canceled]()
     {
-        if ( ++shown > 50 )
+        if ( *canceled )
+            return;
+        const ValidationReport report = watcher->result();
+        watcher->deleteLater();
+        progress->reset();
+        progress->deleteLater();
+
+        QStringList lines;
+        lines << tr( "Errors: %1  Warnings: %2  Infos: %3" )
+                     .arg( report.summary.errors )
+                     .arg( report.summary.warnings )
+                     .arg( report.summary.infos );
+        int shown = 0;
+        for ( const GovernanceDiagnostic &d : report.diagnostics )
         {
-            lines << tr( "… (%1 more findings omitted)" ).arg( report.diagnostics.size() - 50 );
-            break;
+            if ( ++shown > 50 )
+            {
+                lines << tr( "… (%1 more findings omitted)" ).arg( report.diagnostics.size() - 50 );
+                break;
+            }
+            lines << QStringLiteral( "[%1] %2 %3 — %4" )
+                         .arg( d.severity == DiagnosticSeverity::Error ? QStringLiteral( "E" )
+                               : d.severity == DiagnosticSeverity::Warning ? QStringLiteral( "W" )
+                                                                           : QStringLiteral( "I" ),
+                               d.entityKind, d.entityId, d.message );
+            if ( !d.repairSuggestion.isEmpty() )
+                lines << QStringLiteral( "      repair: %1" ).arg( d.repairSuggestion );
         }
-        lines << QStringLiteral( "[%1] %2 %3 — %4" )
-                     .arg( d.severity == DiagnosticSeverity::Error ? QStringLiteral( "E" )
-                           : d.severity == DiagnosticSeverity::Warning ? QStringLiteral( "W" )
-                                                                       : QStringLiteral( "I" ),
-                           d.entityKind, d.entityId, d.message );
-        if ( !d.repairSuggestion.isEmpty() )
-            lines << QStringLiteral( "      repair: %1" ).arg( d.repairSuggestion );
-    }
-    m_details->setPlainText( lines.join( QLatin1Char( '\n' ) ) );
+        m_details->setPlainText( lines.join( QLatin1Char( '\n' ) ) );
+    } );
+    connect( progress, &QProgressDialog::canceled, watcher, [watcher, progress, canceled]()
+    {
+        *canceled = true;
+        watcher->disconnect();
+        watcher->deleteLater();
+        progress->deleteLater();
+    } );
+    watcher->setFuture( QtConcurrent::run( [dataManager, service]()
+    {
+        WorkspaceValidator validator( *dataManager, *service );
+        return validator.validateProject();
+    } ) );
 }
 
 void WorkspaceBrowserPanel::showDetails( const QModelIndex &index )

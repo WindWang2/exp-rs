@@ -31,6 +31,21 @@ QScrollArea *scrollablePage( QWidget *page )
     return scroll;
 }
 
+bool isAcceptableDefaultCrs( const QString &crsStr )
+{
+  const QString trimmed = crsStr.trimmed();
+  if ( trimmed.isEmpty() )
+    return false;
+  QgsCoordinateReferenceSystem fromUser;
+  if ( fromUser.createFromUserInput( trimmed ) && fromUser.isValid() )
+    return true;
+  QgsCoordinateReferenceSystem fromAuth;
+  if ( ( fromAuth.createFromOgcWmsCrs( trimmed ) || fromAuth.createFromString( trimmed ) )
+       && fromAuth.isValid() )
+    return true;
+  return false;
+}
+
 void applyDefaultCrsToProject( const QString &crsStr )
 {
   if ( crsStr.trimmed().isEmpty() )
@@ -485,12 +500,20 @@ void PreferencesDialog::loadSettings()
 
 void PreferencesDialog::saveSettings()
 {
+    const QString crs = defaultCrs();
+    if ( !isAcceptableDefaultCrs( crs ) )
+    {
+        QMessageBox::warning(
+            this, tr( "Invalid CRS" ),
+            tr( "The default CRS \"%1\" is not valid. It was not saved." ).arg( crs ) );
+        return;
+    }
     QSettings settings;
     settings.setValue("preferences/theme", theme());
     settings.setValue("preferences/uiScale", uiScale());
     settings.setValue( "preferences/uiLanguage", uiLanguage() );
     const QString previousCrs = settings.value("preferences/defaultCrs", "EPSG:4326").toString();
-    settings.setValue("preferences/defaultCrs", defaultCrs());
+    settings.setValue("preferences/defaultCrs", crs);
     settings.setValue("tools/gdalPath", gdalPath());
     settings.setValue("tools/otbPath", otbPath());
     settings.setValue("logging/logToFile", logToFile());
@@ -500,12 +523,19 @@ void PreferencesDialog::saveSettings()
     settings.setValue("preferences/outputs/quotaMB", quotaMB());
     // Apply to the live project only on an explicit CRS change — saving an
     // unrelated preference must never rewrite the project's CRS.
-    if ( defaultCrs() != previousCrs )
-        applyDefaultCrsToProject( defaultCrs() );
+    if ( crs != previousCrs )
+        applyDefaultCrsToProject( crs );
 }
 
 void PreferencesDialog::onAccept()
 {
+    if ( !isAcceptableDefaultCrs( defaultCrs() ) )
+    {
+        QMessageBox::warning(
+            this, tr( "Invalid CRS" ),
+            tr( "The default CRS \"%1\" is not valid. It was not saved." ).arg( defaultCrs() ) );
+        return;
+    }
     saveSettings();
     accept();
 }

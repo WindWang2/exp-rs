@@ -697,20 +697,28 @@ void QgisDesktopWindow::toggleSwipeTool()
         m_swipeTool->setParent(m_mapCanvas);
     }
 
-    // Use current layer as base and first other visible raster as compare
+    // Use current layer as base and first other visible raster as compare.
+    // "Two rasters" is only the right explanation when the canvas really
+    // has fewer than two; a non-raster current layer is a different failure.
     QgsMapLayer *baseLayer = m_mapCanvas->currentLayer();
     QgsMapLayer *compareLayer = nullptr;
+    int rasterCount = 0;
 
     const auto layers = m_mapCanvas->layers();
     for (QgsMapLayer *layer : layers) {
-        if (layer && layer != baseLayer && layer->type() == Qgis::LayerType::Raster) {
+        if (!layer || layer->type() != Qgis::LayerType::Raster)
+            continue;
+        ++rasterCount;
+        if (layer != baseLayer && !compareLayer)
             compareLayer = layer;
-            break;
-        }
     }
 
-    if (!baseLayer || !compareLayer) {
+    if (rasterCount < 2) {
         statusBar()->showMessage(tr("Swipe requires at least two raster layers"), 3000);
+        return;
+    }
+    if (!baseLayer || baseLayer->type() != Qgis::LayerType::Raster || !compareLayer) {
+        statusBar()->showMessage(tr("Swipe requires the current layer to be a raster"), 3000);
         return;
     }
 

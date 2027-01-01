@@ -114,7 +114,7 @@ QPushButton[primary="true"]:focus {
 QPushButton[primary="true"]:disabled {
     background-color: #C5CDD6;
     border-color: #A8B1BC;
-    color: #FFFFFF;
+    color: #5A6573;
 }
 
 QPushButton[ghost="true"] {

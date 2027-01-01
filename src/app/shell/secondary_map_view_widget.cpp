@@ -1,5 +1,7 @@
 #include "shell/secondary_map_view_widget.h"
 
+#include "design_tokens.h"
+
 #include <qgslayertree.h>
 #include <qgslayertreemodel.h>
 #include <qgslayertreeview.h>
@@ -7,12 +9,53 @@
 #include <qgsmaplayerstore.h>
 #include <qgsmaptoolpan.h>
 
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QSplitter>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+namespace
+{
+
+class MapCanvasThemeSync final : public QObject
+{
+  public:
+    explicit MapCanvasThemeSync( QgsMapCanvas *canvas )
+      : QObject( canvas )
+      , m_canvas( canvas )
+    {
+      if ( m_canvas )
+        m_canvas->installEventFilter( this );
+      apply();
+    }
+
+  protected:
+    bool eventFilter( QObject *watched, QEvent *event ) override
+    {
+      if ( event
+           && ( event->type() == QEvent::ApplicationPaletteChange
+                || event->type() == QEvent::StyleChange ) )
+        apply();
+      return QObject::eventFilter( watched, event );
+    }
+
+  private:
+    void apply()
+    {
+      if ( !m_canvas )
+        return;
+      const bool dark = SicnuUi::Tokens::themeIsDark( nullptr );
+      m_canvas->setCanvasColor( dark ? SicnuUi::Tokens::Dark::canvas
+                                     : SicnuUi::Tokens::Light::canvas );
+    }
+
+    QgsMapCanvas *m_canvas = nullptr;
+};
+
+} // namespace
 
 SecondaryMapViewWidget::SecondaryMapViewWidget( QWidget *parent )
   : QWidget( parent )
@@ -69,7 +112,7 @@ SecondaryMapViewWidget::SecondaryMapViewWidget( QWidget *parent )
   m_layerStore = new QgsMapLayerStore( this );
   m_canvas = new QgsMapCanvas( body );
   m_canvas->setObjectName( QStringLiteral( "rsSecondaryMapCanvas" ) );
-  m_canvas->setCanvasColor( QColor( QStringLiteral( "#e9ecf0" ) ) );
+  new MapCanvasThemeSync( m_canvas );
   m_canvas->enableAntiAliasing( true );
   m_canvas->setParallelRenderingEnabled( true );
   body->addWidget( m_canvas );

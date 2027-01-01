@@ -749,9 +749,32 @@ void SicnuAlgorithmDialog::runAlgorithm()
       {
         try
         {
+          // postProcess() catches QgsProcessingException, reportError()s, and
+          // returns {}. The default success path also returns {} and does not
+          // report, so only an error raised during this call is a real failure.
+          bool postProcessReportedError = false;
+          QMetaObject::Connection postProcessErrorConn;
+          if ( auto *dialogFeedback =
+                 dynamic_cast<QgsProcessingAlgorithmDialogFeedback *>( mFeedback.get() ) )
+          {
+            postProcessErrorConn = QObject::connect(
+              dialogFeedback, &QgsProcessingAlgorithmDialogFeedback::errorReported,
+              [&postProcessReportedError]( const QString &, bool ) {
+                postProcessReportedError = true;
+              } );
+          }
           const QVariantMap pp = mRunState->algorithm->postProcess(
             mContext, mFeedback.get(), successful );
-          results = !pp.isEmpty() ? pp : mRunState->results;
+          QObject::disconnect( postProcessErrorConn );
+          if ( postProcessReportedError && pp.isEmpty() )
+          {
+            successful = false;
+            results = mRunState->results;
+          }
+          else
+          {
+            results = !pp.isEmpty() ? pp : mRunState->results;
+          }
         }
         catch ( const QgsProcessingException &e )
         {

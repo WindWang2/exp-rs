@@ -9,6 +9,7 @@
 #include "qgspointxy.h"
 #include "qgsrectangle.h"
 
+#include <QCoreApplication>
 #include <QMetaObject>
 #include <QPointer>
 #include <QVector>
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <vector>
 
 #include <gdal_alg.h>
@@ -92,6 +94,27 @@ QVector<QVector<QgsPointXY>> regionRings( const QSet<quint64> &localPixels, int 
   }
   return rings;
 }
+
+/// Pool workers must not copy or destroy a QPointer. The holder is created
+/// on the GUI thread; this posts it back so the destructor runs there.
+template <typename T>
+struct GuiPointerHold
+{
+  std::shared_ptr<QPointer<T>> landing;
+  ~GuiPointerHold()
+  {
+    if ( !landing )
+      return;
+    const auto hold = std::move( landing );
+    QMetaObject::invokeMethod(
+      qApp,
+      [hold]() {
+        if ( hold )
+          static_cast<void>( hold->isNull() );
+      },
+      Qt::QueuedConnection );
+  }
+};
 } // namespace
 
 RsRoiToolMagicWand::~RsRoiToolMagicWand()
@@ -130,13 +153,16 @@ void RsRoiToolMagicWand::canvasReleaseEvent( QgsMapMouseEvent *e )
   const quint64 scanGeneration =
     sicnu::app::RsScanPool::instance().nextGeneration( this );
   m_scanGeneration = scanGeneration;
-  QPointer<RsRoiToolMagicWand> self( this );
+  // Created on the GUI thread. The pool only copies this shared_ptr; the
+  // QPointer is read inside the queued lambda (UI3-01-F11).
+  const auto landing = std::make_shared<QPointer<RsRoiToolMagicWand>>( this );
   // Owner key captured on the GUI thread (isStale's map is keyed by raw
   // address — reading QPointer internals off-thread would race).
   const void *ownerKey = static_cast<const void *>( this );
 
   sicnu::app::RsScanPool::instance().pool().start(
-    [self, ownerKey, rasterPath, map, tolerance, classId, requestId, scanGeneration]() {
+    [landing, ownerKey, rasterPath, map, tolerance, classId, requestId, scanGeneration]() {
+      [[maybe_unused]] GuiPointerHold<RsRoiToolMagicWand> hold{ landing };
       WandResult result;
       result.classId = classId;
 
@@ -290,12 +316,17 @@ void RsRoiToolMagicWand::canvasReleaseEvent( QgsMapMouseEvent *e )
       for ( quint64 i : result.pixels )
         result.pixelsList.append( i );
 
-      // One marshalled hop onto the GUI thread; dropped when the tool (or
-      // its request) is already gone.
-      QMetaObject::invokeMethod( qApp, [self, requestId, result]() {
-        if ( self )
-          self->landWandResult( requestId, result );
-      } );
+      // One marshalled hop onto the GUI thread; the QPointer is copied and
+      // read only there, and dropped when the tool (or its request) is gone.
+      QMetaObject::invokeMethod(
+        qApp,
+        [landing, requestId, result]() {
+          const QPointer<RsRoiToolMagicWand> self =
+            landing ? *landing : QPointer<RsRoiToolMagicWand>();
+          if ( self )
+            self->landWandResult( requestId, result );
+        },
+        Qt::QueuedConnection );
     } );
 }
 

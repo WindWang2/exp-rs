@@ -18,6 +18,7 @@
 #include <QDateTime>
 #include <QStatusBar>
 #include <QSignalBlocker>
+#include <QItemSelectionModel>
 #include <QMessageBox>
 #include <QStringList>
 #include <cmath>
@@ -80,7 +81,10 @@ void QgisDesktopWindow::setupConnections()
     connect( m_mapCanvas, &QgsMapCanvas::layersChanged, this, [this]() {
         if ( !m_mapCanvas )
             return;
+        // The opacity slider writes only currentLayer(). A stand-in first
+        // layer would enable it while the drag still has nothing to change.
         QgsMapLayer *layer = m_mapCanvas->currentLayer();
+        const bool opacityTarget = layer != nullptr;
         if ( !layer )
         {
             for ( QgsMapLayer *l : m_mapCanvas->layers() )
@@ -93,6 +97,8 @@ void QgisDesktopWindow::setupConnections()
             }
         }
         syncStatusBarLayer( layer );
+        if ( !opacityTarget && m_statusOpacitySlider )
+            m_statusOpacitySlider->setEnabled( false );
         updateCanvasEmptyState();
         updateLayersEmptyState();
     } );
@@ -588,6 +594,10 @@ void QgisDesktopWindow::onProjectRead(const QDomDocument &doc)
 
 void QgisDesktopWindow::onProjectWrite(QDomDocument &doc)
 {
+    // writeProject is emitted before QgsProject::write commits the file.
+    // Notices are held until a caller observes write() == true.
+    setProperty( "sicnuPendingProjectSaveNotice", QString() );
+
     if ( m_projectContext )
     {
         const sicnu::app::DataProjectSerializer serializer;
@@ -629,8 +639,8 @@ void QgisDesktopWindow::onProjectWrite(QDomDocument &doc)
             // The authority could not be decoded at open: publishing anything
             // now would destroy the last known usable artifact. The project
             // itself still saves; only the mission block is refused.
-            QMessageBox::warning(
-                this, tr( "Mission Context" ),
+            setProperty(
+                "sicnuPendingProjectSaveNotice",
                 tr( "Project saved, but the mission runtime was NOT persisted: its "
                    "authority document could not be read (corrupt or unsupported "
                    "version). Fix or remove the mission sidecar next to the project "
@@ -652,8 +662,8 @@ void QgisDesktopWindow::onProjectWrite(QDomDocument &doc)
                 sicnu::app::loadMissionRuntime( projectPath, doc, disk, &reloadErr );
             if ( !reloaded || disk.authorityCorrupt )
             {
-                QMessageBox::warning(
-                    this, tr( "Mission Context" ),
+                setProperty(
+                    "sicnuPendingProjectSaveNotice",
                     tr( "Project saved, but the mission runtime was NOT persisted: "
                        "its authority document could not be read (corrupt or "
                        "unsupported version). Fix or remove the mission sidecar "
@@ -677,8 +687,8 @@ void QgisDesktopWindow::onProjectWrite(QDomDocument &doc)
                     qWarning( "mission save refused: disk mission %s != live mission %s",
                               qPrintable( disk.timeline.missionId() ),
                               qPrintable( m_mission.missionId ) );
-                    QMessageBox::warning(
-                        this, tr( "Mission Context" ),
+                    setProperty(
+                        "sicnuPendingProjectSaveNotice",
                         tr( "Project saved, but the mission runtime was NOT persisted: "
                            "the project on disk belongs to mission %1, while this window "
                            "holds mission %2. No mission data was overwritten." )
@@ -732,8 +742,8 @@ void QgisDesktopWindow::onProjectWrite(QDomDocument &doc)
                     if ( !sicnu::app::saveMissionRuntime( projectPath, doc, m_missionRuntime,
                                                           &missionErr ) )
                     {
-                        QMessageBox::warning(
-                            this, tr( "Mission Context" ),
+                        setProperty(
+                            "sicnuPendingProjectSaveNotice",
                             tr( "Project saved, but mission runtime persistence failed:\n%1" )
                                 .arg( missionErr ) );
                     }
@@ -745,7 +755,6 @@ void QgisDesktopWindow::onProjectWrite(QDomDocument &doc)
             }
         }
     }
-    statusBar()->showMessage(tr("Project saved"), 2000);
 }
 
 void QgisDesktopWindow::onCrsChanged(const QgsCoordinateReferenceSystem &crs)
@@ -770,7 +779,22 @@ void QgisDesktopWindow::onLayerTreeClicked(const QModelIndex &index)
         }
         // Only prompt if actually switching to a different layer
         if (newLayer != currentVl && !confirmSaveEdits(currentVl))
+        {
+            // The click already moved the tree index. Cancel or a failed
+            // commit leaves the canvas on the previous layer — put the
+            // tree back so the two agree.
+            if ( m_layerTreeView )
+            {
+                m_layerTreeView->setCurrentLayer( currentVl );
+                if ( QItemSelectionModel *selection = m_layerTreeView->selectionModel() )
+                {
+                    selection->select(
+                        m_layerTreeView->currentIndex(),
+                        QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows );
+                }
+            }
             return;
+        }
     }
 
     QgsLayerTreeNode *node = m_layerTreeView->index2node(index);

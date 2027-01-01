@@ -82,11 +82,12 @@ void RsJmMatrixWidget::paintEvent( QPaintEvent * )
     for ( int c = 0; c < n; ++c )
     {
       const QRect cellRect( origin.x() + c * cell, origin.y() + r * cell, cell, cell );
+      QColor fill;
+      QString label;
       if ( r == c )
       {
-        p.fillRect( cellRect, QColor( QStringLiteral( "#f1f3f6" ) ) );
-        p.setPen( palette().text().color() );
-        p.drawText( cellRect, Qt::AlignCenter, QStringLiteral( "—" ) );
+        fill = QColor( QStringLiteral( "#f1f3f6" ) );
+        label = QStringLiteral( "—" );
       }
       else
       {
@@ -96,14 +97,23 @@ void RsJmMatrixWidget::paintEvent( QPaintEvent * )
         if ( jm < 0 )
         {
           // No data yet for this pair — render as a near-white placeholder.
-          p.fillRect( cellRect, QColor( QStringLiteral( "#fafbfc" ) ) );
+          fill = QColor( QStringLiteral( "#fafbfc" ) );
         }
         else
         {
-          p.fillRect( cellRect, colorFor( jm ) );
-          p.setPen( palette().text().color() );
-          p.drawText( cellRect, Qt::AlignCenter, QString::number( jm, 'f', 2 ) );
+          fill = colorFor( jm );
+          label = QString::number( jm, 'f', 2 );
         }
+      }
+      p.fillRect( cellRect, fill );
+      if ( !label.isEmpty() )
+      {
+        // Fills are fixed swatches. Theme text is unreadable on them: dark
+        // ink on the light cells, light ink on the dark red.
+        const bool darkRed = fill.red() >= 180 && fill.green() < 80;
+        p.setPen( darkRed ? QColor( QStringLiteral( "#f6f8fa" ) )
+                          : QColor( QStringLiteral( "#1f2328" ) ) );
+        p.drawText( cellRect, Qt::AlignCenter, label );
       }
       p.setPen( QColor( QStringLiteral( "#e6eaef" ) ) );
       p.drawRect( cellRect );

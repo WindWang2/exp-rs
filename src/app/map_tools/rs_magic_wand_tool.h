@@ -9,8 +9,8 @@
 // which turns it into the ROI signals. Progress goes through the operator
 // context (Task Center progress); cancellation goes through the task cancel
 // hook — deactivate() and tool destruction cancel any in-flight job, and the
-// result is dropped when the target widget or layer is gone (QPointer
-// guards; no write-back into dead objects).
+// result is dropped when cancelGrowth() has invalidated the run (including
+// an already-finished task) or the tool, target widget, or layer is gone.
 #pragma once
 
 #include <qgsmaptool.h>
@@ -70,4 +70,7 @@ class RsMagicWandTool : public QgsMapTool
     double mSpectralTolerance = 5.0;
     bool mBusy = false;
     long mLastTaskId = -1;
+    // Bumped by cancelGrowth() before cancel(), which can replay success
+    // while this tool is still the canvas map tool.
+    int mAcceptGeneration = 0;
 };

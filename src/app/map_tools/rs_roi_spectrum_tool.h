@@ -18,12 +18,13 @@ class QgsRasterLayer;
  * release the tool computes the ROI mean spectrum over the raster
  * (SpectralRoiProfile kernel, ADR-0084) and reports it through the callback.
  *
- * Callback contract: called exactly once on every finish — with
+ * Callback contract: called when a finished run is still current — with
  * (values, wavelengths, labels, layerName) on success, or with empty values
- * and the error message in @p layerName on failure. The caller is the sole
- * owner: it must restore the previous map tool and delete the tool via
- * release()->deleteLater() inside the callback. A polygon that is abandoned
- * (tool deactivated before it is finished) releases itself.
+ * and the error message in @p layerName on failure. Not called if the raster
+ * QPointer has died or deactivate() invalidated the run (including an
+ * in-flight compute); the caller must not force another map tool then. On
+ * delivery the caller restores the previous map tool and deleteLater()s the
+ * tool. A polygon abandoned before finish releases itself.
  */
 class RsRoiSpectrumTool : public QgsMapTool
 {
@@ -54,4 +55,6 @@ class RsRoiSpectrumTool : public QgsMapTool
     QgsRubberBand *m_rubberBand = nullptr;
     QPolygonF m_polygon;
     bool m_finished = false;
+    // Captured when a compute starts; deactivate() bumps it so that run cannot deliver.
+    unsigned m_runToken = 0;
 };

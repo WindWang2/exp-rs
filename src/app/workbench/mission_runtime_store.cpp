@@ -162,8 +162,14 @@ bool loadMissionRuntime( const QString &projectFilePath, const QDomDocument &pro
     }
 
     // ── authority channel 2: project XML (same authority, .qgz channel) ─
+    // A null document was not read from the project (layer-change reconcile
+    // passes QDomDocument()). That is not "no project XML": last-good can be
+    // older than the XML still on disk, and a successful adopt is what a
+    // later save writes back over it. Only a real document is a decode
+    // attempt; if that attempt fails, last-good below is still allowed.
+    const bool xmlSupplied = !projectDocument.isNull();
     const bool xmlArtifactPresent =
-        !projectDocument.isNull()
+        xmlSupplied
         && !projectDocument.documentElement()
                .firstChildElement( QLatin1String( kXmlElementName ) )
                .isNull();
@@ -187,7 +193,7 @@ bool loadMissionRuntime( const QString &projectFilePath, const QDomDocument &pro
     // AND a newer XML authority; recovering the possibly older snapshot first
     // would silently roll the mission back a generation. Last-good is the
     // fallback only when no more authoritative channel decoded.
-    if ( !authorityDecoded && !projectFilePath.isEmpty() )
+    if ( !authorityDecoded && xmlSupplied && !projectFilePath.isEmpty() )
     {
         const QString lastGood = missionRuntimeLastGoodPathForProject( projectFilePath );
         QString lgErr;

@@ -58,9 +58,12 @@
 #include "qgsfeatureaction.h"
 #include "qgsguivectorlayertools.h"
 
+#include "design_tokens.h"
+
 #include <QAction>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QEvent>
 #include <QDateTime>
 #include <QDir>
 #include <QDockWidget>
@@ -69,6 +72,7 @@
 #include <QFileInfo>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QSettings>
 #include <QSplitter>
 #include <QStatusBar>
@@ -115,6 +119,11 @@
 #include "python/sicnu_python_api.h"
 #include "app/python/sicnu_app_interface.h"
 #endif
+
+namespace
+{
+void applyThemedMapCanvasColor( QgsMapCanvas *canvas );
+}
 
 void initShellResources()
 {
@@ -212,6 +221,7 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
         QSettings settings;
         applyUiTheme( settings.value( QStringLiteral( "preferences/theme" ),
                                       QStringLiteral( "light" ) ).toString() );
+        applyThemedMapCanvasColor( m_mapCanvas );
     }
 
     // Load plugins — unless this is a SAFE MODE session (GOAL 02 WP-B):
@@ -369,7 +379,19 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
     SicnuPythonApi::instance().setSaveProjectDelegate([this]() {
         if (refuseUnserializableProjectData())
             return false;
-        return QgsProject::instance()->write();
+        const bool wrote = QgsProject::instance()->write();
+        const QString projectSaveNotice =
+            property( "sicnuPendingProjectSaveNotice" ).toString();
+        setProperty( "sicnuPendingProjectSaveNotice", QString() );
+        if ( !wrote )
+        {
+            statusBar()->showMessage( tr( "Failed to save project" ), 4000 );
+            return false;
+        }
+        statusBar()->showMessage( tr( "Project saved" ), 3000 );
+        if ( !projectSaveNotice.isEmpty() )
+            QMessageBox::warning( this, tr( "Mission Context" ), projectSaveNotice );
+        return true;
     });
 #endif
 
@@ -903,6 +925,51 @@ void QgisDesktopWindow::registerPluginCommands( const QString &pluginId )
     forwardActionShortcutsToWindow();
 }
 
+namespace
+{
+
+QColor themedMapCanvasColor()
+{
+    const bool dark = SicnuUi::Tokens::themeIsDark( nullptr );
+    return dark ? SicnuUi::Tokens::Dark::canvas : SicnuUi::Tokens::Light::canvas;
+}
+
+void applyThemedMapCanvasColor( QgsMapCanvas *canvas )
+{
+    if ( canvas )
+        canvas->setCanvasColor( themedMapCanvasColor() );
+}
+
+// applyUiTheme lives outside this file; palette and style changes are the
+// signal that the active theme (and therefore the map well) changed.
+class MapCanvasThemeSync final : public QObject
+{
+  public:
+    explicit MapCanvasThemeSync( QgsMapCanvas *canvas )
+      : QObject( canvas )
+      , m_canvas( canvas )
+    {
+      if ( m_canvas )
+        m_canvas->installEventFilter( this );
+      applyThemedMapCanvasColor( m_canvas );
+    }
+
+  protected:
+    bool eventFilter( QObject *watched, QEvent *event ) override
+    {
+      if ( event
+           && ( event->type() == QEvent::ApplicationPaletteChange
+                || event->type() == QEvent::StyleChange ) )
+        applyThemedMapCanvasColor( m_canvas );
+      return QObject::eventFilter( watched, event );
+    }
+
+  private:
+    QgsMapCanvas *m_canvas = nullptr;
+};
+
+} // namespace
+
 void QgisDesktopWindow::setupUi()
 {
     QWidget *centralWidget = new QWidget(this);
@@ -960,8 +1027,8 @@ void QgisDesktopWindow::setupMapCanvas()
     m_mapCanvas->setMapUpdateInterval(250);
     m_mapCanvas->setPreviewJobsEnabled(true);
 
-    // Visual Settings (matching QGIS defaults)
-    m_mapCanvas->setCanvasColor(QColor("#e9ecf0"));
+    // Visual Settings (matching QGIS defaults). Color follows the active theme.
+    new MapCanvasThemeSync( m_mapCanvas );
     m_mapCanvas->enableAntiAliasing(true);
     m_mapCanvas->setSelectionColor(QColor(255, 255, 0, 100));
 

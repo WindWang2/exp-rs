@@ -113,7 +113,7 @@ QPushButton *button( QDialog &dialog, const char *objectName )
 
 } // namespace
 
-TEST_CASE( "recovery dialog: 恢复 opens the sidecar copy path", "[recovery_dialog]" )
+TEST_CASE( "recovery dialog: 恢复 copies the sidecar onto the original and opens that path", "[recovery_dialog]" )
 {
   ensureApp();
   const auto dir = makeTempDir( "recover" );
@@ -132,11 +132,20 @@ TEST_CASE( "recovery dialog: 恢复 opens the sidecar copy path", "[recovery_dia
   button( dialog, "sessionRecoveryRecoverButton" )->click();
   REQUIRE( dialog.result() == static_cast<int>( QDialog::Accepted ) );
   REQUIRE( dialog.action() == RecoveryAction::Recover );
-  REQUIRE( dialog.recoveryProjectPath().toStdString() ==
-           AutosaveStore::sidecarProjectPathFor( project ) );
+  // Next save follows the opened path, so recover must hand back the
+  // original project — not the sidecar copy.
+  REQUIRE( dialog.recoveryProjectPath().toStdString() == project );
+  {
+    std::ifstream in( project, std::ios::binary );
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    REQUIRE( buffer.str() == "<qgis/>" );
+  }
   // The copy and marker survive the choice — the record is consumed by the
-  // caller's archive step, never by the dialog.
+  // caller's archive step, never by the dialog. A failed open can still
+  // recover from the sidecar.
   REQUIRE( AutosaveStore::sidecarExists( project ) );
+  REQUIRE( std::filesystem::exists( AutosaveStore::sidecarProjectPathFor( project ) ) );
 }
 
 TEST_CASE( "recovery dialog: 丢弃 deletes the sidecar", "[recovery_dialog]" )

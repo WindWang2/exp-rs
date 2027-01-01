@@ -365,7 +365,11 @@ void QgisDesktopWindow::setupDockWidgets()
     // automatic post-task load path already uses it, the manual path must
     // not diverge.
     connect( m_jobPanel, &RsJobPanel::resultOpenRequested,
-             this, &QgisDesktopWindow::loadDataLayer );
+             this, [this]( const QString &path ) {
+                 if ( !loadDataLayer( path ) )
+                     statusBar()->showMessage(
+                         tr( "Cannot open the artifacts on the map: %1" ).arg( path ), 5000 );
+             } );
     addDockWidget( Qt::BottomDockWidgetArea, m_jobPanel );
     tabifyDockWidget( m_logDock, m_jobPanel );
     m_jobPanel->hide();
@@ -721,7 +725,11 @@ void QgisDesktopWindow::setupDataManagerPanel()
     m_workspaceBrowserDock->setWidget( m_workspaceBrowserPanel );
     // Governance rows open on the map through the Data/Display seam.
     connect( m_workspaceBrowserPanel, &sicnu::app::WorkspaceBrowserPanel::openPathRequested,
-             this, [this]( const QString &path ) { loadDataLayer( path ); } );
+             this, [this]( const QString &path ) {
+                 if ( !loadDataLayer( path ) )
+                     statusBar()->showMessage(
+                         tr( "Cannot open the artifacts on the map: %1" ).arg( path ), 5000 );
+             } );
     m_workspaceBrowserDock->setObjectName( QStringLiteral( "workspaceBrowserDock" ) );
     addDockWidget( Qt::LeftDockWidgetArea, m_workspaceBrowserDock );
     if ( m_dataManagerPanel )
@@ -1114,7 +1122,11 @@ void QgisDesktopWindow::setupRibbonAndTaskPanel()
              } );
     // Result artifacts open on the map through the Data/Display seam.
     connect( m_taskPanel, &TaskPanelHost::resultOpenRequested,
-             this, &QgisDesktopWindow::loadDataLayer );
+             this, [this]( const QString &path ) {
+                 if ( !loadDataLayer( path ) )
+                     statusBar()->showMessage(
+                         tr( "Cannot open the artifacts on the map: %1" ).arg( path ), 5000 );
+             } );
     connect( m_taskPanel, &TaskPanelHost::closeClicked, this, [this]() {
         if ( m_taskPanelDock )
             m_taskPanelDock->hide();

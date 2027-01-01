@@ -398,6 +398,17 @@ bool runBatchItemImpl(const QString &algorithmId,
 void BatchProcessingDialog::reject()
 {
     if (m_isRunning) {
+        // A terminal task whose update was dropped (see submitNextBatchItem)
+        // must not leave Close/Esc blocked on a stuck "Processing…" dialog.
+        if (m_batchTaskId > 0) {
+            const sicnu::AlgorithmTaskInfo info =
+                sicnu::TaskCenter::instance().getTaskInfo(m_batchTaskId);
+            if (info.taskId == m_batchTaskId && sicnu::isTerminalStatus(info.status)) {
+                m_isRunning = false;
+                QDialog::reject();
+                return;
+            }
+        }
         // Running batch: ignore Esc/X (#704). Cancelling via the button
         // advances the chain to a clean stop and re-enables closing.
         return;
@@ -556,8 +567,32 @@ void BatchProcessingDialog::submitNextBatchItem()
             };
 
         m_batchTaskId = sicnu::TaskCenter::instance().submitJob(request, executor);
-        if (m_batchTaskId > 0)
-            return;
+        if (m_batchTaskId > 0) {
+            // JobEngine can fail and flush taskUpdated before this assignment,
+            // so onBatchTaskUpdated drops it (taskId != m_batchTaskId). Apply
+            // that same terminal transition here and keep iterating — calling
+            // the slot would re-enter this function once per synchronous failure.
+            const sicnu::AlgorithmTaskInfo info =
+                sicnu::TaskCenter::instance().getTaskInfo(m_batchTaskId);
+            if (info.taskId != m_batchTaskId || !sicnu::isTerminalStatus(info.status))
+                return;
+
+            if (info.status == sicnu::TaskStatus::Completed) {
+                m_batchSuccess++;
+            } else if (info.status == sicnu::TaskStatus::Canceled) {
+                m_canceled = true;
+            } else {
+                m_batchFail++;
+                QString reason = info.errorMessage;
+                if (reason.isEmpty())
+                    reason = tr("Invalid Parameters");
+                const QString entry = tr("%1: %2").arg(QFileInfo(inputFile).fileName(), reason);
+                m_batchErrors.append(entry);
+                QgsMessageLog::logMessage(entry, QStringLiteral("batch"), Qgis::MessageLevel::Warning);
+            }
+            m_progressBar->setValue(++m_batchIndex);
+            continue;
+        }
 
         m_batchFail++;
         m_batchErrors.append(tr("%1: task submission failed")

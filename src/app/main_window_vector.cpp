@@ -143,11 +143,19 @@ bool QgisDesktopWindow::checkUnsavedChanges()
                 // the caller would discard the session believing it was saved.
                 if (!QgsProject::instance()->write())
                 {
+                    setProperty( "sicnuPendingProjectSaveNotice", QString() );
                     QMessageBox::warning(
                         this, tr("Save Project"),
                         tr("Failed to save project:\n%1").arg(QgsProject::instance()->fileName()) );
+                    statusBar()->showMessage( tr( "Failed to save project" ), 4000 );
                     return false;
                 }
+                statusBar()->showMessage( tr( "Project saved" ), 3000 );
+                const QString projectSaveNotice =
+                    property( "sicnuPendingProjectSaveNotice" ).toString();
+                setProperty( "sicnuPendingProjectSaveNotice", QString() );
+                if ( !projectSaveNotice.isEmpty() )
+                    QMessageBox::warning( this, tr( "Mission Context" ), projectSaveNotice );
                 // Same as saveProject: a committed project supersedes the
                 // autosave. A failed write leaves the sidecar in place.
                 clearAutosaveSidecar(QgsProject::instance()->fileName());
@@ -293,7 +301,18 @@ void QgisDesktopWindow::newVectorLayer()
     }
     else
     {
-        QMessageBox::warning(this, tr("New Vector Layer"), tr("Failed to create layer: %1").arg(errorMessage));
+        QStringList reasons;
+        for ( const sicnu::data::Diagnostic &diagnostic : loaded.diagnostics() )
+        {
+            if ( !diagnostic.message.isEmpty() )
+                reasons.append( diagnostic.message );
+        }
+        const QString detail = reasons.isEmpty()
+                                   ? tr( "unknown error" )
+                                   : reasons.join( QLatin1Char( '\n' ) );
+        QMessageBox::warning(
+            this, tr( "New Vector Layer" ),
+            tr( "The layer file was created, but it could not be loaded:\n%1" ).arg( detail ) );
     }
 }
 

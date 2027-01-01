@@ -248,7 +248,14 @@ RsObiaMainWindow::~RsObiaMainWindow()
   // the WaitCursor overridden for the whole application session while the
   // task silently ran to completion. cancelActiveTask() cancels the task and
   // restores the cursor before member teardown destroys the progress dialog.
+  // Rehydration clears m_pendingTaskId before the pool read finishes, so
+  // cancel returns without finishPendingUi() and the WaitCursor stays on.
   cancelActiveTask();
+  if ( m_overrideCursorActive )
+  {
+    QGuiApplication::restoreOverrideCursor();
+    m_overrideCursorActive = false;
+  }
 
   // WP-D settle-before-detach (#1389): wind down the canvas render and any
   // registered external job while the session layers are still alive, so
@@ -653,6 +660,17 @@ bool RsObiaMainWindow::loadRasterFile( const QString &path )
             delete layer;
             return false;
         }
+    }
+
+    // Supersede in-flight rehydration before the new layer is shown.
+    // onRehydrateFinished applies a result only when the generation matches;
+    // the cancel path already does this bump, load did not. The WaitCursor
+    // belongs to rehydration only after the task id has been cleared.
+    ++m_rehydrateGeneration;
+    if ( m_overrideCursorActive && m_pendingTaskId < 0 )
+    {
+        QGuiApplication::restoreOverrideCursor();
+        m_overrideCursorActive = false;
     }
 
     // Clear previous session display layers (store takes ownership after add).
@@ -1082,23 +1100,25 @@ void RsObiaMainWindow::onRehydrateFinished()
     }
 }
 
-void RsObiaMainWindow::loadClassifiedRaster( const QString &outputPath )
+bool RsObiaMainWindow::loadClassifiedRaster( const QString &outputPath )
 {
-    mLastClassRasterPath = outputPath;
     // Session canvas only — do not inject into main QgsProject catalog (ADR 0010).
     // Main map load is explicit via requestLoadToMainMap → loadDataLayer.
+    // Do not record the path until the raster is valid; an unreadable output
+    // must not look like a finished classification.
     auto *resultLayer = new QgsRasterLayer(
         outputPath, QFileInfo( outputPath ).baseName(), QStringLiteral( "gdal" ) );
     if ( !resultLayer->isValid() )
     {
         delete resultLayer;
         statusBar()->showMessage( tr( "Invalid classification raster: %1" ).arg( outputPath ), 5000 );
-        return;
+        return false;
     }
+    mLastClassRasterPath = outputPath;
     if ( !m_sessionMap )
     {
         delete resultLayer;
-        return;
+        return true;
     }
     if ( mClassifiedLayer )
     {
@@ -1108,6 +1128,7 @@ void RsObiaMainWindow::loadClassifiedRaster( const QString &outputPath )
     }
     m_sessionMap->addLayer( resultLayer, /*insertOnTop=*/true );
     mClassifiedLayer = resultLayer;
+    return true;
 }
 
 void RsObiaMainWindow::rememberClassification( const QString &outputPath,
@@ -1313,8 +1334,10 @@ void RsObiaMainWindow::onObiaTaskUpdated( const sicnu::AlgorithmTaskInfo &info )
             populateUncertaintyTable( uncertainties, segmentClasses );
             m_pendingUncertaintyCsv.clear();
 
+            if ( !loadClassifiedRaster( outputPath ) )
+                return;
+
             rememberClassification( outputPath, accuracy );
-            loadClassifiedRaster( outputPath );
 
             const QString accLine = mHasAccuracy
                                       ? tr( "\nOA=%1  Kappa=%2 (training samples)" )
