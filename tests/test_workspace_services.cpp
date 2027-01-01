@@ -37,6 +37,7 @@
 #include "data/governance/workspace_lifecycle.h"
 #include "data/governance/workspace_service.h"
 #include "data/governance/workspace_validator.h"
+#include "runtime/observability/fault_registry.h"
 
 using namespace sicnu::workspace;
 using sicnu::data::DataManager;
@@ -1105,6 +1106,44 @@ TEST_CASE( "Snapshot reports failure and cleans up when the governance DB copy f
     REQUIRE( QFile::rename( dbMoved, dbPath ) );
 }
 
+
+TEST_CASE( "a failed document restore keeps the previous governed rows",
+           "[workspace][ui3-01-f02]" )
+{
+    Fixture fx;
+    const DatasetId kept = fx.service.createDataset( QStringLiteral( "keep-me" ), DatasetKind::Training );
+    REQUIRE( !kept.isNull() );
+
+    QJsonObject document = fx.service.toProjectJson();
+    QJsonArray datasets;
+    QJsonObject replacement;
+    replacement.insert( QStringLiteral( "id" ), DatasetId::generate().toString() );
+    replacement.insert( QStringLiteral( "kind" ), datasetKindToString( DatasetKind::Training ) );
+    replacement.insert( QStringLiteral( "name" ), QStringLiteral( "replacement" ) );
+    replacement.insert( QStringLiteral( "revision" ), 1 );
+    datasets.append( replacement );
+    document.insert( QStringLiteral( "datasets" ), datasets );
+
+    // The outer restore commit is the only governance_store.commit during
+    // fromProjectJson; joined upserts release savepoints instead. Failing
+    // that commit must put the cleared rows back.
+    const sicnu::runtime::observability::fault::ArmedFault fault( {
+        "governance_store.commit",
+        sicnu::runtime::observability::fault::Mode::NextN,
+        1,
+        {},
+    } );
+    const QVector<Diagnostic> diagnostics = fx.service.fromProjectJson( document );
+    bool rolledBack = false;
+    for ( const Diagnostic &diagnostic : diagnostics )
+        rolledBack |= diagnostic.code == QLatin1String( "workspace.restore_failed" );
+    REQUIRE( rolledBack );
+
+    const QVector<DatasetRecord> rows = fx.service.datasets();
+    REQUIRE( rows.size() == 1 );
+    CHECK( rows[0].id == kept );
+    CHECK( rows[0].header.name == QLatin1String( "keep-me" ) );
+}
 
 TEST_CASE( "Project round trip preserves epoch milliseconds and large artifact sizes", "[workspace][p1]" )
 {

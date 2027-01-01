@@ -18,6 +18,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include <memory>
+
 namespace sicnu::workspace
 {
 
@@ -1281,6 +1283,9 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     // cached-document-only read; a read-only store attempts the writes so
     // the failures are counted and reported, never silent.
     const bool storeOpen = m_store.isOpen();
+    std::unique_ptr<GovernanceStore::RestoreBatch> batch;
+    bool restoreOpen = false;
+    bool clearFailed = false;
     if ( !storeOpen )
     {
         diagnostics.append( Diagnostic{
@@ -1299,20 +1304,39 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     }
     else
     {
-        // The project document is authoritative on read: stale local entity
-        // rows (deleted elsewhere, DB restored from backup) must not
-        // resurrect. Document-owned tables are cleared; the derived asset
-        // mirror and lineage edges are kept (they are rebuilt from the
-        // DataManager, not the doc).
-        const Result<void> cleared = m_store.clearDocumentEntities();
-        if ( !cleared )
+        // UI3-01-F02: clear and every following upsert join ONE transaction.
+        // A later failure rolls the whole restore back, so the document
+        // tables cannot be left empty (or half-replaced) for the next save.
+        batch = std::make_unique<GovernanceStore::RestoreBatch>( m_store );
+        if ( !batch->began() )
+        {
             diagnostics.append( Diagnostic{
                 QStringLiteral( "workspace.restore_failed" ),
-                QStringLiteral( "could not clear stale governed rows before restore: %1" )
-                    .arg( cleared.diagnostics().isEmpty()
-                              ? QStringLiteral( "unknown store error" )
-                              : cleared.diagnostics().first().message ),
+                QStringLiteral( "could not open a transaction for the document restore" ),
                 DiagnosticSeverity::Warning } );
+            batch.reset();
+        }
+        else
+        {
+            restoreOpen = true;
+            // The project document is authoritative on read: stale local entity
+            // rows (deleted elsewhere, DB restored from backup) must not
+            // resurrect. Document-owned tables are cleared; the derived asset
+            // mirror and lineage edges are kept (they are rebuilt from the
+            // DataManager, not the doc).
+            const Result<void> cleared = m_store.clearDocumentEntities();
+            if ( !cleared )
+            {
+                clearFailed = true;
+                diagnostics.append( Diagnostic{
+                    QStringLiteral( "workspace.restore_failed" ),
+                    QStringLiteral( "could not clear stale governed rows before restore: %1" )
+                        .arg( cleared.diagnostics().isEmpty()
+                                  ? QStringLiteral( "unknown store error" )
+                                  : cleared.diagnostics().first().message ),
+                    DiagnosticSeverity::Warning } );
+            }
+        }
     }
 
     qint64 failedDatasets = 0, failedResults = 0, failedRuns = 0, failedExperiments = 0,
@@ -1523,21 +1547,34 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
                                    + failedSmart + failedExports + failedMappings + failedTags;
         if ( failedTotal > 0 )
         {
+            QString message = QStringLiteral( "%1 governed entit(y/ies) could not be restored into the "
+                                              "store (datasets=%2 results=%3 runs=%4 experiments=%5 "
+                                              "smartCollections=%6 exports=%7 pathMappings=%8 tags=%9)" )
+                                  .arg( failedTotal )
+                                  .arg( failedDatasets )
+                                  .arg( failedResults )
+                                  .arg( failedRuns )
+                                  .arg( failedExperiments )
+                                  .arg( failedSmart )
+                                  .arg( failedExports )
+                                  .arg( failedMappings )
+                                  .arg( failedTags );
+            if ( restoreOpen )
+                message += QStringLiteral( " The restore was rolled back; the previous governed rows were kept." );
             diagnostics.append( Diagnostic{
                 QStringLiteral( "workspace.restore_failed" ),
-                QStringLiteral( "%1 governed entit(y/ies) could not be restored into the "
-                                "store (datasets=%2 results=%3 runs=%4 experiments=%5 "
-                                "smartCollections=%6 exports=%7 pathMappings=%8 tags=%9)" )
-                    .arg( failedTotal )
-                    .arg( failedDatasets )
-                    .arg( failedResults )
-                    .arg( failedRuns )
-                    .arg( failedExperiments )
-                    .arg( failedSmart )
-                    .arg( failedExports )
-                    .arg( failedMappings )
-                    .arg( failedTags ),
+                message,
                 DiagnosticSeverity::Warning } );
+        }
+        if ( restoreOpen )
+        {
+            if ( clearFailed || failedTotal > 0 )
+                batch->rollback();
+            else if ( !batch->commit() )
+                diagnostics.append( Diagnostic{
+                    QStringLiteral( "workspace.restore_failed" ),
+                    QStringLiteral( "document restore was rolled back; the previous governed rows were kept" ),
+                    DiagnosticSeverity::Warning } );
         }
     }
     return diagnostics;

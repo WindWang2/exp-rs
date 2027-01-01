@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <utility>
 
@@ -314,7 +315,12 @@ QStringList tagsFromText( const QString &text )
 struct GovernanceStore::Impl
 {
     sqlite3 *db = nullptr;
-    mutable std::mutex mutex;
+    // Recursive so a document restore can hold the connection lock while the
+    // clear and each upsert lock it again on the same thread (UI3-01-F02).
+    mutable std::recursive_mutex mutex;
+    // 0 = no write transaction. 1 = the outer BEGIN IMMEDIATE. Deeper levels
+    // are SAVEPOINTs joined into that outer transaction.
+    int txnDepth = 0;
     QString schemaVersion;
     bool readOnly = false;
     // R15-B (TSan): written under Impl::mutex by every reader, read by
@@ -371,6 +377,60 @@ struct GovernanceStore::Impl
             return true;
         exec( "ROLLBACK" );
         return false;
+    }
+
+    // Join an outer write transaction when one is already open on this
+    // connection. A lone writer still gets its own BEGIN IMMEDIATE / COMMIT.
+    bool beginWrite()
+    {
+        if ( txnDepth > 0 )
+        {
+            const QByteArray sql = "SAVEPOINT gov_" + QByteArray::number( txnDepth );
+            if ( !exec( sql.constData() ) )
+                return false;
+            ++txnDepth;
+            return true;
+        }
+        if ( !exec( "BEGIN IMMEDIATE" ) )
+            return false;
+        txnDepth = 1;
+        return true;
+    }
+
+    bool commitWrite()
+    {
+        if ( txnDepth <= 0 )
+            return false;
+        if ( txnDepth == 1 )
+        {
+            txnDepth = 0;
+            return commit();
+        }
+        const QByteArray sql = "RELEASE gov_" + QByteArray::number( txnDepth - 1 );
+        if ( !exec( sql.constData() ) )
+        {
+            rollbackWrite();
+            return false;
+        }
+        --txnDepth;
+        return true;
+    }
+
+    void rollbackWrite()
+    {
+        if ( txnDepth <= 0 )
+            return;
+        if ( txnDepth == 1 )
+        {
+            txnDepth = 0;
+            exec( "ROLLBACK" );
+            return;
+        }
+        const QByteArray to = "ROLLBACK TO gov_" + QByteArray::number( txnDepth - 1 );
+        const QByteArray rel = "RELEASE gov_" + QByteArray::number( txnDepth - 1 );
+        exec( to.constData() );
+        exec( rel.constData() );
+        --txnDepth;
     }
 
     // Prepare-once statement cache for the per-row sub-SELECTs in the read
@@ -937,7 +997,7 @@ void GovernanceStore::close()
     if ( !m_impl )
         return;
     {
-        std::lock_guard<std::mutex> lock( m_impl->mutex );
+        std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
         // Finalize cached statements before the connection close.
         for ( sqlite3_stmt *stmt : m_impl->stmtCache )
             sqlite3_finalize( stmt );
@@ -973,7 +1033,7 @@ bool GovernanceStore::checkpointForBackup()
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl )
         return false;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     // TRUNCATE folds the WAL into the DB file and resets the log, so the DB
     // file alone is a consistent snapshot (issue #751). sqlite3_exec is NOT
     // enough: the checkpoint reports blockedness in its result ROW (busy /
@@ -1023,7 +1083,7 @@ bool GovernanceStore::openSnapshot( const QString &dbPath, const GovernanceStore
         QReadLocker sourceGuard( &source == this ? nullptr : &source.m_lifecycle );
         if ( !source.m_impl )
             return false;
-        std::lock_guard<std::mutex> lock( source.m_impl->mutex );
+        std::lock_guard<std::recursive_mutex> lock( source.m_impl->mutex );
         sqlite3_backup *backup = sqlite3_backup_init( db, "main", source.m_impl->db, "main" );
         if ( !backup )
             return false;
@@ -1099,9 +1159,9 @@ Result<void> GovernanceStore::upsertAssets( const QVector<GovernedAsset> &reques
         return Result<void>::failure( govDiag( QStringLiteral( "store.closed" ), QStringLiteral( "governance store not open" ) ) );
     if ( m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.read_only" ), QStringLiteral( "store opened read-only (newer schema)" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     QVector<QPair<QString, QString>> collisions;
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         Stmt up( m_impl->db,
@@ -1121,7 +1181,7 @@ Result<void> GovernanceStore::upsertAssets( const QVector<GovernedAsset> &reques
         Stmt insAlias( m_impl->db, "INSERT OR REPLACE INTO aliases(path, asset_id) VALUES(?,?)" );
         if ( !up || !delAlias || !insAlias )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "asset upsert prepare failed" ) ) );
         }
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -1160,7 +1220,7 @@ Result<void> GovernanceStore::upsertAssets( const QVector<GovernedAsset> &reques
             up.bind( 24, now );
             if ( !up.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_asset" ),
                                                        QStringLiteral( "asset %1 failed" ).arg( asset.assetId ) ) );
             }
@@ -1168,7 +1228,7 @@ Result<void> GovernanceStore::upsertAssets( const QVector<GovernedAsset> &reques
             delAlias.bind( 1, asset.assetId );
             if ( !delAlias.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_asset" ),
                                                        QStringLiteral( "alias delete failed for asset %1" )
                                                            .arg( asset.assetId ) ) );
@@ -1199,7 +1259,7 @@ Result<void> GovernanceStore::upsertAssets( const QVector<GovernedAsset> &reques
                     insAlias.bind( 2, asset.assetId );
                     if ( !insAlias.step() )
                     {
-                        m_impl->exec( "ROLLBACK" );
+                        m_impl->rollbackWrite();
                         return Result<void>::failure( govDiag(
                             QStringLiteral( "store.upsert_asset" ),
                             QStringLiteral( "alias %1 write failed for asset %2: %3" )
@@ -1228,7 +1288,7 @@ Result<void> GovernanceStore::upsertAssets( const QVector<GovernedAsset> &reques
                 insAlias.bind( 2, asset.assetId );
                 if ( !insAlias.step() )
                 {
-                    m_impl->exec( "ROLLBACK" );
+                    m_impl->rollbackWrite();
                     return Result<void>::failure( govDiag(
                         QStringLiteral( "store.upsert_asset" ),
                         QStringLiteral( "alias %1 write failed for asset %2: %3" )
@@ -1237,7 +1297,7 @@ Result<void> GovernanceStore::upsertAssets( const QVector<GovernedAsset> &reques
             }
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -1262,7 +1322,7 @@ QVector<GovernanceStore::AssetReference> GovernanceStore::collectAssetReferences
     QVector<AssetReference> references;
     if ( !m_impl || assetId.isEmpty() || limit <= 0 )
         return references;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     const qint64 capped = qMin<qint64>( limit, 10000 );
     auto collect = [ & ]( const char *sql, const QString &kind, bool detailFromThirdColumn )
@@ -1305,8 +1365,8 @@ Result<void> GovernanceStore::removeAsset( const QString &assetId, RemoveAssetPo
         return Result<void>::failure( govDiag( QStringLiteral( "store.closed" ), QStringLiteral( "governance store not open" ) ) );
     if ( m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.read_only" ), QStringLiteral( "store opened read-only" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         // Reference guard (12.0): checked INSIDE the write transaction so a
@@ -1330,14 +1390,14 @@ Result<void> GovernanceStore::removeAsset( const QString &assetId, RemoveAssetPo
                 Stmt guard( m_impl->db, guards[i] );
                 if ( !guard )
                 {
-                    m_impl->exec( "ROLLBACK" );
+                    m_impl->rollbackWrite();
                     return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ),
                                                            QStringLiteral( "reference guard prepare failed" ) ) );
                 }
                 guard.bind( 1, assetId );
                 if ( guard.stepRow() )
                 {
-                    m_impl->exec( "ROLLBACK" );
+                    m_impl->rollbackWrite();
                     return Result<void>::failure( govDiag(
                         QStringLiteral( "store.asset_referenced" ),
                         QStringLiteral( "asset %1 is still referenced (%2); resolve the"
@@ -1346,7 +1406,7 @@ Result<void> GovernanceStore::removeAsset( const QString &assetId, RemoveAssetPo
                 }
                 if ( guard.stepFailed() )
                 {
-                    m_impl->exec( "ROLLBACK" );
+                    m_impl->rollbackWrite();
                     m_impl->stepFailed = true;
                     return Result<void>::failure( govDiag(
                         QStringLiteral( "store.guard_failed" ),
@@ -1373,13 +1433,13 @@ Result<void> GovernanceStore::removeAsset( const QString &assetId, RemoveAssetPo
         Stmt ro( m_impl->db, "DELETE FROM run_outputs WHERE asset_id=?" );
         if ( !a || !al || !t || !lo || !dm || !ri || !ro )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "remove prepare failed" ) ) );
         }
         a.bind( 1, assetId );
         if ( !a.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_asset" ),
                                                    QStringLiteral( "asset delete failed for %1" ).arg( assetId ) ) );
         }
@@ -1387,46 +1447,46 @@ Result<void> GovernanceStore::removeAsset( const QString &assetId, RemoveAssetPo
         al.bind( 1, assetId );
         if ( !al.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_asset" ),
                                                    QStringLiteral( "alias delete failed for %1" ).arg( assetId ) ) );
         }
         t.bind( 1, assetId );
         if ( !t.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_asset" ),
                                                    QStringLiteral( "tag delete failed for %1" ).arg( assetId ) ) );
         }
         lo.bind( 1, assetId );
         if ( !lo.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_asset" ),
                                                    QStringLiteral( "lineage delete failed for %1" ).arg( assetId ) ) );
         }
         dm.bind( 1, assetId );
         if ( !dm.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_asset" ),
                                                    QStringLiteral( "dataset member delete failed for %1" ).arg( assetId ) ) );
         }
         ri.bind( 1, assetId );
         if ( !ri.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_asset" ),
                                                    QStringLiteral( "result input delete failed for %1" ).arg( assetId ) ) );
         }
         ro.bind( 1, assetId );
         if ( !ro.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_asset" ),
                                                    QStringLiteral( "run output delete failed for %1" ).arg( assetId ) ) );
         }
-        if ( !m_impl->commit() )
+        if ( !m_impl->commitWrite() )
             return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                    m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                                : m_impl->lastError ) );
@@ -1442,7 +1502,7 @@ std::optional<GovernedAsset> GovernanceStore::assetById( const QString &assetId 
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || assetId.isEmpty() )
         return std::nullopt;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "SELECT " GOV_ASSET_COLS " FROM assets WHERE asset_id=?" );
     if ( !s )
         return std::nullopt;
@@ -1457,7 +1517,7 @@ std::optional<GovernedAsset> GovernanceStore::assetByPath( const QString &path )
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || path.isEmpty() )
         return std::nullopt;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db,
             "SELECT a.asset_id, a.source_key, a.canonical_source, a.kind, a.state, a.persistence,"
             " a.display_name, a.parent_collection_id, a.acquisition_ms, a.revision, a.metadata_json,"
@@ -1478,7 +1538,7 @@ QVector<GovernedAsset> GovernanceStore::assetsByFingerprint( const QString &dige
     QVector<GovernedAsset> out;
     if ( !m_impl || digest.isEmpty() )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false;
     Stmt s( m_impl->db,
             "SELECT " GOV_ASSET_COLS " FROM assets WHERE content_fingerprint=? LIMIT ?" );
@@ -1502,7 +1562,7 @@ QVector<GovernedAsset> GovernanceStore::allAssets( qint64 limit ) const
     QVector<GovernedAsset> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false;
     if ( limit <= 0 )
     {
@@ -1539,7 +1599,7 @@ QVector<QString> GovernanceStore::assetIds( qint64 limit ) const
     QVector<QString> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     // SQLite treats a negative LIMIT as unlimited; that is the explicit
     // full-export/reconciliation mode documented in the header.
@@ -1558,7 +1618,7 @@ qint64 GovernanceStore::assetCount() const
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl )
         return 0;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false;
     Stmt s( m_impl->db, "SELECT COUNT(*) FROM assets" );
     if ( !s || !s.stepRow() )
@@ -1580,7 +1640,7 @@ GovernanceStore::EntityCounts GovernanceStore::entityCounts() const
     EntityCounts counts;
     if ( !m_impl )
         return counts;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false;
     // One row of real totals; the orphan condition mirrors orphanResults().
     Stmt s( m_impl->db,
@@ -1647,22 +1707,22 @@ Result<void> GovernanceStore::setTags( const QString &entityKind, const QString 
         return Result<void>::failure( govDiag( QStringLiteral( "store.closed" ), QStringLiteral( "governance store not open" ) ) );
     if ( m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.read_only" ), QStringLiteral( "store opened read-only" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         Stmt del( m_impl->db, "DELETE FROM tags WHERE entity_kind=? AND entity_id=?" );
         Stmt ins( m_impl->db, "INSERT OR IGNORE INTO tags(entity_kind, entity_id, tag) VALUES(?,?,?)" );
         if ( !del || !ins )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "tag prepare failed" ) ) );
         }
         del.bind( 1, entityKind );
         del.bind( 2, entityId );
         if ( !del.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.set_tags" ),
                                                    QStringLiteral( "tag delete failed for %1/%2: %3" )
                                                        .arg( entityKind, entityId, m_impl->lastError ) ) );
@@ -1677,14 +1737,14 @@ Result<void> GovernanceStore::setTags( const QString &entityKind, const QString 
             ins.bind( 3, tag );
             if ( !ins.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.set_tags" ),
                                                        QStringLiteral( "tag %1 write failed for %2/%3: %4" )
                                                            .arg( tag, entityKind, entityId, m_impl->lastError ) ) );
             }
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -1696,7 +1756,7 @@ Result<void> GovernanceStore::addTag( const QString &entityKind, const QString &
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt ins( m_impl->db, "INSERT OR IGNORE INTO tags(entity_kind, entity_id, tag) VALUES(?,?,?)" );
     if ( !ins )
         return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "tag prepare failed" ) ) );
@@ -1706,15 +1766,15 @@ Result<void> GovernanceStore::addTag( const QString &entityKind, const QString &
     // Checked write (issue #758-1): the insert is verified, not just the
     // commit — a silent step failure used to report success while dropping
     // the user's tag.
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     if ( !ins.step() )
     {
-        m_impl->exec( "ROLLBACK" );
+        m_impl->rollbackWrite();
         return Result<void>::failure( govDiag( QStringLiteral( "store.add_tag" ),
                                                QStringLiteral( "tag write failed: %1" ).arg( m_impl->lastError ) ) );
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -1727,7 +1787,7 @@ QStringList GovernanceStore::tagsOf( const QString &entityKind, const QString &e
     QStringList out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     Stmt s( m_impl->db, "SELECT tag FROM tags WHERE entity_kind=? AND entity_id=?" );
     if ( !s )
@@ -1746,7 +1806,7 @@ QVector<GovernanceStore::TagRow> GovernanceStore::allTags( qint64 limit ) const
     QVector<TagRow> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     Stmt s( m_impl->db, "SELECT entity_kind, entity_id, tag FROM tags ORDER BY entity_kind, entity_id, tag LIMIT ?" );
     if ( !s )
@@ -1772,15 +1832,15 @@ Result<qint64> GovernanceStore::bulkTag( const QVector<QString> &entityIds, cons
         return Result<qint64>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
     if ( tag.isEmpty() )
         return Result<qint64>::failure( govDiag( QStringLiteral( "store.empty_tag" ), QStringLiteral( "tag must not be empty" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<qint64>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     qint64 touched = 0;
     {
         Stmt ins( m_impl->db, "INSERT OR IGNORE INTO tags(entity_kind, entity_id, tag) VALUES(?,?,?)" );
         if ( !ins )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<qint64>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "bulk tag prepare failed" ) ) );
         }
         for ( const QString &id : entityIds )
@@ -1791,7 +1851,7 @@ Result<qint64> GovernanceStore::bulkTag( const QVector<QString> &entityIds, cons
             ins.bind( 3, tag );
             if ( !ins.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<qint64>::failure( govDiag( QStringLiteral( "store.bulk_tag" ),
                                                          QStringLiteral( "bulk tag failed for %1: %2" )
                                                              .arg( id, m_impl->lastError ) ) );
@@ -1799,7 +1859,7 @@ Result<qint64> GovernanceStore::bulkTag( const QVector<QString> &entityIds, cons
             touched += sqlite3_changes( m_impl->db );
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<qint64>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                  m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                              : m_impl->lastError ) );
@@ -1813,8 +1873,8 @@ Result<void> GovernanceStore::upsertDataset( const DatasetRecord &dataset )
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -1830,7 +1890,7 @@ Result<void> GovernanceStore::upsertDataset( const DatasetRecord &dataset )
         Stmt fix( m_impl->db, "UPDATE datasets SET created_ms=? WHERE dataset_id=? AND created_ms=0" );
         if ( !up || !clear || !ins || !fix )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "dataset prepare failed" ) ) );
         }
         up.bind( 1, idText );
@@ -1843,20 +1903,20 @@ Result<void> GovernanceStore::upsertDataset( const DatasetRecord &dataset )
         up.bind( 8, now );
         if ( !up.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_dataset" ), QStringLiteral( "dataset upsert failed" ) ) );
         }
         fix.bind( 1, now );
         fix.bind( 2, idText );
         if ( !fix.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_dataset" ), QStringLiteral( "dataset created_ms fixup failed" ) ) );
         }
         clear.bind( 1, idText );
         if ( !clear.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_dataset" ), QStringLiteral( "dataset member clear failed" ) ) );
         }
         int position = 0;
@@ -1868,7 +1928,7 @@ Result<void> GovernanceStore::upsertDataset( const DatasetRecord &dataset )
             ins.bind( 3, position++ );
             if ( !ins.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_dataset" ),
                                                        QStringLiteral( "dataset member %1 insert failed" ).arg( member ) ) );
             }
@@ -1878,13 +1938,13 @@ Result<void> GovernanceStore::upsertDataset( const DatasetRecord &dataset )
         if ( !syncEntityTags( m_impl->db, QStringLiteral( "dataset" ), idText,
                               dataset.header.tags, &m_impl->lastError ) )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_dataset" ),
                                                    QStringLiteral( "dataset tag sync failed: %1" )
                                                        .arg( m_impl->lastError ) ) );
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -1896,8 +1956,8 @@ Result<void> GovernanceStore::removeDataset( const QString &datasetId )
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         Stmt d( m_impl->db, "DELETE FROM datasets WHERE dataset_id=?" );
@@ -1907,13 +1967,13 @@ Result<void> GovernanceStore::removeDataset( const QString &datasetId )
         Stmt t( m_impl->db, "DELETE FROM tags WHERE entity_kind='dataset' AND entity_id=?" );
         if ( !d || !m || !t )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "dataset remove prepare failed" ) ) );
         }
         d.bind( 1, datasetId );
         if ( !d.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_dataset" ),
                                                    QStringLiteral( "dataset delete failed for %1" ).arg( datasetId ) ) );
         }
@@ -1921,18 +1981,18 @@ Result<void> GovernanceStore::removeDataset( const QString &datasetId )
         t.bind( 1, datasetId );
         if ( !t.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_dataset" ),
                                                    QStringLiteral( "dataset tag delete failed for %1" ).arg( datasetId ) ) );
         }
         m.bind( 1, datasetId );
         if ( !m.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_dataset" ),
                                                    QStringLiteral( "dataset member delete failed for %1" ).arg( datasetId ) ) );
         }
-        if ( !m_impl->commit() )
+        if ( !m_impl->commitWrite() )
             return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                    m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                                : m_impl->lastError ) );
@@ -1948,7 +2008,7 @@ std::optional<DatasetRecord> GovernanceStore::datasetById( const QString &datase
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || datasetId.isEmpty() )
         return std::nullopt;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "SELECT dataset_id, kind, name, revision, status, metadata_json, created_ms, updated_ms"
                         " FROM datasets WHERE dataset_id=?" );
     if ( !s )
@@ -1965,7 +2025,7 @@ QVector<DatasetRecord> GovernanceStore::datasets( qint64 limit ) const
     QVector<DatasetRecord> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     const bool bounded = limit > 0;
     Stmt s( m_impl->db, bounded
@@ -1997,8 +2057,8 @@ Result<void> GovernanceStore::upsertResult( const ResultRecord &result )
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -2021,7 +2081,7 @@ Result<void> GovernanceStore::upsertResult( const ResultRecord &result )
         Stmt fix( m_impl->db, "UPDATE results SET created_ms=? WHERE result_id=? AND created_ms=0" );
         if ( !up || !clearIn || !insIn || !clearArt || !insArt || !fix )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "result prepare failed" ) ) );
         }
         up.bind( 1, idText );
@@ -2041,20 +2101,20 @@ Result<void> GovernanceStore::upsertResult( const ResultRecord &result )
         up.bind( 15, now );
         if ( !up.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_result" ), QStringLiteral( "result upsert failed" ) ) );
         }
         fix.bind( 1, now );
         fix.bind( 2, idText );
         if ( !fix.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_result" ), QStringLiteral( "result created_ms fixup failed" ) ) );
         }
         clearIn.bind( 1, idText );
         if ( !clearIn.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_result" ), QStringLiteral( "result input clear failed" ) ) );
         }
         for ( const ResultInput &in : result.inputs )
@@ -2066,7 +2126,7 @@ Result<void> GovernanceStore::upsertResult( const ResultRecord &result )
             insIn.bind( 4, in.role );
             if ( !insIn.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_result" ),
                                                        QStringLiteral( "result input %1 insert failed" ).arg( in.assetId ) ) );
             }
@@ -2074,7 +2134,7 @@ Result<void> GovernanceStore::upsertResult( const ResultRecord &result )
         clearArt.bind( 1, idText );
         if ( !clearArt.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_result" ), QStringLiteral( "result artifact clear failed" ) ) );
         }
         for ( const ResultArtifact &art : result.artifacts )
@@ -2087,7 +2147,7 @@ Result<void> GovernanceStore::upsertResult( const ResultRecord &result )
             insArt.bind( 5, art.sizeBytes );
             if ( !insArt.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_result" ),
                                                        QStringLiteral( "result artifact %1 insert failed" ).arg( art.path ) ) );
             }
@@ -2095,13 +2155,13 @@ Result<void> GovernanceStore::upsertResult( const ResultRecord &result )
         if ( !syncEntityTags( m_impl->db, QStringLiteral( "result" ), idText,
                               result.header.tags, &m_impl->lastError ) )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_result" ),
                                                    QStringLiteral( "result tag sync failed: %1" )
                                                        .arg( m_impl->lastError ) ) );
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -2113,8 +2173,8 @@ Result<void> GovernanceStore::removeResult( const QString &resultId )
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         Stmt r( m_impl->db, "DELETE FROM results WHERE result_id=?" );
@@ -2125,13 +2185,13 @@ Result<void> GovernanceStore::removeResult( const QString &resultId )
         Stmt t( m_impl->db, "DELETE FROM tags WHERE entity_kind='result' AND entity_id=?" );
         if ( !r || !i || !a || !t )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "result remove prepare failed" ) ) );
         }
         r.bind( 1, resultId );
         if ( !r.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_result" ),
                                                    QStringLiteral( "result delete failed for %1" ).arg( resultId ) ) );
         }
@@ -2139,25 +2199,25 @@ Result<void> GovernanceStore::removeResult( const QString &resultId )
         t.bind( 1, resultId );
         if ( !t.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_result" ),
                                                    QStringLiteral( "result tag delete failed for %1" ).arg( resultId ) ) );
         }
         i.bind( 1, resultId );
         if ( !i.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_result" ),
                                                    QStringLiteral( "result input delete failed for %1" ).arg( resultId ) ) );
         }
         a.bind( 1, resultId );
         if ( !a.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_result" ),
                                                    QStringLiteral( "result artifact delete failed for %1" ).arg( resultId ) ) );
         }
-        if ( !m_impl->commit() )
+        if ( !m_impl->commitWrite() )
             return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                    m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                                : m_impl->lastError ) );
@@ -2173,7 +2233,7 @@ std::optional<ResultRecord> GovernanceStore::resultById( const QString &resultId
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || resultId.isEmpty() )
         return std::nullopt;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "SELECT result_id, semantic_type, name, status, revision, producer_json, run_id,"
                         " metrics_json, quality_json, metadata_json, tags_json, superseded_by,"
                         " validation_notes, created_ms, updated_ms FROM results WHERE result_id=?" );
@@ -2191,7 +2251,7 @@ QVector<ResultRecord> GovernanceStore::results( qint64 limit ) const
     QVector<ResultRecord> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     const bool bounded = limit > 0;
     Stmt s( m_impl->db, bounded
@@ -2226,7 +2286,7 @@ QVector<ResultRecord> GovernanceStore::resultsDependingOnAsset( const QString &a
     QVector<ResultRecord> out;
     if ( !m_impl || assetId.isEmpty() )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     Stmt s( m_impl->db,
             "SELECT DISTINCT r.result_id, r.semantic_type, r.name, r.status, r.revision, r.producer_json,"
@@ -2248,7 +2308,7 @@ QVector<ResultRecord> GovernanceStore::resultsDependingOnAssets( const QStringLi
     QVector<ResultRecord> out;
     if ( !m_impl || assetIds.isEmpty() )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     // IN-lists are chunked at 500 (SQLite var limit headroom): the caller
     // passes a width-unbounded downstream set, and a single oversized
@@ -2306,7 +2366,7 @@ QVector<ResultRecord> GovernanceStore::orphanResults( qint64 limit ) const
     QVector<ResultRecord> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     Stmt s( m_impl->db,
             "SELECT r.result_id, r.semantic_type, r.name, r.status, r.revision, r.producer_json,"
@@ -2345,8 +2405,8 @@ Result<void> GovernanceStore::upsertRun( const RunRecord &run )
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -2360,7 +2420,7 @@ Result<void> GovernanceStore::upsertRun( const RunRecord &run )
             " updated_ms=excluded.updated_ms" );
         if ( !up )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "run prepare failed" ) ) );
         }
         up.bind( 1, run.id );
@@ -2376,19 +2436,19 @@ Result<void> GovernanceStore::upsertRun( const RunRecord &run )
         up.bind( 11, now );
         if ( !up.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_run" ), QStringLiteral( "run upsert failed" ) ) );
         }
         if ( !syncEntityTags( m_impl->db, QStringLiteral( "run" ), run.id,
                               run.header.tags, &m_impl->lastError ) )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_run" ),
                                                    QStringLiteral( "run tag sync failed: %1" )
                                                        .arg( m_impl->lastError ) ) );
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -2400,7 +2460,7 @@ std::optional<RunRecord> GovernanceStore::runById( const QString &runId ) const
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || runId.isEmpty() )
         return std::nullopt;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "SELECT run_id, workflow_id, state, name, started_ms, finished_ms, definition_json,"
                         " summary_json, metadata_json, tags_json, updated_ms FROM runs WHERE run_id=?" );
     if ( !s )
@@ -2417,7 +2477,7 @@ QVector<RunRecord> GovernanceStore::runs( qint64 limit ) const
     QVector<RunRecord> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     const bool bounded = limit > 0;
     Stmt s( m_impl->db, bounded
@@ -2449,14 +2509,14 @@ Result<void> GovernanceStore::addRunOutputs( const QVector<QPair<QString, QStrin
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         Stmt s( m_impl->db, "INSERT OR IGNORE INTO run_outputs(run_id, asset_id) VALUES(?,?)" );
         if ( !s )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "run outputs prepare failed" ) ) );
         }
         for ( const QPair<QString, QString> &pair : pairs )
@@ -2466,14 +2526,14 @@ Result<void> GovernanceStore::addRunOutputs( const QVector<QPair<QString, QStrin
             s.bind( 2, pair.second );
             if ( !s.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.add_run_outputs" ),
                                                        QStringLiteral( "run output %1→%2 write failed: %3" )
                                                            .arg( pair.first, pair.second, m_impl->lastError ) ) );
             }
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -2485,17 +2545,17 @@ Result<void> GovernanceStore::linkRunOutput( const QString &runId, const QString
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly || runId.isEmpty() || assetId.isEmpty() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "INSERT OR IGNORE INTO run_outputs(run_id, asset_id) VALUES(?,?)" );
     if ( !s )
         return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "run output link prepare failed" ) ) );
     s.bind( 1, runId );
     s.bind( 2, assetId );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
-    if ( !s.step() || !m_impl->commit() )
+    if ( !s.step() || !m_impl->commitWrite() )
     {
-        m_impl->exec( "ROLLBACK" );
+        m_impl->rollbackWrite();
         return Result<void>::failure( govDiag( QStringLiteral( "store.link_run_output" ),
                                                QStringLiteral( "run output link failed: %1" )
                                                    .arg( m_impl->lastError.isEmpty() ? QStringLiteral( "step failed" ) : m_impl->lastError ) ) );
@@ -2510,8 +2570,8 @@ Result<void> GovernanceStore::upsertExperiment( const ExperimentRecord &experime
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -2528,7 +2588,7 @@ Result<void> GovernanceStore::upsertExperiment( const ExperimentRecord &experime
         Stmt fix( m_impl->db, "UPDATE experiments SET created_ms=? WHERE experiment_id=? AND created_ms=0" );
         if ( !up || !clearV || !insV || !clearR || !insR || !fix )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "experiment prepare failed" ) ) );
         }
         up.bind( 1, idText );
@@ -2540,21 +2600,21 @@ Result<void> GovernanceStore::upsertExperiment( const ExperimentRecord &experime
         up.bind( 7, now );
         if ( !up.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_experiment" ), QStringLiteral( "experiment upsert failed" ) ) );
         }
         fix.bind( 1, now );
         fix.bind( 2, idText );
         if ( !fix.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_experiment" ),
                                                    QStringLiteral( "experiment created_ms fixup failed" ) ) );
         }
         clearV.bind( 1, idText );
         if ( !clearV.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_experiment" ),
                                                    QStringLiteral( "variant clear failed for %1: %2" ).arg( idText, m_impl->lastError ) ) );
         }
@@ -2566,7 +2626,7 @@ Result<void> GovernanceStore::upsertExperiment( const ExperimentRecord &experime
             insV.bind( 3, jsonToText( variant.value ) );
             if ( !insV.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_experiment" ),
                                                        QStringLiteral( "variant %1 write failed: %2" ).arg( variant.key, m_impl->lastError ) ) );
             }
@@ -2574,7 +2634,7 @@ Result<void> GovernanceStore::upsertExperiment( const ExperimentRecord &experime
         clearR.bind( 1, idText );
         if ( !clearR.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_experiment" ),
                                                    QStringLiteral( "run clear failed for %1: %2" ).arg( idText, m_impl->lastError ) ) );
         }
@@ -2585,7 +2645,7 @@ Result<void> GovernanceStore::upsertExperiment( const ExperimentRecord &experime
             insR.bind( 2, runId );
             if ( !insR.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_experiment" ),
                                                        QStringLiteral( "run %1 link failed: %2" ).arg( runId, m_impl->lastError ) ) );
             }
@@ -2593,13 +2653,13 @@ Result<void> GovernanceStore::upsertExperiment( const ExperimentRecord &experime
         if ( !syncEntityTags( m_impl->db, QStringLiteral( "experiment" ), idText,
                               experiment.header.tags, &m_impl->lastError ) )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_experiment" ),
                                                    QStringLiteral( "experiment tag sync failed: %1" )
                                                        .arg( m_impl->lastError ) ) );
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -2611,8 +2671,8 @@ Result<void> GovernanceStore::removeExperiment( const QString &experimentId )
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         Stmt e( m_impl->db, "DELETE FROM experiments WHERE experiment_id=?" );
@@ -2623,13 +2683,13 @@ Result<void> GovernanceStore::removeExperiment( const QString &experimentId )
         Stmt t( m_impl->db, "DELETE FROM tags WHERE entity_kind='experiment' AND entity_id=?" );
         if ( !e || !v || !r || !t )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "experiment remove prepare failed" ) ) );
         }
         e.bind( 1, experimentId );
         if ( !e.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_experiment" ),
                                                    QStringLiteral( "experiment delete failed for %1: %2" ).arg( experimentId, m_impl->lastError ) ) );
         }
@@ -2637,25 +2697,25 @@ Result<void> GovernanceStore::removeExperiment( const QString &experimentId )
         t.bind( 1, experimentId );
         if ( !t.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_experiment" ),
                                                    QStringLiteral( "tag delete failed for %1: %2" ).arg( experimentId, m_impl->lastError ) ) );
         }
         v.bind( 1, experimentId );
         if ( !v.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_experiment" ),
                                                    QStringLiteral( "variant delete failed for %1: %2" ).arg( experimentId, m_impl->lastError ) ) );
         }
         r.bind( 1, experimentId );
         if ( !r.step() )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.remove_experiment" ),
                                                    QStringLiteral( "run delete failed for %1: %2" ).arg( experimentId, m_impl->lastError ) ) );
         }
-        if ( !m_impl->commit() )
+        if ( !m_impl->commitWrite() )
             return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                    m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                                : m_impl->lastError ) );
@@ -2671,7 +2731,7 @@ std::optional<ExperimentRecord> GovernanceStore::experimentById( const QString &
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || experimentId.isEmpty() )
         return std::nullopt;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "SELECT experiment_id, name, objective, metadata_json, tags_json, created_ms, updated_ms"
                         " FROM experiments WHERE experiment_id=?" );
     if ( !s )
@@ -2688,7 +2748,7 @@ QVector<ExperimentRecord> GovernanceStore::experiments( qint64 limit ) const
     QVector<ExperimentRecord> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     const bool bounded = limit > 0;
     Stmt s( m_impl->db, bounded
@@ -2720,8 +2780,8 @@ Result<void> GovernanceStore::addLineageEdges( const QVector<LineageEdge> &edges
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     {
         if ( replaceOutgoing )
@@ -2735,7 +2795,7 @@ Result<void> GovernanceStore::addLineageEdges( const QVector<LineageEdge> &edges
             Stmt del( m_impl->db, "DELETE FROM lineage_edges WHERE output_asset_id=?" );
             if ( !del )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "lineage delete prepare failed" ) ) );
             }
             for ( const QString &output : outputs )
@@ -2744,7 +2804,7 @@ Result<void> GovernanceStore::addLineageEdges( const QVector<LineageEdge> &edges
                 del.bind( 1, output );
                 if ( !del.step() )
                 {
-                    m_impl->exec( "ROLLBACK" );
+                    m_impl->rollbackWrite();
                     return Result<void>::failure( govDiag( QStringLiteral( "store.add_lineage" ),
                                                            QStringLiteral( "lineage delete failed for %1" ).arg( output ) ) );
                 }
@@ -2755,7 +2815,7 @@ Result<void> GovernanceStore::addLineageEdges( const QVector<LineageEdge> &edges
             " operator_id, run_id, step_id, fingerprint) VALUES(?,?,?,?,?,?,?)" );
         if ( !ins )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "lineage prepare failed" ) ) );
         }
         for ( const LineageEdge &edge : edges )
@@ -2770,13 +2830,13 @@ Result<void> GovernanceStore::addLineageEdges( const QVector<LineageEdge> &edges
             ins.bind( 7, edge.fingerprint );
             if ( !ins.step() )
             {
-                m_impl->exec( "ROLLBACK" );
+                m_impl->rollbackWrite();
                 return Result<void>::failure( govDiag( QStringLiteral( "store.add_lineage" ),
                                                        QStringLiteral( "lineage insert failed for %1" ).arg( edge.outputAssetId ) ) );
             }
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -2789,7 +2849,7 @@ QVector<QVariantMap> GovernanceStore::lineageUpstream( const QString &assetId, i
     QVector<QVariantMap> out;
     if ( !m_impl || assetId.isEmpty() )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     // UNION dedups (node, depth); GROUP BY node collapses depth duplicates a
     // cycle would otherwise produce; the root never re-enters its own result.
@@ -2822,7 +2882,7 @@ QVector<QVariantMap> GovernanceStore::lineageDownstream( const QString &assetId,
     QVector<QVariantMap> out;
     if ( !m_impl || assetId.isEmpty() )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     // UNION dedups (node, depth); GROUP BY node collapses depth duplicates;
     // the root never re-enters its own result.
@@ -2855,7 +2915,7 @@ QVector<GovernanceStore::LineageEdge> GovernanceStore::directEdges( const QStrin
     QVector<LineageEdge> out;
     if ( !m_impl || assetId.isEmpty() )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     Stmt s( m_impl->db, outgoing
             ? "SELECT output_asset_id, input_asset_id, input_revision, operator_id, run_id, step_id, fingerprint"
@@ -2889,7 +2949,7 @@ Result<void> GovernanceStore::upsertSmartCollection( const SmartCollectionRecord
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     QJsonArray array;
     for ( const SmartPredicate &p : collection.predicates )
     {
@@ -2915,10 +2975,10 @@ Result<void> GovernanceStore::upsertSmartCollection( const SmartCollectionRecord
     s.bind( 4, jsonToText( collection.header.metadata ) );
     s.bind( 5, now );
     s.bind( 6, now );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     const bool ok = s.step();
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -2932,18 +2992,18 @@ Result<void> GovernanceStore::removeSmartCollection( const QString &collectionId
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "DELETE FROM smart_collections WHERE collection_id=?" );
     if ( !s )
         return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "smart collection prepare failed" ) ) );
     s.bind( 1, collectionId );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     const bool stepped = s.step();
     const bool removed = sqlite3_changes( m_impl->db ) > 0;
-    if ( !stepped || !m_impl->commit() )
+    if ( !stepped || !m_impl->commitWrite() )
     {
-        m_impl->exec( "ROLLBACK" );
+        m_impl->rollbackWrite();
         return Result<void>::failure( govDiag( QStringLiteral( "store.remove_smart" ),
                                                QStringLiteral( "smart collection remove failed: %1" )
                                                    .arg( m_impl->lastError.isEmpty()
@@ -2961,7 +3021,7 @@ std::optional<SmartCollectionRecord> GovernanceStore::smartCollectionById( const
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || collectionId.isEmpty() )
         return std::nullopt;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "SELECT collection_id, name, predicate_json, metadata_json, created_ms, updated_ms"
                         " FROM smart_collections WHERE collection_id=?" );
     if ( !s )
@@ -2978,7 +3038,7 @@ QVector<SmartCollectionRecord> GovernanceStore::smartCollections() const
     QVector<SmartCollectionRecord> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     Stmt s( m_impl->db, "SELECT collection_id, name, predicate_json, metadata_json, created_ms, updated_ms"
                         " FROM smart_collections ORDER BY name" );
@@ -3004,7 +3064,7 @@ Result<void> GovernanceStore::upsertExport( const ExportRecord &record )
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     Stmt s( m_impl->db,
         "INSERT INTO exports(export_id, kind, target, result_id, name, metadata_json, created_ms, updated_ms)"
@@ -3023,10 +3083,10 @@ Result<void> GovernanceStore::upsertExport( const ExportRecord &record )
     s.bind( 6, jsonToText( record.header.metadata ) );
     s.bind( 7, now );
     s.bind( 8, now );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     const bool ok = s.step();
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -3041,7 +3101,7 @@ QVector<ExportRecord> GovernanceStore::exports( qint64 limit ) const
     QVector<ExportRecord> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     const bool bounded = limit > 0;
     Stmt s( m_impl->db, bounded
@@ -3071,7 +3131,7 @@ Result<void> GovernanceStore::upsertPathMapping( const PathMapping &mapping )
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db,
         "INSERT INTO path_mappings(kind, from_path, to_path) VALUES(?,?,?)"
         " ON CONFLICT(kind, from_path) DO UPDATE SET to_path=excluded.to_path" );
@@ -3080,15 +3140,15 @@ Result<void> GovernanceStore::upsertPathMapping( const PathMapping &mapping )
     s.bind( 1, mapping.kind );
     s.bind( 2, mapping.fromPath );
     s.bind( 3, mapping.toPath );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     if ( !s.step() )
     {
-        m_impl->exec( "ROLLBACK" );
+        m_impl->rollbackWrite();
         return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_path_mapping" ),
                                                QStringLiteral( "path mapping write failed: %1" ).arg( m_impl->lastError ) ) );
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -3101,7 +3161,7 @@ QVector<PathMapping> GovernanceStore::pathMappings( qint64 limit ) const
     QVector<PathMapping> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
     Stmt s( m_impl->db, "SELECT kind, from_path, to_path FROM path_mappings LIMIT ?" );
     if ( !s )
@@ -3128,7 +3188,7 @@ WorkspacePage GovernanceStore::query( const WorkspaceQuery &query, const QString
     WorkspacePage out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
 
     const qint64 clampedLimit = std::clamp<qint64>( query.limit, 1, kMaxPageSize );
@@ -3537,7 +3597,7 @@ Result<void> GovernanceStore::appendAudit( const QString &actor, const QString &
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "INSERT INTO audit_log(ts_ms, actor, action, entity_kind, entity_id, detail_json)"
                         " VALUES(?,?,?,?,?,?)" );
     if ( !s )
@@ -3548,16 +3608,16 @@ Result<void> GovernanceStore::appendAudit( const QString &actor, const QString &
     s.bind( 4, entityKind );
     s.bind( 5, entityId );
     s.bind( 6, jsonToText( detail ) );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     if ( !s.step() )
     {
-        m_impl->exec( "ROLLBACK" );
+        m_impl->rollbackWrite();
         return Result<void>::failure( govDiag( QStringLiteral( "store.audit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "audit append failed" )
                                                                            : m_impl->lastError ) );
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -3570,7 +3630,7 @@ QVector<GovernanceStore::AuditEntry> GovernanceStore::auditTail( qint64 limit ) 
     QVector<AuditEntry> out;
     if ( !m_impl )
         return out;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "SELECT seq, ts_ms, actor, action, entity_kind, entity_id, detail_json"
                         " FROM audit_log ORDER BY seq DESC LIMIT ?" );
     if ( !s )
@@ -3603,7 +3663,7 @@ void GovernanceStore::setMeta( const QString &key, const QString &value )
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return;
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "INSERT OR REPLACE INTO gov_meta(key, value) VALUES(?,?)" );
     if ( !s )
         return;
@@ -3611,10 +3671,10 @@ void GovernanceStore::setMeta( const QString &key, const QString &value )
     s.bind( 2, value );
     // Meta rows are advisory (opened_at/db_path), but the transaction is
     // rolled back on failure so a dangling transaction cannot cascade.
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return;
-    if ( !s.step() || !m_impl->commit() )
-        m_impl->exec( "ROLLBACK" );
+    if ( !s.step() || !m_impl->commitWrite() )
+        m_impl->rollbackWrite();
 }
 
 QString GovernanceStore::meta( const QString &key ) const
@@ -3622,7 +3682,7 @@ QString GovernanceStore::meta( const QString &key ) const
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl )
         return QString();
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "SELECT value FROM gov_meta WHERE key=?" );
     if ( !s )
         return QString();
@@ -3647,7 +3707,7 @@ GovernanceDiagnostic GovernanceStore::integrityCheck() const
         d.ok = false;
         return d;
     }
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "PRAGMA quick_check" );
     if ( !s )
     {
@@ -3669,30 +3729,87 @@ GovernanceDiagnostic GovernanceStore::integrityCheck() const
     return d;
 }
 
+struct GovernanceStore::RestoreBatch::State
+{
+    GovernanceStore *store = nullptr;
+    QReadLocker lifecycle;
+    std::unique_lock<std::recursive_mutex> lock;
+    bool began = false;
+    bool finished = false;
+
+    explicit State( GovernanceStore &owner )
+        : store( &owner )
+        , lifecycle( &owner.m_lifecycle )
+    {
+        if ( !owner.m_impl || owner.m_impl->readOnly )
+            return;
+        lock = std::unique_lock<std::recursive_mutex>( owner.m_impl->mutex );
+        began = owner.m_impl->beginWrite();
+        if ( !began )
+            lock.unlock();
+    }
+};
+
+GovernanceStore::RestoreBatch::RestoreBatch( GovernanceStore &store )
+    : m_state( std::make_unique<State>( store ) )
+{
+}
+
+GovernanceStore::RestoreBatch::~RestoreBatch()
+{
+    rollback();
+}
+
+bool GovernanceStore::RestoreBatch::began() const
+{
+    return m_state && m_state->began;
+}
+
+bool GovernanceStore::RestoreBatch::commit()
+{
+    if ( !m_state || !m_state->began || m_state->finished )
+        return false;
+    m_state->finished = true;
+    const bool ok = m_state->store->m_impl->commitWrite();
+    if ( m_state->lock.owns_lock() )
+        m_state->lock.unlock();
+    return ok;
+}
+
+void GovernanceStore::RestoreBatch::rollback()
+{
+    if ( !m_state || !m_state->began || m_state->finished )
+        return;
+    m_state->finished = true;
+    m_state->store->m_impl->rollbackWrite();
+    if ( m_state->lock.owns_lock() )
+        m_state->lock.unlock();
+}
+
 Result<void> GovernanceStore::clearDocumentEntities()
 {
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     const char *tables[] = {
         "datasets", "dataset_members", "results", "result_inputs", "result_artifacts",
         "runs", "run_outputs", "experiments", "experiment_variants", "experiment_runs",
         "smart_collections", "exports", "path_mappings", "tags",
     };
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     for ( const char *table : tables )
     {
         if ( !m_impl->exec( ( QStringLiteral( "DELETE FROM " ) + table ).toUtf8().constData() ) )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.clear" ),
                                                    QStringLiteral( "clear failed on %1: %2" )
                                                        .arg( table, m_impl->lastError ) ) );
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -3704,20 +3821,20 @@ Result<void> GovernanceStore::clearOutgoingLineage( const QString &outputAssetId
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     Stmt s( m_impl->db, "DELETE FROM lineage_edges WHERE output_asset_id=?" );
     if ( !s )
         return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "lineage clear prepare failed" ) ) );
     s.bind( 1, outputAssetId );
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     if ( !s.step() )
     {
-        m_impl->exec( "ROLLBACK" );
+        m_impl->rollbackWrite();
         return Result<void>::failure( govDiag( QStringLiteral( "store.clear_lineage" ),
                                                QStringLiteral( "lineage clear failed: %1" ).arg( m_impl->lastError ) ) );
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
@@ -3729,26 +3846,26 @@ Result<void> GovernanceStore::clearAll()
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl || m_impl->readOnly )
         return Result<void>::failure( govDiag( QStringLiteral( "store.unavailable" ), QStringLiteral( "store not writable" ) ) );
-    std::lock_guard<std::mutex> lock( m_impl->mutex );
+    std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
     const char *tables[] = {
         "assets", "aliases", "tags", "datasets", "dataset_members", "results",
         "result_inputs", "result_artifacts", "runs", "run_outputs", "experiments",
         "experiment_variants", "experiment_runs", "lineage_edges", "smart_collections",
         "exports", "path_mappings", "audit_log",
     };
-    if ( !m_impl->exec( "BEGIN IMMEDIATE" ) )
+    if ( !m_impl->beginWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_impl->lastError ) );
     for ( const char *table : tables )
     {
         if ( !m_impl->exec( ( QStringLiteral( "DELETE FROM " ) + table ).toUtf8().constData() ) )
         {
-            m_impl->exec( "ROLLBACK" );
+            m_impl->rollbackWrite();
             return Result<void>::failure( govDiag( QStringLiteral( "store.clear" ),
                                                    QStringLiteral( "clear failed on %1: %2" )
                                                        .arg( table, m_impl->lastError ) ) );
         }
     }
-    if ( !m_impl->commit() )
+    if ( !m_impl->commitWrite() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
                                                m_impl->lastError.isEmpty() ? QStringLiteral( "transaction commit failed" )
                                                                            : m_impl->lastError ) );
