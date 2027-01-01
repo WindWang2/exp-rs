@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 
 namespace sicnu::operators::runtime {
 
@@ -110,6 +111,27 @@ bool VramLedger::tryReserve( int deviceIndex, int vramMb, const std::string &hol
              std::to_string( entry.capacityMb - entry.reservedMb ) + " MiB free of " +
              std::to_string( entry.capacityMb ) + " MiB; the model needs " +
              std::to_string( vramMb ) + " MiB";
+    return false;
+  }
+  // EN-14-F02: the ledger vocabulary is int (reservedMb/snapshot/report) —
+  // an estimate that would push the running total past INT_MAX must be
+  // refused EVEN where capacity is unenforced (capacity 0), or the
+  // accumulation below wraps signed and the occupancy/release accounting
+  // corrupts (holders counted against a negative total, releases clamped
+  // at 0 while sessions pile up). Same restore discipline as the capacity
+  // refusal above.
+  if ( projected > static_cast<std::int64_t>( std::numeric_limits<int>::max() ) )
+  {
+    if ( previousMb > 0 )
+    {
+      entry.holders[holder] = previousMb;
+      entry.reservedMb += previousMb;
+    }
+    if ( why )
+      *why = "reservation would overflow the ledger: " +
+             std::to_string( projected ) + " MiB projected exceeds the " +
+             std::to_string( std::numeric_limits<int>::max() ) +
+             " MiB ledger bound";
     return false;
   }
   entry.holders[holder] = vramMb;

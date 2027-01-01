@@ -468,6 +468,25 @@ CommitResult OutputCommitter::reconcilePublishedImpl( const AlgorithmOutputReque
   // Asset ID instead of silently reusing the stale record.
   bool refreshRecordedSnapshot = false;
 
+  // X-DATA-01-F03 / X-EN-04-F12: the publish-then-swap parks the previous
+  // stable file at "<stable>.old" BEFORE the replacement rename lands, so a
+  // crash inside that window leaves the stable path ABSENT with the
+  // last-good bytes intact at the sibling. Reconcile is the restart entry —
+  // heal the state here instead of reporting a loss the operator would have
+  // to recover by hand.
+  const QString stableBackup = request.stablePath + QStringLiteral( ".old" );
+  if ( !QFile::exists( request.stablePath ) && QFile::exists( stableBackup ) )
+  {
+    if ( !QFile::rename( stableBackup, request.stablePath ) )
+    {
+      return CommitResult::failure( diagnostic(
+        QStringLiteral( "output.reconcile_missing" ),
+        QStringLiteral( "Published output does not exist and its .old backup "
+                        "could not be restored: %1" )
+          .arg( request.stablePath ) ) );
+    }
+  }
+
   if ( !QFile::exists( request.stablePath ) )
   {
     return CommitResult::failure( diagnostic(

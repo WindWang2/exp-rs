@@ -519,6 +519,15 @@ void TaskCenter::shutdown()
     // Cancel every non-terminal task FIRST (engine flags armed while the
     // engine still accepts cancel), then join the engine, then finalize.
     cancelAllForShutdown();
+    // X-EN-05-F01: withdraw the engine listener BEFORE the engine shuts down.
+    // JobEngine::shutdown() does not clear its listener slot: a worker the
+    // bounded join abandoned (#1767) finishes its executor LATER and delivers
+    // a record through whatever listener is still installed — which captures
+    // `this`. During static destruction this call would fire into an
+    // already-destructed TaskCenter. Records that still arrive during the
+    // bounded wait are dropped here: the force-finalize pass below is the
+    // shutdown's own convergence, exactly as designed (#684).
+    sicnu::jobs::JobEngine::instance().setListener( {} );
     sicnu::jobs::JobEngine::instance().shutdown();
     // Execution Plane 7.0: quiesce the isolated worker pool AFTER the engine
     // joined (no more executor runs can start) and before finalization so a

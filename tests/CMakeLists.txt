@@ -26996,6 +26996,104 @@ sicnu_discover_tests(test_a2_w2 TEST_PREFIX "test_a2_w2::" TIMEOUT 120)
 sicnu_add_qgis_core_contract_test(test_a3_w2)
 # --- end goal-03 p2p3-inline-a a3 registration ---
 
+# Goal-01 p2p3-inline-c wave 3 (OCR deep-audit C1 remainder): heavy lane for the
+# output-committer reconcile heal (links the real DataManager registration path)
+# plus the light Qt-free lane pinning the output-framework write-atomicity
+# items. Every TEST_CASE name carries its list-item ID.
+add_executable(test_c1_w3
+  test_c1_w3.cpp
+)
+target_link_libraries(test_c1_w3 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+)
+target_include_directories(test_c1_w3 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_link_jsoncpp(test_c1_w3)
+sicnu_discover_tests(test_c1_w3 TEST_PREFIX "test_c1_w3::" TIMEOUT 120)
+# --- end goal-01 p2p3-inline-c c1 registration ---
+
+# Goal-01 p2p3-inline-c wave 3 C1a light lane: Qt-free output-framework pins
+# (export verify / catalog atomic save / source contracts), same recipe as
+# test_output_catalog.
+add_executable(test_c1a_w3
+  test_c1a_w3.cpp
+)
+target_link_libraries(test_c1a_w3 PRIVATE
+  Catch2::Catch2WithMain
+  test_fixture_outputs_framework
+  Qt6::Core
+  jsoncpp
+  Sicnu::Geospatial
+)
+target_include_directories(test_c1a_w3 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+target_compile_definitions(test_c1a_w3 PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+sicnu_link_jsoncpp(test_c1a_w3)
+target_link_libraries(test_c1a_w3 PRIVATE test_fixture_fault_registry)
+sicnu_discover_tests(test_c1a_w3 TEST_PREFIX "test_c1a_w3::" TIMEOUT 120)
+# --- end goal-01 p2p3-inline-c c1a registration ---
+
+# Goal-01 p2p3-inline-c wave 3 C1b lane: operator-refusal pins on the light
+# R4 recipe (registry/run seam + r4 fixtures, no qgis_gui chain).
+add_executable(test_c1b_w3
+  test_c1b_w3.cpp
+)
+target_link_libraries(test_c1b_w3 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_operators
+  sicnu_processing
+)
+target_include_directories(test_c1b_w3 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_c1b_w3 PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+sicnu_discover_tests(test_c1b_w3 TEST_PREFIX "test_c1b_w3::" TIMEOUT 300)
+# --- end goal-01 p2p3-inline-c c1b registration ---
+
+# Goal-01 p2p3-inline-c wave 3 C2 lane: full-stack helper (fused_chain rides
+# sicnu_task_center; preflight + terrain ride sicnu_processing/sicnu_operators).
+sicnu_add_test(test_c2_w3 TEST_PREFIX "test_c2_w3::" TIMEOUT 300)
+# --- end goal-01 p2p3-inline-c c2 registration ---
+
+# Goal-01 p2p3-inline-c wave 3 C3 lane: operators runtime (device planner,
+# detection postprocess) — same guarded recipe as test_detection_nms_10.
+if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
+  add_executable(test_c3_w3 test_c3_w3.cpp)
+  target_link_libraries(test_c3_w3 PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    qgis_core
+    sicnu_processing
+    sicnu_task_center
+    sicnu_operators
+    ${OpenCV_LIBS}
+  )
+  sicnu_link_jsoncpp(test_c3_w3)
+  target_include_directories(test_c3_w3 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_BINARY_DIR}
+  )
+  target_compile_definitions(test_c3_w3 PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(test_c3_w3 TEST_PREFIX "test_c3_w3::" TIMEOUT 300)
+endif()
+# --- end goal-01 p2p3-inline-c c3 registration ---
 
 # Finaliser sweeps (#2361 / #2355) — kept after EVERY registration in this file.
 get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)

@@ -458,41 +458,150 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
                   + probedRasters[i].first + "' have different CRS (" + crsA
                   + " vs " + crsB + ")." );
       }
+      // EN-05-F02 (a): exactly one side unreferenced is a BLOCKING refusal
+      // in the runtime gate (compareGrids grid.missing_crs) — preflight used
+      // to stay silent here and the agent paid for a refused run. Flagged
+      // only when both probes recorded their CRS facts (absent facts never
+      // fabricate issues).
+      if ( first.isMember( "crs" ) && other.isMember( "crs" )
+           && ( crsA.find_first_not_of( " \t\r\n" ) == std::string::npos )
+               != ( crsB.find_first_not_of( " \t\r\n" ) == std::string::npos ) )
+      {
+        addIssue( compatIssues, "missing_crs",
+                  "Raster inputs '" + probedRasters.front().first + "' and '"
+                  + probedRasters[i].first
+                  + ": exactly one side carries no CRS; the runtime gate "
+                    "refuses the comparison (assign a CRS first)." );
+      }
       // R10-A/PR-4: resolution/origin drift used to be invisible here (only
       // width/height were compared) while the runtime gate blocks it — the
       // agent got valid=true and paid for a refused run. Mirror the runtime
       // tolerances (compareGrids: relative 1e-9 pixel-size equality,
       // 1e-6-pixel origin snap). Compared only when BOTH probes recorded a
       // geotransform: absent facts never fabricate issues (fail-closed
-      // without false positives).
+      // without false positives). EN-05-F02 (b)(c)(d): the mirror covers the
+      // WHOLE runtime refusal ladder in its order — axis orientation,
+      // rotation terms, pixel size, origin lattice, and (same lattice, whole
+      // pixel shift) footprint equality.
       double gtA[6], gtB[6];
       if ( probeGeoTransform( first, gtA ) && probeGeoTransform( other, gtB ) )
       {
-        const double psxA = std::abs( gtA[1] ), psyA = std::abs( gtA[5] );
-        const double psxB = std::abs( gtB[1] ), psyB = std::abs( gtB[5] );
-        if ( !sameGridScalar( psxA, psxB ) || !sameGridScalar( psyA, psyB ) )
+        // (b) opposite axis orientation (north-up vs south-up/mirrored) —
+        // the runtime's AxisOrientationMismatch; pixel-size magnitude
+        // equality below is meaningless across a flip.
+        if ( gtA[1] * gtB[1] <= 0.0 || gtA[5] * gtB[5] <= 0.0 )
         {
-          addIssue( compatIssues, "pixel_size_mismatch",
+          addIssue( compatIssues, "axis_orientation_mismatch",
                     "Raster inputs '" + probedRasters.front().first + "' and '"
-                    + probedRasters[i].first + "' use different pixel grids ("
-                    + std::to_string( psxA ) + " x " + std::to_string( psyA )
-                    + " vs " + std::to_string( psxB ) + " x " + std::to_string( psyB )
-                    + "); resample them onto a common grid before running." );
+                    + probedRasters[i].first
+                    + "' have opposite axis orientation (north-up vs south-up "
+                      "or mirrored); rectify them onto a common grid before "
+                      "running." );
         }
-        else if ( psxA > 0.0 && psyA > 0.0 )
+        // (c) rotation terms — the runtime's RotationMismatch.
+        else if ( gtA[2] != 0.0 || gtA[4] != 0.0 || gtB[2] != 0.0
+                  || gtB[4] != 0.0 )
         {
-          // Same lattice: origins must land on the same pixel corners; a
-          // sub-pixel offset shifts every pixel's footprint (runtime
-          // OriginMisalignment semantics).
-          const double dxPx = ( gtB[0] - gtA[0] ) / psxA;
-          const double dyPx = ( gtB[3] - gtA[3] ) / psyA;
-          if ( std::abs( dxPx - std::round( dxPx ) ) > 1e-6
-               || std::abs( dyPx - std::round( dyPx ) ) > 1e-6 )
-            addIssue( compatIssues, "origin_misalignment",
+          addIssue( compatIssues, "rotation_mismatch",
+                    "Raster inputs '" + probedRasters.front().first + "' and '"
+                    + probedRasters[i].first
+                    + "' carry rotation terms; rectify/orthorectify them "
+                      "onto a common grid before running." );
+        }
+        else
+        {
+          const double psxA = std::abs( gtA[1] ), psyA = std::abs( gtA[5] );
+          const double psxB = std::abs( gtB[1] ), psyB = std::abs( gtB[5] );
+          if ( !sameGridScalar( psxA, psxB ) || !sameGridScalar( psyA, psyB ) )
+          {
+            addIssue( compatIssues, "pixel_size_mismatch",
                       "Raster inputs '" + probedRasters.front().first + "' and '"
-                      + probedRasters[i].first + "' have sub-pixel offset origins ("
-                      + std::to_string( dxPx ) + ", " + std::to_string( dyPx )
-                      + " pixels); align both rasters to a common grid before running." );
+                      + probedRasters[i].first + "' use different pixel grids ("
+                      + std::to_string( psxA ) + " x " + std::to_string( psyA )
+                      + " vs " + std::to_string( psxB ) + " x " + std::to_string( psyB )
+                      + "); resample them onto a common grid before running." );
+          }
+          else if ( psxA > 0.0 && psyA > 0.0 )
+          {
+            // Same lattice: origins must land on the same pixel corners; a
+            // sub-pixel offset shifts every pixel's footprint (runtime
+            // OriginMisalignment semantics).
+            const double dxPx = ( gtB[0] - gtA[0] ) / psxA;
+            const double dyPx = ( gtB[3] - gtA[3] ) / psyA;
+            if ( std::abs( dxPx - std::round( dxPx ) ) > 1e-6
+                 || std::abs( dyPx - std::round( dyPx ) ) > 1e-6 )
+            {
+              addIssue( compatIssues, "origin_misalignment",
+                        "Raster inputs '" + probedRasters.front().first + "' and '"
+                        + probedRasters[i].first + "' have sub-pixel offset origins ("
+                        + std::to_string( dxPx ) + ", " + std::to_string( dyPx )
+                        + " pixels); align both rasters to a common grid before running." );
+            }
+            else
+            {
+              // (d) same lattice, whole-pixel shift: pixel correspondence
+              // still requires IDENTICAL footprints — exact mirror of
+              // runtime RasterGrid::extent() + sameExtent() + extentsOverlap()
+              // (src/data/raster_grid_compat.cpp): each side's own four-corner
+              // min/max bounds, tolerance scale over all 8 bounds (relative
+              // 1e-9), and 2-D overlap verdict.
+              const auto extentBounds = []( const Json::Value &info, const double gt[6],
+                                            double &minX, double &maxX,
+                                            double &minY, double &maxY ) {
+                if ( !info.isMember( "width" ) || !info.isMember( "height" ) )
+                  return false;
+                const int w = info["width"].asInt();
+                const int h = info["height"].asInt();
+                if ( w <= 0 || h <= 0 )
+                  return false;
+                const double x0 = gt[0], y0 = gt[3];
+                const double xs[4] = { x0, x0 + w * gt[1], x0 + h * gt[2],
+                                       x0 + w * gt[1] + h * gt[2] };
+                const double ys[4] = { y0, y0 + w * gt[4], y0 + h * gt[5],
+                                       y0 + w * gt[4] + h * gt[5] };
+                minX = maxX = xs[0];
+                minY = maxY = ys[0];
+                for ( int k = 1; k < 4; ++k )
+                {
+                  minX = std::min( minX, xs[k] );
+                  maxX = std::max( maxX, xs[k] );
+                  minY = std::min( minY, ys[k] );
+                  maxY = std::max( maxY, ys[k] );
+                }
+                return true;
+              };
+              double aMinX = 0, aMaxX = 0, aMinY = 0, aMaxY = 0;
+              double bMinX = 0, bMaxX = 0, bMinY = 0, bMaxY = 0;
+              if ( extentBounds( first, gtA, aMinX, aMaxX, aMinY, aMaxY )
+                   && extentBounds( other, gtB, bMinX, bMaxX, bMinY, bMaxY ) )
+              {
+                const double extentScale = std::max(
+                  { std::abs( aMinX ), std::abs( aMaxX ), std::abs( bMinX ), std::abs( bMaxX ),
+                    std::abs( aMinY ), std::abs( aMaxY ), std::abs( bMinY ), std::abs( bMaxY ),
+                    1.0 } );
+                const double extentTolerance = 1e-9 * extentScale;
+                const bool sameFootprint =
+                  std::abs( aMinX - bMinX ) <= extentTolerance
+                  && std::abs( aMaxX - bMaxX ) <= extentTolerance
+                  && std::abs( aMinY - bMinY ) <= extentTolerance
+                  && std::abs( aMaxY - bMaxY ) <= extentTolerance;
+                if ( !sameFootprint )
+                {
+                  const bool overlaps =
+                    aMaxX > bMinX && bMaxX > aMinX && aMaxY > bMinY && bMaxY > aMinY;
+                  addIssue( compatIssues, "extent_mismatch",
+                            std::string( "Raster inputs '" )
+                              + probedRasters.front().first + "' and '"
+                              + probedRasters[i].first
+                              + "' sit on the same lattice but cover different "
+                                "footprints ("
+                              + ( overlaps ? "overlapping" : "disjoint" )
+                              + "); align both rasters to a common extent "
+                                "before running." );
+                }
+              }
+            }
+          }
         }
       }
     }

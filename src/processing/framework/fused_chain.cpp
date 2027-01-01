@@ -100,6 +100,21 @@ std::optional<FusedStage> makeNdviStage( const Json::Value &params )
     if ( params.isMember( "scale" ) || params.isMember( "numericScale" )
          || params.isMember( "postfire" ) || params.isMember( "postNir" ) )
         return std::nullopt;
+    // EN-05-F03: an explicit offset param rides the operator's
+    // explicit-param-wins precedence (rs_spectral_index readDeclaredOffset).
+    // The fused kernel conditions only on the DECLARED stamp offset, so an
+    // explicit offset would diverge — refuse fusion and let the unfused
+    // path apply its own precedence (offset 0 is the identity subtraction:
+    // fusing stays bit-identical there; a non-numeric member refuses fusion
+    // too, and the unfused operator raises its typed error).
+    if ( params.isMember( "offset" ) )
+    {
+        const Json::Value &offsetParam = params["offset"];
+        const bool zeroOffset =
+            offsetParam.isNumeric() && offsetParam.asDouble() == 0.0;
+        if ( !zeroOffset )
+            return std::nullopt;
+    }
 
     const int nirBand = params["nir"].asInt();
     const int redBand = params["red"].asInt();
