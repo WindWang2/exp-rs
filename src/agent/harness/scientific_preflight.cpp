@@ -668,12 +668,10 @@ void accuracyRules( const std::vector<PreflightInput> &inputs, PreflightOutcome 
 {
   const PreflightInput *classMap = nullptr;
   const PreflightInput *reference = nullptr;
-  int resolvedCount = 0;
   for ( const PreflightInput &input : inputs )
   {
     if ( !input.resolved() )
       continue;
-    ++resolvedCount;
     const std::string name = lowered( input.name );
     if ( name.find( "class" ) != std::string::npos && !classMap )
       classMap = &input;
@@ -685,19 +683,12 @@ void accuracyRules( const std::vector<PreflightInput> &inputs, PreflightOutcome 
   }
   if ( !classMap || !reference )
   {
-    // Fewer than two resolved inputs means there is nothing to assess at
-    // all — a hard requirement, not a degraded cross-check. With several
-    // resolved inputs the pair may still be bound explicitly in the plan,
-    // so the unidentifiable names stay an honest warning.
-    if ( resolvedCount < 2 )
-      addBlocker( outcome, error_codes::kInvalidParameter,
-                  "Accuracy assessment needs a classified map and a reference input; "
-                  "name them 'classified' and 'reference'",
-                  "harness.plan", Json::Value() );
-    else
-      addWarning( outcome, "TRAINING_INVALID",
-                  "Could not identify the classified map and reference inputs by name; "
-                  "name them 'classified' and 'reference' for domain cross-checks" );
+    // AG3-01-F04: two resolved inputs named "a" and "b" are not a classified
+    // map and a reference. A warning left the verdict at ok.
+    addBlocker( outcome, error_codes::kInvalidParameter,
+                "Accuracy assessment needs a classified map and a reference input; "
+                "name them 'classified' and 'reference'",
+                "harness.plan", Json::Value() );
     return;
   }
   const Json::Value &mapValues = classMap->understanding.get( "class_values", Json::Value() );
@@ -1387,8 +1378,20 @@ PreflightOutcome runScientificPreflight( const std::string &intent,
       case PackKind::BandRatio:
       {
         bandRatioRules( inputs, outcome, intent, spec->bands );
-        if ( spec->requiresPair && inputs.size() < 2 && anyResolvedInput( inputs ) )
-          requirePair( outcome, intent == kIntentDnbr ? "dNBR" : intent );
+        // AG3-01-F03: a mask/QA companion is not an epoch. inputs.size()
+        // counted it, so one optical scene plus band_roles:["qa"] passed
+        // the pair check and the verdict could be ok.
+        if ( spec->requiresPair && anyResolvedInput( inputs ) )
+        {
+          const int comparable = static_cast<int>( std::count_if(
+            inputs.begin(), inputs.end(), []( const PreflightInput &input ) {
+              if ( !input.resolved() || isMaskOnlyInput( input ) )
+                return false;
+              return modalityOf( input.understanding ) != "sar";
+            } ) );
+          if ( comparable < 2 )
+            requirePair( outcome, intent == kIntentDnbr ? "dNBR" : intent );
+        }
         if ( intent == kIntentFlood )
           floodRules( inputs, outcome );
         if ( inputMixedModality( inputs ) )

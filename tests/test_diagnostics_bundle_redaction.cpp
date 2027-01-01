@@ -30,6 +30,8 @@
 #include <string>
 #include <vector>
 
+#include "support/sicnu_test_portability.h"
+
 #include "app/diagnostics_bundle.h"
 #include "runtime/observability/fault_registry.h"
 #include "runtime/observability/trace.h"
@@ -79,14 +81,14 @@ class HomeScope
         const char *current = getenv( "HOME" );
         if ( current )
             m_old = current;
-        setenv( "HOME", fakeHome.c_str(), 1 );
+        sicnu_test::setEnv( "HOME", fakeHome );
     }
     ~HomeScope()
     {
         if ( !m_old.empty() )
-            setenv( "HOME", m_old.c_str(), 1 );
+            sicnu_test::setEnv( "HOME", m_old );
         else
-            unsetenv( "HOME" );
+            sicnu_test::unsetEnv( "HOME" );
     }
     HomeScope( const HomeScope & ) = delete;
     HomeScope &operator=( const HomeScope & ) = delete;

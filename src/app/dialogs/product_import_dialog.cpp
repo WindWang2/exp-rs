@@ -4,16 +4,21 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
+#include <QFutureWatcher>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPointer>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
+
+#include <QtConcurrent>
 
 #include "data/data_manager.h"
 #include "dialog_help_catalog.h"
@@ -47,6 +52,84 @@ QString familyDisplayName( const QString &family )
   if ( family == QLatin1String( "cn" ) )
     return QObject::tr( "Chinese Satellite (GF/ZY-3/ZY-1/HJ)" );
   return QObject::tr("Remote-Sensing Products" );
+}
+
+/// CN preflight text for `family` / `source`. Same strings as the dialog
+/// method; safe to call off the GUI thread (file walk + capped hash only).
+QString cnDryRunText( const QString &family, const QString &source )
+{
+  if ( family != QLatin1String( "cn" ) )
+    return QString();
+  if ( source.isEmpty() )
+    return QString();
+  try
+  {
+    // Bounded preflight budget. Browse and the Probe button run this off the
+    // GUI thread; headless probe() and commit still call it inline, so the
+    // cap stays far below the CLI/agent default (the summary labels the
+    // scope, so a capped digest is never mistaken for a full one).
+    const qint64 kDialogPreflightHashBudget = 8 * 1024 * 1024;
+    const sicnu::operators::rs::ProductImportDryRun dryRun =
+      sicnu::operators::rs::dryRunCnProductImport( source.toStdString(), nullptr,
+                                                   kDialogPreflightHashBudget );
+    QStringList rows;
+    rows << ProductImportDialog::tr( "CN preflight: %1" )
+              .arg( QString::fromLatin1(
+                sicnu::geo::productCompletenessName( dryRun.plan.completeness ) ) );
+    for ( const sicnu::operators::rs::ConstituentReport &constituent : dryRun.constituents )
+    {
+      const QString state = constituent.readable
+                              ? ProductImportDialog::tr( "readable (%1 bytes)" ).arg( constituent.bytes )
+                              : constituent.exists ? ProductImportDialog::tr( "unreadable" )
+                                                   : ProductImportDialog::tr( "missing" );
+      rows << QStringLiteral( "  %1: %2 — %3" )
+                  .arg( constituent.role,
+                        QDir::toNativeSeparators( constituent.path ), state );
+    }
+    for ( const QString &missing : dryRun.plan.missingConstituents )
+      rows << ProductImportDialog::tr( "  missing: %1" ).arg( missing );
+    const QString newline = QStringLiteral( "\n" );
+    return newline + rows.join( newline );
+  }
+  catch ( const sicnu::operators::RSOperatorError &error )
+  {
+    return ProductImportDialog::tr( "\nCN preflight unavailable: %1" )
+      .arg( QString::fromUtf8( error.what() ) );
+  }
+  catch ( const std::exception &error )
+  {
+    return ProductImportDialog::tr( "\nCN preflight unavailable: %1" )
+      .arg( QString::fromUtf8( error.what() ) );
+  }
+}
+
+struct ProbePayload
+{
+  bool ok = false;
+  QString error;
+  sicnu::ImportPreview preview;
+  QString cnSummary;
+};
+
+ProbePayload runProbeOffThread( sicnu::data::DataManager *dataManager,
+                                const QString &source, const QString &family )
+{
+  ProbePayload payload;
+  // probe() is read-only: it discovers the product and does not touch the
+  // catalog. The service is created and destroyed on this worker.
+  CollectionImportService service( dataManager );
+  const Result<sicnu::ImportPreview> result = service.probe( source );
+  if ( !result )
+  {
+    payload.error = result.diagnostics().isEmpty()
+                      ? ProductImportDialog::tr( "Product detection failed." )
+                      : result.diagnostics().first().message;
+    return payload;
+  }
+  payload.ok = true;
+  payload.preview = result.value();
+  payload.cnSummary = cnDryRunText( family, source );
+  return payload;
 }
 
 } // namespace
@@ -175,6 +258,11 @@ void ProductImportDialog::setupUi()
   connect( m_pathEdit, &QLineEdit::textChanged, this, [this]( const QString &text ) {
     if ( text.trimmed() == m_previewSource )
       return;
+    // A path edit invalidates an in-flight probe of the previous directory.
+    const bool inFlight = m_probeWatcher != nullptr;
+    retireInFlightProbe();
+    if ( inFlight )
+      m_statusLabel->setText( QString() );
     m_preview = sicnu::ImportPreview();
     m_previewSource.clear();
     populatePreview();
@@ -196,13 +284,14 @@ void ProductImportDialog::onBrowse()
   if ( dir.isEmpty() )
     return;
   m_pathEdit->setText( dir );
-  // Auto-probe on directory confirm so the user sees the preview immediately.
-  probe();
+  // Auto-probe on directory confirm. The walk and the capped hash run off
+  // the GUI thread; a newer directory supersedes this one.
+  beginAsyncProbe();
 }
 
 void ProductImportDialog::onProbe()
 {
-  probe();
+  beginAsyncProbe();
 }
 
 void ProductImportDialog::onImport()
@@ -222,6 +311,9 @@ void ProductImportDialog::onImport()
 
 bool ProductImportDialog::probe()
 {
+  // Headless callers and commitSelection stay synchronous. Drop any browse
+  // probe first so its late result cannot overwrite this one.
+  retireInFlightProbe();
   m_lastError.clear();
   m_committedCollectionId = CollectionId();
   m_preview = sicnu::ImportPreview();
@@ -247,20 +339,142 @@ bool ProductImportDialog::probe()
 
   if ( !result )
   {
-    m_lastError = result.diagnostics().isEmpty()
+    const QString error = result.diagnostics().isEmpty()
       ? tr( "Product detection failed." )
       : result.diagnostics().first().message;
+    return publishProbe( source, false, error, sicnu::ImportPreview(), QString() );
+  }
+
+  return publishProbe( source, true, QString(), result.value(), cnDryRunSummary() );
+}
+
+void ProductImportDialog::retireInFlightProbe()
+{
+  ++m_probeGeneration;
+  if ( m_probeWatcher )
+  {
+    m_probeWatcher->disconnect();
+    m_probeWatcher->deleteLater();
+    m_probeWatcher = nullptr;
+  }
+  if ( m_probeProgress )
+  {
+    m_probeProgress->disconnect();
+    m_probeProgress->deleteLater();
+    m_probeProgress = nullptr;
+  }
+}
+
+void ProductImportDialog::beginAsyncProbe()
+{
+  retireInFlightProbe();
+  m_lastError.clear();
+  m_committedCollectionId = CollectionId();
+  m_preview = sicnu::ImportPreview();
+  m_previewSource.clear();
+
+  if ( !m_dataManager )
+  {
+    m_lastError = tr( "The data manager is unavailable; cannot probe." );
+    m_statusLabel->setText( m_lastError );
+    return;
+  }
+
+  const QString source = m_pathEdit->text().trimmed();
+  if ( source.isEmpty() )
+  {
+    m_lastError = tr( "Choose the product directory first." );
+    m_statusLabel->setText( m_lastError );
+    return;
+  }
+
+  // Drop the previous preview immediately so Import cannot commit it while
+  // the worker is still walking the new directory.
+  populatePreview();
+  m_statusLabel->setText( tr( "Checking…" ) );
+
+  const quint64 generation = m_probeGeneration;
+  const QString family = m_productFamily;
+  sicnu::data::DataManager *dataManager = m_dataManager;
+
+  auto *progress = new QProgressDialog( tr( "Checking…" ), tr( "Cancel" ), 0, 0, this );
+  // Non-modal: the user can pick another directory without waiting. Cancel
+  // abandons this attempt; the worker finishes unobserved.
+  progress->setWindowModality( Qt::NonModal );
+  progress->setMinimumDuration( 0 );
+  progress->show();
+  m_probeProgress = progress;
+
+  auto *watcher = new QFutureWatcher<ProbePayload>( this );
+  m_probeWatcher = watcher;
+  const QPointer<ProductImportDialog> guard( this );
+  const QPointer<QProgressDialog> progressGuard( progress );
+  connect( progress, &QProgressDialog::canceled, this, [this, generation]()
+  {
+    if ( generation != m_probeGeneration )
+      return;
+    retireInFlightProbe();
+    m_statusLabel->setText( QString() );
+  } );
+  connect( watcher, &QFutureWatcher<ProbePayload>::finished, this,
+           [guard, watcher, progressGuard, generation, source]()
+  {
+    if ( !guard )
+      return; // dialog already destroyed; do not touch its widgets
+    const bool current = generation == guard->m_probeGeneration
+                         && guard->m_pathEdit
+                         && guard->m_pathEdit->text().trimmed() == source;
+    if ( !current )
+    {
+      if ( guard->m_probeWatcher == watcher )
+      {
+        guard->m_probeWatcher = nullptr;
+        watcher->deleteLater();
+      }
+      if ( progressGuard && guard->m_probeProgress == progressGuard.data() )
+      {
+        guard->m_probeProgress = nullptr;
+        progressGuard->disconnect();
+        progressGuard->deleteLater();
+      }
+      return; // Cancel, or the user picked another directory
+    }
+    const ProbePayload payload = watcher->result();
+    if ( guard->m_probeWatcher == watcher )
+      guard->m_probeWatcher = nullptr;
+    watcher->deleteLater();
+    if ( progressGuard )
+    {
+      if ( guard->m_probeProgress == progressGuard.data() )
+        guard->m_probeProgress = nullptr;
+      progressGuard->disconnect();
+      progressGuard->deleteLater();
+    }
+    guard->publishProbe( source, payload.ok, payload.error, payload.preview, payload.cnSummary );
+  } );
+  watcher->setFuture( QtConcurrent::run( [dataManager, source, family]()
+  {
+    return runProbeOffThread( dataManager, source, family );
+  } ) );
+}
+
+bool ProductImportDialog::publishProbe( const QString &source, bool ok, const QString &error,
+                                        const sicnu::ImportPreview &preview, const QString &cnSummary )
+{
+  if ( !ok )
+  {
+    m_lastError = error;
     m_statusLabel->setText( m_lastError );
     populatePreview();
     return false;
   }
 
-  m_preview = result.value();
+  m_preview = preview;
   m_previewSource = source;
   populatePreview();
   QString status = tr( "Found %1 bands / grid groups; tick the bands to import." )
                      .arg( m_preview.children.size() );
-  status += cnDryRunSummary();
+  status += cnSummary;
   m_statusLabel->setText( status );
   return true;
 }
@@ -272,46 +486,7 @@ bool ProductImportDialog::probe()
 /// non-CN source simply contributes no branch.
 QString ProductImportDialog::cnDryRunSummary() const
 {
-  if ( m_productFamily != QLatin1String( "cn" ) )
-    return QString();
-  const QString source = m_pathEdit->text().trimmed();
-  if ( source.isEmpty() )
-    return QString();
-  try
-  {
-    // Bounded preflight budget: the dialog runs on the UI thread, so the
-    // inline hashing is capped far below the CLI/agent default (the summary
-    // labels the scope, so a capped digest is never mistaken for a full one).
-    const qint64 kDialogPreflightHashBudget = 8 * 1024 * 1024;
-    const sicnu::operators::rs::ProductImportDryRun dryRun =
-      sicnu::operators::rs::dryRunCnProductImport( source.toStdString(), nullptr,
-                                                   kDialogPreflightHashBudget );
-    QStringList rows;
-    rows << tr( "CN preflight: %1" )
-              .arg( QString::fromLatin1(
-                sicnu::geo::productCompletenessName( dryRun.plan.completeness ) ) );
-    for ( const sicnu::operators::rs::ConstituentReport &constituent : dryRun.constituents )
-    {
-      const QString state = constituent.readable
-                              ? tr( "readable (%1 bytes)" ).arg( constituent.bytes )
-                              : constituent.exists ? tr( "unreadable" ) : tr( "missing" );
-      rows << QStringLiteral( "  %1: %2 — %3" )
-                  .arg( constituent.role,
-                        QDir::toNativeSeparators( constituent.path ), state );
-    }
-    for ( const QString &missing : dryRun.plan.missingConstituents )
-      rows << tr( "  missing: %1" ).arg( missing );
-    const QString newline = QStringLiteral( "\n" );
-    return newline + rows.join( newline );
-  }
-  catch ( const sicnu::operators::RSOperatorError &error )
-  {
-    return tr( "\nCN preflight unavailable: %1" ).arg( QString::fromUtf8( error.what() ) );
-  }
-  catch ( const std::exception &error )
-  {
-    return tr( "\nCN preflight unavailable: %1" ).arg( QString::fromUtf8( error.what() ) );
-  }
+  return cnDryRunText( m_productFamily, m_pathEdit->text().trimmed() );
 }
 
 void ProductImportDialog::populatePreview()

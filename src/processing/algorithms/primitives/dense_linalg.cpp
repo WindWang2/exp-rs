@@ -13,7 +13,10 @@ bool invertDenseMatrixInPlace( std::vector<double> &m, int n )
         return false;
     // Augmented with an identity worked on side-by-side; the identity half
     // becomes the inverse (Gauss-Jordan, partial pivoting).
-    std::vector<double> inv( static_cast<size_t>( n ) * n, 0.0 );
+    // The identity buffer is reused on this thread. The swap below leaves
+    // the previous input here; the next call overwrites it.
+    thread_local std::vector<double> inv;
+    inv.assign( static_cast<size_t>( n ) * n, 0.0 );
     for ( int i = 0; i < n; ++i )
         inv[static_cast<size_t>( i ) * n + i] = 1.0;
 
@@ -76,10 +79,16 @@ bool invertDenseMatrix( const std::vector<double> &m, int n, std::vector<double>
 {
     if ( !inverse )
         return false;
-    std::vector<double> a = m;
-    if ( !invertDenseMatrixInPlace( a, n ) )
+    // Copy into a reused working buffer so a per-pixel caller does not
+    // allocate the matrix on every call. A failed inversion leaves
+    // *inverse untouched.
+    thread_local std::vector<double> work;
+    if ( work.size() != m.size() )
+        work.resize( m.size() );
+    std::copy( m.begin(), m.end(), work.begin() );
+    if ( !invertDenseMatrixInPlace( work, n ) )
         return false;
-    *inverse = std::move( a );
+    inverse->swap( work );
     return true;
 }
 

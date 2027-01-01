@@ -225,6 +225,58 @@ bool fitScalerOntoConfig( const RsTrainTestSplit &split,
   return true;
 }
 
+// Same admission ceiling as recomputeJmMatrix() / maxCandidates.
+constexpr qint64 kRoiCandidateCeiling = 250000;
+// RsTrainingDataExtraction::Options::rasterizerWindowPixels. Positive so a
+// scene-sized geometry never allocates one burn mask for its whole bbox.
+constexpr qint64 kRoiRasterWindowPixels = 16777216;
+
+struct BurnedRoiPixels
+{
+  QVector<quint64> indices;
+  qint64 pixelCount = 0;
+  bool truncated = false;
+};
+
+/// Stream the burn. Indices stop at kRoiCandidateCeiling; at or under that
+/// ceiling they are the same set rasterize() would return. pixelCount counts
+/// every burned pixel in this pass — no second materialization.
+BurnedRoiPixels burnRoiPixels( const QgsGeometry &geom,
+                               const double gt[6],
+                               int width,
+                               int height )
+{
+  BurnedRoiPixels out;
+  if ( width <= 0 || height <= 0 || geom.isEmpty() )
+    return out;
+
+  QSet<quint64> pixels;
+  bool rasterOk = false;
+  bool hitCap = false;
+  const bool streamed = RsPixelRasterizer::rasterizeEach(
+    geom, gt, width, height,
+    [&]( quint64 pixel ) {
+      if ( static_cast<qint64>( pixels.size() ) >= kRoiCandidateCeiling )
+      {
+        hitCap = true;
+        return false;
+      }
+      pixels.insert( pixel );
+      ++out.pixelCount;
+      return true;
+    },
+    &rasterOk,
+    std::function<bool()>(),
+    nullptr,
+    kRoiRasterWindowPixels,
+    true );
+  if ( !streamed || !rasterOk )
+    return {};
+  out.indices = QVector<quint64>( pixels.begin(), pixels.end() );
+  out.truncated = hitCap;
+  return out;
+}
+
 } // namespace
 
 QgsClassificationMainWindow::QgsClassificationMainWindow( QgisInterface *iface, QWidget *parent )
@@ -1306,6 +1358,7 @@ void QgsClassificationMainWindow::rebuildRoisFromSampleLayer()
   // the definition). Such an ROI must never reach recomputeSpectralCurves —
   // its classId has no band accumulator and used to write out of bounds.
   int skippedUnknownClass = 0;
+  bool capped = false;
   QgsFeatureIterator it = m_sampleLayer->getFeatures( req );
   QgsFeature f;
   while ( it.nextFeature( f ) )
@@ -1320,15 +1373,16 @@ void QgsClassificationMainWindow::rebuildRoisFromSampleLayer()
       ++skippedUnknownClass;
       continue;
     }
-    QSet<quint64> pixels;
+    BurnedRoiPixels burned;
     if ( m_sourceWidth > 0 && m_sourceHeight > 0 )
     {
-      pixels = RsPixelRasterizer::rasterize(
+      burned = burnRoiPixels(
         f.geometry(), m_sourceGt, m_sourceWidth, m_sourceHeight );
     }
-    QVector<quint64> idx( pixels.begin(), pixels.end() );
-    m_rois->appendRoi( RsRoi( classId, f.geometry(), idx ) );
+    capped = capped || burned.truncated;
+    m_rois->appendRoi( RsRoi( classId, f.geometry(), burned.indices ) );
   }
+  m_roiCandidateCapped = capped;
   mSuppressSampleSync = false;
   if ( skippedUnknownClass > 0 && statusBar() )
   {
@@ -1341,7 +1395,7 @@ void QgsClassificationMainWindow::rebuildRoisFromSampleLayer()
   updateRoiStatusLabels();
 }
 
-void QgsClassificationMainWindow::syncSampleLayerFromRois()
+void QgsClassificationMainWindow::syncSampleLayerFromRois( const QVector<qint64> &pixelCounts )
 {
   ensureSampleLayer();
   if ( !m_sampleLayer || !m_rois )
@@ -1361,8 +1415,10 @@ void QgsClassificationMainWindow::syncSampleLayerFromRois()
   if ( !all.isEmpty() )
     m_sampleLayer->deleteFeatures( all );
 
+  int roiIndex = 0;
   for ( const RsRoi &roi : m_rois->rois() )
   {
+    const int countIndex = roiIndex++;
     if ( roi.geometry().isEmpty() )
       continue;
     QgsFeature nf( m_sampleLayer->fields() );
@@ -1372,8 +1428,10 @@ void QgsClassificationMainWindow::syncSampleLayerFromRois()
     if ( m_rois->classDefs().contains( roi.classId() ) )
       name = m_rois->classDef( roi.classId() ).name();
     nf.setAttribute( QStringLiteral( "cls_name" ), name );
-    nf.setAttribute( QStringLiteral( "px_count" ),
-                     static_cast<qint64>( roi.pixelIndices().size() ) );
+    qint64 pxCount = static_cast<qint64>( roi.pixelIndices().size() );
+    if ( countIndex < pixelCounts.size() )
+      pxCount = pixelCounts.at( countIndex );
+    nf.setAttribute( QStringLiteral( "px_count" ), pxCount );
     m_sampleLayer->addFeature( nf );
   }
 
@@ -1448,20 +1506,19 @@ bool QgsClassificationMainWindow::insertSampleGeometry( const QgsFeature &featur
     feat.setGeometry( part );
     feat.setAttribute( QStringLiteral( "cls_id" ), classId );
     feat.setAttribute( QStringLiteral( "cls_name" ), name );
-    QSet<quint64> pixels;
+    BurnedRoiPixels burned;
     if ( m_sourceWidth > 0 && m_sourceHeight > 0 )
     {
-      pixels = RsPixelRasterizer::rasterize(
+      burned = burnRoiPixels(
         part, m_sourceGt, m_sourceWidth, m_sourceHeight );
     }
-    feat.setAttribute( QStringLiteral( "px_count" ),
-                       static_cast<qint64>( pixels.size() ) );
+    feat.setAttribute( QStringLiteral( "px_count" ), burned.pixelCount );
     if ( !m_sampleLayer->addFeature( feat ) )
       continue;
     if ( firstId < 0 )
       firstId = feat.id();
     m_lastInsertedSampleIds.append( feat.id() );
-    totalPixels += static_cast<qint64>( pixels.size() );
+    totalPixels += burned.pixelCount;
     ++inserted;
   }
   m_sampleLayer->endEditCommand();
@@ -1513,14 +1570,13 @@ void QgsClassificationMainWindow::onSampleDigitized( const QgsFeature &feature )
   feat.setAttribute( QStringLiteral( "cls_id" ), classId );
   feat.setAttribute( QStringLiteral( "cls_name" ), name );
 
-  QSet<quint64> pixels;
+  BurnedRoiPixels burned;
   if ( m_sourceWidth > 0 && m_sourceHeight > 0 )
   {
-    pixels = RsPixelRasterizer::rasterize(
+    burned = burnRoiPixels(
       feature.geometry(), m_sourceGt, m_sourceWidth, m_sourceHeight );
   }
-  feat.setAttribute( QStringLiteral( "px_count" ),
-                     static_cast<qint64>( pixels.size() ) );
+  feat.setAttribute( QStringLiteral( "px_count" ), burned.pixelCount );
 
   m_sampleLayer->beginEditCommand( tr( "Add Training Samples" ) );
   const bool ok = m_sampleLayer->addFeature( feat );
@@ -1538,7 +1594,7 @@ void QgsClassificationMainWindow::onSampleDigitized( const QgsFeature &feature )
   if ( statusBar() )
   {
     statusBar()->showMessage(
-      tr( "Added sample → %1 (%2 pixels)" ).arg( name ).arg( pixels.size() ), 3000 );
+      tr( "Added sample → %1 (%2 pixels)" ).arg( name ).arg( burned.pixelCount ), 3000 );
   }
 }
 
@@ -2824,6 +2880,24 @@ bool QgsClassificationMainWindow::buildTrainingData( const QVector<int> &bands,
     return false;
   }
 
+  RsTrainingDataExtraction::Options options;
+  options.ignore = currentIgnoreOptions();
+  options.minSamples = 10;
+  options.maxSamplesPerClass = 5000;
+  options.maxCandidates = kRoiCandidateCeiling; // fail closed before a huge ROI set materializes
+  if ( m_roiCandidateCapped )
+  {
+    // Cached indices are only a prefix. extract would treat that prefix as
+    // the whole ROI and then read it; report the budget error instead.
+    if ( errorMessage )
+    {
+      *errorMessage = QStringLiteral(
+        "Training ROI set exceeds the candidate-pixel budget (%1)" )
+                        .arg( options.maxCandidates );
+    }
+    return false;
+  }
+
   QVector<RsTrainingGeometry> geometries;
   geometries.reserve( m_rois->rois().size() );
   for ( const RsRoi &roi : m_rois->rois() )
@@ -2834,11 +2908,6 @@ bool QgsClassificationMainWindow::buildTrainingData( const QVector<int> &bands,
     tg.pixelIndices = roi.pixelIndices();
     geometries.push_back( tg );
   }
-
-  RsTrainingDataExtraction::Options options;
-  options.ignore = currentIgnoreOptions();
-  options.minSamples = 10;
-  options.maxSamplesPerClass = 5000;
 
   const RsTrainingDataResult res = RsTrainingDataExtraction::extract(
     m_sourceRasterPath, bands, geometries, options );
@@ -3808,9 +3877,8 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
     QVector<quint64> idx = roi.pixelIndices();
     if ( idx.isEmpty() )
     {
-      const QSet<quint64> px = RsPixelRasterizer::rasterize(
-        roi.geometry(), m_sourceGt, W, H );
-      idx = QVector<quint64>( px.begin(), px.end() );
+      const BurnedRoiPixels burned = burnRoiPixels( roi.geometry(), m_sourceGt, W, H );
+      idx = burned.indices;
     }
     auto &bucket = idxByClass[roi.classId()];
     for ( quint64 i : idx )
@@ -3988,10 +4056,11 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
                           : 0;
           if ( n <= 0 )
           {
-            // No valid sample in this band only: keep the curve but leave the
-            // band blank rather than folding an ignored value into the mean.
-            curve.bandMeans[bi] = 0.0;
-            curve.bandStds[bi] = 0.0;
+            // UI3-01-F12: this band has no valid sample. Zero was drawn as a
+            // measured spectrum. NaN is "no measurement"; the curve widget
+            // breaks the polyline there instead of plotting a fake zero.
+            curve.bandMeans[bi] = std::numeric_limits<double>::quiet_NaN();
+            curve.bandStds[bi] = std::numeric_limits<double>::quiet_NaN();
             continue;
           }
           MathUtils::AccumulatorStats accStats;
@@ -4183,19 +4252,27 @@ void QgsClassificationMainWindow::loadRois()
     const auto defs = staging.classDefs();
     for ( auto it = defs.constBegin(); it != defs.constEnd(); ++it )
       m_rois->setClassDef( it.value() );
+    bool capped = false;
+    QVector<qint64> pixelCounts;
+    pixelCounts.reserve( staging.size() );
     for ( int i = 0; i < staging.size(); ++i )
     {
       RsRoi roi = staging.at( i );
+      qint64 pixelCount = static_cast<qint64>( roi.pixelIndices().size() );
       if ( m_sourceWidth > 0 && m_sourceHeight > 0 )
       {
-        QSet<quint64> pixels = RsPixelRasterizer::rasterize(
+        const BurnedRoiPixels burned = burnRoiPixels(
           roi.geometry(), m_sourceGt, m_sourceWidth, m_sourceHeight );
-        roi.setPixelIndices( QVector<quint64>( pixels.begin(), pixels.end() ) );
+        roi.setPixelIndices( burned.indices );
+        pixelCount = burned.pixelCount;
+        capped = capped || burned.truncated;
       }
+      pixelCounts.append( pixelCount );
       m_rois->appendRoi( roi );
     }
+    m_roiCandidateCapped = capped;
     mSuppressDirty = false;
-    syncSampleLayerFromRois();
+    syncSampleLayerFromRois( pixelCounts );
     applySampleLayerRenderer();
     mSession.setLastRoisPath( path );
     mSession.clearDirty();
@@ -4659,19 +4736,27 @@ bool QgsClassificationMainWindow::loadProjectFromFile( QString path )
       const auto defs = staging.classDefs();
       for ( auto it = defs.constBegin(); it != defs.constEnd(); ++it )
         m_rois->setClassDef( it.value() );
+      bool capped = false;
+      QVector<qint64> pixelCounts;
+      pixelCounts.reserve( staging.size() );
       for ( int i = 0; i < staging.size(); ++i )
       {
         RsRoi roi = staging.at( i );
+        qint64 pixelCount = static_cast<qint64>( roi.pixelIndices().size() );
         if ( m_sourceWidth > 0 && m_sourceHeight > 0 )
         {
-          QSet<quint64> pixels = RsPixelRasterizer::rasterize(
+          const BurnedRoiPixels burned = burnRoiPixels(
             roi.geometry(), m_sourceGt, m_sourceWidth, m_sourceHeight );
-          roi.setPixelIndices( QVector<quint64>( pixels.begin(), pixels.end() ) );
+          roi.setPixelIndices( burned.indices );
+          pixelCount = burned.pixelCount;
+          capped = capped || burned.truncated;
         }
+        pixelCounts.append( pixelCount );
         m_rois->appendRoi( roi );
       }
+      m_roiCandidateCapped = capped;
       mSuppressDirty = false;
-      syncSampleLayerFromRois();
+      syncSampleLayerFromRois( pixelCounts );
       applySampleLayerRenderer();
       mSession.setLastRoisPath( data.roisPath );
       mSession.clearDirty();

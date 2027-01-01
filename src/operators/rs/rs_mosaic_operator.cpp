@@ -360,13 +360,29 @@ Json::Value RsMosaicOperator::run(const Json::Value& params, RSOperatorContext& 
 
     std::vector<float> outBandNodata(static_cast<size_t>(bandCount), std::numeric_limits<float>::quiet_NaN());
     for (int b = 1; b <= bandCount; ++b) {
+        // EN-11-F04: the output is Float32, so NaN never collides with a
+        // finite sample. Reusing the first input's sentinel (often 0) makes
+        // a later input's real 0 indistinguishable from NoData. Keep a
+        // finite sentinel only when every input declares that same value.
+        bool unanimous = true;
+        bool any = false;
+        float shared = std::numeric_limits<float>::quiet_NaN();
         for (const auto& meta : metaList) {
             const float nd = meta.bandNodata[static_cast<size_t>(b - 1)];
-            if (!std::isnan(nd)) {
-                outBandNodata[static_cast<size_t>(b - 1)] = nd;
+            if (std::isnan(nd)) {
+                unanimous = false;
+                break;
+            }
+            if (!any) {
+                shared = nd;
+                any = true;
+            } else if (nd != shared) {
+                unanimous = false;
                 break;
             }
         }
+        if (unanimous && any)
+            outBandNodata[static_cast<size_t>(b - 1)] = shared;
         outDs.setBandNoDataValue(b, outBandNodata[static_cast<size_t>(b - 1)]);
     }
 

@@ -248,7 +248,7 @@ def verify_hyperspectral():
           f"own={['%.3f' % o for o in own]} sum_dev={np.abs(s - 1).mean():.4f} "
           f"mixed_water={mixed_water:.3f} mean_err={np.nanmean(err):.4f}")
 
-    pipe = json.load(open("data/labs/pipelines/lab10_hyperspectral_analysis.pipeline.json"))
+    pipe = load_json_bounded("data/labs/pipelines/lab10_hyperspectral_analysis.pipeline.json")
     expected_refs = [list(t) for t in truth]
     refs_ok = True
     compared = 0
@@ -296,7 +296,7 @@ def verify_cartography():
 
     stats_path = os.path.join(out, "threshold_stats.json")
     if os.path.exists(stats_path):
-        st = json.load(open(stats_path))
+        st = load_json_bounded(stats_path)
         th = st.get("thresholdUsed", st.get("threshold"))
         check(lab, "K3_otsu_threshold_sanity", close(th, -0.3, 0.3),
               f"threshold={th} (valley between water negatives and vegetated means) "
@@ -305,7 +305,7 @@ def verify_cartography():
         check(lab, "K3_otsu_threshold_sanity", False,
               f"{stats_path} missing (captured by run_lab_pipelines.sh)")
 
-    doc = json.load(open("data/labs/mapspecs/lab11_thematic_map.mapspec.json"))
+    doc = load_json_bounded("data/labs/mapspecs/lab11_thematic_map.mapspec.json")
     five = all(doc.get(c) for c in ("titles", "legends", "scale_bars", "north_arrows", "source_notes"))
     check(lab, "K4_mapspec_validation", doc["spec_version"] == 5 and five and bool(doc["map_frames"]),
           f"spec_version={doc['spec_version']} five_elements={five} (validate/preflight 由 lab 链测试或 MCP 执行)")

@@ -248,9 +248,13 @@ Json::Value RsSarCoregisterLocalOperator::run( const Json::Value &params,
         const auto &mgt = master.geoTransform();
         const double nodeOriginPx =
             field.patchSize / 2.0 - field.patchStride / 2.0;
+        // EN-11-F07: a rotated/sheared master (gt[2] or gt[4] nonzero) is
+        // not a north-up grid. The node frame is the master affine scaled
+        // by the lattice stride, including the shear terms.
+        const double stride = static_cast<double>( field.patchStride );
         const std::array<double, 6> nodeGt{
-            mgt[0] + nodeOriginPx * mgt[1], mgt[1] * field.patchStride, 0.0,
-            mgt[3] + nodeOriginPx * mgt[5], 0.0, mgt[5] * field.patchStride };
+            mgt[0] + nodeOriginPx * ( mgt[1] + mgt[2] ), stride * mgt[1], stride * mgt[2],
+            mgt[3] + nodeOriginPx * ( mgt[4] + mgt[5] ), stride * mgt[4], stride * mgt[5] };
         GdalStreamingOutput offsets( QString::fromStdString( offsetPath ), field.latticeCols,
                                      field.latticeRows, 3, GDT_Float32,
                                      nodeGt, master.projection() );

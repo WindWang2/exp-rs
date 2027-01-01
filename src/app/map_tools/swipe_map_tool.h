@@ -14,6 +14,7 @@ class QgsMapLayer;
 class QgsMapCanvasItem;
 class QgsMapRendererParallelJob;
 class QSlider;
+class QTimer;
 
 /**
  * \brief Map tool that renders a swipe/curtain comparison between two layers.
@@ -89,6 +90,9 @@ class SwipeMapTool : public QgsMapTool
   private:
     void updateSwipeItem();
     void renderCompareSnapshot();
+    /// Coalesces extentsChanged renders. The timer only starts the snapshot
+    /// job; cancel of a previous job stays inside renderCompareSnapshot.
+    void scheduleCompareRender();
     void cancelRenderJob();
     //! Blocking cancel: joins the compare-render's background threads before
     //! returning (a parallel job's cancel() emits finished() synchronously on
@@ -120,4 +124,7 @@ class SwipeMapTool : public QgsMapTool
 
     //! Async compare-layer render (avoids blocking the UI thread).
     QgsMapRendererParallelJob *m_renderJob = nullptr;
+    //! 50 ms single-shot. extentsChanged restarts it; the timeout is the
+    //! only path that starts a compare render for an extent change.
+    QTimer *m_compareRenderTimer = nullptr;
 };

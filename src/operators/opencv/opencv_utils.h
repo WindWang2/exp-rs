@@ -9,6 +9,7 @@
 
 #include <opencv2/core.hpp>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,21 @@ bool writeMatsToRaster(const std::string& outputPath,
                        const std::vector<cv::Mat>& mats,
                        const std::string& sourcePath,
                        std::string* errorMessage = nullptr);
+
+/**
+ * Reads, filters, and writes one band at a time. Peak pixel memory is one
+ * band (plus the filter's own temporaries), not the whole stack. @p filter
+ * receives a 0-based band index, the band count, and that band's CV_32FC1
+ * image with the same NoData-to-NaN masking as readRasterBandsToMats.
+ * Output NoData matches writeMatsToRaster. The filter may throw; a failure
+ * removes the partial output.
+ */
+bool filterBandsToRaster(const std::string& outputPath,
+                         const std::string& sourcePath,
+                         const std::function<void(int, int, cv::Mat&)>& filter,
+                         int* bandCount,
+                         std::string* errorMessage = nullptr,
+                         bool* sourceReadFailed = nullptr);
 
 /**
  * Returns the number of bands in the raster, or 0 on failure.

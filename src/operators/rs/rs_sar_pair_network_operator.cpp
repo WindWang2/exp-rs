@@ -14,6 +14,7 @@
 #include "operators/algorithms/sar/sar_temporal_events.h"
 
 #include <QFile>
+#include <QSaveFile>
 #include <QTemporaryFile>
 
 #include <algorithm>
@@ -93,42 +94,29 @@ sicnu::sar::InSarSceneTruth parseSceneJson( const Json::Value &scene, int index 
     return truth;
 }
 
-/// Atomic JSON sidecar (repo .tmp~ convention: same-directory temp +
-/// rename; failures clean up after themselves).
+/// Atomic JSON sidecar. QSaveFile commits only after a full flush, so a
+/// short write or a failed replace leaves the previous sidecar in place
+/// (EN-11-F11: remove-then-rename deleted the old file before the new one
+/// was durable).
 void writeJsonSidecar( const QString &path, const std::string &content )
 {
-    const QString tmpPath = path + QStringLiteral( ".tmp~" );
-    QFile tmp( tmpPath );
-    if ( !tmp.open( QIODevice::WriteOnly | QIODevice::Truncate )
-         || tmp.write( content.c_str(), static_cast<qint64>( content.size() ) )
-                != static_cast<qint64>( content.size() ) )
+    QSaveFile file( path );
+    if ( !file.open( QIODevice::WriteOnly ) )
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "Failed to write the network sidecar: "
+                                   + path.toStdString() );
+    if ( file.write( content.data(), static_cast<qint64>( content.size() ) )
+         != static_cast<qint64>( content.size() ) )
     {
-        tmp.close();
-        QFile::remove( tmpPath );
+        file.cancelWriting();
         throw RSOperatorError( ErrorCode::FileNotWritable,
                                "Failed to write the network sidecar: "
                                    + path.toStdString() );
     }
-    tmp.close();
-    // Windows: QFile::rename refuses to replace an existing target —
-    // remove-then-rename keeps re-publishing the same sidecar working. Each
-    // step is checked explicitly: the short-circuit form silently skipped
-    // the rename AND the throw when the removal failed, reporting success
-    // while the stale sidecar stayed in place with a .tmp~ leftover (#2159).
-    if ( QFile::exists( path ) && !QFile::remove( path ) )
-    {
-        QFile::remove( tmpPath );
+    if ( !file.commit() )
         throw RSOperatorError( ErrorCode::FileNotWritable,
-                               "Failed to replace the network sidecar: "
+                               "Failed to publish the network sidecar: "
                                    + path.toStdString() );
-    }
-    if ( !QFile::rename( tmpPath, path ) )
-    {
-        QFile::remove( tmpPath );
-        throw RSOperatorError( ErrorCode::FileNotWritable,
-                               "Failed to publish the network sidecar (rename): "
-                                   + path.toStdString() );
-    }
 }
 
 } // anonymous namespace

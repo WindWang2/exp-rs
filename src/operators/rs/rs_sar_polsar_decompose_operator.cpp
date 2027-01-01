@@ -232,10 +232,13 @@ Json::Value RsSarPolsarDecomposeOperator::executionEstimate() const {
 }
 
 Json::Value RsSarPolsarDecomposeOperator::estimateExecution( const Json::Value &params ) const {
-    int window = getInt( params, "windowSize", 5 );
-    if ( window < 1 )
-        window = 5;
-    const uint64_t bufDim = static_cast<uint64_t>( kTileDim + window + 1 );
+    // EN-11-F10: kTileDim + INT_MAX overflows signed int before the cast.
+    const int window = getInt( params, "windowSize", 5 );
+    if ( window < 1 || window > kMaxWindow || window % 2 == 0 )
+        throw RSOperatorError( ErrorCode::InvalidParameter,
+                               "windowSize must be an odd integer in [1, "
+                                   + std::to_string( kMaxWindow ) + "]" );
+    const uint64_t bufDim = static_cast<uint64_t>( kTileDim ) + static_cast<uint64_t>( window ) + 1ULL;
     Json::Value est( Json::objectValue );
     est["tileWidth"] = Json::Value::UInt64( kTileDim );
     est["tileHeight"] = Json::Value::UInt64( kTileDim );

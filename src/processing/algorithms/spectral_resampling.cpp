@@ -14,8 +14,11 @@ bool resampleSpectrum( const float *src, const float *srcWl, int srcBands,
         return false;
     for ( int i = 1; i < srcBands; ++i )
     {
-        if ( srcWl[i] <= srcWl[i - 1] )
-            return false; // wavelengths must be strictly increasing
+        // EN-34-F04: NaN <= x is false, so a NaN axis used to pass this
+        // check and be dropped from the Gaussian support while returning true.
+        if ( !std::isfinite( srcWl[i - 1] ) || !std::isfinite( srcWl[i] )
+             || srcWl[i] <= srcWl[i - 1] )
+            return false; // wavelengths must be finite and strictly increasing
     }
 
     const float nan = std::numeric_limits<float>::quiet_NaN();
@@ -62,7 +65,10 @@ bool resampleSpectrumGaussian( const float *src, const float *srcWl, int srcBand
     // non-monotonic grid — matchSpectrum then skips the entry.
     for ( int i = 1; i < srcBands; ++i )
     {
-        if ( srcWl[i] <= srcWl[i - 1] )
+        // EN-34-F04: NaN comparisons do not order, so a NaN source wavelength
+        // was skipped by the support test and the call still returned true.
+        if ( !std::isfinite( srcWl[i - 1] ) || !std::isfinite( srcWl[i] )
+             || srcWl[i] <= srcWl[i - 1] )
             return false;
     }
 

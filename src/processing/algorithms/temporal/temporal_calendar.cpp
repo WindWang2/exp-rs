@@ -416,6 +416,11 @@ RegularizedSeries regularizeSeries( const std::vector<float> &series,
                                     const std::vector<CalendarPoint> &calendar,
                                     const RegularizeOptions &options )
 {
+  // EN-35-F08: the pointer overload indexes tDays[0, nObs). A shorter axis
+  // is an out-of-bounds read, not a series to interpolate.
+  if ( series.size() != tDays.size()
+       || series.size() > static_cast<size_t>( std::numeric_limits<int>::max() ) )
+    return {};
   return regularizeSeries( series.data(), static_cast<int>( series.size() ),
                            tDays.data(), calendar, options );
 }

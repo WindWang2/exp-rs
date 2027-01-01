@@ -11,6 +11,10 @@
 #include <filesystem>
 #include <system_error>
 
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
+
 #include "support/exprs_test_env.h"
 #include <fstream>
 #include <iostream>
@@ -42,15 +46,24 @@ RunResult runCli( const std::string &args )
 #else
     std::string command = std::string( SICNU_TEST_CLI ) + " " + args + " 2>/dev/null";
 #endif
+#if defined( _WIN32 )
+    FILE *pipe = ::_popen( command.c_str(), "r" );
+#else
     FILE *pipe = ::popen( command.c_str(), "r" );
+#endif
     REQUIRE( pipe != nullptr );
     char buffer[4096];
     size_t read = 0;
     RunResult result;
     while ( ( read = fread( buffer, 1, sizeof( buffer ), pipe ) ) > 0 )
         result.output.append( buffer, read );
+#if defined( _WIN32 )
+    // _pclose returns the command's exit code, not a POSIX wait status.
+    result.exitCode = ::_pclose( pipe );
+#else
     const int status = ::pclose( pipe );
     result.exitCode = WIFEXITED( status ) ? WEXITSTATUS( status ) : -1;
+#endif
     return result;
 }
 
@@ -69,15 +82,23 @@ RunResult runCliWithStderr( const std::string &args )
         / ( "sicnu_cli_json_stderr_" + std::to_string( std::random_device{}() ) + ".log" );
     std::string command =
         std::string( SICNU_TEST_CLI ) + " " + args + " 2>\"" + stderrPath.string() + "\"";
+#if defined( _WIN32 )
+    FILE *pipe = ::_popen( command.c_str(), "r" );
+#else
     FILE *pipe = ::popen( command.c_str(), "r" );
+#endif
     REQUIRE( pipe != nullptr );
     char buffer[4096];
     size_t read = 0;
     RunResult result;
     while ( ( read = fread( buffer, 1, sizeof( buffer ), pipe ) ) > 0 )
         result.output.append( buffer, read );
+#if defined( _WIN32 )
+    result.exitCode = ::_pclose( pipe );
+#else
     const int status = ::pclose( pipe );
     result.exitCode = WIFEXITED( status ) ? WEXITSTATUS( status ) : -1;
+#endif
     {
         std::ifstream errStream( stderrPath, std::ios::binary );
         if ( errStream.is_open() )

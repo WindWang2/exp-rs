@@ -31,17 +31,27 @@ def id_to_filename(algorithm_id: str) -> str:
     return algorithm_id.replace(":", "-").replace("_", "-") + ".json"
 
 
+_JSON_BOUND = 64 * 1024 * 1024
+
+
+def read_json_text(path: str):
+    """Bounded UTF-8 read. Raises ValueError when the file exceeds the cap.
+
+    json.load() slurps first (X-IO-01-F08); a huge sidecar must become a
+    typed error, not an unbounded allocation.
+    """
+    with open(path, "r", encoding="utf-8") as handle:
+        text = handle.read(_JSON_BOUND + 1)
+    if len(text) > _JSON_BOUND:
+        raise ValueError(f"exceeds the {_JSON_BOUND >> 20} MiB JSON bound")
+    return text
+
+
 def load_manifest(root: str) -> dict:
     path = os.path.join(root, "data", "processing", "toolbox_manifest.json")
-    # X-IO-01-F08: byte-capped read + decoded error instead of a raw
-    # traceback dump for corrupt or bloated input.
-    with open(path, "r", encoding="utf-8") as handle:
-        text = handle.read(64 * 1024 * 1024 + 1)
-    if len(text) > 64 * 1024 * 1024:
-        raise SystemExit(f"error: {path} exceeds the 64 MiB manifest bound")
     try:
-        return json.loads(text)
-    except json.JSONDecodeError as exc:
+        return json.loads(read_json_text(path))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         raise SystemExit(f"error: {path} is not valid JSON: {exc}")
 
 
@@ -119,9 +129,8 @@ def main() -> int:
     handcrafted_covered = {}
     for path in sidecar_paths(args.root):
         try:
-            with open(path, "r", encoding="utf-8") as handle:
-                document = json.load(handle)
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+            document = json.loads(read_json_text(path))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
             errors.append("%s: unparseable JSON (%s)" % (path, error))
             continue
         errors.extend(validate_document(path, document))

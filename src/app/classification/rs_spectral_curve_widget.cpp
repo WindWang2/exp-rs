@@ -8,6 +8,7 @@
 #include <QRectF>
 
 #include <algorithm>
+#include <cmath>
 
 RsSpectralCurveWidget::RsSpectralCurveWidget( QWidget *parent )
   : QWidget( parent )
@@ -69,7 +70,13 @@ void RsSpectralCurveWidget::paintEvent( QPaintEvent * )
     nBands = std::max( nBands, static_cast<int>( c.bandMeans.size() ) );
     for ( int i = 0; i < c.bandMeans.size(); ++i )
     {
-      const double s = ( i < c.bandStds.size() ) ? c.bandStds[i] : 0.0;
+      // UI3-01-F12: a band with no valid samples is NaN, not a measured 0.
+      // Folding it into the range poisons ymin/ymax and draws a fake zero.
+      if ( !std::isfinite( c.bandMeans[i] ) )
+        continue;
+      const double s = ( i < c.bandStds.size() && std::isfinite( c.bandStds[i] ) )
+                         ? c.bandStds[i]
+                         : 0.0;
       const double lo = c.bandMeans[i] - s;
       const double hi = c.bandMeans[i] + s;
       ymin = std::min( ymin, lo );
@@ -97,29 +104,52 @@ void RsSpectralCurveWidget::paintEvent( QPaintEvent * )
     QColor bandColor = c.color;
     bandColor.setAlpha( 50 );
 
+    const double width = ( c.classId == mSelected ) ? 2.5 : 1.5;
+    const QPen pen( c.color, width );
     QPolygonF upper;
     QPolygonF lower;
+    QPolygonF line;
+    // A missing band breaks the run so neighbours are not joined across it.
+    const auto flushRun = [&]() {
+      if ( upper.size() >= 2 )
+      {
+        QPolygonF fill = upper;
+        for ( int i = lower.size() - 1; i >= 0; --i )
+          fill.append( lower[i] );
+        p.setBrush( bandColor );
+        p.setPen( Qt::NoPen );
+        p.drawPolygon( fill );
+      }
+      if ( line.size() >= 2 )
+      {
+        p.setPen( pen );
+        p.setBrush( Qt::NoBrush );
+        p.drawPolyline( line );
+      }
+      else if ( line.size() == 1 )
+      {
+        p.setPen( pen );
+        p.setBrush( Qt::NoBrush );
+        p.drawPoint( line.first() );
+      }
+      upper.clear();
+      lower.clear();
+      line.clear();
+    };
     for ( int i = 0; i < c.bandMeans.size(); ++i )
     {
-      const double s = ( i < c.bandStds.size() ) ? c.bandStds[i] : 0.0;
+      if ( !std::isfinite( c.bandMeans[i] ) )
+      {
+        flushRun();
+        continue;
+      }
+      const double s = ( i < c.bandStds.size() && std::isfinite( c.bandStds[i] ) )
+                         ? c.bandStds[i]
+                         : 0.0;
       upper.append( QPointF( xAt( i ), yAt( c.bandMeans[i] + s ) ) );
       lower.append( QPointF( xAt( i ), yAt( c.bandMeans[i] - s ) ) );
-    }
-    QPolygonF fill = upper;
-    for ( int i = lower.size() - 1; i >= 0; --i )
-      fill.append( lower[i] );
-    p.setBrush( bandColor );
-    p.setPen( Qt::NoPen );
-    p.drawPolygon( fill );
-
-    // Mean polyline — selected class drawn thicker.
-    const double width = ( c.classId == mSelected ) ? 2.5 : 1.5;
-    QPen pen( c.color, width );
-    p.setPen( pen );
-    p.setBrush( Qt::NoBrush );
-    QPolygonF line;
-    for ( int i = 0; i < c.bandMeans.size(); ++i )
       line.append( QPointF( xAt( i ), yAt( c.bandMeans[i] ) ) );
-    p.drawPolyline( line );
+    }
+    flushRun();
   }
 }

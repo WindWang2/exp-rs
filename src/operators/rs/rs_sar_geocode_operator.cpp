@@ -156,7 +156,22 @@ Json::Value RsSarGeocodeOperator::run( const Json::Value &params, RSOperatorCont
     const std::string inputPath = requireString( params, "input" );
     const std::string demPath = requireString( params, "dem" );
     const std::string outputPath = requireString( params, "output" );
-    const int band = static_cast<int>( getDouble( params, "band", 1.0 ) );
+    // EN-37-F01: range-check in the double domain before narrowing. A huge
+    // JSON number is undefined as int, and a fraction must not silently
+    // select a different band.
+    int band = 1;
+    if ( params.isMember( "band" ) && !params["band"].isNull() )
+    {
+        if ( !params["band"].isNumeric() )
+            throw RSOperatorError( ErrorCode::TypeMismatch, "band must be an integer" );
+        const double bandNumber = params["band"].asDouble();
+        if ( !std::isfinite( bandNumber ) || std::floor( bandNumber ) != bandNumber
+             || bandNumber < 1.0
+             || bandNumber > static_cast<double>( std::numeric_limits<int>::max() ) )
+            throw RSOperatorError( ErrorCode::InvalidParameter,
+                                   "band must be a positive integer" );
+        band = static_cast<int>( bandNumber );
+    }
     const std::string resampling = getEnum( params, "resampling", s_resampling, "bilinear" );
 
     ensureGdalInit();

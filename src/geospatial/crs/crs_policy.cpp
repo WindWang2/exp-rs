@@ -623,6 +623,30 @@ CrsBoundingBox CrsTransform::forwardBounds( const CrsBoundingBox &box, int edgeS
     result.maxY = std::max( result.maxY, point.y );
   }
 
+  // EN-16-F01: a polar projection's pole is an interior singularity, not an
+  // edge sample. A source rectangle that contains it (EPSG:3413/3995/6931)
+  // otherwise publishes a geographic latitude short of ±90 — the STAC bbox
+  // under-covers the pole. Traditional GIS order: x = longitude, y = latitude.
+  if ( mTargetGeographic && mInverse )
+  {
+    const auto containsPole = [&]( double latitude ) {
+      try
+      {
+        const CrsPoint pole = transform( mInverse, CrsPoint{ 0.0, latitude }, "inverse" );
+        return std::isfinite( pole.x ) && std::isfinite( pole.y ) && pole.x >= box.minX &&
+               pole.x <= box.maxX && pole.y >= box.minY && pole.y <= box.maxY;
+      }
+      catch ( const GeoError & )
+      {
+        return false;
+      }
+    };
+    if ( containsPole( 90.0 ) )
+      result.maxY = 90.0;
+    if ( containsPole( -90.0 ) )
+      result.minY = -90.0;
+  }
+
   // Antimeridian detection: only meaningful for geographic targets, where a
   // dense sampled edge crossing ±180 shows up as an x-range near 360°.
   if ( mTargetGeographic && ( result.maxX - result.minX ) > 340.0 )

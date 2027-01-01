@@ -171,7 +171,9 @@ void QgisDesktopWindow::onIdentifyResults(const QList<QgsMapToolIdentify::Identi
             }
         }
 
-        if (rasterLayer && m_identifyTool)
+        // setProfile GDAL-reads every band on the GUI thread. Skip it
+        // while the spectral dock (and therefore this widget) is hidden.
+        if (rasterLayer && m_identifyTool && m_spectralProfile->isVisible())
         {
             QgsPointXY clickedPoint = m_identifyTool->lastClickedPoint();
             m_spectralProfile->setProfile(clickedPoint, rasterLayer);

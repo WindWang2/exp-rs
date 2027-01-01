@@ -714,6 +714,13 @@ std::string verifyExportedTree( const std::string &manifestPath )
   std::ifstream in( sicnu::portable::pathFromUtf8( manifestPath ), std::ios::binary );
   if ( !in )
     return "manifest not readable: " + manifestPath;
+  // EN-06-F12: parseBounded's 8MiB cap runs after the bytes are already in
+  // memory. Refuse before the read.
+  in.seekg( 0, std::ios::end );
+  const std::streamoff manifestBytes = in.tellg();
+  if ( manifestBytes < 0 || manifestBytes > 8 * 1024 * 1024 )
+    return "manifest exceeds 8MiB cap: " + manifestPath;
+  in.seekg( 0 );
   const std::string text( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
   const auto manifest = parseManifestJson( text );
   if ( !manifest )
@@ -755,6 +762,12 @@ std::string verifyExportedTree( const std::string &manifestPath )
       std::ifstream splitIn( file, std::ios::binary );
       if ( !splitIn )
         return "split manifest not readable: " + entry.file;
+      // EN-06-F12: same pre-parse cap as the export manifest.
+      splitIn.seekg( 0, std::ios::end );
+      const std::streamoff splitBytes = splitIn.tellg();
+      if ( splitBytes < 0 || splitBytes > 8 * 1024 * 1024 )
+        return "split manifest exceeds 8MiB cap: " + entry.file;
+      splitIn.seekg( 0 );
       const std::string splitText( ( std::istreambuf_iterator<char>( splitIn ) ),
                                    std::istreambuf_iterator<char>() );
       const auto split = parseSplitManifestJson( splitText );

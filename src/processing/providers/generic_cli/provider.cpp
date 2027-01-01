@@ -61,6 +61,19 @@ void GenericCliProvider::loadToolsFromDirectory(const QString &dir)
         if (!file.open(QIODevice::ReadOnly))
             continue;
 
+        // EN-35-F09: a tool descriptor is a small JSON document. readAll()
+        // on an unbounded file can exhaust memory during provider load.
+        constexpr qint64 kMaxToolConfigBytes = 1024 * 1024;
+        if ( file.size() < 0 || file.size() > kMaxToolConfigBytes )
+        {
+            QgsMessageLog::logMessage(
+                QObject::tr( "Tool file %1 exceeds the %2 byte config cap" )
+                    .arg( fileInfo.fileName() )
+                    .arg( kMaxToolConfigBytes ),
+                QStringLiteral( "generic_cli" ), Qgis::MessageLevel::Warning );
+            continue;
+        }
+
         QByteArray data = file.readAll();
         file.close();
 

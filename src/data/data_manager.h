@@ -97,7 +97,12 @@ class DataManager : public QObject
     Result<AssetId> restoreSource( const RestoreRequest &request );
     Result<RelocateResult> relocate( const RelocateRequest &request );
     std::optional<AssetSnapshot> asset( AssetId id ) const;
-    QVector<AssetSnapshot> assets( const AssetQuery &query = {} ) const;
+    /// Matches in forEach insertion order. `query.limit == 0` copies every
+    /// match. A positive limit copies the first N matches and, when @p hasMore
+    /// is non-null, sets it if another match exists past those N. That further
+    /// snapshot is not copied. @p hasMore is cleared when there is no such match.
+    QVector<AssetSnapshot> assets( const AssetQuery &query = {},
+                                   bool *hasMore = nullptr ) const;
 
     /// The asset whose source descriptor's canonical path is @p path, if any.
     /// Matches the descriptor's canonicalSource first and falls back to an

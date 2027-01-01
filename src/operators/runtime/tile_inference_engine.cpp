@@ -3286,7 +3286,23 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
   {
     if ( feeds[f].name.empty() )
     {
-      feedContract[f] = f; // positional
+      // EN-15-F06: an unnamed feed takes the next UNCLAIMED input, not
+      // slot f. A named feed that already claimed that slot (feeds
+      // [B, unnamed] on inputs [A, B]) used to bind both feeds to B.
+      bool placed = false;
+      for ( std::size_t c = 0; c < m_model.inputs.size(); ++c )
+      {
+        if ( std::find( feedContract.begin(), feedContract.begin() + f, c )
+             == feedContract.begin() + f )
+        {
+          feedContract[f] = c;
+          placed = true;
+          break;
+        }
+      }
+      if ( !placed )
+        throw RSOperatorError( ErrorCode::InvalidParameter,
+                               "unnamed feed has no remaining model input" );
       continue;
     }
     bool matched = false;

@@ -8,6 +8,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
+#include "operators/framework/bounded_math.h"
 #include "data/raster/gdal_dataset_wrapper.h"
 #include "data/raster/gdal_multiband_block_stream.h"
 
@@ -117,9 +118,14 @@ Json::Value RsMajorityFilterOperator::run(const Json::Value& params, RSOperatorC
     }
 
     int kernel = getInt(params, "kernel", 3);
-    if (kernel < 3 || kernel % 2 == 0) {
+    // EN-10-F11: an uncapped odd kernel (INT_MAX) overflows the halo
+    // arithmetic and tries to reserve a k*k frequency table. The runtime
+    // ceiling for odd spatial kernels is kMaxKernelPx.
+    if (kernel < 3 || kernel % 2 == 0
+        || kernel > sicnu::operators::kMaxKernelPx) {
         throw RSOperatorError(ErrorCode::InvalidParameter,
-                              "kernel must be an odd integer >= 3 (e.g. 3, 5, 7)");
+                              "kernel must be an odd integer in [3, "
+                                  + std::to_string(sicnu::operators::kMaxKernelPx) + "]");
     }
 
     context.logInfo("Running majority filter (kernel=" + std::to_string(kernel) + ") on " + inputPath);

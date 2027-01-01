@@ -122,28 +122,59 @@
       "title": "MNF 降维",
       "detail": "numComponents=4 运行 MNF。观察：分量 1 强对比三类地物（高 SNR），分量 4 近乎噪声。理解'有效维数'为什么 ≈ 端元数−1。",
       "operator_id": "rs:mnf",
-      "headless_note": "pipeline 步骤 mnf"
+      "headless_note": "pipeline 步骤 mnf",
+      "params": {
+        "input": "data/labs/_tmp/hyperspectral/hsi_scene.tif",
+        "output": "data/labs/_tmp/out/lab10/mnf_components.tif",
+        "numComponents": 4
+      }
     },
     {
       "id": "s3",
       "title": "PPI 端元提取",
       "detail": "nEndmembers=3、projections=1000 运行 PPI。结果为 JSON：把三条 endmembers 与光谱库逐条对照（判分按 SAM 角 ≤ 5°），确认凸包顶点≈纯端元；理解 ppiCounts 的极值计数含义。",
       "operator_id": "rs:endmember_extraction",
-      "headless_note": "pipeline 步骤 ppi（结果 JSON 在运行输出中）"
+      "headless_note": "pipeline 步骤 ppi（结果 JSON 在运行输出中，不写栅格）",
+      "params": {
+        "input": "data/labs/_tmp/hyperspectral/hsi_scene.tif",
+        "nEndmembers": 3,
+        "projections": 1000
+      }
     },
     {
       "id": "s4",
       "title": "SAM 与 SID 匹配分类",
       "detail": "用库谱作 refs 分别以 metric=sam 与 metric=sid 分类。比较纯区精度（判分：SAM ≥ 95%，SID ≥ 90%）并解释 SID 对量化噪声更敏感的原因；angleOut 栅格可查每个像元的最小匹配角。",
       "operator_id": "rs:sam_classify",
-      "headless_note": "pipeline 步骤 sam / sid"
+      "headless_note": "pipeline 步骤 sam。SID 把 metric 改为 sid，output 改为 data/labs/_tmp/out/lab10/sid_labels.tif，并去掉 angleOut",
+      "params": {
+        "input": "data/labs/_tmp/hyperspectral/hsi_scene.tif",
+        "output": "data/labs/_tmp/out/lab10/sam_labels.tif",
+        "angleOut": "data/labs/_tmp/out/lab10/sam_angle.tif",
+        "metric": "sam",
+        "refs": [
+          [0.02, 0.03, 0.04, 0.03, 0.02, 0.01, 0.005, 0.002, 0.001, 0.001],
+          [0.03, 0.04, 0.05, 0.04, 0.06, 0.10, 0.35, 0.45, 0.48, 0.46],
+          [0.15, 0.18, 0.22, 0.28, 0.33, 0.38, 0.42, 0.45, 0.47, 0.48]
+        ]
+      }
     },
     {
       "id": "s5",
       "title": "线性解混",
       "detail": "用库谱作 endmembers 解混，输出 3 个丰度波段 + 重构误差。读图：纯区自家丰度 ≥ 0.9；两条过渡带的丰度渐变被还原（水体丰度从 1 连续降到 0）；meanError ≤ 0.02 说明三端元模型完备。",
       "operator_id": "rs:spectral_unmixing",
-      "headless_note": "pipeline 步骤 unmix"
+      "headless_note": "pipeline 步骤 unmix",
+      "params": {
+        "input": "data/labs/_tmp/hyperspectral/hsi_scene.tif",
+        "output": "data/labs/_tmp/out/lab10/abundances.tif",
+        "errorOut": "data/labs/_tmp/out/lab10/unmix_error.tif",
+        "endmembers": [
+          [0.02, 0.03, 0.04, 0.03, 0.02, 0.01, 0.005, 0.002, 0.001, 0.001],
+          [0.03, 0.04, 0.05, 0.04, 0.06, 0.10, 0.35, 0.45, 0.48, 0.46],
+          [0.15, 0.18, 0.22, 0.28, 0.33, 0.38, 0.42, 0.45, 0.47, 0.48]
+        ]
+      }
     },
     {
       "id": "s6",

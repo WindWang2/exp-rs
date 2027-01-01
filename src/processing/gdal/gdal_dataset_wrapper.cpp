@@ -1,5 +1,6 @@
 // src/processing/gdal/gdal_dataset_wrapper.cpp — GDAL C API wrapper
 #include "data/raster/gdal_dataset_wrapper.h"
+#include "processing/gdal/staged_raster_output.h"
 
 #include <gdal.h>
 #include <cpl_error.h>
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <mutex>
 
 #include "qgsdatasourceresolver.h"
@@ -247,7 +249,21 @@ bool GdalDatasetWrapper::create(const QString &path, int width, int height, int 
         opts = CSLSetNameValue(opts, "BLOCKXSIZE", "256");
         opts = CSLSetNameValue(opts, "BLOCKYSIZE", "256");
     }
-    GDALDatasetH ds = GDALCreate(driver, path.toUtf8().constData(),
+    // EN-07-F09: GDALCreate truncates the destination before the geotransform
+    // or projection setter can fail. Stage beside the target and publish
+    // only after those setters succeed, so a failure leaves the previous file.
+    auto staged = sicnu::processing::makeStagedRasterOutput( path, errorMessage );
+    if ( !staged )
+    {
+        CSLDestroy( opts );
+        m_lastError = ( errorMessage && !errorMessage->isEmpty() )
+                          ? *errorMessage
+                          : QStringLiteral( "Failed to stage output: %1" ).arg( path );
+        if ( errorMessage )
+            *errorMessage = m_lastError;
+        return false;
+    }
+    GDALDatasetH ds = GDALCreate(driver, staged->stagedPath().toUtf8().constData(),
                                  width, height, bandCount,
                                  static_cast<GDALDataType>(dtype), opts);
     CSLDestroy(opts);
@@ -271,8 +287,30 @@ bool GdalDatasetWrapper::create(const QString &path, int width, int height, int 
         GDALClose(ds);
         return false;
     }
-
-    m_dataset = ds;
+    if ( !closeDatasetFailClosed( ds, &m_lastError ) )
+    {
+        if ( errorMessage )
+            *errorMessage = m_lastError;
+        return false;
+    }
+    QString publishError;
+    if ( !staged->publish( &publishError ) )
+    {
+        m_lastError = publishError;
+        if ( errorMessage )
+            *errorMessage = publishError;
+        return false;
+    }
+    m_dataset = GDALOpen( path.toUtf8().constData(), GA_Update );
+    if ( !m_dataset )
+    {
+        const char *msg = CPLGetLastErrorMsg();
+        m_lastError = msg ? QString::fromUtf8( msg )
+                          : QStringLiteral( "Failed to reopen output: %1" ).arg( path );
+        if ( errorMessage )
+            *errorMessage = m_lastError;
+        return false;
+    }
     return true;
 }
 

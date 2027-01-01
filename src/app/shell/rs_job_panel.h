@@ -86,6 +86,10 @@ class RsJobPanel : public QgsDockWidget
     void setLoadToMainPreference( long taskId, bool on );
     QStringList collectOutputPaths( long taskId ) const;
     int loadPathsToMain( const QStringList &paths );
+    /// First sight of @p taskId (taskAdded, or the first update if Added
+    /// was missed). Records QgisDesktopWindow::sessionEpoch when this
+    /// panel is hosted by one. Later sights do not restamp.
+    void noteTaskSessionEpoch( long taskId );
     void tryAutoLoadOutputs( const sicnu::AlgorithmTaskInfo &info );
     void showAboutDialog();
     void copyText( const QString &text );
@@ -105,6 +109,10 @@ class RsJobPanel : public QgsDockWidget
     long m_selectedId = -1;
     /// Per-task "load outputs to main map" preference (UI override of autoLoad).
     QHash<long, bool> m_loadToMain;
+    /// Session epoch when this panel first saw the task. Auto-load is
+    /// skipped when the desktop window's epoch has moved on. Absent when
+    /// the panel has no QgisDesktopWindow (unit tests keep loading).
+    QHash<long, quint64> m_taskSessionEpoch;
     bool m_blockItemChanged = false;
     /// Incremental log view state (#704): task whose log is shown and how
     /// many lines were rendered — progress ticks append only the new slice

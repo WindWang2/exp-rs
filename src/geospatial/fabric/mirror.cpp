@@ -577,6 +577,43 @@ bool manifestDemandsChecksum( const Json::Value &manifest, const Json::Value &ch
   return manifestGenerationDemandsChecksum( manifest ) || chunk.isMember( "chunkKey" );
 }
 
+namespace
+{
+
+/// Successful sha256 proofs for replay. Keyed by the chunk path plus the
+/// size and mtime captured at the proof. A size or mtime change misses and
+/// rehashes. Empty or mismatched digests are not stored.
+struct VerifiedChunkDigest
+{
+  std::uint64_t size = 0;
+  std::int64_t mtime = 0;
+  std::string digest;
+};
+
+std::mutex g_verifiedChunkMutex;
+std::unordered_map<std::string, VerifiedChunkDigest> g_verifiedChunks;
+
+bool lookupVerifiedChunk( const std::string &path, std::uint64_t size, std::int64_t mtime,
+                          const std::string &expected )
+{
+  std::lock_guard<std::mutex> lock( g_verifiedChunkMutex );
+  const auto it = g_verifiedChunks.find( path );
+  if ( it == g_verifiedChunks.end() )
+    return false;
+  if ( it->second.size != size || it->second.mtime != mtime )
+    return false;
+  return it->second.digest == expected;
+}
+
+void rememberVerifiedChunk( const std::string &path, std::uint64_t size, std::int64_t mtime,
+                            const std::string &digest )
+{
+  std::lock_guard<std::mutex> lock( g_verifiedChunkMutex );
+  g_verifiedChunks[path] = VerifiedChunkDigest { size, mtime, digest };
+}
+
+} // namespace
+
 std::string resolveMirrorHit( const std::string &mirrorDirectory, const std::string &token,
                               const std::string &chunkKey, std::string *skippedCorrupt )
 {
@@ -619,8 +656,9 @@ std::string resolveMirrorHit( const std::string &mirrorDirectory, const std::str
   // must match, and an 11.0 manifest (it carries the offline index) must
   // prove the payload with sha256 — absence is corrupt there. v1 manifests
   // predate the checksum and stay size-checked only.
-  if ( chunk["bytes"].isUInt64() &&
-       chunk["bytes"].asUInt64() != static_cast<Json::UInt64>( statBuffer.st_size ) )
+  const std::uint64_t fileSize = static_cast<std::uint64_t>( statBuffer.st_size );
+  const std::int64_t fileMtime = static_cast<std::int64_t>( statBuffer.st_mtime );
+  if ( chunk["bytes"].isUInt64() && chunk["bytes"].asUInt64() != fileSize )
   {
     if ( skippedCorrupt )
       *skippedCorrupt = "chunk size mismatch: " + file;
@@ -628,12 +666,17 @@ std::string resolveMirrorHit( const std::string &mirrorDirectory, const std::str
   }
   if ( chunk["sha256"].isString() )
   {
-    const std::string digest = fileSha256Hex( fullPath );
-    if ( digest.empty() || digest != chunk["sha256"].asString() )
+    const std::string expected = chunk["sha256"].asString();
+    if ( !lookupVerifiedChunk( fullPath, fileSize, fileMtime, expected ) )
     {
-      if ( skippedCorrupt )
-        *skippedCorrupt = "chunk sha256 mismatch: " + file;
-      return {};
+      const std::string digest = fileSha256Hex( fullPath );
+      if ( digest.empty() || digest != expected )
+      {
+        if ( skippedCorrupt )
+          *skippedCorrupt = "chunk sha256 mismatch: " + file;
+        return {};
+      }
+      rememberVerifiedChunk( fullPath, fileSize, fileMtime, digest );
     }
   }
   else if ( manifestDemandsChecksum( manifest, chunk ) )

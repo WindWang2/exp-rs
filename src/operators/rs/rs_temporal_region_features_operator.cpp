@@ -16,6 +16,8 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
 #include <QTextStream>
 #include <QTimeZone>
 
@@ -238,6 +240,16 @@ Json::Value RsTemporalRegionFeaturesOperator::run( const Json::Value &params, RS
   const int seasonStartDoy = std::clamp( getInt( params, "seasonStartDoy", 1 ), 1, 366 );
   const int seasonEndDoy = std::clamp( getInt( params, "seasonEndDoy", 366 ), 1, 366 );
   const QString sidecarParam = QString::fromStdString( getString( params, "sidecar_path", "" ) );
+  const QString sidecarPathEarly = sidecarParam.isEmpty()
+                                     ? QString::fromStdString( outputPath ) + ".json"
+                                     : sidecarParam;
+  // EN-13-F10: the sidecar must not replace the table. Refuse before the
+  // CSV open, which truncates its path.
+  if ( QFileInfo( sidecarPathEarly ).absoluteFilePath().compare(
+           QFileInfo( QString::fromStdString( outputPath ) ).absoluteFilePath(),
+           Qt::CaseInsensitive ) == 0 )
+    throw RSOperatorError( ErrorCode::InvalidParameter,
+                           "sidecar_path must not be the same file as output" );
 
   // Regions: inline array or file (same contract as extract_regions).
   Json::Value regionsJson;
@@ -679,9 +691,7 @@ Json::Value RsTemporalRegionFeaturesOperator::run( const Json::Value &params, RS
 
   // Schema sidecar — written and flushed BEFORE the CSV is committed: the
   // artifact contract is table + sidecar, never a table alone.
-  const QString sidecarPath = sidecarParam.isEmpty()
-                                ? QString::fromStdString( outputPath ) + ".json"
-                                : sidecarParam;
+  const QString sidecarPath = sidecarPathEarly;
   Json::Value sidecar( Json::objectValue );
   sidecar["schema"] = "exp_rs_temporal_region_features/" +
                       std::to_string( kFeatureSchemaVersion );
@@ -707,17 +717,24 @@ Json::Value RsTemporalRegionFeaturesOperator::run( const Json::Value &params, RS
   provenance["seasonWindowDoy"] = window1;
   sidecar["provenance"] = provenance;
   {
-    QFile sidecarFile( sidecarPath );
-    if ( !sidecarFile.open( QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text ) )
+    // QSaveFile keeps the previous sidecar when the flush or replace fails.
+    QSaveFile sidecarFile( sidecarPath );
+    if ( !sidecarFile.open( QIODevice::WriteOnly | QIODevice::Text ) )
       throw RSOperatorError( ErrorCode::FileNotWritable,
                              "cannot open sidecar: " + sidecarPath.toStdString() );
     const std::string sidecarText =
       Json::writeString( Json::StreamWriterBuilder(), sidecar );
-    const qint64 writtenBytes = sidecarFile.write( sidecarText.c_str() );
-    sidecarFile.close();
-    if ( writtenBytes != static_cast<qint64>( sidecarText.size() ) )
+    if ( sidecarFile.write( sidecarText.c_str(), static_cast<qint64>( sidecarText.size() ) )
+         != static_cast<qint64>( sidecarText.size() ) )
+    {
+      sidecarFile.cancelWriting();
       throw RSOperatorError( ErrorCode::FileNotWritable,
                              "sidecar write incomplete (disk full?): " +
+                                 sidecarPath.toStdString() );
+    }
+    if ( !sidecarFile.commit() )
+      throw RSOperatorError( ErrorCode::FileNotWritable,
+                             "sidecar publish failed (disk full?): " +
                                  sidecarPath.toStdString() );
     // Both halves of the artifact exist verbatim — commit together.
     csvGuard.committed = true;

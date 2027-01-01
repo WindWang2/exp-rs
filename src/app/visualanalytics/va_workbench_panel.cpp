@@ -372,6 +372,10 @@ void VaWorkbenchPanel::onViewCursorMoved( const QString &viewId, double x, doubl
 {
     Q_UNUSED( viewId );
     m_cursorLabel->setText( tr( "Cursor: %1, %2" ).arg( x, 0, 'g', 6 ).arg( y, 0, 'g', 6 ) );
+    // The probe samples the raster. Skip it while the dock is hidden;
+    // cursor moves keep arriving either way.
+    if ( !isVisible() )
+        return;
     const int band = m_bandA->currentData().isValid() ? m_bandA->currentData().toInt() : 1;
     m_probe.request( QgsPointXY( x, y ), crsWkt, band );
 }

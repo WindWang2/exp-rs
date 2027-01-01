@@ -57,13 +57,15 @@ void appendObservation(std::vector<sicnu::registration::StackPairObservation>& o
         obj.value(QStringLiteral("to_id")).toString());
     // F-S-processing-03-03 (#2160): missing/non-numeric tx/ty/confidence used
     // to default to 0/0/1.0 — a fabricated full-confidence zero-shift pair.
-    // Require explicit numeric values; malformed entries are dropped.
+    // EN-12-F11: dropping the bad edge and solving the rest still returns a
+    // wrong adjustment. Refuse the whole observation set.
     const QJsonValue txVal = obj.value(QStringLiteral("tx"));
     const QJsonValue tyVal = obj.value(QStringLiteral("ty"));
     const QJsonValue confVal = obj.value(QStringLiteral("confidence"));
     if (!txVal.isDouble() || !tyVal.isDouble()
         || (!confVal.isUndefined() && !confVal.isDouble()))
-        return; // malformed observation: never invent a zero-shift pair
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "observations entry requires numeric tx, ty, and confidence");
     o.tx = txVal.toDouble();
     o.ty = tyVal.toDouble();
     o.confidence = confVal.isUndefined() ? 1.0 : confVal.toDouble();

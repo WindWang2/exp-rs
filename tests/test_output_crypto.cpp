@@ -175,9 +175,9 @@ struct EnvVarRestore
     ~EnvVarRestore()
     {
         if ( previous )
-            ::setenv( name.c_str(), previous->c_str(), 1 );
+            sicnu_test::setEnv( name, *previous );
         else
-            ::unsetenv( name.c_str() );
+            sicnu_test::unsetEnv( name );
     }
     std::string name;
     std::optional<std::string> previous;
@@ -649,6 +649,7 @@ TEST_CASE( "backend seam: unavailable backend is typed BackendUnavailable; name 
 TEST_CASE( "openssl backend never exposes the vault key in the parent environment",
            "[output_crypto][backend][secret-inheritance]" )
 {
+#ifndef _WIN32
     TempTree tree( "keyenv" );
     const fs::path binDir = tree.root / "bin";
     fs::create_directories( binDir );
@@ -686,8 +687,8 @@ exit 0
     EnvVarRestore restorePath( "PATH" );
     EnvVarRestore restoreProbe( "SICNU_OPENSSL_PROBE_OUT" );
     const std::string originalPath = std::getenv( "PATH" ) ? std::getenv( "PATH" ) : "";
-    REQUIRE( ::setenv( "PATH", ( binDir.string() + ":" + originalPath ).c_str(), 1 ) == 0 );
-    REQUIRE( ::setenv( "SICNU_OPENSSL_PROBE_OUT", probeOut.c_str(), 1 ) == 0 );
+    REQUIRE( sicnu_test::setEnv( "PATH", binDir.string() + ":" + originalPath ) );
+    REQUIRE( sicnu_test::setEnv( "SICNU_OPENSSL_PROBE_OUT", probeOut.string() ) );
 
     const std::string srcDir = ( tree.root / "export" ).string();
     TempTree::writeFile( fs::path( srcDir ) / "a.txt", "content" );
@@ -695,6 +696,11 @@ exit 0
 
     REQUIRE( fs::exists( probeOut ) );
     CHECK( TempTree::readFile( probeOut ).find( "parent-clean" ) == 0 );
+#else
+    // The oracle is a /bin/sh double that reads /proc/$PPID/environ. That
+    // process image does not exist on Windows; the assertion stays on POSIX.
+    SKIP( "parent-env openssl probe is a POSIX /proc oracle" );
+#endif
 }
 
 TEST_CASE( "default backend is available on this host (system openssl probe)",

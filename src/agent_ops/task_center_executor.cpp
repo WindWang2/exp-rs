@@ -209,6 +209,31 @@ sicnu::agent_loop::ExecutionStart TaskCenterExecutor::begin( const sicnu::agent_
     };
 }
 
+void copyResultIntoOutcome( sicnu::agent_loop::ExecutionOutcome &outcome, const Json::Value &result )
+{
+    outcome.resultPayload = result;
+    if ( !result.isObject() )
+        return;
+    const auto addString = [&]( const Json::Value &value ) {
+        if ( !value.isString() || value.asString().empty() )
+            return;
+        const std::string path = value.asString();
+        if ( std::find( outcome.artifacts.begin(), outcome.artifacts.end(), path ) == outcome.artifacts.end() )
+            outcome.artifacts.push_back( path );
+    };
+    addString( result["output"] );
+    if ( result.isMember( "artifacts" ) && result["artifacts"].isArray() )
+    {
+        for ( const auto &artifact : result["artifacts"] )
+            addString( artifact );
+    }
+    if ( result.isMember( "declaredOutputs" ) && result["declaredOutputs"].isObject() )
+    {
+        for ( const auto &name : result["declaredOutputs"].getMemberNames() )
+            addString( result["declaredOutputs"][name] );
+    }
+}
+
 sicnu::agent_loop::ExecutionOutcome TaskCenterExecutor::poll( const sicnu::agent_loop::ExecutionStart &start,
                                                               long long timeoutMs )
 {
@@ -261,6 +286,9 @@ sicnu::agent_loop::ExecutionOutcome TaskCenterExecutor::poll( const sicnu::agent
                     outcome.finished = true;
                     outcome.succeeded = true;
                     outcome.state = ExecutionState::kCompleted;
+                    // The task row is gone (Clear Completed). The engine
+                    // record still holds the operator result.
+                    copyResultIntoOutcome( outcome, job->result );
                     return outcome;
                 }
                 if ( job && job->state == sicnu::jobs::JobState::Cancelled )
@@ -308,19 +336,13 @@ sicnu::agent_loop::ExecutionOutcome TaskCenterExecutor::poll( const sicnu::agent
             outcome.finished = true;
             outcome.succeeded = true;
             outcome.state = ExecutionState::kCompleted;
-            outcome.resultPayload = info.resultPayload;
+            copyResultIntoOutcome( outcome, info.resultPayload );
             if ( !info.outputLayerPath.isEmpty() )
             {
-                outcome.artifacts.push_back( info.outputLayerPath.toStdString() );
-            }
-            if ( info.resultPayload.isObject() && info.resultPayload.isMember( "artifacts" )
-                 && info.resultPayload[ "artifacts" ].isArray() )
-            {
-                for ( const auto &art : info.resultPayload[ "artifacts" ] )
-                {
-                    if ( art.isString() )
-                        outcome.artifacts.push_back( art.asString() );
-                }
+                const std::string path = info.outputLayerPath.toStdString();
+                if ( std::find( outcome.artifacts.begin(), outcome.artifacts.end(), path )
+                     == outcome.artifacts.end() )
+                    outcome.artifacts.push_back( path );
             }
             return outcome;
         }

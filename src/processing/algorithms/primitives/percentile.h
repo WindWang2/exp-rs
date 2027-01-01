@@ -37,6 +37,10 @@ enum class QuantileMethod
 /// ulps so genuinely fractional ranks still round up.
 inline double nearestRankPosition( double percentile, std::size_t finiteCount )
 {
+  // EN-02-F26: clamp keeps NaN (both comparisons are false). ceil(NaN)
+  // converted to size_t is undefined. Non-finite percentiles are not ranks.
+  if ( !std::isfinite( percentile ) )
+    return 0.0;
   const double scaled = std::clamp( percentile, 0.0, 100.0 ) / 100.0 *
                         static_cast<double>( finiteCount );
   const double nearest = std::round( scaled );
@@ -55,6 +59,9 @@ bool quantileExact( const std::vector<T> &values, double percentile,
                     QuantileMethod method, double *out, std::vector<T> *scratch )
 {
   if ( !out || !scratch )
+    return false;
+  // EN-02-F26: a NaN percentile must not reach the rank cast below.
+  if ( !std::isfinite( percentile ) )
     return false;
   scratch->clear();
   scratch->reserve( values.size() );

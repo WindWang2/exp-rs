@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QTimer>
 
 namespace {
 
@@ -117,6 +118,8 @@ SwipeMapTool::~SwipeMapTool()
     // down (canvas destruction, window close) — leaving the compare render's
     // worker threads running past this point lets them dereference layers
     // that die after we do (#1389).
+    if ( m_compareRenderTimer )
+        m_compareRenderTimer->stop();
     settleRenderJob();
     if ( m_swipeItem )
     {
@@ -255,7 +258,7 @@ void SwipeMapTool::activate()
     {
         connect( mCanvas, &QgsMapCanvas::extentsChanged, this, [this]() {
             m_snapshotDirty = true;
-            updateSwipeItem();
+            scheduleCompareRender();
         } );
         connect( mCanvas, &QgsMapCanvas::destinationCrsChanged, this, [this]() {
             m_snapshotDirty = true;
@@ -272,6 +275,8 @@ void SwipeMapTool::activate()
 void SwipeMapTool::deactivate()
 {
     m_mouseFollow = false;
+    if ( m_compareRenderTimer )
+        m_compareRenderTimer->stop();
     cancelRenderJob();
     if ( mCanvas )
     {
@@ -358,6 +363,21 @@ void SwipeMapTool::onCompareLayerWillBeDeleted()
         auto *item = static_cast<SwipeCanvasItem *>( m_swipeItem );
         item->setSnapshot( m_compareSnapshot );
     }
+}
+
+void SwipeMapTool::scheduleCompareRender()
+{
+    if ( !m_compareRenderTimer )
+    {
+        m_compareRenderTimer = new QTimer( this );
+        m_compareRenderTimer->setSingleShot( true );
+        m_compareRenderTimer->setInterval( 50 );
+        connect( m_compareRenderTimer, &QTimer::timeout, this, [this]() {
+            updateSwipeItem();
+        } );
+    }
+    // Restart so a pan settles into one render, not one job per extent.
+    m_compareRenderTimer->start();
 }
 
 void SwipeMapTool::renderCompareSnapshot()

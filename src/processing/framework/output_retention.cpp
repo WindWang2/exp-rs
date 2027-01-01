@@ -964,8 +964,16 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
     {
         std::ifstream previousIn( portable::pathFromUtf8( manifestPath ), std::ios::binary );
         if ( previousIn )
+        {
+            // EN-06-F12: do not slurp a manifest larger than parseBounded accepts.
+            previousIn.seekg( 0, std::ios::end );
+            const std::streamoff previousBytes = previousIn.tellg();
+            if ( previousBytes < 0 || previousBytes > 8 * 1024 * 1024 )
+                return rollback( "ledger", "cold manifest exceeds 8MiB: " + manifestPath );
+            previousIn.seekg( 0 );
             previousManifestBytes.assign( ( std::istreambuf_iterator<char>( previousIn ) ),
                                           std::istreambuf_iterator<char>() );
+        }
     }
     std::vector<ArchiveFileResult> manifestRows = result.archived;
     if ( !previousManifestBytes.empty() )
@@ -1275,6 +1283,12 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
         if ( previousIn )
         {
             previousManifestExisted = true;
+            // EN-06-F12: the rollback copy must not load an unbounded file.
+            previousIn.seekg( 0, std::ios::end );
+            const std::streamoff previousBytes = previousIn.tellg();
+            if ( previousBytes < 0 || previousBytes > 8 * 1024 * 1024 )
+                return rollback( "ledger", "cold manifest exceeds 8MiB: " + manifestPath );
+            previousIn.seekg( 0 );
             previousManifestBytes.assign( ( std::istreambuf_iterator<char>( previousIn ) ),
                                           std::istreambuf_iterator<char>() );
         }
@@ -1432,6 +1446,17 @@ ColdCopyStatus verifyColdCopy( const ArchiveLedger &ledger, const ArchiveLedgerE
         status.error = "cold manifest is missing: " + portable::pathToUtf8( manifestPath );
         return status;
     }
+    // EN-06-F12: size-cap before the full read. parseBounded cannot bound
+    // a string that is already resident.
+    in.seekg( 0, std::ios::end );
+    const std::streamoff manifestBytes = in.tellg();
+    if ( manifestBytes < 0 || manifestBytes > 8 * 1024 * 1024 )
+    {
+        status.verified = false;
+        status.error = "cold manifest exceeds 8MiB: " + portable::pathToUtf8( manifestPath );
+        return status;
+    }
+    in.seekg( 0 );
     std::string text( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
     const std::optional<Manifest> manifest = parseManifestJson( text );
     if ( !manifest )

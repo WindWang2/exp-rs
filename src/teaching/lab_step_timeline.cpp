@@ -83,12 +83,20 @@ LabStepTimeline LabStepTimeline::fromLabSpec( const Json::Value &labSpec, int cu
     item.title = strOf( s, "title" );
     item.titleZh = pickZh( s, "title_zh", "title" );
     item.descriptionZh = pickZh( s, "description_zh", "description" );
+    // LabSpec 2 authoring steps store the student text in "detail"
+    // (data/labs/*.labspec.json). The v1 lab documents use description_zh.
+    if ( item.descriptionZh.empty() )
+      item.descriptionZh = strOf( s, "detail" );
     item.operatorId = strOf( s, "operator_id" );
     item.params = s.isMember( "params" ) ? s["params"] : Json::Value( Json::objectValue );
     item.paramsDisplay = item.params;
     const std::string action = strOf( s, "action" );
     item.teachingNote = strOf( s, "teaching_note" );
+    if ( item.teachingNote.empty() )
+      item.teachingNote = item.descriptionZh;
     item.completionHint = strOf( s, "completion_hint" );
+    if ( item.completionHint.empty() )
+      item.completionHint = strOf( s, "headless_note" );
     item.commonErrorsZh = strOf( s, "common_errors_zh" );
     item.whyHintZh = item.teachingNote;
     if ( !item.operatorId.empty() ) {

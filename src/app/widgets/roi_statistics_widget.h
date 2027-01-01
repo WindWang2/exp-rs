@@ -71,10 +71,8 @@ private:
     // Atomic: pool worker threads read this between band checkpoints while
     // the GUI thread may start a newer request (M0 audit F4 — data race).
     // UI3-03-F02: the epoch lives in shared state the worker captures by
-    // value — a worker that dereferenced the widget (`self->m_requestEpoch`)
-    // raced the GUI thread destroying the panel between the `!self` check
-    // and the read. The worker now never touches the widget; `self` is only
-    // dereferenced inside GUI-thread callbacks.
+    // value. The worker must not read this widget or a QPointer to it;
+    // completion callbacks dereference a GUI-thread QPointer holder.
     std::shared_ptr<std::atomic<uint64_t>> m_requestEpoch =
         std::make_shared<std::atomic<uint64_t>>( 0 );
     // #797: scan-pool generation of the in-flight request (canceled in the

@@ -202,6 +202,21 @@ bool ExperimentStore::open( const QString &dbPath, QString *errorOut )
                     return true;
                 }
             }
+            else if ( stmt.stepFailed() )
+            {
+                // step() I/O or corruption is not "no schema_version row".
+                // Folding it into the fresh-store path stamps the current
+                // version over an unreadable database (X-DATA-01-F13).
+                schemaProbeFailed = true;
+                schemaProbeError = QStringLiteral(
+                    "experiment store schema_version unreadable; refusing to open read-write" );
+            }
+        }
+        else if ( metaProbe.stepFailed() )
+        {
+            schemaProbeFailed = true;
+            schemaProbeError = QStringLiteral(
+                "experiment store schema probe failed; refusing to open read-write" );
         }
     }
     if ( schemaProbeFailed )
@@ -315,7 +330,28 @@ bool ExperimentStore::open( const QString &dbPath, QString *errorOut )
     {
         QMutexLocker lock( &m_impl->mutex );
         Stmt stmt( db, QStringLiteral( "SELECT value FROM exp_meta WHERE key='schema_version'" ) );
-        const bool have = stmt && stmt.stepRow() && !stmt.text( 0 ).isEmpty();
+        // A failed step is not a missing row: stamping the current version
+        // would hide the I/O or corruption that just failed the read.
+        if ( !stmt )
+        {
+            lock.unlock();
+            if ( errorOut )
+                *errorOut = QStringLiteral(
+                    "experiment store schema_version unreadable; refusing to stamp" );
+            close();
+            return false;
+        }
+        const bool versionRow = stmt.stepRow();
+        if ( !versionRow && stmt.stepFailed() )
+        {
+            lock.unlock();
+            if ( errorOut )
+                *errorOut = QStringLiteral(
+                    "experiment store schema_version unreadable; refusing to stamp" );
+            close();
+            return false;
+        }
+        const bool have = versionRow && !stmt.text( 0 ).isEmpty();
         if ( !have )
         {
             lock.unlock();

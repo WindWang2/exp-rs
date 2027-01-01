@@ -379,10 +379,17 @@ bool QgisApp::toggleEditing( QgsVectorLayer *layer, bool allowCancel )
       {
         // rollBack may publish sibling display-layer relocations; nothing
         // below may touch this layer after the lease is released.
-        if ( !layer->rollBack() && mMessageBar )
-          mMessageBar->pushMessage( tr( "Discard Edits" ),
-            tr( "Failed to discard edits on layer '%1'." ).arg( layer->name() ),
-            Qgis::MessageLevel::Critical );
+        // UI3-02-F17: a failed rollBack leaves the provider buffer in
+        // place. Releasing the lease and reporting "stopped" opened an
+        // unleased edit session other views could enter.
+        if ( !layer->rollBack() )
+        {
+          if ( mMessageBar )
+            mMessageBar->pushMessage( tr( "Discard Edits" ),
+              tr( "Failed to discard edits on layer '%1'." ).arg( layer->name() ),
+              Qgis::MessageLevel::Critical );
+          return false;
+        }
         if ( coordinator )
           coordinator->rollbackEditLease( layer );
         return true;

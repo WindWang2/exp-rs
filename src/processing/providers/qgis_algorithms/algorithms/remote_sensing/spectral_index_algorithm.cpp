@@ -21,9 +21,60 @@
 #include <cpl_conv.h>
 #include <cpl_vsi.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <vector>
+
+namespace
+{
+constexpr int kSceneTile = 256;
+
+QgsRectangle sceneTileExtent( const QgsRectangle &extent, int nCols, int nRows,
+                              int col, int row, int bw, int bh )
+{
+    const double xmin = extent.xMinimum()
+                        + static_cast<double>( col ) / static_cast<double>( nCols ) * extent.width();
+    const double xmax = ( col + bw == nCols )
+                          ? extent.xMaximum()
+                          : extent.xMinimum()
+                              + static_cast<double>( col + bw ) / static_cast<double>( nCols ) * extent.width();
+    const double ymax = extent.yMaximum()
+                        - static_cast<double>( row ) / static_cast<double>( nRows ) * extent.height();
+    const double ymin = ( row + bh == nRows )
+                          ? extent.yMinimum()
+                          : extent.yMaximum()
+                              - static_cast<double>( row + bh ) / static_cast<double>( nRows ) * extent.height();
+    return QgsRectangle( xmin, ymin, xmax, ymax );
+}
+
+bool readFloatTile( QgsRasterDataProvider *provider, int band, const QgsRectangle &tileExtent,
+                    int bw, int bh, QgsRasterBlockFeedback *blockFeedback, std::vector<float> &out )
+{
+    std::unique_ptr<QgsRasterBlock> block( provider->block( band, tileExtent, bw, bh, blockFeedback ) );
+    if ( !block || !block->isValid() )
+        return false;
+    const size_t n = static_cast<size_t>( bw ) * static_cast<size_t>( bh );
+    out.resize( n );
+    for ( size_t i = 0; i < n; ++i )
+    {
+        if ( block->isNoData( i ) )
+            out[i] = std::numeric_limits<float>::quiet_NaN();
+        else
+            out[i] = static_cast<float>( block->value( i ) );
+    }
+    return true;
+}
+
+void notePositiveMax( const std::vector<float> &samples, float &maxPos )
+{
+    for ( float v : samples )
+    {
+        if ( std::isfinite( v ) && v > maxPos )
+            maxPos = v;
+    }
+}
+} // namespace
 
 void SpectralIndexAlgorithm::initAlgorithm( const QVariantMap & )
 {
@@ -54,25 +105,6 @@ void SpectralIndexAlgorithm::initAlgorithm( const QVariantMap & )
         QVariant(), true ) );
     addParameter( new QgsProcessingParameterRasterDestination(
         QStringLiteral( "OUTPUT" ), QObject::tr( "Output spectral index" ) ) );
-}
-
-static std::vector<float> readBandData( QgsRasterDataProvider *provider, int band,
-    const QgsRectangle &extent, int nCols, int nRows )
-{
-    std::unique_ptr<QgsRasterBlock> block( provider->block( band, extent, nCols, nRows ) );
-    if ( !block || !block->isValid() )
-        return {};
-
-    size_t totalPixels = static_cast<size_t>( nCols ) * static_cast<size_t>( nRows );
-    std::vector<float> data( totalPixels );
-    for ( size_t i = 0; i < totalPixels; ++i )
-    {
-        if ( block->isNoData( i ) )
-            data[i] = std::numeric_limits<float>::quiet_NaN();
-        else
-            data[i] = static_cast<float>( block->value( i ) );
-    }
-    return data;
 }
 
 QVariantMap SpectralIndexAlgorithm::processAlgorithm( const QVariantMap &parameters,
@@ -157,130 +189,133 @@ QVariantMap SpectralIndexAlgorithm::processAlgorithm( const QVariantMap &paramet
     if ( nCols <= 0 || nRows <= 0 )
         throw QgsProcessingException( QObject::tr( "Invalid raster dimensions" ) );
 
-    size_t totalPixels = static_cast<size_t>( nCols ) * static_cast<size_t>( nRows );
     feedback->setProgressText( QObject::tr( "Reading input bands..." ) );
 
-    // Read band data as needed
-    std::vector<float> nirData, redData, greenData, blueData, swirData;
-
-    if ( nirLayer && nirLayer->dataProvider() )
+    enum class BandRole
     {
-        nirData = readBandData( nirLayer->dataProvider(), 1, extent, nCols, nRows );
-        if ( nirData.empty() )
-            throw QgsProcessingException( QObject::tr( "Could not read NIR band" ) );
-    }
-    feedback->setProgress( 20 );
-
-    if ( redLayer && redLayer->dataProvider() )
+        Nir,
+        Red,
+        Green,
+        Blue,
+        Swir
+    };
+    struct BandInput
     {
-        redData = readBandData( redLayer->dataProvider(), 1, extent, nCols, nRows );
-        if ( redData.empty() )
-            throw QgsProcessingException( QObject::tr( "Could not read Red band" ) );
-    }
-    feedback->setProgress( 40 );
+        BandRole role = BandRole::Nir;
+        QgsRasterLayer *layer = nullptr;
+        QgsRasterDataProvider *provider = nullptr;
+        QString failText;
+        bool participates = false;
+        double offset = 0.0;
+        std::vector<float> tile;
+    };
 
-    if ( greenLayer && greenLayer->dataProvider() )
+    // 0=NDVI, 1=EVI, 2=SAVI, 3=NDWI, 4=NDBI, 5=MNDWI. Layers the caller
+    // passed are still read even when the index does not use them, so a
+    // corrupt optional band fails with the same message as the full read.
+    const bool needNir = indexType == 0 || indexType == 1 || indexType == 2 || indexType == 3 || indexType == 4;
+    const bool needRed = indexType == 0 || indexType == 1 || indexType == 2;
+    const bool needGreen = indexType == 3 || indexType == 5;
+    const bool needBlue = indexType == 1;
+    const bool needSwir = indexType == 4 || indexType == 5;
+    const bool needsDomain = indexType == 1 || indexType == 2;
+
+    std::vector<BandInput> inputs;
+    auto consider = [&]( QgsRasterLayer *layer, BandRole role, const QString &failText, bool needed ) {
+        if ( !layer || !layer->dataProvider() )
+            return;
+        BandInput in;
+        in.role = role;
+        in.layer = layer;
+        in.provider = layer->dataProvider();
+        in.failText = failText;
+        in.participates = needed;
+        // Ratio indices: each band's own stored-space offset (#1740).
+        // EVI/SAVI share one offset resolved with the numeric domain below.
+        if ( !needsDomain && needed )
+            in.offset = sicnu::processing::toolbox::numericOffsetFromLayer( layer );
+        inputs.push_back( std::move( in ) );
+    };
+    consider( nirLayer, BandRole::Nir, QObject::tr( "Could not read NIR band" ), needNir );
+    consider( redLayer, BandRole::Red, QObject::tr( "Could not read Red band" ), needRed );
+    consider( greenLayer, BandRole::Green, QObject::tr( "Could not read Green band" ), needGreen );
+    consider( blueLayer, BandRole::Blue, QObject::tr( "Could not read Blue band" ), needBlue );
+    consider( swirLayer, BandRole::Swir, QObject::tr( "Could not read SWIR band" ), needSwir );
+
+    QgsRasterBlockFeedback blockFeedback;
+    if ( feedback->isCanceled() )
+        blockFeedback.cancel();
+    QObject::connect( feedback, &QgsFeedback::canceled,
+                      &blockFeedback, &QgsFeedback::cancel, Qt::DirectConnection );
+
+    struct InputRead
     {
-        greenData = readBandData( greenLayer->dataProvider(), 1, extent, nCols, nRows );
-        if ( greenData.empty() )
-            throw QgsProcessingException( QObject::tr( "Could not read Green band" ) );
-    }
-    feedback->setProgress( 50 );
+        bool ok = false;
+        bool canceled = false;
+        QString error;
+    };
+    auto readInputs = [&]( int col, int row, int bw, int bh ) -> InputRead {
+        const QgsRectangle tileExtent = sceneTileExtent( extent, nCols, nRows, col, row, bw, bh );
+        for ( BandInput &in : inputs )
+        {
+            if ( feedback->isCanceled() || blockFeedback.isCanceled() )
+                return InputRead{ false, true, {} };
+            if ( !readFloatTile( in.provider, 1, tileExtent, bw, bh, &blockFeedback, in.tile ) )
+            {
+                if ( feedback->isCanceled() || blockFeedback.isCanceled() )
+                    return InputRead{ false, true, {} };
+                return InputRead{ false, false, in.failText };
+            }
+        }
+        return InputRead{ true, false, {} };
+    };
 
-    if ( blueLayer && blueLayer->dataProvider() )
+    // EVI/SAVI pick DN vs unit reflectance once for the whole scene (#801).
+    // A per-tile max would change the additive constant wherever a tile's
+    // samples fall on the other side of the threshold.
+    sicnu::contracts::NumericDomainContract domain = sicnu::contracts::defaultUnitDomain();
+    if ( needsDomain )
     {
-        blueData = readBandData( blueLayer->dataProvider(), 1, extent, nCols, nRows );
-        if ( blueData.empty() )
-            throw QgsProcessingException( QObject::tr( "Could not read Blue band" ) );
+        float maxPos = 0.0f;
+        for ( int row = 0; row < nRows; row += kSceneTile )
+        {
+            for ( int col = 0; col < nCols; col += kSceneTile )
+            {
+                const int bw = std::min( kSceneTile, nCols - col );
+                const int bh = std::min( kSceneTile, nRows - row );
+                const InputRead read = readInputs( col, row, bw, bh );
+                if ( !read.ok )
+                {
+                    if ( read.canceled )
+                        return {};
+                    throw QgsProcessingException( read.error );
+                }
+                for ( BandInput &in : inputs )
+                {
+                    if ( in.participates )
+                        notePositiveMax( in.tile, maxPos );
+                    in.tile.clear();
+                }
+            }
+        }
+        const float sample = maxPos;
+        const float *const probeBands[1] = { &sample };
+        double sharedOffset = 0.0;
+        domain = sicnu::processing::toolbox::numericDomainFromLayer(
+            nirLayer ? nirLayer : redLayer,
+            maxPos > 0.0f ? probeBands : nullptr,
+            maxPos > 0.0f ? 1 : 0,
+            maxPos > 0.0f ? static_cast<size_t>( 1 ) : static_cast<size_t>( 0 ),
+            &sharedOffset );
+        for ( BandInput &in : inputs )
+        {
+            if ( in.participates )
+                in.offset = sharedOffset;
+        }
     }
 
-    if ( swirLayer && swirLayer->dataProvider() )
-    {
-        swirData = readBandData( swirLayer->dataProvider(), 1, extent, nCols, nRows );
-        if ( swirData.empty() )
-            throw QgsProcessingException( QObject::tr( "Could not read SWIR band" ) );
-    }
-    feedback->setProgress( 60 );
-
-    // Compute spectral index
     feedback->setProgressText( QObject::tr( "Computing spectral index..." ) );
-    std::vector<float> result( totalPixels );
-    bool ok = false;
-
-    switch ( indexType )
-    {
-        case 0: // NDVI
-            // #1740: the ratio cancels the scale but not the offset — subtract
-            // each band's stored-space SICNU_NUMERIC_OFFSET first (Landsat 8/9
-            // C2 L2, Sentinel-2 L2A PB >= 04.00; stamps are -BOA_ADD_OFFSET so
-            // (v - offset) matches the ESA (DN + BOA_ADD_OFFSET)/Q decode).
-            sicnu::processing::toolbox::applyNumericOffset(
-                nirData, sicnu::processing::toolbox::numericOffsetFromLayer( nirLayer ) );
-            sicnu::processing::toolbox::applyNumericOffset(
-                redData, sicnu::processing::toolbox::numericOffsetFromLayer( redLayer ) );
-            ok = SpectralIndices::ndvi( nirData.data(), redData.data(), result.data(), totalPixels );
-            break;
-        case 1: // EVI
-        {
-            const float *probe[3] = { nirData.data(), redData.data(), blueData.data() };
-            double offset = 0.0;
-            const auto domain = sicnu::processing::toolbox::numericDomainFromLayer(
-                nirLayer ? nirLayer : redLayer, probe, 3, totalPixels, &offset );
-            // #1740: physical = ( stored - offset ) / scale — the affine term
-            // must come off BEFORE the scale division, or EVI's additive
-            // constants are anchored to a biased reflectance: +0.2 on Landsat
-            // 8/9 C2 L2, +0.1 on Sentinel-2 L2A PB >= 04.00 (ESA encodes
-            // DN = rho*Q + BOA_ADD_OFFSET, so the stamp is -BOA_ADD_OFFSET).
-            sicnu::processing::toolbox::applyNumericOffset( nirData, offset );
-            sicnu::processing::toolbox::applyNumericOffset( redData, offset );
-            sicnu::processing::toolbox::applyNumericOffset( blueData, offset );
-            sicnu::processing::toolbox::applyNumericDomain( nirData, domain );
-            sicnu::processing::toolbox::applyNumericDomain( redData, domain );
-            sicnu::processing::toolbox::applyNumericDomain( blueData, domain );
-            ok = SpectralIndices::eviUnit( nirData.data(), redData.data(), blueData.data(),
-                                           result.data(), totalPixels );
-            break;
-        }
-        case 2: // SAVI
-        {
-            const float *probe[2] = { nirData.data(), redData.data() };
-            double offset = 0.0;
-            const auto domain = sicnu::processing::toolbox::numericDomainFromLayer(
-                nirLayer ? nirLayer : redLayer, probe, 2, totalPixels, &offset );
-            sicnu::processing::toolbox::applyNumericOffset( nirData, offset );
-            sicnu::processing::toolbox::applyNumericOffset( redData, offset );
-            sicnu::processing::toolbox::applyNumericDomain( nirData, domain );
-            sicnu::processing::toolbox::applyNumericDomain( redData, domain );
-            ok = SpectralIndices::saviUnit( nirData.data(), redData.data(), result.data(), totalPixels );
-            break;
-        }
-        case 3: // NDWI
-            sicnu::processing::toolbox::applyNumericOffset(
-                greenData, sicnu::processing::toolbox::numericOffsetFromLayer( greenLayer ) );
-            sicnu::processing::toolbox::applyNumericOffset(
-                nirData, sicnu::processing::toolbox::numericOffsetFromLayer( nirLayer ) );
-            ok = SpectralIndices::ndwi( greenData.data(), nirData.data(), result.data(), totalPixels );
-            break;
-        case 4: // NDBI
-            sicnu::processing::toolbox::applyNumericOffset(
-                swirData, sicnu::processing::toolbox::numericOffsetFromLayer( swirLayer ) );
-            sicnu::processing::toolbox::applyNumericOffset(
-                nirData, sicnu::processing::toolbox::numericOffsetFromLayer( nirLayer ) );
-            ok = SpectralIndices::ndbi( swirData.data(), nirData.data(), result.data(), totalPixels );
-            break;
-        case 5: // MNDWI
-            sicnu::processing::toolbox::applyNumericOffset(
-                greenData, sicnu::processing::toolbox::numericOffsetFromLayer( greenLayer ) );
-            sicnu::processing::toolbox::applyNumericOffset(
-                swirData, sicnu::processing::toolbox::numericOffsetFromLayer( swirLayer ) );
-            ok = SpectralIndices::mndwi( greenData.data(), swirData.data(), result.data(), totalPixels );
-            break;
-    }
-
-    if ( !ok )
-        throw QgsProcessingException( QObject::tr( "Failed to compute spectral index" ) );
-
-    feedback->setProgress( 80 );
+    feedback->setProgress( 60 );
 
     // Write output raster
     feedback->setProgressText( QObject::tr( "Writing output raster..." ) );
@@ -319,23 +354,110 @@ QVariantMap SpectralIndexAlgorithm::processAlgorithm( const QVariantMap &paramet
     // is where the GTiff driver reports deferred write failures (disk full,
     // quota) — a failed final flush must fail the run, never report success
     // (#617, #1043 contract).
-    std::vector<float> rowBuf( nCols );
-    for ( int row = 0; row < nRows; ++row )
-    {
-        const size_t offset = static_cast<size_t>( row ) * nCols;
-        for ( int col = 0; col < nCols; ++col )
-            rowBuf[col] = result[offset + col];
-        if ( GDALRasterIO( outBand, GF_Write, 0, row, nCols, 1, rowBuf.data(), nCols, 1, GDT_Float32, 0, 0 ) != CE_None )
+    auto discardOutput = [&]() {
+        if ( GDALDatasetH handle = outDsScope.release() )
+            GDALClose( handle );
+        VSIUnlink( dest.toUtf8().constData() );
+    };
+    auto tileOf = [&]( BandRole role ) -> std::vector<float> * {
+        for ( BandInput &in : inputs )
         {
-            GDALClose( outDsScope.release() );
-            VSIUnlink( dest.toUtf8().constData() );
-            throw QgsProcessingException( QObject::tr( "Failed to write output raster at row %1" ).arg( row ) );
+            if ( in.role == role && in.participates )
+                return &in.tile;
         }
-        if ( feedback->isCanceled() )
+        return nullptr;
+    };
+
+    const int tilesX = nCols / kSceneTile + ( nCols % kSceneTile ? 1 : 0 );
+    const int tilesY = nRows / kSceneTile + ( nRows % kSceneTile ? 1 : 0 );
+    const long long tileTotal = std::max<long long>( 1, static_cast<long long>( tilesX ) * tilesY );
+    int tileDone = 0;
+    std::vector<float> result;
+    for ( int row = 0; row < nRows; row += kSceneTile )
+    {
+        for ( int col = 0; col < nCols; col += kSceneTile )
         {
-            GDALClose( outDsScope.release() );
-            VSIUnlink( dest.toUtf8().constData() );
-            return {};
+            const int bw = std::min( kSceneTile, nCols - col );
+            const int bh = std::min( kSceneTile, nRows - row );
+            const InputRead read = readInputs( col, row, bw, bh );
+            if ( !read.ok )
+            {
+                discardOutput();
+                if ( read.canceled )
+                    return {};
+                throw QgsProcessingException( read.error );
+            }
+            for ( BandInput &in : inputs )
+            {
+                if ( !in.participates )
+                {
+                    in.tile.clear();
+                    continue;
+                }
+                // #1740: physical = ( stored - offset ) / scale. The offset
+                // comes off before EVI/SAVI's scale division; ratio indices
+                // only need the offset (the scale cancels).
+                sicnu::processing::toolbox::applyNumericOffset( in.tile, in.offset );
+                if ( needsDomain )
+                    sicnu::processing::toolbox::applyNumericDomain( in.tile, domain );
+            }
+
+            const size_t tilePixels = static_cast<size_t>( bw ) * static_cast<size_t>( bh );
+            result.resize( tilePixels );
+            std::vector<float> *nir = tileOf( BandRole::Nir );
+            std::vector<float> *red = tileOf( BandRole::Red );
+            std::vector<float> *green = tileOf( BandRole::Green );
+            std::vector<float> *blue = tileOf( BandRole::Blue );
+            std::vector<float> *swir = tileOf( BandRole::Swir );
+            bool ok = false;
+            switch ( indexType )
+            {
+                case 0: // NDVI
+                    ok = nir && red && SpectralIndices::ndvi( nir->data(), red->data(), result.data(), tilePixels );
+                    break;
+                case 1: // EVI
+                    ok = nir && red && blue
+                         && SpectralIndices::eviUnit( nir->data(), red->data(), blue->data(), result.data(), tilePixels );
+                    break;
+                case 2: // SAVI
+                    ok = nir && red && SpectralIndices::saviUnit( nir->data(), red->data(), result.data(), tilePixels );
+                    break;
+                case 3: // NDWI
+                    ok = green && nir && SpectralIndices::ndwi( green->data(), nir->data(), result.data(), tilePixels );
+                    break;
+                case 4: // NDBI
+                    ok = swir && nir && SpectralIndices::ndbi( swir->data(), nir->data(), result.data(), tilePixels );
+                    break;
+                case 5: // MNDWI
+                    ok = green && swir && SpectralIndices::mndwi( green->data(), swir->data(), result.data(), tilePixels );
+                    break;
+                default:
+                    break;
+            }
+            if ( !ok )
+            {
+                discardOutput();
+                throw QgsProcessingException( QObject::tr( "Failed to compute spectral index" ) );
+            }
+
+            for ( int r = 0; r < bh; ++r )
+            {
+                if ( GDALRasterIO( outBand, GF_Write, col, row + r, bw, 1,
+                                   result.data() + static_cast<size_t>( r ) * static_cast<size_t>( bw ),
+                                   bw, 1, GDT_Float32, 0, 0 )
+                     != CE_None )
+                {
+                    discardOutput();
+                    throw QgsProcessingException( QObject::tr( "Failed to write output raster at row %1" ).arg( row + r ) );
+                }
+                if ( feedback->isCanceled() )
+                {
+                    discardOutput();
+                    return {};
+                }
+            }
+            ++tileDone;
+            feedback->setProgress( 60.0 + 20.0 * tileDone / tileTotal );
         }
     }
 

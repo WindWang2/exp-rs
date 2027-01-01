@@ -344,26 +344,34 @@ RsTemplateMatcher::Result RsTemplateMatcher::run( const QString &srcRaster,
 
     // Reject non-finite or implausibly remote predictions before narrowing.
     // A prediction outside this broad overlap envelope cannot produce a
-    // search window intersecting the REF raster; keeping only the envelope
-    // also makes the integer window arithmetic below overflow-free.
+    // search window intersecting the REF raster. The clip below is still
+    // done in int64: the envelope alone does not keep pc - searchHalf in int.
     if ( !std::isfinite( predCol ) || !std::isfinite( predRow )
          || predCol < -double( searchHalf ) - 2.0 || predCol > double( refW ) + searchHalf + 2.0
          || predRow < -double( searchHalf ) - 2.0 || predRow > double( refH ) + searchHalf + 2.0 )
       continue;
-    const int pc = int( std::lround( predCol ) );
-    const int pr = int( std::lround( predRow ) );
-    const int x0 = pc - searchHalf;
-    const int y0 = pr - searchHalf;
-    const int sw = 2 * searchHalf + 1;
-    const int sh = 2 * searchHalf + 1;
-
-    // Clip search window to REF bounds
-    const int rx0 = std::max( 0, x0 );
-    const int ry0 = std::max( 0, y0 );
-    const int rx1 = std::min( refW, x0 + sw );
-    const int ry1 = std::min( refH, y0 + sh );
-    const int rw = rx1 - rx0;
-    const int rh = ry1 - ry0;
+    // UI3-01-F14: lround-to-int and `pc - searchHalf` / `x0 + sw` overflow
+    // signed int when the search radius is near INT_MAX/2. Clip in int64,
+    // then narrow only values that already lie inside the REF raster.
+    const long long pc64 = std::llround( predCol );
+    const long long pr64 = std::llround( predRow );
+    const long long search64 = searchHalf;
+    const long long x0 = pc64 - search64;
+    const long long y0 = pr64 - search64;
+    const long long sw = 2 * search64 + 1;
+    const long long sh = 2 * search64 + 1;
+    const long long rx0_64 = std::max( 0LL, x0 );
+    const long long ry0_64 = std::max( 0LL, y0 );
+    const long long rx1_64 = std::min( static_cast<long long>( refW ), x0 + sw );
+    const long long ry1_64 = std::min( static_cast<long long>( refH ), y0 + sh );
+    if ( rx1_64 < rx0_64 || ry1_64 < ry0_64
+         || rx0_64 > std::numeric_limits<int>::max()
+         || ry0_64 > std::numeric_limits<int>::max() )
+      continue;
+    const int rx0 = static_cast<int>( rx0_64 );
+    const int ry0 = static_cast<int>( ry0_64 );
+    const int rw = static_cast<int>( rx1_64 - rx0_64 );
+    const int rh = static_cast<int>( ry1_64 - ry0_64 );
     if ( rw < params.templateSize || rh < params.templateSize )
       continue;
 

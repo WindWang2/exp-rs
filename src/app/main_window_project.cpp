@@ -460,6 +460,17 @@ void QgisDesktopWindow::openProject()
         openProjectFrom(filePath);
 }
 
+bool QgisDesktopWindow::openProjectInteractive(const QString &filePath)
+{
+    // A declined guard is not a failed open: the run-history jump reserves
+    // the false return for openProjectFrom's failure status.
+    if (!confirmWorkbenchShutdown(tr("Open Project")))
+        return true;
+    if (!checkUnsavedChanges())
+        return true;
+    return openProjectFrom(filePath);
+}
+
 bool QgisDesktopWindow::refuseUnserializableProjectData()
 {
     // #1747: a downgrade refusal inside QgsProject::writeProject cannot

@@ -584,6 +584,70 @@ ProductMetadata readSentinel1( const std::string &path )
   return product;
 }
 
+ProductMetadata readSentinel3( const std::string &path )
+{
+  // ESA Sentinel-3 product packages use xfdumanifest.xml (XFDU), not
+  // manifest.safe. Platform and instrument come from the package name
+  // (S3A_OL_1_EFR…, S3B_SL_2_…). Measurement files are NetCDF.
+  ProductMetadata product;
+  product.modality = "optical";
+  const std::string safeName = sentinelSafeComponent( upperAscii( path ) );
+  const std::string base = upperAscii( baseNameOf( path ) );
+  const std::string token = sentinelMissionToken( safeName, '3' ) ? safeName : base;
+  if ( sentinelMissionToken( token, '3' ) && token.size() >= 3 )
+    product.platform = std::string( "SENTINEL-3" ) + token[2];
+  else
+    product.platform = "SENTINEL-3";
+  const std::string &name = token.size() > base.size() ? token : base;
+  if ( name.find( "_OL_" ) != std::string::npos || name.find( "OLCI" ) != std::string::npos )
+    product.sensor = "OLCI";
+  else if ( name.find( "_SL_" ) != std::string::npos || name.find( "SLSTR" ) != std::string::npos )
+    product.sensor = "SLSTR";
+  else if ( name.find( "_SR_" ) != std::string::npos )
+    product.sensor = "SRAL";
+  else
+    product.sensor = "SENTINEL-3";
+  if ( name.find( "_1_" ) != std::string::npos )
+    product.processingLevel = "L1";
+  else if ( name.find( "_2_" ) != std::string::npos )
+    product.processingLevel = "L2";
+  return product;
+}
+
+ProductMetadata readDimap( const std::string &path )
+{
+  // DIMAP v2 (SPOT 5 and later, Pléiades): DIM_<id>.XML beside GeoTIFF or
+  // JPEG 2000 imagery. The XML is the product marker; pixels stay in GDAL.
+  ProductMetadata product;
+  product.modality = "optical";
+  product.sensor = "DIMAP";
+  const std::string base = upperAscii( baseNameOf( path ) );
+  if ( base.find( "PHR" ) != std::string::npos || base.find( "PNEO" ) != std::string::npos )
+    product.platform = "PLEIADES";
+  else if ( base.find( "SPOT" ) != std::string::npos )
+    product.platform = "SPOT";
+  else
+    product.platform = "DIMAP";
+  return product;
+}
+
+ProductMetadata readViirs( const std::string &path )
+{
+  // NASA LAADS naming: VNP Suomi-NPP, VJ1 NOAA-20, VJ2 NOAA-21. The file
+  // is HDF5 or NetCDF; subdatasets are enumerated by the adapter.
+  ProductMetadata product;
+  product.modality = "optical";
+  product.sensor = "VIIRS";
+  const std::string base = upperAscii( baseNameOf( path ) );
+  if ( base.rfind( "VJ1", 0 ) == 0 )
+    product.platform = "NOAA-20";
+  else if ( base.rfind( "VJ2", 0 ) == 0 )
+    product.platform = "NOAA-21";
+  else
+    product.platform = "SUOMI-NPP";
+  return product;
+}
+
 ProductMetadata readModis( const std::string &path )
 {
   // MODIS HDF containers: structure comes from GDAL subdatasets; the adapter
@@ -738,6 +802,198 @@ Json::Value ProductMetadata::toJson() const
   return json;
 }
 
+bool baseEndsWith( const std::string &base, const char *suffix )
+{
+  const std::size_t n = std::strlen( suffix );
+  return base.size() >= n && base.compare( base.size() - n, n, suffix ) == 0;
+}
+
+ProductKind namedSatelliteKind( const std::string &base )
+{
+  // Order is most-specific prefix first. These are the published package
+  // names (ESA, NASA LAADS/Earthdata, NOAA, JMA, CMA, JAXA, MDA, DLR, ASI,
+  // Maxar, Planet, Changguang, Siwei), not a claim on every HDF or XML.
+  if ( base.rfind( "S5P", 0 ) == 0 )
+    return ProductKind::Sentinel5P;
+  if ( base.rfind( "S6A", 0 ) == 0 || base.rfind( "S6B", 0 ) == 0 )
+    return ProductKind::Sentinel6;
+  if ( base.rfind( "AST_", 0 ) == 0 )
+    return ProductKind::AsterContainer;
+  if ( base.rfind( "PRS_", 0 ) == 0 )
+    return ProductKind::PrismaContainer;
+  if ( base.rfind( "ENMAP", 0 ) == 0 )
+    return ProductKind::EnmapProduct;
+  if ( base.rfind( "ECOSTRESS", 0 ) == 0 )
+    return ProductKind::EcostressContainer;
+  if ( base.rfind( "EMIT_", 0 ) == 0 )
+    return ProductKind::EmitContainer;
+  if ( base.rfind( "ATL", 0 ) == 0 && base.size() > 3
+       && std::isdigit( static_cast<unsigned char>( base[3] ) ) )
+    return ProductKind::Icesat2Container;
+  if ( base.rfind( "OR_ABI", 0 ) == 0 )
+    return ProductKind::GoesAbi;
+  if ( base.rfind( "FY3", 0 ) == 0 || base.rfind( "FY4", 0 ) == 0
+       || base.rfind( "FY-3", 0 ) == 0 || base.rfind( "FY-4", 0 ) == 0 )
+    return ProductKind::FengyunProduct;
+  if ( base.rfind( "NC_H08", 0 ) == 0 || base.rfind( "NC_H09", 0 ) == 0
+       || base.rfind( "HS_H08", 0 ) == 0 || base.rfind( "HS_H09", 0 ) == 0 )
+    return ProductKind::HimawariProduct;
+  if ( baseEndsWith( base, ".IMD" ) || baseEndsWith( base, ".TIL" )
+       || base.find( "_IMD.XML" ) != std::string::npos
+       || base.find( "WV01" ) != std::string::npos || base.find( "WV02" ) != std::string::npos
+       || base.find( "WV03" ) != std::string::npos || base.find( "WV04" ) != std::string::npos
+       || base.find( "GE01" ) != std::string::npos )
+    return ProductKind::WorldViewProduct;
+  if ( base.find( "_3B_ANALYTIC" ) != std::string::npos
+       || base.find( "_3B_VISUAL" ) != std::string::npos
+       || base.find( "PSSCENE" ) != std::string::npos )
+    return ProductKind::PlanetScopeProduct;
+  if ( base.rfind( "RS2_", 0 ) == 0 || base.rfind( "RS2-", 0 ) == 0 )
+    return ProductKind::Radarsat2Product;
+  if ( base.rfind( "ALOS2", 0 ) == 0 || base.rfind( "IMG-HH", 0 ) == 0
+       || base.rfind( "IMG-HV", 0 ) == 0 || base.rfind( "IMG-VV", 0 ) == 0
+       || base.rfind( "IMG-VH", 0 ) == 0 || base.rfind( "LED-", 0 ) == 0 )
+    return ProductKind::Alos2Product;
+  if ( base.rfind( "JL1", 0 ) == 0 )
+    return ProductKind::Jilin1Product;
+  if ( base.rfind( "SV1", 0 ) == 0 || base.rfind( "SV2", 0 ) == 0 )
+    return ProductKind::SuperViewProduct;
+  return ProductKind::Unknown;
+}
+
+ProductMetadata readNamedSatellite( const std::string &path, ProductKind kind )
+{
+  ProductMetadata product;
+  const std::string base = upperAscii( baseNameOf( path ) );
+  auto levelFromName = [&]() {
+    if ( base.find( "_L1" ) != std::string::npos )
+      product.processingLevel = "L1";
+    else if ( base.find( "_L2" ) != std::string::npos )
+      product.processingLevel = "L2";
+  };
+  switch ( kind )
+  {
+    case ProductKind::Sentinel5P:
+      product.platform = "SENTINEL-5P";
+      product.sensor = "TROPOMI";
+      product.modality = "optical";
+      levelFromName();
+      break;
+    case ProductKind::Sentinel6:
+      product.platform = base.rfind( "S6B", 0 ) == 0 ? "SENTINEL-6B" : "SENTINEL-6A";
+      product.sensor = "POSEIDON-4";
+      product.modality = "altimetry";
+      levelFromName();
+      break;
+    case ProductKind::AsterContainer:
+      product.platform = "TERRA";
+      product.sensor = "ASTER";
+      product.modality = "optical";
+      break;
+    case ProductKind::WorldViewProduct:
+      product.sensor = "WORLDVIEW";
+      product.modality = "optical";
+      if ( base.find( "WV02" ) != std::string::npos )
+        product.platform = "WORLDVIEW-2";
+      else if ( base.find( "WV03" ) != std::string::npos )
+        product.platform = "WORLDVIEW-3";
+      else if ( base.find( "WV04" ) != std::string::npos )
+        product.platform = "WORLDVIEW-4";
+      else if ( base.find( "WV01" ) != std::string::npos )
+        product.platform = "WORLDVIEW-1";
+      else if ( base.find( "GE01" ) != std::string::npos )
+        product.platform = "GEOEYE-1";
+      else
+        product.platform = "WORLDVIEW";
+      break;
+    case ProductKind::PlanetScopeProduct:
+      product.platform = "PLANET";
+      product.sensor = "PLANETSCOPE";
+      product.modality = "optical";
+      break;
+    case ProductKind::PrismaContainer:
+      product.platform = "PRISMA";
+      product.sensor = "HYC";
+      product.modality = "optical";
+      break;
+    case ProductKind::EnmapProduct:
+      product.platform = "ENMAP";
+      product.sensor = "ENMAP";
+      product.modality = "optical";
+      break;
+    case ProductKind::Alos2Product:
+      product.platform = "ALOS-2";
+      product.sensor = "PALSAR-2";
+      product.modality = "sar";
+      break;
+    case ProductKind::Radarsat2Product:
+      product.platform = "RADARSAT-2";
+      product.sensor = "SAR";
+      product.modality = "sar";
+      break;
+    case ProductKind::GoesAbi:
+      product.sensor = "ABI";
+      product.modality = "optical";
+      if ( base.find( "_G16" ) != std::string::npos )
+        product.platform = "GOES-16";
+      else if ( base.find( "_G17" ) != std::string::npos )
+        product.platform = "GOES-17";
+      else if ( base.find( "_G18" ) != std::string::npos )
+        product.platform = "GOES-18";
+      else if ( base.find( "_G19" ) != std::string::npos )
+        product.platform = "GOES-19";
+      else
+        product.platform = "GOES-R";
+      break;
+    case ProductKind::FengyunProduct:
+      product.modality = "optical";
+      if ( base.rfind( "FY4", 0 ) == 0 || base.rfind( "FY-4", 0 ) == 0 )
+      {
+        product.platform = "FENGYUN-4";
+        product.sensor = "AGRI";
+      }
+      else
+      {
+        product.platform = "FENGYUN-3";
+        product.sensor = "MERSI";
+      }
+      break;
+    case ProductKind::HimawariProduct:
+      product.sensor = "AHI";
+      product.modality = "optical";
+      product.platform = base.find( "H09" ) != std::string::npos ? "HIMAWARI-9" : "HIMAWARI-8";
+      break;
+    case ProductKind::Icesat2Container:
+      product.platform = "ICESAT-2";
+      product.sensor = "ATLAS";
+      product.modality = "altimetry";
+      break;
+    case ProductKind::EcostressContainer:
+      product.platform = "ISS";
+      product.sensor = "ECOSTRESS";
+      product.modality = "optical";
+      break;
+    case ProductKind::EmitContainer:
+      product.platform = "ISS";
+      product.sensor = "EMIT";
+      product.modality = "optical";
+      break;
+    case ProductKind::Jilin1Product:
+      product.platform = "JILIN-1";
+      product.sensor = "JILIN-1";
+      product.modality = "optical";
+      break;
+    case ProductKind::SuperViewProduct:
+      product.platform = base.rfind( "SV2", 0 ) == 0 ? "SUPERVIEW-2" : "SUPERVIEW-1";
+      product.sensor = "SUPERVIEW";
+      product.modality = "optical";
+      break;
+    default:
+      break;
+  }
+  return product;
+}
+
 ProductKind detectProductKind( const std::string &path )
 {
   const std::string upper = upperAscii( path );
@@ -752,9 +1008,25 @@ ProductKind detectProductKind( const std::string &path )
     return ProductKind::Sentinel2Safe;
   if ( sentinelMissionToken( safeName, '1' ) )
     return ProductKind::Sentinel1Safe;
+  // Sentinel-3 packages are XFDU directories named S3A_/S3B_ with
+  // xfdumanifest.xml (ESA PDS). They are not Sentinel-1 and not generic HDF.
+  if ( sentinelMissionToken( safeName, '3' )
+       || upper.find( "XFDUMANIFEST.XML" ) != std::string::npos )
+    return ProductKind::Sentinel3Safe;
   const std::string baseName = upperAscii( baseNameOf( path ) );
   if ( baseName.rfind( "MOD", 0 ) == 0 || baseName.rfind( "MYD", 0 ) == 0 )
     return ProductKind::ModisContainer;
+  // NASA LAADS VIIRS: VNP = Suomi-NPP, VJ1 = NOAA-20, VJ2 = NOAA-21.
+  if ( baseName.rfind( "VNP", 0 ) == 0 || baseName.rfind( "VJ1", 0 ) == 0
+       || baseName.rfind( "VJ2", 0 ) == 0 )
+    return ProductKind::ViirsContainer;
+  // DIMAP metadata file (SPOT 5 and later, Pléiades). The image files beside
+  // it stay measurements; the XML is the product marker.
+  if ( baseName.rfind( "DIM_", 0 ) == 0 && baseName.find( ".XML" ) != std::string::npos )
+    return ProductKind::DimapProduct;
+  const ProductKind named = namedSatelliteKind( baseName );
+  if ( named != ProductKind::Unknown )
+    return named;
 
   // Chinese L1A families (ADR 0157) — claimed before the generic fallback.
   const CnProductIdentity identity = cnIdentifyProduct( path );
@@ -793,6 +1065,26 @@ const char *productKindName( ProductKind kind )
     case ProductKind::Sentinel2Safe: return "sentinel2_safe";
     case ProductKind::Sentinel1Safe: return "sentinel1_safe";
     case ProductKind::ModisContainer: return "modis_container";
+    case ProductKind::Sentinel3Safe: return "sentinel3_safe";
+    case ProductKind::DimapProduct: return "dimap_product";
+    case ProductKind::ViirsContainer: return "viirs_container";
+    case ProductKind::Sentinel5P: return "sentinel5p_netcdf";
+    case ProductKind::Sentinel6: return "sentinel6_netcdf";
+    case ProductKind::AsterContainer: return "aster_hdf";
+    case ProductKind::WorldViewProduct: return "worldview_product";
+    case ProductKind::PlanetScopeProduct: return "planetscope_product";
+    case ProductKind::PrismaContainer: return "prisma_product";
+    case ProductKind::EnmapProduct: return "enmap_product";
+    case ProductKind::Alos2Product: return "alos2_product";
+    case ProductKind::Radarsat2Product: return "radarsat2_product";
+    case ProductKind::GoesAbi: return "goes_abi";
+    case ProductKind::FengyunProduct: return "fengyun_product";
+    case ProductKind::HimawariProduct: return "himawari_product";
+    case ProductKind::Icesat2Container: return "icesat2_h5";
+    case ProductKind::EcostressContainer: return "ecostress_h5";
+    case ProductKind::EmitContainer: return "emit_netcdf";
+    case ProductKind::Jilin1Product: return "jilin1_product";
+    case ProductKind::SuperViewProduct: return "superview_product";
     case ProductKind::GaofenProduct: return "gaofen_product";
     case ProductKind::Gaofen3SarProduct: return "gaofen3_sar_product";
     case ProductKind::Gaofen4Product: return "gaofen4_product";
@@ -815,6 +1107,26 @@ std::string productKindDisplayName( ProductKind kind )
     case ProductKind::Sentinel2Safe: return "Sentinel-2 SAFE product";
     case ProductKind::Sentinel1Safe: return "Sentinel-1 SAFE product";
     case ProductKind::ModisContainer: return "MODIS HDF container";
+    case ProductKind::Sentinel3Safe: return "Sentinel-3 SAFE product";
+    case ProductKind::DimapProduct: return "DIMAP optical product";
+    case ProductKind::ViirsContainer: return "VIIRS HDF/NetCDF container";
+    case ProductKind::Sentinel5P: return "Sentinel-5P TROPOMI NetCDF";
+    case ProductKind::Sentinel6: return "Sentinel-6 radar altimeter product";
+    case ProductKind::AsterContainer: return "ASTER HDF-EOS";
+    case ProductKind::WorldViewProduct: return "WorldView / GeoEye product";
+    case ProductKind::PlanetScopeProduct: return "PlanetScope product";
+    case ProductKind::PrismaContainer: return "PRISMA hyperspectral product";
+    case ProductKind::EnmapProduct: return "EnMAP hyperspectral product";
+    case ProductKind::Alos2Product: return "ALOS-2 PALSAR-2 product";
+    case ProductKind::Radarsat2Product: return "RADARSAT-2 product";
+    case ProductKind::GoesAbi: return "GOES-R ABI NetCDF";
+    case ProductKind::FengyunProduct: return "Fengyun FY-3/FY-4 product";
+    case ProductKind::HimawariProduct: return "Himawari-8/9 AHI NetCDF";
+    case ProductKind::Icesat2Container: return "ICESat-2 ATLAS HDF5";
+    case ProductKind::EcostressContainer: return "ECOSTRESS HDF5";
+    case ProductKind::EmitContainer: return "EMIT imaging spectrometer NetCDF";
+    case ProductKind::Jilin1Product: return "Jilin-1 product";
+    case ProductKind::SuperViewProduct: return "SuperView product";
     case ProductKind::GaofenProduct: return "Gaofen (GF-1/2/6, GF-7) L1A product";
     case ProductKind::Gaofen3SarProduct: return "Gaofen-3 (GF-3) SAR L1A product";
     case ProductKind::Gaofen4Product: return "Gaofen-4 (GF-4 PMI) geostationary L1A product";
@@ -841,6 +1153,30 @@ ProductMetadata readProductMetadata( const std::string &path, ProductKind kind )
       return readSentinel1( path );
     case ProductKind::ModisContainer:
       return readModis( path );
+    case ProductKind::Sentinel3Safe:
+      return readSentinel3( path );
+    case ProductKind::DimapProduct:
+      return readDimap( path );
+    case ProductKind::ViirsContainer:
+      return readViirs( path );
+    case ProductKind::Sentinel5P:
+    case ProductKind::Sentinel6:
+    case ProductKind::AsterContainer:
+    case ProductKind::WorldViewProduct:
+    case ProductKind::PlanetScopeProduct:
+    case ProductKind::PrismaContainer:
+    case ProductKind::EnmapProduct:
+    case ProductKind::Alos2Product:
+    case ProductKind::Radarsat2Product:
+    case ProductKind::GoesAbi:
+    case ProductKind::FengyunProduct:
+    case ProductKind::HimawariProduct:
+    case ProductKind::Icesat2Container:
+    case ProductKind::EcostressContainer:
+    case ProductKind::EmitContainer:
+    case ProductKind::Jilin1Product:
+    case ProductKind::SuperViewProduct:
+      return readNamedSatellite( path, kind );
     case ProductKind::GaofenProduct:
     case ProductKind::Gaofen3SarProduct:
     case ProductKind::Gaofen4Product:

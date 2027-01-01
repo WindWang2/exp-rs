@@ -245,7 +245,16 @@ Json::Value RsSarChangeOperator::run(const Json::Value& params,
     context.reportProgress(0.5, "Thresholding SAR change magnitude");
     ChangeStreamingOptions opts;
     opts.makeMask = true;
-    opts.threshold = static_cast<float>(getDouble(params, "threshold", 0.0));
+    // EN-37-F04: same float narrowing as rs:threshold_raster. Reject values
+    // that do not fit in float32 before the cast.
+    const double thresholdRaw = getDouble(params, "threshold", 0.0);
+    if (!std::isfinite(thresholdRaw)
+        || thresholdRaw > static_cast<double>(std::numeric_limits<float>::max())
+        || thresholdRaw < static_cast<double>(std::numeric_limits<float>::lowest())) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "threshold must be a finite value representable as float32");
+    }
+    opts.threshold = static_cast<float>(thresholdRaw);
     opts.thresholdMethod = getEnum(params, "thresholdMethod", s_threshold_methods, "otsu");
     opts.percentile = getDouble(params, "percentile", 90.0);
     opts.statisticalK = getDouble(params, "statisticalK", 2.0);

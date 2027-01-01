@@ -150,7 +150,9 @@ bool writeMember( const std::filesystem::path &stagingDir, const std::string &na
 
 std::string readTextFile( const std::string &path )
 {
-    std::ifstream in( path, std::ios::binary );
+    // UI3-01-F08: ifstream(std::string) opens through the Windows ANSI code
+    // page. Bundle paths arrive as UTF-8 (user profile, chosen zip staging).
+    std::ifstream in( sicnu::portable::nativeFilePathFromUtf8( path ), std::ios::binary );
     if ( !in )
         return {};
     return std::string( std::istreambuf_iterator<char>( in ),
@@ -168,7 +170,7 @@ constexpr long long kTraceTailReadBytes = 16LL * 1024 * 1024;
 /// line is dropped so line-oriented consumers never see a torn record.
 std::string readTextFileTail( const std::string &path, long long maxBytes )
 {
-    std::ifstream in( path, std::ios::binary );
+    std::ifstream in( sicnu::portable::nativeFilePathFromUtf8( path ), std::ios::binary );
     if ( !in )
         return {};
     in.seekg( 0, std::ios::end );
@@ -442,7 +444,8 @@ bool writeAtomically( const std::filesystem::path &target, const std::string &by
     {
         sicnu::geo::atomic_fs::writeFileAtomic(
             sicnu::portable::pathToUtf8( target ), [&bytes]( const std::string &staged ) {
-                std::ofstream out( staged, std::ios::binary | std::ios::trunc );
+                std::ofstream out( sicnu::portable::nativeFilePathFromUtf8( staged ),
+                                   std::ios::binary | std::ios::trunc );
                 if ( !out )
                     throw std::system_error( std::make_error_code( std::errc::io_error ),
                                              "cannot open staged diagnostics bundle" );

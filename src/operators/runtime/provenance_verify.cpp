@@ -151,8 +151,17 @@ ProvenanceVerdict verifyProductProvenance( const std::string &outputPath,
     verdict.detail = "provenance sidecar is not readable: " + sidecarPath.toStdString();
     return verdict;
   }
-  const QByteArray raw = sidecarFile.readAll();
+  // EN-15-F07: the parse cap is useless if readAll() materialises an
+  // unbounded sidecar first. 16 MiB matches parseBounded below.
+  constexpr qint64 kMaxProvenanceBytes = 16 * 1024 * 1024;
+  const QByteArray raw = sidecarFile.read( kMaxProvenanceBytes + 1 );
   sidecarFile.close();
+  if ( raw.size() > kMaxProvenanceBytes )
+  {
+    verdict.state = ProvenanceVerdict::State::MalformedSidecar;
+    verdict.detail = "provenance sidecar exceeds the 16 MiB size bound";
+    return verdict;
+  }
 
   Json::Value prov;
   // #2759: bounded parse — a deeply nested sidecar SIGSEGVed the default

@@ -8,6 +8,7 @@
 #include "data/raster/math_utils.h"
 #include "operators/algorithms/ir_mad_kernels.h"
 #include "data/raster/gdal_cell_geometry.h"
+#include "geospatial/util/atomic_fs.h"
 
 #include <QCryptographicHash>
 #include <QFile>
@@ -438,8 +439,13 @@ MaskDerivation writeMaskFromMagnitude( const std::string &magPath, const GdalDat
     }
 
     context.reportProgress( 0.9, "Writing change mask" );
+    // EN-10-F06: create at the final path truncates a previous mask, and
+    // the failure guard then deletes that path. Stage, and publish only
+    // after a successful flush.
+    const std::string stagedMask =
+        sicnu::geo::atomic_fs::reservedStagedPathFor( opts.outputPath );
     QString maskErr;
-    GDALDatasetH maskDs = createOutputTiff( QString::fromStdString( opts.outputPath ), width, height,
+    GDALDatasetH maskDs = createOutputTiff( QString::fromStdString( stagedMask ), width, height,
                                             1, static_cast<int>( GDT_Byte ),
                                             beforeDs.geoTransform(), beforeDs.projection(), &maskErr );
     if ( !maskDs )
@@ -447,7 +453,7 @@ MaskDerivation writeMaskFromMagnitude( const std::string &magPath, const GdalDat
         throw RSOperatorError( ErrorCode::FileNotWritable,
                                "Failed to create change mask: " + maskErr.toStdString() );
     }
-    DatasetFileGuard maskGuard{ maskDs, opts.outputPath, false };
+    DatasetFileGuard maskGuard{ maskDs, stagedMask, false };
     GDALRasterBandH maskBand = GDALGetRasterBand( maskDs, 1 );
     if ( maskBand )
     {
@@ -494,12 +500,22 @@ MaskDerivation writeMaskFromMagnitude( const std::string &magPath, const GdalDat
         GDALSetMetadataItem( maskDs, "SICNU_CHANGE_MIN_AREA",
                              QByteArray::number( opts.minAreaPixels ).constData(), nullptr );
     }
-    GDALClose( maskDs );
+    const CPLErr closeErr = GDALClose( maskDs );
     maskGuard.ds = nullptr;
-    if ( writeErr != CE_None )
+    if ( writeErr != CE_None || closeErr != CE_None )
     {
         throw RSOperatorError( ErrorCode::FileNotWritable,
                                "Failed to write change mask: " + opts.outputPath );
+    }
+    try
+    {
+        sicnu::geo::atomic_fs::publishStagedFile( stagedMask, opts.outputPath );
+    }
+    catch ( const sicnu::geo::GeoError &e )
+    {
+        sicnu::geo::atomic_fs::discardStaged( stagedMask );
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "Failed to publish change mask: " + std::string( e.what() ) );
     }
     maskGuard.committed = true;
     return derived;

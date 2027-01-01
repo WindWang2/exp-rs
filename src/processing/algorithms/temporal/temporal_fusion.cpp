@@ -18,7 +18,11 @@ GridCompatibility checkGridCompatibility( const GridSignature &a,
     result.mismatches.push_back( "height" );
   for ( int k = 0; k < 6; ++k )
   {
-    if ( std::abs( a.geoTransform[k] - b.geoTransform[k] ) > geotransformTolerance )
+    const double av = a.geoTransform[k];
+    const double bv = b.geoTransform[k];
+    // EN-35-F03: NaN > tolerance is false, so a corrupt coefficient matched.
+    if ( !std::isfinite( av ) || !std::isfinite( bv )
+         || std::abs( av - bv ) > geotransformTolerance )
     {
       result.mismatches.push_back( "geotransform" );
       break;

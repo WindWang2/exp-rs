@@ -11,6 +11,7 @@
 #include "operators/algorithms/registration/multimodal_matcher.h"
 #include "operators/algorithms/registration/registration_quality.h"
 #include "operators/algorithms/resampler.h"
+#include "geospatial/util/atomic_fs.h"
 
 #include <gdal_priv.h>
 
@@ -337,12 +338,14 @@ Json::Value RsRegisterImagesOperator::run(const Json::Value& p, RSOperatorContex
                                                  warp))
         throw RSOperatorError(ErrorCode::ComputationError, "Warp failed; no output written");
 
-    // Write output GeoTIFF on the reference grid.
+    // EN-11-F08: stage the GeoTIFF. Create() on the final path truncates a
+    // previous product, and a flush error used to be ignored after that.
     GDALDriver* driver = GetGDALDriverManager()->GetDriverByName("GTiff");
     if (!driver)
         throw RSOperatorError(ErrorCode::ComputationError, "GTiff driver unavailable");
-    const QString outQ = QString::fromStdString(outputPath);
-    GDALDataset* outDs = driver->Create(outQ.toUtf8().constData(), refW, refH, 1, GDT_Float32,
+    const QString stagedOut = QString::fromStdString(
+        sicnu::geo::atomic_fs::reservedStagedPathFor(outputPath));
+    GDALDataset* outDs = driver->Create(stagedOut.toUtf8().constData(), refW, refH, 1, GDT_Float32,
                                         nullptr);
     if (!outDs)
         throw RSOperatorError(ErrorCode::ComputationError,
@@ -359,9 +362,21 @@ Json::Value RsRegisterImagesOperator::run(const Json::Value& p, RSOperatorContex
                                           GDT_Float32, 0, 0)
         != CE_None) {
         GDALClose(outDs);
+        sicnu::geo::atomic_fs::discardStaged(stagedOut.toStdString());
         throw RSOperatorError(ErrorCode::ComputationError, "Failed to write output raster");
     }
-    GDALClose(outDs);
+    if (GDALClose(outDs) != CE_None) {
+        sicnu::geo::atomic_fs::discardStaged(stagedOut.toStdString());
+        throw RSOperatorError(ErrorCode::ComputationError,
+                              "Failed to flush output raster; previous output kept");
+    }
+    try {
+        sicnu::geo::atomic_fs::publishStagedFile(stagedOut.toStdString(), outputPath);
+    } catch (const sicnu::geo::GeoError& e) {
+        sicnu::geo::atomic_fs::discardStaged(stagedOut.toStdString());
+        throw RSOperatorError(ErrorCode::ComputationError,
+                              std::string("Failed to publish output raster: ") + e.what());
+    }
 
     context.reportProgress(0.9, "Quality report");
     // Points live in the decimated SOURCE pixel grid; the quality products

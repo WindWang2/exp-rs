@@ -93,6 +93,17 @@ bool RsSampleEraseTool::strokeStartAllowed( QString *reason ) const
     return true;
 }
 
+void RsSampleEraseTool::flushPendingHits()
+{
+    if ( !mLayer || mPendingHitDiscs.isEmpty() )
+        return;
+    const QgsGeometry gathered = QgsGeometry::collectGeometry( mPendingHitDiscs );
+    mPendingHitDiscs.clear();
+    if ( !gathered.isEmpty() )
+        collectHits( gathered );
+    mHitQueryClock.start();
+}
+
 void RsSampleEraseTool::collectHits( const QgsGeometry &stamp )
 {
     if ( stamp.isNull() )
@@ -120,8 +131,10 @@ void RsSampleEraseTool::canvasPressEvent( QgsMapMouseEvent *e )
     }
     mStroking = true;
     mStamps.clear();
+    mPendingHitDiscs.clear();
     mHitIds.clear();
     mStampCount = 0;
+    mHitQueryClock.invalidate();
     mRubber->reset( Qgis::GeometryType::Polygon );
     mRubber->show();
 
@@ -133,6 +146,7 @@ void RsSampleEraseTool::canvasPressEvent( QgsMapMouseEvent *e )
         mRubber->addGeometry( disc, mLayer.data() );
         mStampCount = 1;
         collectHits( disc );
+        mHitQueryClock.start();
     }
 }
 
@@ -166,13 +180,16 @@ void RsSampleEraseTool::canvasMoveEvent( QgsMapMouseEvent *e )
     // RsSampleBrushTool, keyed on the stroke's stamp counter.
     if ( mStampCount <= kMaxStampsPerStroke )
         mRubber->addGeometry( disc, mLayer.data() );
-    collectHits( disc );
+    mPendingHitDiscs.append( disc );
+    if ( !mHitQueryClock.isValid() || mHitQueryClock.elapsed() >= kHitQueryIntervalMs )
+        flushPendingHits();
 }
 
 void RsSampleEraseTool::cancelStroke()
 {
     mStroking = false;
     mStamps.clear();
+    mPendingHitDiscs.clear();
     mHitIds.clear();
     mStampCount = 0;
     if ( mRubber )
@@ -228,5 +245,16 @@ void RsSampleEraseTool::canvasReleaseEvent( QgsMapMouseEvent *e )
         return;
     if ( !mStroking )
         return;
+    // Move queries are sampled every kHitQueryIntervalMs. Always query the
+    // release position so a skipped tail move is not lost. Stamps and the
+    // rubber band stay as the move path left them.
+    if ( mLayer )
+    {
+        const QgsPointXY layerPoint = toLayerCoordinates( mLayer.data(), toMapCoordinates( e->pos() ) );
+        const QgsGeometry disc = discAt( layerPoint );
+        if ( !disc.isNull() )
+            mPendingHitDiscs.append( disc );
+        flushPendingHits();
+    }
     finishStroke();
 }

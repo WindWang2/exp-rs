@@ -257,6 +257,129 @@ bool writeMatsToRaster(const std::string& outputPath,
     return true;
 }
 
+bool filterBandsToRaster(const std::string& outputPath,
+                         const std::string& sourcePath,
+                         const std::function<void(int, int, cv::Mat&)>& filter,
+                         int* bandCount,
+                         std::string* errorMessage,
+                         bool* sourceReadFailed) {
+    if (bandCount)
+        *bandCount = 0;
+    if (sourceReadFailed)
+        *sourceReadFailed = false;
+
+    GdalDatasetWrapper src;
+    if (!src.open(QString::fromStdString(sourcePath))) {
+        if (sourceReadFailed) *sourceReadFailed = true;
+        if (errorMessage) *errorMessage = src.lastError().toStdString();
+        return false;
+    }
+
+    const int w = src.width();
+    const int h = src.height();
+    const int bands = src.bandCount();
+    if (w <= 0 || h <= 0 || bands <= 0) {
+        if (sourceReadFailed) *sourceReadFailed = true;
+        if (errorMessage) *errorMessage = "Failed to read raster bands from: " + sourcePath;
+        return false;
+    }
+
+    const std::array<double, 6> geo = src.geoTransform();
+    const QString projection = src.projection();
+
+    QString qError;
+    GDALDatasetH outDs = createOutputTiff(QString::fromStdString(outputPath),
+                                          w, h, bands, GDT_Float32,
+                                          geo, projection, &qError);
+    if (!outDs) {
+        if (errorMessage) *errorMessage = qError.toStdString();
+        return false;
+    }
+
+    // Close the dataset before deleting a partial file (Windows keeps the
+    // handle locked). committed skips the delete after a successful close.
+    struct OutputGuard {
+        GDALDatasetH ds = nullptr;
+        std::string path;
+        bool committed = false;
+        ~OutputGuard() {
+            if (ds)
+                GDALClose(ds);
+            if (!committed)
+                QFile::remove(QString::fromStdString(path));
+        }
+    } guard;
+    guard.ds = outDs;
+    guard.path = outputPath;
+
+    for (int i = 0; i < bands; ++i) {
+        cv::Mat mat(h, w, CV_32FC1);
+        if (!src.readBandData(i + 1, mat.ptr<float>(), w, h)) {
+            if (sourceReadFailed) *sourceReadFailed = true;
+            if (errorMessage)
+                *errorMessage = "Failed to read raster band " + std::to_string(i + 1);
+            return false;
+        }
+        bool hasNodata = false;
+        const double nodata = src.bandNoDataValue(i + 1, &hasNodata);
+        const bool srcNodataValid = hasNodata && std::isfinite(nodata);
+        if (srcNodataValid) {
+            const float nodataF = static_cast<float>(nodata);
+            float *ptr = mat.ptr<float>();
+            const size_t n = static_cast<size_t>(w) * h;
+            for (size_t k = 0; k < n; ++k) {
+                if (!std::isfinite(ptr[k]) || ptr[k] == nodataF)
+                    ptr[k] = std::numeric_limits<float>::quiet_NaN();
+            }
+        }
+
+        // The previous band's Mat is already destroyed; only this band is live.
+        filter(i, bands, mat);
+        if (mat.empty() || mat.cols != w || mat.rows != h) {
+            if (errorMessage) {
+                *errorMessage = "Band " + std::to_string(i + 1) + " dimension mismatch: expected " +
+                                std::to_string(w) + "x" + std::to_string(h);
+            }
+            return false;
+        }
+
+        GDALRasterBandH band = GDALGetRasterBand(outDs, i + 1);
+        const double outNodata = srcNodataValid ? nodata : std::numeric_limits<double>::quiet_NaN();
+        GDALSetRasterNoDataValue(band, outNodata);
+
+        cv::Mat bandMat = (srcNodataValid || !mat.isContinuous()) ? mat.clone() : mat;
+        if (srcNodataValid) {
+            const float nodataF = static_cast<float>(nodata);
+            float *ptr = bandMat.ptr<float>();
+            const size_t n = static_cast<size_t>(w) * h;
+            for (size_t k = 0; k < n; ++k) {
+                if (std::isnan(ptr[k]))
+                    ptr[k] = nodataF;
+            }
+        }
+
+        CPLErr err = GDALRasterIO(band, GF_Write,
+                                  0, 0, w, h,
+                                  const_cast<float*>(bandMat.ptr<float>()),
+                                  w, h, GDT_Float32, 0, 0);
+        if (err != CE_None) {
+            if (errorMessage) *errorMessage = CPLGetLastErrorMsg();
+            return false;
+        }
+    }
+
+    GDALDatasetH finished = guard.ds;
+    guard.ds = nullptr;
+    if (GDALClose(finished) != CE_None) {
+        if (errorMessage) *errorMessage = CPLGetLastErrorMsg();
+        return false;
+    }
+    guard.committed = true;
+    if (bandCount)
+        *bandCount = bands;
+    return true;
+}
+
 int rasterBandCount(const std::string& inputPath) {
     GdalDatasetWrapper ds;
     if (!ds.open(QString::fromStdString(inputPath))) {

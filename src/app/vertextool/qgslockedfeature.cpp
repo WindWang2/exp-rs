@@ -289,6 +289,19 @@ void QgsLockedFeature::deselectAllVertices()
   emit selectionChanged();
 }
 
+void QgsLockedFeature::replaceVertexSelection( const QVector<int> &vertexNrs )
+{
+  for ( int i = 0; i < mVertexMap.size(); ++i )
+    mVertexMap.at( i )->setSelected( false );
+  for ( const int vertexNr : vertexNrs )
+  {
+    if ( vertexNr < 0 || vertexNr >= mVertexMap.size() )
+      continue;
+    mVertexMap.at( vertexNr )->setSelected( true );
+  }
+  emit selectionChanged();
+}
+
 void QgsLockedFeature::invertVertexSelection( int vertexNr )
 {
   if ( vertexNr < 0 || vertexNr >= mVertexMap.size() )

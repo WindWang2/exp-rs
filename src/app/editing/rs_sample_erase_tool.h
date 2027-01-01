@@ -8,6 +8,7 @@
 // Refusal contract mirrors RsSampleBrushTool.
 #pragma once
 
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QSet>
 #include <QVector>
@@ -29,6 +30,9 @@ class RsSampleEraseTool : public QgsMapTool
   public:
     static constexpr int kDiscSegments = 24;
     static constexpr int kMaxStampsPerStroke = 2048;
+    /// Move-path hit queries are sampled at this interval. Release always
+    /// queries, so the last cursor position is not dropped.
+    static constexpr int kHitQueryIntervalMs = 30;
 
     explicit RsSampleEraseTool( QgsMapCanvas *canvas );
     ~RsSampleEraseTool() override;
@@ -58,6 +62,10 @@ class RsSampleEraseTool : public QgsMapTool
     QgsGeometry discAt( const QgsPointXY &layerPoint ) const;
     bool strokeStartAllowed( QString *reason ) const;
     void collectHits( const QgsGeometry &stamp );
+    // Query every disc since the last sample as one geometry collection.
+    // A timer that only probes the latest disc would skip features the
+    // stroke passed over between samples.
+    void flushPendingHits();
     void finishStroke();
     void cancelStroke();
 
@@ -67,7 +75,9 @@ class RsSampleEraseTool : public QgsMapTool
 
     bool mStroking = false;
     QVector<QgsGeometry> mStamps;
+    QVector<QgsGeometry> mPendingHitDiscs;
     QSet<QgsFeatureId> mHitIds;
     int mStampCount = 0; // includes coalesced stamps (cap accounting)
+    QElapsedTimer mHitQueryClock;
     QgsRubberBand *mRubber = nullptr;
 };

@@ -456,6 +456,12 @@ void QgisDesktopWindow::autosaveTick()
   if ( m_lastAutosaveMs != 0 && nowMs - m_lastAutosaveMs < effectiveIntervalMs )
     return;
 
+  // project->write runs on this thread. A canvas redraw already owns the
+  // same thread; wait for the next poll instead of stacking the two stalls.
+  // The interval clock is not moved, so the deferred save still happens.
+  if ( m_mapCanvas && m_mapCanvas->isDrawing() )
+    return;
+
   writeAutosaveSidecar();
 }
 
@@ -585,6 +591,17 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
     return false;
   }
 
+  if ( !catalogEmbedded )
+  {
+    // UI3-02-F12: canWrite() passed but the catalog serializer failed.
+    // invalidateSidecar already ran, so do not publish an Ok marker for a
+    // copy that would restore a project without datasets and labels.
+    notifyAutosaveIssue( tr( "The autosave copy was written WITHOUT the SICNU data catalog — "
+                             "recovery from it would lose datasets and labels:\n%1" )
+                           .arg( catalogDiagnostics.join( QLatin1Char( '\n' ) ) ) );
+    return false;
+  }
+
   sicnu::app::session::AutosaveSummary summary;
   summary.savedAtMs = sicnu::app::session::autosaveNowMs();
   summary.sourceProjectPath = projectPath.toStdString();
@@ -600,10 +617,6 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
 
   m_lastAutosaveMs = summary.savedAtMs;
   m_autosavePreflightNotified = false;
-  if ( !catalogEmbedded )
-    notifyAutosaveIssue( tr( "The autosave copy was written WITHOUT the SICNU data catalog — "
-                             "recovery from it would lose datasets and labels:\n%1" )
-                           .arg( catalogDiagnostics.join( QLatin1Char( '\n' ) ) ) );
   if ( budget.elapsed() > kAutosaveBudgetMs )
     notifyAutosaveIssue( tr( "Autosave took %1 ms (over the 2 s budget)" ).arg( budget.elapsed() ) );
   // UI3-02-F13 (ADR 0224): feed the adaptive backoff; notify whenever the

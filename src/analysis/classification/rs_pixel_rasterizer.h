@@ -80,6 +80,10 @@ class QGIS_ANALYSIS_EXPORT RsPixelRasterizer
     /// `sink` once instead of being materialized as a QSet first. A false sink
     /// result aborts collection and yields ok=false (no partial result is
     /// consumed), allowing callers to enforce admission before insertion.
+    ///
+    /// When @a acceptSinkStop is true, a false sink is a completed prefix:
+    /// pixels already delivered stay valid, ok is true, and no further window
+    /// is burned. The default keeps the fail-closed admission contract.
     static bool rasterizeEach( const QgsGeometry &geom,
                                const double gt[6],
                                int width,
@@ -88,7 +92,8 @@ class QGIS_ANALYSIS_EXPORT RsPixelRasterizer
                                bool *ok,
                                const std::function<bool()> &isCanceled,
                                bool *cancelled = nullptr,
-                               qint64 maxWindowPixels = 0 );
+                               qint64 maxWindowPixels = 0,
+                               bool acceptSinkStop = false );
 
     // -- Test-only failure injection (#1056 regression-test seam) ----------
 
