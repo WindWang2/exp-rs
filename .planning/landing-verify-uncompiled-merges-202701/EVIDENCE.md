@@ -356,6 +356,26 @@ test_workspace_stress                         TIMEOUT=900 LABELS=FAST via sicnu_
 
 Gate-4 偏差声明：字面选择器 `ctest -N -R 'test_workspace_services::'` 匹配 **0**——该既有家族注册时无 TEST_PREFIX（GOAL 的 `::` 约定仅约束"新增测试目标登记"）。等价证据命令 `ctest -N -R "failed document restore keeps the previous governed rows"` 匹配 1，定向运行 28/28 全绿且含该用例。
 
+
+## R3 补充（pin-impact 契约目标，13 + 8 全部裁决）
+
+主树 pin-impact 枚举（`check_source_pin_impact.py --diff <merge-base> --tests`，exit 0）：我的改动集（.ts / tests/CMakeLists.txt / product_registry.cpp / band_math_algorithm.cpp）钉住 38 个用例，其中 13 个二进制不在 133 闭包内 → 按检查器自身的补救命令补建（`cmake --build --target <13> sicnu_i18n` → exit 0，52 步）并逐个运行：
+
+| 目标 | 匹配 | 结果 |
+| --- | --- | --- |
+| test_app_swarm_w4_21 | 111 | pass 100% |
+| test_build_wiring_drift | 12 | pass 100% |
+| test_buildci_swarm_w2b_09 | 4 | pass 100% |
+| test_buildci_swarm_w2b_21 / _22 / _27 / _32 | 1/1/1/5 | pass 100% |
+| test_buildci_swarm_w6b_55 | 10 | **assertion-updated → pass 100%**（needle 钉整行原文；184 标签纠偏按其自家 w6b_55 规则给该行追加了 LABELS SLOW） |
+| test_buildcitests_swarm_w6b_17 | 2 | pass 100% |
+| test_geospatial_swarm_w4_32 | 35 | pass 100% |
+| test_mission_surface_parity | 8 | pass 100% |
+| test_tests_swarm_w3_23 | 1 | pass 100% |
+| test_w2_r6 | 19 | pass 100%（product_registry 修复未破坏 EN-18-F03 针） |
+
+**L2 大结局：49 个测试目标全部裁决全绿（36 闭包内 + 13 pin 契约），处置 2 fixed + 2 assertion-updated + 45 pass，0 baseline-red，0 timeout。**
+
 ## 轮次表（内循环回填）
 
 | 轮 | 工作包 | 批次/目标 | 结果 | 退出码 | 下一步 |
