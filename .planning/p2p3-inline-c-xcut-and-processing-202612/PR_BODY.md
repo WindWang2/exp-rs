@@ -88,7 +88,7 @@
 | X-EN-04-F02 | P2 | src/processing/framework/algorithm_preflight.cpp:107,355 | already-fixed | test_c1a_w3::X-EN-04-F02（source pin 双探针） |
 | X-EN-04-F03 | P2 | src/cli/data_doctor_commands.cpp:176-178 | already-fixed | test_c1a_w3::X-EN-04-F03（source pin） |
 | X-EN-04-F10 | P2 | src/processing/framework/output_retention.cpp:651,789 | already-fixed | test_c1a_w3::X-EN-04-F10（source pin 全链） |
-| X-EN-04-F12 | P2 | src/processing/framework/output_committer.cpp:475-490 | fixed | test_c1_w3 同名 heal 用例（与 F03 同点一修） |
+| X-EN-04-F12 | P2 | src/processing/framework/output_committer.cpp:475-490 | fixed | test_c1_w3 heal 用例 + test_c1a_w3::"X-EN-04-F12: …"（专属编号 pin） |
 | X-EN-04-F14 | P2 | src/processing/framework/task_center.cpp:5558-5566 | already-fixed | test_c1a_w3::X-EN-04-F14（source contract：renameReplaceQuiet） |
 | X-EN-04-F15 | P2 | src/processing/framework/output_catalog.cpp:326-347 | already-fixed | test_c1a_w3::X-EN-04-F15（行为级二次保存） |
 | X-EN-04-F19 | P2 | src/processing/features/feature_cube.cpp:122-137 | already-fixed | test_c1a_w3::X-EN-04-F19 + EN-05-F06（source pin QSaveFile） |
@@ -105,7 +105,7 @@
 | X-IO-02-F04 | P2 | src/cli/cli_batch_runner.cpp:235-239 | already-fixed | test_cli_batch_manifest::X-IO-02-F04（行为级） |
 | X-IO-02-F05 | P2 | src/processing/framework/schema_validator.cpp:113-121 | already-fixed | 既有 test_schema_validator::"…cardinality…(X-IO-02-F05)" 通过 |
 | X-IO-02-F08 | P2 | src/processing/providers/qgis_algorithms/algorithms/native/native_clip.h:84-94 | already-fixed | test_c1a_w3::X-IO-02-F08（source contract） |
-| X-UI-07-F04 | P2 | src/cli/cli_commands.cpp（runBounded/unload 两处） | fixed | test_c1a_w3 同名 pin（与 X-EN-05-F02 同点一修） |
+| X-UI-07-F04 | P2 | src/cli/cli_commands.cpp（runBounded/unload 两处） | fixed | test_c1a_w3::X-EN-05-F02+X-UI-07-F04 + ::X-UI-07-F04（专属编号 pin） |
 | EN-05-F02 | P2 | src/processing/framework/algorithm_preflight.cpp:455-560 | fixed | test_c2_w3::EN-05-F02（先红后绿 4 断言）+ test_preflight:: 11/11 无回归 |
 | EN-05-F03 | P2 | src/processing/framework/fused_chain.cpp:118-131 | fixed | test_c2_w3::EN-05-F03（先红后绿 + 2 正控）+ test_fused_chain 4/4 无回归 |
 | EN-05-F04 | P2 | src/processing/algorithms/terrain_analysis.cpp:817-842 | already-fixed | test_c2_w3::EN-05-F04（行为级 3×3 nodata 中心） |
@@ -122,7 +122,7 @@
 ## 测试目标
 
 **新增**：`test_c1_w3`（reconcile heal 行为级 + 负控）· `test_c1a_w3`（输出框架行为级
-与 source-contract pins ×19）· `test_c1b_w3`（算子拒绝行为级 + source pins ×4）·
+与 source-contract pins ×21）· `test_c1b_w3`（算子拒绝行为级 + source pins ×4）·
 `test_c2_w3`（preflight/fused 先红用例 + EN-05 pins + 生命周期行为级 ×7）·
 `test_c3_w3`（EN-14 行为级与 source pins ×4）。
 **既有目标新增用例**：`test_harness_error`（X-DOC-01-F05）·
