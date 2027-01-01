@@ -31,6 +31,7 @@ class RsObiaLabelOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:obia_label"; }
     std::string displayName() const override { return "OBIA ROI Labeling"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "obia"; }
     std::string description() const override {
         return "Label objects by pixel majority of training polygons (CSV output).";

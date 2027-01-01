@@ -34,6 +34,7 @@ class RsRegisterImagesOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:register_images"; }
     std::string displayName() const override { return "Image Registration"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "geometric"; }
     std::string description() const override
     {

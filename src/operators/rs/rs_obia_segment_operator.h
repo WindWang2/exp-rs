@@ -43,6 +43,7 @@ class RsObiaSegmentOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:obia_segment"; }
     std::string displayName() const override { return "OBIA Segmentation"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "obia"; }
     std::string description() const override {
         return "Segment imagery into objects (teaching segmenter or OTB MeanShift).";

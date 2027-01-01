@@ -39,6 +39,7 @@ class RsObiaHierarchyOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:obia_hierarchy"; }
     std::string displayName() const override { return "OBIA Hierarchy (OTB)"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "obia"; }
     std::string description() const override {
         return "Build or reuse a two-level object hierarchy; optionally classify a level.";
