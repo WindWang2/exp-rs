@@ -338,9 +338,12 @@ void applyMorphologyPass( const QString &stagePath, const std::string &morpholog
   // large the product grew — the ~8M bound simply did not hold. Beyond the
   // budget the honest answer is a typed refusal (a column-striping pass
   // with kernel-column halo would be the capability-preserving extension;
-  // silently allocating unbounded memory is never one).
+  // silently allocating unbounded memory is never one). The refusal rides
+  // failMorphology (X-EN-01-F01): the .morph~ stage exists by now, and a
+  // bare throw here used to bypass the cleanup and strand the intermediate
+  // file plus the open dataset handle.
   if ( static_cast<std::int64_t>( width ) * rowsPerBand > maxWindowPixels )
-    throw RSOperatorError(
+    failMorphology(
       ErrorCode::InvalidInputData,
       "raster width " + std::to_string( width ) + " with morphology kernel "
         + std::to_string( kernel ) + " needs a " + std::to_string( rowsPerBand )

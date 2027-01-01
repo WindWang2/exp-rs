@@ -167,13 +167,32 @@ class LoopbackInferServer
               return;
             }
 
-            QByteArray http;
-            http += "HTTP/1.1 " + QByteArray::number( m_httpStatus ) + " FAKE\r\n";
-            http += "Content-Type: application/json\r\n";
-            http += "Content-Length: " + QByteArray::number( responseBody.size() ) + "\r\n";
-            http += "Connection: close\r\n\r\n";
-            http += responseBody;
-            socket->write( http );
+            const QByteArray httpOrDelayed = [ & ] {
+              QByteArray http;
+              http += "HTTP/1.1 " + QByteArray::number( m_httpStatus ) + " FAKE\r\n";
+              http += "Content-Type: application/json\r\n";
+              http += "Content-Length: " + QByteArray::number( responseBody.size() ) + "\r\n";
+              http += "Connection: close\r\n\r\n";
+              http += responseBody;
+              return http;
+            }();
+            if ( m_delayMs > 0 )
+            {
+              // EN-14-F03 mode: the response arrives AFTER the delay, from
+              // the event loop — the wire contract is honored, just slowly.
+              auto *timer = new QTimer( socket );
+              timer->setSingleShot( true );
+              const QByteArray bytes = httpOrDelayed;
+              QObject::connect( timer, &QTimer::timeout, socket, [ socket, bytes, timer ] {
+                socket->write( bytes );
+                socket->flush();
+                timer->deleteLater();
+              } );
+              timer->start( m_delayMs );
+              m_buffer.remove( socket );
+              return;
+            }
+            socket->write( httpOrDelayed );
             socket->disconnectFromHost();
           } );
           // bytesWritten is a SIGNAL (bytes actually flushed to the OS
@@ -187,6 +206,7 @@ class LoopbackInferServer
           } );
         } );
     }
+    void setDelayMs( int delayMs ) { m_delayMs = delayMs; }
 
     ~LoopbackInferServer() { m_server->close(); }
 
@@ -227,6 +247,11 @@ class LoopbackInferServer
     std::atomic<qint64> m_floodQueued{ 0 };
     std::atomic<qint64> m_floodFlushed{ 0 };
     std::atomic<bool> m_floodDone{ false };
+
+    // EN-14-F03: answer every request only after m_delayMs (event-loop
+    // timers) — a delayed-but-arriving response discriminates a real budget
+    // from one that silently collapsed.
+    int m_delayMs = 0;
 };
 
 /// Builds a ready http model bound to @p endpoint with a local artifact.
@@ -614,4 +639,42 @@ TEST_CASE( "http provider refuses private endpoints without SICNU_HTTP_ALLOW_PRI
     qunsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
   else
     qputenv( "SICNU_HTTP_ALLOW_PRIVATE", saved );
+}
+
+TEST_CASE( "EN-14-F03: an INT_MAX provider timeout keeps its whole declared "
+           "budget (a delayed response still arrives)",
+           "[models][http][c3_w3]" )
+{
+  ( void )ensureApp();
+  LoopbackInferServer server;
+  // The response is honored, just 2.5 s late — longer than the ~2 s budget
+  // the overflowed conversion used to collapse INT_MAX into, shorter than
+  // any real wait on the declared ~24.8 days.
+  server.setDelayMs( 2500 );
+  QTemporaryDir dir;
+  const std::string tag = "w3-intmax-" + std::to_string( server.port() );
+  ModelInfo model =
+    makeHttpModel( dir,
+                   "http://127.0.0.1:" + std::to_string( server.port() ) + "/infer",
+                   tag );
+  // The catalog accepts 0..INT_MAX verbatim (model_catalog.cpp
+  // typedProviderKnob) — the transport must convert the budget in 64-bit.
+  model.runtime.provider.timeoutMs = 2147483647;
+
+  const auto session = acquireModel( model );
+  std::vector<float> a = { 5.0f };
+  std::vector<NamedTensor> inputs;
+  inputs.push_back(
+    NamedTensor{ "before", TensorBlob::fromFloat32( { 1, 1, 1, 1 }, a.data(), 1 ) } );
+  bool inferOk = false;
+  try
+  {
+    const auto outputs = session->inferNamed( inputs, {} );
+    inferOk = !outputs.empty();
+  }
+  catch ( const std::exception & )
+  {
+    inferOk = false;
+  }
+  CHECK( inferOk );   // pre-fix: budget wrapped to ~2 s → 2.5 s response timed out
 }

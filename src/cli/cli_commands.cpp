@@ -45,7 +45,9 @@
 
 #include <array>
 #include <chrono>
+#include <condition_variable>
 #include <future>
+#include <mutex>
 
 #include "exprs/exit_codes.h"
 #include "exprs/external_process.h"
@@ -168,6 +170,59 @@ bool jsonBoolOr( const Json::Value &value, const char *key, bool fallback = fals
         return fallback;
     const Json::Value &member = value[key];
     return member.isBool() ? member.asBool() : fallback;
+}
+
+// X-EN-05-F02 / X-UI-07-F04: the conformance probes (PT_CANCEL /
+// PT_PERMISSIONS) run plugin operator code on runner threads that the
+// budget loop DETACHES on timeout. Unloading the plugin (dlclose) while a
+// detached runner is still inside factory-created code is use-after-unload
+// — the crash the items name. Every runner registers itself here for its
+// whole lifetime (including the detached tail), and the conformance unload
+// sites drain the gate before touching the plugin's DSO.
+struct BoundedProbeGate
+{
+    std::mutex mutex;
+    std::condition_variable cv;
+    int inFlight = 0;
+};
+
+BoundedProbeGate &boundedProbeGate()
+{
+    // Never destroyed: a probe runner still executing after the 30 s drain
+    // timeout can outlive main(), and its ScopedBoundedProbe destructor must
+    // never lock a destroyed mutex/condition_variable.
+    static BoundedProbeGate *gate = new BoundedProbeGate();
+    return *gate;
+}
+
+class ScopedBoundedProbe
+{
+  public:
+    ScopedBoundedProbe()
+    {
+        BoundedProbeGate &gate = boundedProbeGate();
+        std::lock_guard<std::mutex> lock( gate.mutex );
+        ++gate.inFlight;
+    }
+    ~ScopedBoundedProbe()
+    {
+        BoundedProbeGate &gate = boundedProbeGate();
+        {
+            std::lock_guard<std::mutex> lock( gate.mutex );
+            --gate.inFlight;
+        }
+        gate.cv.notify_all();
+    }
+};
+
+/// Returns true once every probe runner finished; false when probes are
+/// still executing after the grace window — callers must NOT unload.
+bool waitForBoundedProbesDrained( int timeoutMs )
+{
+    BoundedProbeGate &gate = boundedProbeGate();
+    std::unique_lock<std::mutex> lock( gate.mutex );
+    return gate.cv.wait_for( lock, std::chrono::milliseconds( timeoutMs ),
+                             [&gate] { return gate.inFlight == 0; } );
 }
 
 } // namespace
@@ -1450,6 +1505,10 @@ int commandPlugin( QStringList args, const CliIO &io )
             };
             auto state = std::make_shared<BoundedRun>();
             std::thread runner( [adapter, params, cancelAfterMs, state] {
+                // X-EN-05-F02 / X-UI-07-F04: adapter->execute is plugin DSO
+                // code for in-process plugins and this thread is detached on
+                // timeout — count it for its whole lifetime too.
+                ScopedBoundedProbe probeInFlight;
                 Json::Value local;
                 const auto cancelDeadline = std::chrono::steady_clock::now()
                                             + std::chrono::milliseconds( cancelAfterMs ? 300 : 0 );
@@ -1530,6 +1589,10 @@ int commandPlugin( QStringList args, const CliIO &io )
             };
             auto state = std::make_shared<BoundedRun>();
             std::thread runner( [factory, workDir, cancelAfterMs, state] {
+                // X-EN-05-F02 / X-UI-07-F04: counted for the whole runner
+                // lifetime — the budget loop may detach this thread, so the
+                // counter must ride the lambda's own scope, not the caller's.
+                ScopedBoundedProbe probeInFlight;
                 Json::Value local;
                 const auto cancelDeadline = std::chrono::steady_clock::now()
                                             + std::chrono::milliseconds( cancelAfterMs ? 300 : 0 );
@@ -1687,9 +1750,20 @@ int commandPlugin( QStringList args, const CliIO &io )
             std::string restored;
             if ( finished && crashed )
             {
-                registry.unload( pluginId );
-                restored = registry.load( pluginId ) ? " worker restored"
-                                                     : " worker restore FAILED";
+                // X-EN-05-F02 / X-UI-07-F04: a timed-out probe runner may
+                // still be inside the plugin's code — never dlclose under
+                // live code. Drain the gate first; skipping the restore is
+                // reported as a failed check, not silently swallowed.
+                if ( waitForBoundedProbesDrained( 30000 ) )
+                {
+                    registry.unload( pluginId );
+                    restored = registry.load( pluginId ) ? " worker restored"
+                                                         : " worker restore FAILED";
+                }
+                else
+                {
+                    restored = " worker restore SKIPPED (probe runners still executing)";
+                }
             }
             // restored is ALWAYS non-empty when finished && crashed (the
             // restore branch above assigns it either way), so the old first
@@ -1697,7 +1771,8 @@ int commandPlugin( QStringList args, const CliIO &io )
             // condition is "crash produced the typed failure AND the host
             // worker was restored successfully".
             addCheck( "PT_RESTART", finished && crashed
-                                        && restored.find( "FAILED" ) == std::string::npos,
+                                        && restored.find( "FAILED" ) == std::string::npos
+                                        && restored.find( "SKIPPED" ) == std::string::npos,
                       finished && crashed
                           ? "worker crash degraded to a typed failure; host stayed up;"
                                 + restored
@@ -1969,7 +2044,11 @@ int commandPlugin( QStringList args, const CliIO &io )
             addSkipped( "PT_QUOTA", "no conformance.quotaTarget declared" );
         }
 
-        const bool unloadOk = registry.unload( pluginId );
+        // X-EN-05-F02 / X-UI-07-F04: revoke unload only once no probe
+        // runner is inside the plugin DSO; a hung probe keeps the plugin
+        // loaded and fails the checks honestly instead of crashing.
+        const bool probesDrainedForRevoke = waitForBoundedProbesDrained( 30000 );
+        const bool unloadOk = probesDrainedForRevoke && registry.unload( pluginId );
         bool revocationOk = unloadOk;
         for ( const exprs_ns::ManifestOperator &op : record.manifest.operators )
         {
@@ -1981,44 +2060,61 @@ int commandPlugin( QStringList args, const CliIO &io )
             }
         }
         addCheck( "PT_REVOKE", revocationOk,
-                  revocationOk ? "unload revoked every contribution"
-                               : "contributions survived unload: " + offendingOperator );
+                  revocationOk
+                    ? "unload revoked every contribution"
+                    : ( probesDrainedForRevoke
+                          ? "contributions survived unload: " + offendingOperator
+                          : "unload skipped: probe runners still execute plugin code "
+                            "(X-EN-05-F02/X-UI-07-F04 gate); revocation unverified" ) );
 
-        const bool roundTripOk =
-            registry.setEnabled( pluginId, true ) && registry.load( pluginId );
-        std::string roundTripError;
-        for ( const auto &item : registry.diagnostics().forPlugin( pluginId ) )
-            if ( item.severity == exprs_ns::PluginDiagnosticSeverity::Error )
-                roundTripError = exprs_ns::PluginDiagnostic::codeString( item.code ) + ": "
-                                 + item.message;
-        // Verify the round-trip restored the actual contributions, not just
-        // the record state (P0 review finding).
-        bool roundTripRegistrations = roundTripOk;
-        for ( const exprs_ns::ManifestOperator &op : record.manifest.operators )
+        bool roundTripRegistrations = false;
+        if ( probesDrainedForRevoke )
         {
-            if ( !sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter( op.id ) )
-            {
-                roundTripRegistrations = false;
-                break;
-            }
-        }
-        if ( !roundTripRegistrations )
-        {
-            std::string missing;
+            const bool roundTripOk =
+                registry.setEnabled( pluginId, true ) && registry.load( pluginId );
+            std::string roundTripError;
+            for ( const auto &item : registry.diagnostics().forPlugin( pluginId ) )
+                if ( item.severity == exprs_ns::PluginDiagnosticSeverity::Error )
+                    roundTripError = exprs_ns::PluginDiagnostic::codeString( item.code ) + ": "
+                                     + item.message;
+            // Verify the round-trip restored the actual contributions, not just
+            // the record state (P0 review finding).
+            roundTripRegistrations = roundTripOk;
             for ( const exprs_ns::ManifestOperator &op : record.manifest.operators )
+            {
                 if ( !sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter( op.id ) )
-                    missing += ( missing.empty() ? "" : ", " ) + op.id;
-            addCheck( "PT_ROUNDTRIP", false,
-                      "enable-after-unload did not restore the plugin: " + roundTripError
-                          + " loaded=" + ( registry.isLoaded( pluginId ) ? "true" : "false" )
-                          + ( missing.empty() ? "" : " missingAdapters=[" + missing + "]" ) );
+                {
+                    roundTripRegistrations = false;
+                    break;
+                }
+            }
+            if ( !roundTripRegistrations )
+            {
+                std::string missing;
+                for ( const exprs_ns::ManifestOperator &op : record.manifest.operators )
+                    if ( !sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter( op.id ) )
+                        missing += ( missing.empty() ? "" : ", " ) + op.id;
+                addCheck( "PT_ROUNDTRIP", false,
+                          "enable-after-unload did not restore the plugin: " + roundTripError
+                              + " loaded=" + ( registry.isLoaded( pluginId ) ? "true" : "false" )
+                              + ( missing.empty() ? "" : " missingAdapters=[" + missing + "]" ) );
+            }
+            else
+            {
+                addCheck( "PT_ROUNDTRIP", true,
+                          "enable → load round-trip restored contributions without restart" );
+            }
+            registry.unload( pluginId );
         }
         else
         {
-            addCheck( "PT_ROUNDTRIP", true,
-                      "enable → load round-trip restored contributions without restart" );
+            // X-EN-05-F02 / X-UI-07-F04: PT_REVOKE left the plugin loaded
+            // because probes still execute its code — never run a round-trip
+            // or a final cleanup unload behind the drain gate's back.
+            addCheck( "PT_ROUNDTRIP", false,
+                      "unload was skipped (probe runners still executing plugin "
+                      "code); enable-after-unload round-trip not run" );
         }
-        registry.unload( pluginId );
         registry.setUserDisabledIds( savedDisabled );
 
         // PT_PROCESS_CLEANUP (9.0): for a host-process plugin, the final

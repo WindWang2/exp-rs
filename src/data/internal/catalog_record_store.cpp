@@ -324,10 +324,12 @@ QString escapeIdentityField( const QString &field )
 QString CatalogRecordStore::sourceKeyOf( const SourceDescriptor &descriptor )
 {
     // Faithful, INJECTIVE serialization of the SourceKey fields: every field
-    // is escaped so serialized equality implies SourceKey equality.
-    // authConfigId is deliberately excluded: SourceKey ignores it, so two
-    // descriptors that differ only in authConfigId share one identity. QMap
+    // is escaped so serialized equality implies SourceKey equality. QMap
     // iterates sorted, so the serialization is deterministic.
+    // X-EN-06-F15 (ADR 0224): the auth binding joins the identity ONLY when
+    // non-empty, mirroring SourceKey — auth-less descriptors keep the legacy
+    // URL-level identity string byte-for-byte, auth-bearing ones split by
+    // credential identity.
     QString key = escapeIdentityField( descriptor.providerKey ) + QChar( 0x1f ) +
                   escapeIdentityField( descriptor.canonicalSource ) + QChar( 0x1f ) +
                   escapeIdentityField( descriptor.subdataset );
@@ -337,6 +339,8 @@ QString CatalogRecordStore::sourceKeyOf( const SourceDescriptor &descriptor )
         key += QChar( 0x1f ) + escapeIdentityField( it.key() ) + QChar( 0x1e ) +
                escapeIdentityField( it.value() );
     }
+    if ( !descriptor.authConfigId.isEmpty() )
+        key += QChar( 0x1f ) + escapeIdentityField( descriptor.authConfigId );
     return key;
 }
 

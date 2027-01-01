@@ -19,7 +19,8 @@
       only, so 4D/5D stores stay lazy under any size.
     * the descriptor is JSON-symmetric (toJson/fromJson round-trip is exact)
       — the serialization is the workspace/temporal-seam contract, not a
-      debug dump.
+      debug dump. Display/export surfaces use toExportJson() instead
+      (EN-17-F08, ADR 0224): same document, credential-masked path.
     * the spatial anchor (CRS + geotransform of the two trailing dimensions)
       rides along so consumers can geolocate slices without reopening.
  ***************************************************************************/
@@ -97,6 +98,12 @@ struct MultidimCubeDescriptor
     std::vector<std::int64_t> blockShape;
 
     Json::Value toJson() const;
+    /// EN-17-F08 (ADR 0224): the DISPLAY/EXPORT variant — identical to
+    /// toJson() except the path is the credential-masked display form
+    /// (ResourceUri::display). Use for log/UI/agent export surfaces;
+    /// toJson() keeps the raw locator for the workspace/temporal-seam
+    /// persistence contract (fromJson must round-trip it exactly).
+    Json::Value toExportJson() const;
     /// Symmetric inverse of toJson(). Throws GeoError(InvalidMetadata) on
     /// structural violations (missing variable/dimensions, ragged axes).
     static MultidimCubeDescriptor fromJson( const Json::Value &json );
