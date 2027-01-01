@@ -11369,9 +11369,12 @@ sicnu_discover_tests(test_contract_rulings_w1_python TEST_PREFIX test_contract_r
 
 # EN-23-F10 scripted symbol gate (Linux): the default-build host executable
 # carries no Py_Initialize symbol. Runs against the actually-built binary.
+# The CMake-configured interpreter, never a PATH "python3": the harness pins
+# PYTHONHOME/PYTHONPATH to Python_EXECUTABLE (TEST_INFRA.md #730), and a
+# different interpreter under that pin dies at import time.
 if(TARGET sicnu_geo_rs AND UNIX AND NOT APPLE)
   add_test(NAME test_contract_rulings_w1_python::EN-23-F10_python_embed_symbol_gate
-    COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/support/py_embed_symbol_gate.py $<TARGET_FILE:sicnu_geo_rs>)
+    COMMAND "${Python_EXECUTABLE}" ${CMAKE_SOURCE_DIR}/tests/support/py_embed_symbol_gate.py $<TARGET_FILE:sicnu_geo_rs>)
   set_property(TEST test_contract_rulings_w1_python::EN-23-F10_python_embed_symbol_gate
     PROPERTY SKIP_RETURN_CODE 2)
 endif()

@@ -15,6 +15,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QString>
@@ -32,6 +33,19 @@ QString workerDaemonScriptPath()
 
 QString findPython3()
 {
+  // Harness-pinned interpreter first (TEST_INFRA.md #730, the
+  // test_lab_data_pack idiom): the CTest env pins PYTHONHOME/PYTHONPATH to
+  // the build's Python_EXECUTABLE and exports it as SICNU_PYTHON_EXECUTABLE.
+  // Spawning a different python off PATH under that pin dies with
+  // "AssertionError: SRE module mismatch" at import time — an environment
+  // defect that must never surface as a contract failure. PATH lookup stays
+  // the fallback for hosts with no pin.
+  for ( const char *var : { "SICNU_PYTHON_EXECUTABLE", "PYTHONEXECUTABLE" } )
+  {
+    const QString pinned = qEnvironmentVariable( var );
+    if ( !pinned.isEmpty() && QFileInfo::exists( pinned ) )
+      return pinned;
+  }
   return QStandardPaths::findExecutable( QStringLiteral( "python3" ) );
 }
 
