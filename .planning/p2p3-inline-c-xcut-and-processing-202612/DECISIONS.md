@@ -77,3 +77,22 @@ them, then rerun"）构建缺失目标后重跑；(c)(d) 均拒绝。
 master 侧既有缺陷：.ts 不在写范围，引入 tr() 的文件不在 43 条清单内（"清单之外的条目
 （即使同文件）不处理"），--baseline-tolerance 是门禁参数而非清单授权——改门禁参数等于
 放宽验收，不做。
+
+## D9 — 子代理 #2 被宿主停止后的处置与最终基线收口口径
+
+**情境**：Review #2 子代理在 02:53 宿主会话挂起时终止（`status: stopped`，`output.txt` 仅
+`"Background agent task stopped."` 31 字节，无审查结论，完成通知丢失）。同时并行 worktree 的
+`git fetch` 会在共享 git 目录中持续推进本地 `origin/master` 引用（R10 期间观察到
+`73f9e7d489 → f4ac91982b → 13827ca670 → b2a19931c0`）。
+
+**选项**：(a) 派生第 4 个子代理补位 Review #2；(b) SendMessage 唤醒原 #2 重跑；(c) 主代理内联完成
+Review #2 职责并记 EVIDENCE。基线侧：(d) 每次 `origin/master` 变动都无限 rebase 追赶。
+
+**决定**：审查侧选 (c)；基线侧选"Review 修复提交后做一次最终 `fetch + rebase` 到当时最新 tip，在该基线上
+完成全部收尾证据采集后即推送，不无限追赶后续 fetch；EVIDENCE 明确记录验证时的基线 SHA 与分支 HEAD SHA"。
+
+**理由**：GOAL 明文规定"子代理失败或返回空：主代理内联完成该项审查，记 EVIDENCE.md，不追加名额"——(a)
+违反 3 个名额硬上限，(b) 依赖不可控的恢复时序；(c) 完全符合条文且主代理掌握全部修复上下文，对抗审查
+也实际挖出了 3 条 P1（排水门两处绕过 + extent 镜像误拒）。基线侧 (d) 在多 worktree 并行 fetch 下无不动点；
+本地门禁核 `git diff origin/master` 所对基线 SHA 在 EVIDENCE 中显式落字，远端 PR 的真实 diff 由 GitHub
+按 merge-base 计算，不受本地 remote-tracking 引用后续漂移影响。push 本身不改变 `origin/master`。
