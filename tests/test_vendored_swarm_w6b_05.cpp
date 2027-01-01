@@ -197,16 +197,28 @@ TEST_CASE( "batch runner-task cleanup clears the raw pointer in success failure 
   CHECK( source.contains( QStringLiteral( "if ( m_currentRunnerTask )\n      handleAlgorithmResults" ) ) );
 }
 
-TEST_CASE( "the histogram page is disabled and hidden while the histogram widget is unavailable [F-VD-gui-04-03]",
+TEST_CASE( "the histogram page is constructed for size-capable providers and removed otherwise [F-VD-gui-04-03]",
            "[vendored][w6b_05][raster]" )
 {
   const QString source = readRepoFile( QStringLiteral( "src/gui/raster/qgsrasterlayerproperties.cpp" ) );
   requireRepoFile( source, QStringLiteral( "src/gui/raster/qgsrasterlayerproperties.cpp" ) );
 
-  const qsizetype nullPos = source.indexOf( QStringLiteral( "mHistogramWidget = nullptr;" ) );
-  REQUIRE( nullPos >= 0 );
-  CHECK( source.indexOf( QStringLiteral( "mOptsPage_Histogram->hide();" ), nullPos ) > nullPos );
-  CHECK( source.indexOf( QStringLiteral( "mOptsPage_Histogram->setEnabled( false );" ), nullPos ) > nullPos );
+  // VD-07-F03: the page now carries the QPainter-based RsRasterHistogramWidget.
+  // The provider-Size capability guard remains the gate for computable
+  // histograms: the constructor only builds the widget for size-capable
+  // providers, and sync() removes page + widget otherwise — deleting the
+  // widget before the page, which parents it via mHistogramStackedWidget.
+  const qsizetype ctorSizeGuard = source.indexOf( QStringLiteral( "Qgis::RasterInterfaceCapability::Size" ) );
+  REQUIRE( ctorSizeGuard >= 0 );
+  const qsizetype ctorSite = source.indexOf( QStringLiteral( "mHistogramWidget = new RsRasterHistogramWidget( mRasterLayer, mOptsPage_Histogram );" ) );
+  REQUIRE( ctorSite > ctorSizeGuard );
+  CHECK( source.contains( QStringLiteral( "mHistogramStackedWidget->addWidget( mHistogramWidget );" ) ) );
+
+  const qsizetype syncWidgetDelete = source.indexOf( QStringLiteral( "delete mHistogramWidget;" ) );
+  const qsizetype syncPageDelete = source.indexOf( QStringLiteral( "delete mOptsPage_Histogram;" ) );
+  REQUIRE( syncWidgetDelete >= 0 );
+  REQUIRE( syncPageDelete >= 0 );
+  CHECK( syncWidgetDelete < syncPageDelete );
 }
 
 TEST_CASE( "vector statistics use layer-level min/max dispatch for joined and expression fields [F-VD-gui-04-04]",

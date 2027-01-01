@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 // ------------------------------ RsRasterHistogramChart ------------------------------
 
@@ -306,8 +307,10 @@ void RsRasterHistogramWidget::setActive( bool active )
 
 void RsRasterHistogramWidget::setRendererWidget( const QString &name, QgsRasterRendererWidget *rendererWidget )
 {
-  mRendererName = name;
-  mRendererWidget = rendererWidget;
+  // context kept out deliberately: the histogram page does not write min/max
+  // back into the renderer (interactive stretch lives in the app layer)
+  Q_UNUSED( name )
+  Q_UNUSED( rendererWidget )
 }
 
 void RsRasterHistogramWidget::cancelCompute()
@@ -382,7 +385,18 @@ void RsRasterHistogramWidget::refresh()
     // produce a zero bin width (NaN bin index), so widen here first.
     double minimum = stats.minimumValue;
     double maximum = stats.maximumValue;
-    if ( !std::isfinite( minimum ) || !std::isfinite( maximum ) || !( maximum > minimum ) )
+    if ( !std::isfinite( minimum ) || !std::isfinite( maximum ) )
+    {
+      // non-finite provider statistics: no meaningful bin range — leave the
+      // summary invalid instead of handing NaN bounds to the provider
+      // (floor(NaN) is UB in the generic binning path) (review R3)
+      return summary;
+    }
+    if ( maximum < minimum )
+    {
+      std::swap( minimum, maximum );
+    }
+    if ( !( maximum > minimum ) )
     {
       minimum -= 0.5;
       maximum += 0.5;
@@ -410,7 +424,10 @@ void RsRasterHistogramWidget::jobFinished()
   mJob.reset();
 
   if ( !job || job->canceled )
+  {
+    updateStatusLabel(); // canceled jobs still clear the "Computing…" state
     return; // discarded result: canceled or widget is being destroyed
+  }
 
   mSummary = mWatcher->result();
   mChart->setSummary( mSummary );

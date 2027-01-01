@@ -280,6 +280,13 @@ TEST_CASE( "band statistics match the provider and an independent oracle", "[gui
   const RsRasterHistogramSummary summary = widget.summary();
   REQUIRE( summary.valid );
 
+  // NOTE on tolerances: these fixtures take the GDAL provider's statistics
+  // fast path (source nodata, full extent, sampleSize=0), which is exact —
+  // bApproxOK=false, population stdDev — so the independent row-major oracle
+  // agrees well within the 1e-4 tolerance. The generic QgsRasterInterface
+  // fallback computes a SAMPLE stdDev (n-1) instead; a routing change that
+  // pushed these fixtures onto the fallback would need the tolerance
+  // revisited (review R4).
   const QgsRasterBandStats stats = provider->bandStatistics( 1,
       Qgis::RasterBandStatistic::Min | Qgis::RasterBandStatistic::Max
       | Qgis::RasterBandStatistic::Mean | Qgis::RasterBandStatistic::StdDev,

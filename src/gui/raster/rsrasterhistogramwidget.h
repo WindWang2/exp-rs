@@ -114,8 +114,9 @@ class GUI_EXPORT RsRasterHistogramWidget : public QWidget
     void setActive( bool active );
 
     /**
-     * Stores the renderer context shown in the properties dialog. Kept for the
-     * dialog call-site; this widget performs no min/max writeback.
+     * Kept for the properties-dialog call site: the dialog hands over the
+     * renderer context, but this widget performs no min/max writeback and
+     * stores no renderer state.
      */
     void setRendererWidget( const QString &name, QgsRasterRendererWidget *rendererWidget = nullptr );
 
@@ -179,8 +180,6 @@ class GUI_EXPORT RsRasterHistogramWidget : public QWidget
     void updateStatusLabel();
 
     QPointer<QgsRasterLayer> mLayer;
-    QString mRendererName;
-    QgsRasterRendererWidget *mRendererWidget = nullptr;
 
     QComboBox *mBandCombo = nullptr;
     QComboBox *mBinCountCombo = nullptr;

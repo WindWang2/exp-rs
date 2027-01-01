@@ -423,10 +423,11 @@ QgsRasterLayerProperties::QgsRasterLayerProperties( QgsMapLayer *lyr, QgsMapCanv
   // ANTIGRAVITY: the Qwt-based QgsRasterHistogramWidget produced a corrupted
   // object on the stub QwtPlot headers; it is replaced by the QPainter-based
   // RsRasterHistogramWidget, which computes provider statistics on a worker
-  // thread. The page stays visible; the provider-Size capability guard above
-  // (and the sync() cleanup) still disables/removes it when histograms are not
-  // computable.
-  if ( mOptsPage_Histogram && mHistogramStackedWidget )
+  // thread. The page stays visible; construction is skipped for size-less
+  // providers, and the sync() cleanup below still removes the page when
+  // histograms are not computable.
+  if ( provider && ( provider->capabilities() & Qgis::RasterInterfaceCapability::Size )
+       && mOptsPage_Histogram && mHistogramStackedWidget )
   {
     mHistogramWidget = new RsRasterHistogramWidget( mRasterLayer, mOptsPage_Histogram );
     mHistogramStackedWidget->addWidget( mHistogramWidget );
@@ -809,10 +810,13 @@ void QgsRasterLayerProperties::sync()
   {
     if ( mOptsPage_Histogram )
     {
-      delete mOptsPage_Histogram;
-      mOptsPage_Histogram = nullptr;
+      // the widget is parented under the page (via mHistogramStackedWidget) —
+      // delete it BEFORE the page so the page's cascading destruction cannot
+      // leave a dangling member behind (review R1)
       delete mHistogramWidget;
       mHistogramWidget = nullptr;
+      delete mOptsPage_Histogram;
+      mOptsPage_Histogram = nullptr;
     }
   }
 

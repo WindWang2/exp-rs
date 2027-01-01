@@ -3,6 +3,10 @@
 > **未使用 CI，验收全部来自本地命令**：本 track 全程未读取任何远端 workflow 运行、检查结果或队列状态；每一条能力声明都对应 `.planning/raster-histogram-page-revival-202701/EVIDENCE.md` 中的本地命令与退出码。
 >
 > Issue ref: VD-07-F03（#2858 清单核对按已知限制关闭，本 track 落地）。
+>
+> **P0 (out of scope)**: `include_root_policy` 静态门在 origin/master（`5dcd616996`）上已是红的——3 处跨模块私有包含（`src/agent/mcp_http_tls.cpp`→`mcp_http_limits.h`；`src/app/map_tools/rs_magic_wand_tool.cpp`、`src/app/workbench/classification_studio_widget.cpp`→`rs_magic_wand.h`）逐字符存在于 master（`git show origin/master:<file> | grep -c <header>` 各 = 1）。三个文件全部在本 track 只读范围内（属同批 01/02/03/04 track），本 track 未新增任何命中点（`git diff origin/master --name-only` 过滤为空），修复交给属主 track。
+>
+> **P2 (out of scope)**: GDAL 提供方 `QgsRasterHistogram::nonNullCount` 为 `int`、直方图缓存无上限——>2³¹ 有效像元的超大数据源与缓存增长是既有上游限制（qgsrasterhistogram.h:67,75；本 track 的桶数 ≤ 256 与分块读取不放大该问题）。
 
 ## 摘要
 
@@ -28,10 +32,17 @@
 | `refreshHistogram()` | 因无调用方删除（新 `refresh()` 覆盖语义，异步返回 via `statisticsUpdated`） |
 | `computeHistogram(bool)` | 因无调用方删除 |
 | `histoAction(QString, bool)` | 因无调用方删除（交互式拉伸属应用层 `histogram_stretch_widget`，范围外） |
+
+（计数勘误：`qgsrasterhistogramwidget.h` 原声明 11 个 private slots + 2 个 public slots + 7 个 public 成员 + 构造函数 = 21 个对外成员，上表逐项对应。）
 | `setSelectedBand(int)` | 因无调用方删除（新 `setBand(int)`，对话框未用） |
 | `histoSaveAsImage(...)` | 因无调用方删除 |
 | `apply()` | 因无调用方删除（栅格属性对话框从不调用该页 apply） |
-| 其余 12 个 private slots（mSaveAsImageButton_clicked 等） | 因无调用方删除 |
+| 其余 11 个 private slots（mSaveAsImageButton_clicked 等） | 因无调用方删除 |
+
+## 既有测试的修订（随行为变化）
+
+- `tests/test_vendored_swarm_w6b_05.cpp` "[F-VD-gui-04-03]"：原 pin 断言已删除的 `mHistogramWidget = nullptr; + hide() + setEnabled(false)` 死页机制；改写为 pin 新契约（Size 守卫先于构造、构造进 `mHistogramStackedWidget`、`sync()` 先删 widget 后删 page）。pin ID 保留以便台账追溯。
+- `tests/test_mixed_swarm_w5_26.cpp` "raster file comments match filenames"：文件名 pin 从被删除的 `qgsrasterhistogramwidget.h` 转到接任的 `rsrasterhistogramwidget.h`（同为"文件头注释与文件名一致"巡检）。
 
 ## 测试目标（本 track 新增）
 
