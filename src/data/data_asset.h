@@ -422,6 +422,9 @@ struct AssetQuery
   std::optional<AssetKind> kind;
   std::optional<AssetState> state;
   std::optional<PersistencePolicy> persistence;
+  /// Max matches `DataManager::assets()` copies, in forEach insertion order.
+  /// 0 (the default) copies every match, so existing callers stay unbounded.
+  int limit = 0;
 };
 
 struct AssetRef

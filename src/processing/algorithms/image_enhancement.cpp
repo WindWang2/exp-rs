@@ -1227,9 +1227,22 @@ void ImageEnhancement::computeCovarianceMatrix(const std::vector<std::vector<flo
                                                  int bands, size_t n,
                                                  std::vector<std::vector<float>> &cov)
 {
-    cov.assign(bands, std::vector<float>(bands, 0.0f));
-    if (bands <= 0 || n == 0)
+    if ( bands <= 0 )
+    {
+        cov.clear();
         return;
+    }
+    cov.assign(bands, std::vector<float>(bands, 0.0f));
+    if ( n == 0 )
+        return;
+    // EN-02-F05: do not index a band that is shorter than n.
+    if ( static_cast<int>( centered.size() ) < bands )
+        return;
+    for ( int b = 0; b < bands; ++b )
+    {
+        if ( centered[static_cast<size_t>( b )].size() < n )
+            return;
+    }
 
     // Listwise deletion (#700): a pixel is dropped when ANY band is NaN, so
     // every covariance entry is summed over the SAME pixel set. The previous
@@ -1399,6 +1412,15 @@ ImageEnhancement::PcaResult ImageEnhancement::pca(
     SICNU_LOG_INFO( SicnuLogTags::Algorithms, QString( "PCA decomposition: %1 bands, %2 components" )
         .arg( bands ).arg( numComponents ) );
     size_t n = input[0].size();
+    // EN-02-F05: a shorter band is an out-of-bounds read, not a missing sample.
+    for ( int b = 1; b < bands; ++b )
+    {
+        if ( input[static_cast<size_t>( b )].size() != n )
+        {
+            SICNU_LOG_ERROR( SicnuLogTags::Algorithms, "PCA: band lengths differ" );
+            return PcaResult{};
+        }
+    }
 
     // Clamp requested components
     if (numComponents > bands)
@@ -1504,6 +1526,15 @@ ImageEnhancement::MnfResult ImageEnhancement::mnf(
     if (n < 2) {
         SICNU_LOG_ERROR( SicnuLogTags::Algorithms, "MNF: need at least 2 pixels" );
         return MnfResult{};
+    }
+    // EN-02-F05: a shorter band is an out-of-bounds read, not a missing sample.
+    for ( int b = 1; b < bands; ++b )
+    {
+        if ( input[static_cast<size_t>( b )].size() != n )
+        {
+            SICNU_LOG_ERROR( SicnuLogTags::Algorithms, "MNF: band lengths differ" );
+            return MnfResult{};
+        }
     }
     if (numComponents <= 0 || numComponents > bands)
         numComponents = bands;

@@ -96,6 +96,26 @@ enum class ProductKind
     Sentinel2Safe,
     Sentinel1Safe,
     ModisContainer,
+    Sentinel3Safe,     ///< Sentinel-3 SAFE (xfdumanifest.xml + NetCDF measurements)
+    DimapProduct,      ///< Airbus DIMAP (SPOT 5+, Pléiades): DIM_*.XML + GeoTIFF/JP2
+    ViirsContainer,    ///< VIIRS HDF5/NetCDF (VNP Suomi-NPP, VJ1 NOAA-20, VJ2 NOAA-21)
+    Sentinel5P,        ///< Sentinel-5P TROPOMI NetCDF (S5P_*.nc)
+    Sentinel6,         ///< Sentinel-6 Poseidon-4 (S6A_/S6B_)
+    AsterContainer,    ///< ASTER HDF-EOS (AST_*)
+    WorldViewProduct,  ///< Maxar WorldView / GeoEye (.IMD / .TIL)
+    PlanetScopeProduct,///< PlanetScope Analytic/Visual (_3B_ / PSScene)
+    PrismaContainer,   ///< ASI PRISMA hyperspectral (PRS_*)
+    EnmapProduct,      ///< DLR EnMAP (ENMAP*)
+    Alos2Product,      ///< JAXA ALOS-2 PALSAR-2 (ALOS2 / IMG-HH)
+    Radarsat2Product,  ///< MDA RADARSAT-2 (RS2_)
+    GoesAbi,           ///< NOAA GOES-R ABI (OR_ABI)
+    FengyunProduct,    ///< CMA Fengyun FY-3 / FY-4
+    HimawariProduct,   ///< JMA Himawari-8/9 AHI (NC_H08 / HS_H09)
+    Icesat2Container,  ///< NASA ICESat-2 ATLAS (ATL0*.h5)
+    EcostressContainer,///< NASA ECOSTRESS (ECOSTRESS_*)
+    EmitContainer,     ///< NASA EMIT (EMIT_*)
+    Jilin1Product,     ///< Changguang Jilin-1 (JL1)
+    SuperViewProduct,  ///< Siwei SuperView (SV1 / SV2)
     GaofenProduct,     ///< GF-1/2/6 PMS/WFV + GF-7 FWD/BWD L1A (CRESDA sidecar XML + TIFF)
     Gaofen3SarProduct, ///< GF-3 SAR L1A, declared-metadata level (ADR 0159)
     Gaofen4Product,    ///< GF-4 PMI geostationary L1A (ADR 0159)
@@ -116,6 +136,11 @@ std::string productKindDisplayName( ProductKind kind );
 /// Detects what a path (dataset, sidecar or product directory) most likely
 /// is. Never throws.
 ProductKind detectProductKind( const std::string &path );
+
+/// Filename-prefix families (Sentinel-5P, ASTER, WorldView, Planet, …).
+/// @p baseUpper is the uppercased file or directory name, not a full path.
+/// Returns Unknown when the name is not one of those conventions. No I/O.
+ProductKind namedSatelliteKind( const std::string &baseUpper );
 
 /// Reads product metadata from a sidecar/dataset path of the given kind.
 /// Throws GeoError(OpenFailed) when the sidecar cannot be read,

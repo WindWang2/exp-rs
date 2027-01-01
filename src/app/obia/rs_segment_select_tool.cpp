@@ -98,18 +98,18 @@ void RsSegmentSelectTool::highlightSegment( quint32 segmentId )
     }
     mRubberBand->reset( Qgis::GeometryType::Point );
 
-    // Add each pixel center as a point marker with doUpdate = false except last
-    auto coords = mSegMap.pixelCoords( segmentId );
+    // samplePixelCoords, not pixelCoords: the full inverted index allocates a
+    // QPoint for every non-zero pixel on the first click once there are more
+    // than 8 segments. The stride (and the 5000 cap) lives in the sampler.
+    constexpr int kMaxPoints = 5000;
+    const QVector<QPoint> coords = mSegMap.samplePixelCoords( segmentId, kMaxPoints );
     if ( coords.isEmpty() )
         return;
 
-    constexpr int kMaxPoints = 5000;
-    const int total = coords.size();
-    const int step = std::max( 1, total / kMaxPoints );
-
-    for ( int i = 0; i < total; i += step )
+    const int total = static_cast<int>( coords.size() );
+    for ( int i = 0; i < total; ++i )
     {
-        const QPoint &pt = coords[i];
+        const QPoint &pt = coords.at( i );
         // swarm-review APP-R-5: forward affine must include the rotation terms
         // (gt[2]/gt[4]) so highlighted markers land on the segment on rotated
         // rasters.
@@ -117,7 +117,7 @@ void RsSegmentSelectTool::highlightSegment( quint32 segmentId )
                             + ( pt.y() + 0.5 ) * mGeoTransform[2];
         const double mapY = mGeoTransform[3] + ( pt.x() + 0.5 ) * mGeoTransform[4]
                             + ( pt.y() + 0.5 ) * mGeoTransform[5];
-        const bool isLast = ( i + step >= total );
+        const bool isLast = ( i + 1 == total );
         mRubberBand->addPoint( QgsPointXY( mapX, mapY ), isLast );
     }
 }

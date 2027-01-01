@@ -157,6 +157,10 @@ void unlinkScratchOutputs( const QStringList &paths )
 /// run under m_mutex.
 constexpr int kTaskLogKeep = 2000;
 constexpr int kTaskLogTrimAt = 2 * kTaskLogKeep;
+/// Last fraction copied into a taskUpdated signal. Not part of AlgorithmTaskInfo
+/// (that struct is the emit payload). Cleared with the other per-task maps.
+QMap<long, double> g_lastEmittedTaskProgress;
+constexpr double kTaskProgressEmitStep = 0.02;
 void appendTaskLogLocked( QStringList &buffer, const QString &message )
 {
     buffer.append( message );
@@ -664,6 +668,7 @@ void TaskCenter::shutdownForTests()
         m_taskByJobId.clear();
         m_forwardedLogCounts.clear();
         m_lastForwardedProgress.clear();
+        g_lastEmittedTaskProgress.clear();
         m_estimateMbCache.clear(); // task ids restart at 1: stale estimates must not leak across tests
         m_admissionDimsCache.clear();
         m_resolveMbCache.clear(); // algorithm-keyed: stale estimates must not leak across tests
@@ -2350,6 +2355,7 @@ void TaskCenter::processJobRecord( long taskId, const sicnu::jobs::JobRecord &re
     QMutexLocker locker( &m_mutex );
     m_forwardedLogCounts.remove( taskId );
     m_lastForwardedProgress.remove( taskId );
+    g_lastEmittedTaskProgress.remove( taskId );
     m_taskByJobId.remove( record.id );
 }
 
@@ -3466,7 +3472,19 @@ void TaskCenter::updateTaskProgress( long taskId, double progress )
             setTaskStatusLocked( m_tasks[taskId], TaskStatus::Running );
         }
         updatePipelineForTaskLocked( taskId );
-        queueTaskUpdatedLocked( taskId );
+        // Skip the AlgorithmTaskInfo deep copy unless the fraction moved by
+        // 2 points, restarted, or hit an endpoint. State above is still stored.
+        const auto emittedIt = g_lastEmittedTaskProgress.constFind( taskId );
+        const bool firstEmit = emittedIt == g_lastEmittedTaskProgress.constEnd();
+        const double lastEmitted = firstEmit ? 0.0 : emittedIt.value();
+        const bool endpoint = progress <= 0.0 || progress >= 1.0;
+        const bool restarted = !firstEmit && progress < lastEmitted;
+        const bool stepped = !firstEmit && ( progress - lastEmitted ) >= kTaskProgressEmitStep;
+        if ( firstEmit || endpoint || restarted || stepped )
+        {
+            g_lastEmittedTaskProgress[taskId] = progress;
+            queueTaskUpdatedLocked( taskId );
+        }
     }
     flushPendingSignals();
 }
@@ -4063,6 +4081,7 @@ void TaskCenter::markTaskFailed( long taskId, const QString &error )
             // dropped the resurrected attempt's log lines).
             m_forwardedLogCounts.remove( taskId );
             m_lastForwardedProgress.remove( taskId );
+            g_lastEmittedTaskProgress.remove( taskId );
             // The retried run records fresh identity: drop the failed
             // attempt's fingerprint bookkeeping (the legacy removals below
             // do not run on this early-return path). Also drop chained-edge /
@@ -4515,6 +4534,7 @@ void TaskCenter::clearCompletedTasks()
         {
             m_forwardedLogCounts.remove( id );
             m_lastForwardedProgress.remove( id );
+            g_lastEmittedTaskProgress.remove( id );
             m_estimateMbCache.remove( id ); // keep the per-task estimate cache bounded
             m_admissionDimsCache.remove( id );
             m_completionCallbacks.remove( id ); // defense (#702): stale registrations

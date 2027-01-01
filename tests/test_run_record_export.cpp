@@ -298,6 +298,12 @@ TEST_CASE( "exportRunHistory writes the operator path and rejects bad calls",
 TEST_CASE( "a failed staged export preserves the previous destination bytes",
            "[run_record_export][atomic]" )
 {
+#ifdef _WIN32
+    // Same assertion as POSIX (a refused staged write must not replace the
+    // previous bytes). NTFS ignores the mode bits this case clears, so the
+    // failure cannot be provoked here.
+    SKIP( "NTFS does not enforce POSIX directory write-permission bits" );
+#else
     if ( ::geteuid() == 0 )
         return; // directory-write permissions do not constrain root
     const std::string dir = uniqueDir();
@@ -322,6 +328,7 @@ TEST_CASE( "a failed staged export preserves the previous destination bytes",
 
     CHECK_FALSE( result.ok );
     CHECK( fileText( out ) == "previous-complete-export" );
+#endif
 }
 
 TEST_CASE( "csv cells neutralize spreadsheet formula prefixes",

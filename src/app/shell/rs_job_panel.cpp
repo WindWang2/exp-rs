@@ -946,12 +946,33 @@ int RsJobPanel::loadPathsToMain( const QStringList &paths )
   return loaded;
 }
 
+void RsJobPanel::noteTaskSessionEpoch( long taskId )
+{
+  // First sight only. Restamping on a later update would let a task that
+  // started in a previous project land after open / new / Save As.
+  if ( m_taskSessionEpoch.contains( taskId ) )
+    return;
+  auto *desktop = qobject_cast<QgisDesktopWindow *>( window() );
+  if ( !desktop )
+    return;
+  m_taskSessionEpoch.insert( taskId, desktop->sessionEpoch() );
+}
+
 void RsJobPanel::tryAutoLoadOutputs( const sicnu::AlgorithmTaskInfo &info )
 {
   if ( info.status != sicnu::TaskStatus::Completed )
     return;
   if ( !loadToMainPreference( info.taskId ) )
     return;
+  // No desktop window (unit tests): load as before. A window whose epoch
+  // differs from the stamp taken at first sight must not receive the output.
+  if ( auto *desktop = qobject_cast<QgisDesktopWindow *>( window() ) )
+  {
+    const auto stamped = m_taskSessionEpoch.constFind( info.taskId );
+    if ( stamped != m_taskSessionEpoch.constEnd()
+         && stamped.value() != desktop->sessionEpoch() )
+      return;
+  }
   loadPathsToMain( collectOutputPaths( info.taskId ) );
 }
 
@@ -987,11 +1008,13 @@ void RsJobPanel::updateActionEnabled()
 
 void RsJobPanel::onTaskAdded( const sicnu::AlgorithmTaskInfo &info )
 {
+  noteTaskSessionEpoch( info.taskId );
   upsertTaskRow( info );
 }
 
 void RsJobPanel::onTaskUpdated( const sicnu::AlgorithmTaskInfo &info )
 {
+  noteTaskSessionEpoch( info.taskId );
   upsertTaskRow( info );
   if ( info.taskId == m_selectedId || info.taskId == selectedTaskId() )
   {

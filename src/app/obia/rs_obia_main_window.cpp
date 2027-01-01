@@ -30,6 +30,7 @@
 #include <qgsproject.h>
 #include <qgsdockwidget.h>
 
+#include <QAbstractTableModel>
 #include <QAction>
 #include <QClipboard>
 #include <QColorDialog>
@@ -54,6 +55,7 @@
 #include <QStatusBar>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <map>
@@ -83,6 +85,119 @@ double schemaDoubleDefault( const char *operatorId, const char *param, double fa
     const Json::Value schema = op->schema();
     const Json::Value &value = schema["properties"][param]["default"];
     return value.isNumeric() ? value.asDouble() : fallback;
+}
+
+/// Segment list for the OBIA dock. Stores the sorted id list only; cell text
+/// is formatted in data() so a large segmentation does not allocate three
+/// QTableWidgetItems per object. No proxy: the dock never enabled column sort,
+/// it only displays ids in ascending order.
+class RsSegmentTableModel : public QAbstractTableModel
+{
+  public:
+    explicit RsSegmentTableModel( QObject *parent = nullptr )
+        : QAbstractTableModel( parent )
+    {
+    }
+
+    int rowCount( const QModelIndex &parent = QModelIndex() ) const override
+    {
+        return parent.isValid() ? 0 : static_cast<int>( mIds.size() );
+    }
+
+    int columnCount( const QModelIndex &parent = QModelIndex() ) const override
+    {
+        return parent.isValid() ? 0 : 3;
+    }
+
+    QVariant headerData( int section, Qt::Orientation orientation, int role ) const override
+    {
+        if ( orientation != Qt::Horizontal || role != Qt::DisplayRole )
+            return {};
+        switch ( section )
+        {
+            case 0: return RsObiaMainWindow::tr( "ID" );
+            case 1: return RsObiaMainWindow::tr( "Pixels" );
+            case 2: return RsObiaMainWindow::tr( "Class" );
+            default: return {};
+        }
+    }
+
+    QVariant data( const QModelIndex &index, int role = Qt::DisplayRole ) const override
+    {
+        if ( role != Qt::DisplayRole || !index.isValid() )
+            return {};
+        if ( index.row() < 0 || index.row() >= mIds.size() )
+            return {};
+        const quint32 segId = mIds.at( index.row() );
+        switch ( index.column() )
+        {
+            case 0: return QString::number( segId );
+            case 1:
+                return mSegMap ? QString::number( mSegMap->pixelCount( segId ) ) : QVariant();
+            case 2: return classText( segId );
+            default: return {};
+        }
+    }
+
+    Qt::ItemFlags flags( const QModelIndex &index ) const override
+    {
+        if ( !index.isValid() || index.row() < 0 || index.row() >= mIds.size()
+             || index.column() < 0 || index.column() >= 3 )
+            return Qt::NoItemFlags;
+        return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
+    }
+
+    void resetSegments( QVector<quint32> sortedIds, const RsSegmentMap *segMap,
+                        const QMap<quint32, int> *labels, bool labelsApply )
+    {
+        beginResetModel();
+        mIds = std::move( sortedIds );
+        mSegMap = segMap;
+        mLabels = labels;
+        mLabelsApply = labelsApply;
+        endResetModel();
+    }
+
+    /// One class cell. False when the id is absent or labels no longer apply
+    /// the same way — the caller rebuilds instead of notifying every row.
+    bool refreshClass( quint32 segId, bool labelsApply )
+    {
+        if ( labelsApply != mLabelsApply || !mLabels )
+            return false;
+        const auto it = std::lower_bound( mIds.cbegin(), mIds.cend(), segId );
+        if ( it == mIds.cend() || *it != segId )
+            return false;
+        const int row = static_cast<int>( std::distance( mIds.cbegin(), it ) );
+        const QModelIndex cell = index( row, 2 );
+        emit dataChanged( cell, cell, { Qt::DisplayRole } );
+        return true;
+    }
+
+    quint32 segmentIdAt( int row ) const
+    {
+        if ( row < 0 || row >= mIds.size() )
+            return 0;
+        return mIds.at( row );
+    }
+
+  private:
+    QString classText( quint32 segId ) const
+    {
+        if ( !mLabelsApply || !mLabels )
+            return RsObiaMainWindow::tr( "-" );
+        const int classId = mLabels->value( segId, 0 );
+        return classId > 0 ? QString::number( classId ) : RsObiaMainWindow::tr( "-" );
+    }
+
+    QVector<quint32> mIds;
+    const RsSegmentMap *mSegMap = nullptr;
+    const QMap<quint32, int> *mLabels = nullptr;
+    bool mLabelsApply = false;
+};
+
+RsSegmentTableModel *segmentModelOf( QTableView *view )
+{
+    return view ? static_cast<RsSegmentTableModel *>( view->model() ) : nullptr;
 }
 
 } // namespace
@@ -331,18 +446,20 @@ void RsObiaMainWindow::setupDocks()
     mSegmentDock = new QDockWidget( tr( "Segments" ), this );
     mSegmentDock->setObjectName( "obiaSegmentDock" );
     SicnuDialogHelp::tip( mSegmentDock, tr( "Object list: all segmented objects at the current level. Right-click to assign a class, view info or copy the ID." ) );
-    mSegmentTable = new QTableWidget;
-    mSegmentTable->setColumnCount( 3 );
-    mSegmentTable->setHorizontalHeaderLabels( { tr( "ID" ), tr( "Pixels" ), tr( "Class" ) } );
+    // Model, not one QTableWidgetItem per cell: that allocation froze the
+    // dock when a segmentation produced tens of thousands of objects.
+    mSegmentTable = new QTableView;
+    mSegmentTable->setModel( new RsSegmentTableModel( mSegmentTable ) );
     mSegmentTable->horizontalHeader()->setStretchLastSection( true );
     mSegmentTable->setSelectionBehavior( QAbstractItemView::SelectRows );
     mSegmentTable->setSelectionMode( QAbstractItemView::SingleSelection );
     mSegmentTable->setContextMenuPolicy( Qt::CustomContextMenu );
-    mSegmentTable->setEditTriggers( QAbstractItemView::NoEditTriggers ); // filled programmatically
+    mSegmentTable->setEditTriggers( QAbstractItemView::NoEditTriggers );
+    mSegmentTable->setWordWrap( false );
     SicnuDialogHelp::tip( mSegmentTable, tr( "Object list (ID / pixel count / class). Right-click to assign the current class, view info or copy the ID." ) );
     mSegmentDock->setWidget( mSegmentTable );
     addDockWidget( Qt::RightDockWidgetArea, mSegmentDock );
-    connect( mSegmentTable, &QTableWidget::customContextMenuRequested,
+    connect( mSegmentTable, &QTableView::customContextMenuRequested,
              this, &RsObiaMainWindow::onSegmentTableContextMenu );
 
     // Active learning uncertainty dock
@@ -1874,8 +1991,9 @@ void RsObiaMainWindow::onAssignClass()
         const bool overwritten = mSegmentLabels.contains( segId )
                                  && mSegmentLabels.value( segId ) != mCurrentClassId;
         mSegmentLabels[segId] = mCurrentClassId; // last write wins
-        // Incremental update avoids full N-row rebuild on 100k+ segments (O2)
-        if ( mSegmentTable->rowCount() == static_cast<int>( mSegMap.segmentCount() ) )
+        // Incremental update avoids a full model reset on 100k+ segments (O2)
+        const RsSegmentTableModel *model = segmentModelOf( mSegmentTable );
+        if ( model && model->rowCount() == mSegMap.segmentCount() )
             updateSegmentTableRow( segId );
         else
             updateSegmentTable();
@@ -2031,8 +2149,10 @@ void RsObiaMainWindow::onSegmentTableContextMenu( const QPoint &pos )
     const int row = mSegmentTable->rowAt( pos.y() );
     QMenu menu( this );
 
-    const bool hasData = mSegmentTable->rowCount() > 0;
-    const bool canAssign = hasData && row >= 0 && row < mSegmentTable->rowCount();
+    const RsSegmentTableModel *model = segmentModelOf( mSegmentTable );
+    const int tableRows = model ? model->rowCount() : 0;
+    const bool hasData = tableRows > 0;
+    const bool canAssign = hasData && row >= 0 && row < tableRows;
 
     QAction *assignAct = menu.addAction( tr( "Assign Current Class" ) );
     assignAct->setToolTip( tr( "Assigns the currently selected class (selected row in the Classes table) to this object." ) );
@@ -2057,9 +2177,8 @@ void RsObiaMainWindow::onSegmentTableContextMenu( const QPoint &pos )
     if ( !chosen || !canAssign )
         return;
 
-    bool conv = false;
-    const quint32 segId = mSegmentTable->item( row, 0 )->text().toUInt( &conv );
-    if ( !conv )
+    const quint32 segId = model ? model->segmentIdAt( row ) : 0;
+    if ( segId == 0 )
         return;
 
     if ( chosen == assignAct )
@@ -2074,7 +2193,7 @@ void RsObiaMainWindow::onSegmentTableContextMenu( const QPoint &pos )
             return;
         }
         mSegmentLabels[segId] = mCurrentClassId;
-        if ( mSegmentTable->rowCount() == static_cast<int>( mSegMap.segmentCount() ) )
+        if ( model && model->rowCount() == mSegMap.segmentCount() )
             updateSegmentTableRow( segId );
         else
             updateSegmentTable();
@@ -2097,64 +2216,35 @@ void RsObiaMainWindow::onSegmentTableContextMenu( const QPoint &pos )
 
 void RsObiaMainWindow::updateSegmentTable()
 {
-    auto segIds = mSegMap.uniqueLabels().values();
+    if ( !mSegmentTable )
+        return;
+    RsSegmentTableModel *model = segmentModelOf( mSegmentTable );
+    if ( !model )
+        return;
+
+    QVector<quint32> segIds = mSegMap.uniqueLabels().values();
     std::sort( segIds.begin(), segIds.end() );
+    // Labels are level-local and bind to classify level only — never show
+    // classify-level class against a different view level's segment ids.
+    const bool labelsApplyToView =
+        !mHasHierarchy || ( mActiveLevel == currentClassifyLevel() );
 
     mSegmentTable->setUpdatesEnabled( false );
-    mSegmentTable->blockSignals( true );
-    mSegmentTable->setRowCount( segIds.size() );
-    for ( int i = 0; i < segIds.size(); ++i )
-    {
-        quint32 segId = segIds[i];
-        mSegmentTable->setItem( i, 0, new QTableWidgetItem( QString::number( segId ) ) );
-        mSegmentTable->setItem( i, 1, new QTableWidgetItem( QString::number( mSegMap.pixelCount( segId ) ) ) );
-
-        // Labels are level-local and bind to classify level only — never show
-        // classify-level class against a different view level's segment ids.
-        const bool labelsApplyToView =
-            !mHasHierarchy || ( mActiveLevel == currentClassifyLevel() );
-        QString classText = tr( "-" );
-        if ( labelsApplyToView )
-        {
-            const int classId = mSegmentLabels.value( segId, 0 );
-            if ( classId > 0 )
-                classText = QString::number( classId );
-        }
-        mSegmentTable->setItem( i, 2, new QTableWidgetItem( classText ) );
-    }
-    mSegmentTable->blockSignals( false );
+    model->resetSegments( std::move( segIds ), &mSegMap, &mSegmentLabels, labelsApplyToView );
     mSegmentTable->setUpdatesEnabled( true );
 }
 
 void RsObiaMainWindow::updateSegmentTableRow( quint32 segId )
 {
-    if ( !mSegmentTable ) return;
+    RsSegmentTableModel *model = segmentModelOf( mSegmentTable );
+    if ( !model )
+        return;
     const bool labelsApplyToView = !mHasHierarchy || ( mActiveLevel == currentClassifyLevel() );
-    QString classText = tr( "-" );
-    if ( labelsApplyToView )
+    if ( !model->refreshClass( segId, labelsApplyToView ) )
     {
-        const int classId = mSegmentLabels.value( segId, 0 );
-        if ( classId > 0 )
-            classText = QString::number( classId );
+        // Row not found (e.g. new segment after hierarchy switch) — full rebuild fallback
+        updateSegmentTable();
     }
-    for ( int r = 0; r < mSegmentTable->rowCount(); ++r )
-    {
-        auto *idItem = mSegmentTable->item( r, 0 );
-        if ( !idItem ) continue;
-        bool ok = false;
-        quint32 rowId = idItem->text().toUInt( &ok );
-        if ( ok && rowId == segId )
-        {
-            auto *clsItem = mSegmentTable->item( r, 2 );
-            if ( clsItem )
-                clsItem->setText( classText );
-            else
-                mSegmentTable->setItem( r, 2, new QTableWidgetItem( classText ) );
-            return;
-        }
-    }
-    // Row not found (e.g. new segment after hierarchy switch) — full rebuild fallback
-    updateSegmentTable();
 }
 
 void RsObiaMainWindow::updateStatusLabel()

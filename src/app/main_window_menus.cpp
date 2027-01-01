@@ -189,7 +189,7 @@ void QgisDesktopWindow::setupMenu()
                 action->setEnabled( !entry.missing );
                 action->setToolTip( path );
                 connect( action, &QAction::triggered, this, [ this, path ]() {
-                    openProjectFrom( path );
+                    openProjectInteractive( path );
                 } );
             }
             recentMenu->addSeparator();

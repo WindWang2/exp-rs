@@ -297,8 +297,116 @@ TEST_CASE( "Sentinel identity is the SAFE directory name, not a substring",
   CHECK( kindOf( "/data/S10_LONGER_UNRELATED.SAFE" ) != ProductKind::Sentinel1Safe );
   CHECK( kindOf( "/data/XS1A_NOT_SENTINEL.SAFE" ) != ProductKind::Sentinel1Safe );
   CHECK( kindOf( "/data/S3A_OL_1_EFR_20200101.SAFE/manifest.safe" ) != ProductKind::Sentinel1Safe );
+  CHECK( kindOf( "/data/S3A_OL_1_EFR_20200101.SAFE/manifest.safe" ) == ProductKind::Sentinel3Safe );
   CHECK( kindOf( "/data/manifest.safe" ) != ProductKind::Sentinel1Safe );
   CHECK( kindOf( "/data/manifest.safe" ) != ProductKind::Sentinel2Safe );
+}
+
+TEST_CASE( "Sentinel-3 SAFE, DIMAP and VIIRS register as their own families",
+           "[io][products][registry][sentinel3][dimap][viirs]" )
+{
+  const std::string root = scratch( "common_packages" );
+
+  const std::string s3 = root + "/S3A_OL_1_EFR____20200101T000000.SEN3";
+  fs::create_directories( fs::u8path( s3 ) );
+  writeText( s3 + "/xfdumanifest.xml", "<xfdu:XFDU></xfdu:XFDU>" );
+  writeBytes( s3 + "/Oa01_radiance.nc" );
+  const ProductAssets s3Assets = ProductAdapterRegistry::instance().describe( s3 );
+  CHECK( s3Assets.adapterId == "sentinel3_safe" );
+  CHECK( s3Assets.kind == ProductKind::Sentinel3Safe );
+  CHECK( s3Assets.completeness == ProductCompleteness::Complete );
+  CHECK( s3Assets.metadata.platform == "SENTINEL-3A" );
+  CHECK( s3Assets.metadata.sensor == "OLCI" );
+  CHECK( s3Assets.metadata.processingLevel == "L1" );
+
+  const std::string dimap = root + "/IMG_PHR1A";
+  fs::create_directories( fs::u8path( dimap ) );
+  writeText( dimap + "/DIM_PHR1A.XML", "<Dimap_Document></Dimap_Document>" );
+  writeBytes( dimap + "/IMG_PHR1A.TIF" );
+  const ProductAssets dimapAssets = ProductAdapterRegistry::instance().describe( dimap );
+  CHECK( dimapAssets.adapterId == "dimap_product" );
+  CHECK( dimapAssets.kind == ProductKind::DimapProduct );
+  CHECK( dimapAssets.completeness == ProductCompleteness::Complete );
+  CHECK( dimapAssets.metadata.platform == "PLEIADES" );
+  int measurements = 0;
+  for ( const ProductAsset &asset : dimapAssets.assets )
+  {
+    if ( asset.role == "measurement" )
+      ++measurements;
+  }
+  CHECK( measurements == 1 );
+
+  writeBytes( root + "/VNP09GA.A2024001.h5" );
+  const ProductAssets viirs =
+    ProductAdapterRegistry::instance().describe( root + "/VNP09GA.A2024001.h5" );
+  CHECK( viirs.adapterId == "viirs_container" );
+  CHECK( viirs.kind == ProductKind::ViirsContainer );
+  CHECK( viirs.metadata.platform == "SUOMI-NPP" );
+  CHECK( viirs.metadata.sensor == "VIIRS" );
+}
+
+TEST_CASE( "published satellite package names register as their own families",
+           "[io][products][registry][named]" )
+{
+  const std::string root = scratch( "named_packages" );
+  struct Expect
+  {
+    const char *file;
+    const char *adapter;
+    const char *platform;
+  };
+  const Expect files[] = {
+    { "S5P_OFFL_L2__NO2____20190301.nc", "sentinel5p_netcdf", "SENTINEL-5P" },
+    { "S6A_P4_2__HR.nc", "sentinel6_netcdf", "SENTINEL-6A" },
+    { "AST_L1T_003.hdf", "aster_hdf", "TERRA" },
+    { "PRS_L2D_STD.he5", "prisma_product", "PRISMA" },
+    { "OR_ABI-L1b-RadC-M6C02_G16_s2019.nc", "goes_abi", "GOES-16" },
+    { "FY3D_MERSI.HDF", "fengyun_product", "FENGYUN-3" },
+    { "NC_H09_20240101.nc", "himawari_product", "HIMAWARI-9" },
+    { "ATL03_20181014.h5", "icesat2_h5", "ICESAT-2" },
+    { "ECOSTRESS_L2_LSTE.h5", "ecostress_h5", "ISS" },
+    { "EMIT_L2A_RFL.nc", "emit_netcdf", "ISS" },
+    { "ENMAP01-METADATA.XML", "enmap_product", "ENMAP" },
+    { "JL1KF01_PMS.tif", "jilin1_product", "JILIN-1" },
+    { "SV1-01_2020.tif", "superview_product", "SUPERVIEW-1" },
+    { "IMG-HH-ALOS2448670290.tif", "alos2_product", "ALOS-2" },
+  };
+  for ( const Expect &expect : files )
+  {
+    const std::string path = root + "/" + expect.file;
+    writeBytes( path );
+    const ProductAssets assets = ProductAdapterRegistry::instance().describe( path );
+    CHECK( assets.adapterId == expect.adapter );
+    CHECK( assets.metadata.platform == expect.platform );
+  }
+
+  const std::string wv = root + "/WV02_scene";
+  fs::create_directories( fs::u8path( wv ) );
+  writeText( wv + "/19DEC01_WV02.IMD", "<IMD></IMD>" );
+  writeBytes( wv + "/19DEC01_WV02.TIF" );
+  const ProductAssets worldview = ProductAdapterRegistry::instance().describe( wv );
+  CHECK( worldview.adapterId == "worldview_product" );
+  CHECK( worldview.metadata.platform == "WORLDVIEW-2" );
+  CHECK( worldview.completeness == ProductCompleteness::Complete );
+
+  const std::string planet = root + "/planet";
+  fs::create_directories( fs::u8path( planet ) );
+  writeText( planet + "/20200101_000000_ssc1_3B_AnalyticMS_metadata.xml", "<ps/>" );
+  writeBytes( planet + "/20200101_000000_ssc1_3B_AnalyticMS.tif" );
+  const ProductAssets planetscope = ProductAdapterRegistry::instance().describe( planet );
+  CHECK( planetscope.adapterId == "planetscope_product" );
+  CHECK( planetscope.metadata.platform == "PLANET" );
+  CHECK( planetscope.completeness == ProductCompleteness::Complete );
+
+  const std::string rs2 = root + "/RS2_OK123";
+  fs::create_directories( fs::u8path( rs2 ) );
+  writeText( rs2 + "/product.xml", "<product/>" );
+  writeBytes( rs2 + "/imagery_HH.tif" );
+  const ProductAssets radarsat = ProductAdapterRegistry::instance().describe( rs2 );
+  CHECK( radarsat.adapterId == "radarsat2_product" );
+  CHECK( radarsat.metadata.platform == "RADARSAT-2" );
+  CHECK( radarsat.metadata.modality == "sar" );
+  CHECK( radarsat.completeness == ProductCompleteness::Complete );
 }
 
 TEST_CASE( "generic rasters always enumerate through the fallback adapter",

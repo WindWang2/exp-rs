@@ -304,7 +304,10 @@ class TensorRtRuntime final : public IModelRuntime
         bindings[static_cast<std::size_t>( outputIndex )] = deviceOutput;
         ok = mContext->enqueueV2( bindings, mStream, nullptr );
 #endif
-        cudaStreamSynchronize( mStream );
+        // EN-15-F03: enqueue returning true does not mean the stream
+        // finished. A device fault on synchronize must fail the call.
+        const cudaError_t syncStatus = cudaStreamSynchronize( mStream );
+        ok = ok && syncStatus == cudaSuccess;
       }
       cv::Mat out;
       if ( ok )

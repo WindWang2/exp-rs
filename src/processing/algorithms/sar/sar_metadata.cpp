@@ -425,9 +425,15 @@ QString effectiveBandRadiometricState( const GdalDatasetWrapper &ds, int band1Ba
   const QString map = datasetMeta( ds, kGeocodeBandStatesKey ).trimmed();
   if ( !map.isEmpty() && band1Based >= 1 )
   {
-    const QStringList parts = map.split( QLatin1Char( ',' ), Qt::SkipEmptyParts );
+    // EN-03-F14: SkipEmptyParts shifted later bands onto the blank slot
+    // ("sigma0,,mask_class" became [sigma0, mask_class]).
+    const QStringList parts = map.split( QLatin1Char( ',' ), Qt::KeepEmptyParts );
     if ( band1Based <= parts.size() )
-      return parts[band1Based - 1].trimmed().toLower();
+    {
+      const QString token = parts[band1Based - 1].trimmed().toLower();
+      if ( !token.isEmpty() )
+        return token;
+    }
   }
   return recognizedSarState( ds );
 }
@@ -449,11 +455,14 @@ bool bandIsBackscatterState( const GdalDatasetWrapper &ds, int band1Based )
   const QString map = datasetMeta( ds, kGeocodeBandStatesKey ).trimmed();
   if ( !map.isEmpty() && band1Based >= 1 )
   {
-    const QStringList parts = map.split( QLatin1Char( ',' ), Qt::SkipEmptyParts );
+    // EN-03-F14: keep blank slots so band i stays band i. An empty slot
+    // inherits the dataset token instead of being treated as power.
+    const QStringList parts = map.split( QLatin1Char( ',' ), Qt::KeepEmptyParts );
     if ( band1Based <= parts.size() )
     {
       const QString token = parts[band1Based - 1].trimmed().toLower();
-      return token.isEmpty() || isPower( token );
+      if ( !token.isEmpty() )
+        return isPower( token );
     }
   }
   const SarStateRead read = readDeclaredSarState( ds );

@@ -319,14 +319,28 @@ QString schemaError( const Json::Value &value, const Json::Value &schema, int de
     if ( !match ) return QStringLiteral( "argument is not a declared enum value" );
   }
   const std::string type = schema.get( "type", "" ).isString() ? schema.get( "type", "" ).asString() : "";
+  // AG3-02-F13: isIntegral() used to skip the safe-integer bound, so
+  // 9223372036854775807 passed as an integer and later became page 0.
+  const auto hostInteger = []( const Json::Value &number ) -> bool {
+    constexpr Json::Int64 kMaxSafe = 9007199254740991LL; // 2^53-1
+    if ( number.isInt64() )
+    {
+      const Json::Int64 n = number.asInt64();
+      return n >= -kMaxSafe && n <= kMaxSafe;
+    }
+    if ( number.isUInt64() )
+      return number.asUInt64() <= static_cast<Json::UInt64>( kMaxSafe );
+    if ( !number.isDouble() )
+      return false;
+    const double n = number.asDouble();
+    return std::isfinite( n ) && std::floor( n ) == n
+           && n <= static_cast<double>( kMaxSafe ) && n >= -static_cast<double>( kMaxSafe );
+  };
   if ( ( type == "object" && !value.isObject() ) || ( type == "array" && !value.isArray() )
        || ( type == "null" && !value.isNull() )
        || ( type == "string" && !value.isString() ) || ( type == "boolean" && !value.isBool() )
        || ( type == "number" && !value.isNumeric() )
-       || ( type == "integer" && !( value.isIntegral() || ( value.isDouble() && std::isfinite( value.asDouble() )
-                                                           && std::floor( value.asDouble() ) == value.asDouble()
-                                                           && value.asDouble() <= 9007199254740991.0
-                                                           && value.asDouble() >= -9007199254740991.0 ) ) ) )
+       || ( type == "integer" && !hostInteger( value ) ) )
     return QStringLiteral( "argument type does not match the registered schema" );
   if ( value.isNumeric() )
   {
@@ -854,17 +868,21 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
       if ( !query.category ) return errorResult( QStringLiteral( "invalid_category" ), AgentToolHost::tr( "Unknown tool category." ) );
     }
     // AG3-02-F13: a JSON integer beyond the int range (e.g. 9223372036854775807)
-    // must be a typed refusal. QJsonValue::toInt(0) silently returns its
-    // DEFAULT on overflow, which would turn a hostile page request into
-    // cursor=0/limit=0 — an unbounded listing — instead of an honest
-    // invalid_page. Absent or non-numeric values keep the old toInt(0) default.
+    // must be a typed refusal. QJsonValue stores every number as a double, and
+    // toInteger(default) returns that default once the value no longer fits in
+    // qint64 — mapping the overflow onto cursor=0/limit=0, an unbounded list.
     const auto pageArg = []( const QJsonObject &arguments, const char *key, qint64 *out ) -> bool
     {
+      if ( !arguments.contains( QLatin1String( key ) ) ) { *out = 0; return true; }
       const QJsonValue value = arguments.value( QLatin1String( key ) );
-      if ( !value.isDouble() ) { *out = 0; return true; }
-      const qint64 raw = value.toInteger( std::numeric_limits<qint64>::min() );
-      if ( raw == std::numeric_limits<qint64>::min() ) { *out = 0; return true; }
-      *out = raw;
+      if ( !value.isDouble() )
+        return false;
+      const double number = value.toDouble();
+      if ( !std::isfinite( number ) || std::floor( number ) != number )
+        return false;
+      if ( number < 0.0 || number > static_cast<double>( std::numeric_limits<int>::max() ) )
+        return false;
+      *out = static_cast<qint64>( number );
       return true;
     };
     qint64 cursorRaw = 0;

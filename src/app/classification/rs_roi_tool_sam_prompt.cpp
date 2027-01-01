@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <queue>
 #include <vector>
 
@@ -331,7 +332,7 @@ bool runPromptGuidedFallback( const QString &rasterPath,
 class SamPromptRunnable : public QRunnable
 {
   public:
-    SamPromptRunnable( QPointer<RsRoiToolSamPrompt> target,
+    SamPromptRunnable( std::shared_ptr<QPointer<RsRoiToolSamPrompt>> landing,
                        quint64 requestId,
                        int classId,
                        QString rasterPath,
@@ -339,7 +340,7 @@ class SamPromptRunnable : public QRunnable
                        QVector<SamPointPrompt> points,
                        SamBoxPrompt box,
                        SamInferenceBackend backend )
-      : mTarget( std::move( target ) )
+      : mLanding( std::move( landing ) )
       , mRequestId( requestId )
       , mClassId( classId )
       , mRasterPath( std::move( rasterPath ) )
@@ -368,14 +369,17 @@ class SamPromptRunnable : public QRunnable
                 mRasterPath, mPoints, mBox, &res.rings, &res.polygons, &res.errorMessage );
         }
 
-        // Marshal onto the application thread and only then touch the tool.
-        // invokeMethod(target) would dereference the tool from the worker,
-        // and reading QPointer off the GUI thread races destruction.
-        QPointer<RsRoiToolSamPrompt> target = mTarget;
+        // UI3-01-F11: do not copy the QPointer on this worker thread. The
+        // holder was created on the GUI thread; copying the shared_ptr is
+        // atomic, and the QPointer itself is read only inside the queued
+        // lambda (GUI thread), where destruction cannot race it.
+        const auto landing = mLanding;
         const quint64 reqId = mRequestId;
         QMetaObject::invokeMethod(
             qApp,
-            [target, reqId, res = std::move( res )]() {
+            [landing, reqId, res = std::move( res )]() {
+                const QPointer<RsRoiToolSamPrompt> target =
+                    landing ? *landing : QPointer<RsRoiToolSamPrompt>();
                 if ( target )
                     target->landSamResult( reqId, res );
             },
@@ -383,7 +387,7 @@ class SamPromptRunnable : public QRunnable
     }
 
   private:
-    QPointer<RsRoiToolSamPrompt> mTarget;
+    std::shared_ptr<QPointer<RsRoiToolSamPrompt>> mLanding;
     quint64 mRequestId;
     int mClassId;
     QString mRasterPath;
@@ -512,8 +516,10 @@ void RsRoiToolSamPrompt::triggerAsyncSegmentation()
     if ( mRasterPath.isEmpty() )
         return;
     const quint64 reqId = ++mRequestEpoch;
+    // Created on the GUI thread so the QPointer registers before any worker
+    // can observe it (UI3-01-F11).
     auto *task = new SamPromptRunnable(
-        QPointer<RsRoiToolSamPrompt>( this ),
+        std::make_shared<QPointer<RsRoiToolSamPrompt>>( this ),
         reqId,
         mClassId,
         mRasterPath,

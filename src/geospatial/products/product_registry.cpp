@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <filesystem>
 #include <map>
 #include <mutex>
@@ -949,6 +950,483 @@ class ModisAdapter final : public ProductAdapter
     }
 };
 
+bool dimapMetadataName( const std::string &name )
+{
+  const std::string upper = upperOf( name );
+  return upper.rfind( "DIM_", 0 ) == 0 && upper.find( ".XML" ) != std::string::npos;
+}
+
+class Sentinel3Adapter final : public ProductAdapter
+{
+  public:
+    std::string id() const override { return "sentinel3_safe"; }
+    ProductKind kind() const override { return ProductKind::Sentinel3Safe; }
+
+    bool accepts( const std::string &path ) const override
+    {
+      const std::string upper = upperOf( path );
+      if ( upper.find( "XFDUMANIFEST.XML" ) != std::string::npos )
+        return true;
+      if ( sentinelMissionToken( sentinelSafeComponent( upper ), '3' ) )
+        return true;
+      return isDirectoryLocal( path ) && existsLocal( joinPath( path, "xfdumanifest.xml" ) );
+    }
+
+    ProductAssets enumerate( const std::string &path ) const override
+    {
+      ProductAssets result;
+      result.kind = ProductKind::Sentinel3Safe;
+      result.adapterId = id();
+
+      std::string root = path;
+      if ( !isDirectoryLocal( root ) )
+      {
+        std::string candidate = parentOf( path );
+        for ( int hops = 0; hops < 6 && !candidate.empty(); ++hops )
+        {
+          if ( existsLocal( joinPath( candidate, "xfdumanifest.xml" ) ) )
+          {
+            root = candidate;
+            break;
+          }
+          candidate = parentOf( candidate );
+        }
+      }
+      result.productId = baseNameOf( root );
+      const std::string manifest = joinPath( root, "xfdumanifest.xml" );
+      if ( !existsLocal( manifest ) )
+      {
+        result.completeness = ProductCompleteness::Invalid;
+        result.missingConstituents.push_back( "xfdumanifest.xml" );
+        return result;
+      }
+      try
+      {
+        result.metadata = readProductMetadata( manifest, ProductKind::Sentinel3Safe );
+      }
+      catch ( const std::exception &error )
+      {
+        result.notes["metadata"] = error.what();
+      }
+      ProductAsset manifestAsset;
+      manifestAsset.path = manifest;
+      manifestAsset.role = "metadata";
+      manifestAsset.nativeBandName = "xfdumanifest.xml";
+      result.assets.push_back( std::move( manifestAsset ) );
+
+      int measurementCount = 0;
+      if ( isDirectoryLocal( root ) )
+      {
+        for ( const std::string &entry : listDirectory( root, 256 ) )
+        {
+          if ( isDirectoryLocal( entry ) )
+            continue;
+          const std::string lower = lowerAscii( baseNameOf( entry ) );
+          if ( lower.size() < 3 || lower.compare( lower.size() - 3, 3, ".nc" ) != 0 )
+            continue;
+          ProductAsset asset;
+          asset.path = entry;
+          asset.role = "measurement";
+          asset.nativeBandName = baseNameOf( entry );
+          ++measurementCount;
+          result.assets.push_back( std::move( asset ) );
+        }
+      }
+      if ( measurementCount == 0 )
+      {
+        result.completeness = ProductCompleteness::PartialReadable;
+        result.missingConstituents.push_back( "measurement/*.nc" );
+      }
+      else
+      {
+        result.completeness = ProductCompleteness::Complete;
+      }
+      return result;
+    }
+};
+
+class DimapAdapter final : public ProductAdapter
+{
+  public:
+    std::string id() const override { return "dimap_product"; }
+    ProductKind kind() const override { return ProductKind::DimapProduct; }
+
+    bool accepts( const std::string &path ) const override
+    {
+      if ( dimapMetadataName( baseNameOf( path ) ) )
+        return true;
+      if ( !isDirectoryLocal( path ) )
+        return false;
+      for ( const std::string &entry : listDirectory( path, 64 ) )
+      {
+        if ( dimapMetadataName( baseNameOf( entry ) ) )
+          return true;
+      }
+      return false;
+    }
+
+    ProductAssets enumerate( const std::string &path ) const override
+    {
+      ProductAssets result;
+      result.kind = ProductKind::DimapProduct;
+      result.adapterId = id();
+
+      std::string root = path;
+      std::string metadata;
+      if ( dimapMetadataName( baseNameOf( path ) ) && !isDirectoryLocal( path ) )
+      {
+        metadata = path;
+        root = parentOf( path );
+      }
+      else if ( isDirectoryLocal( path ) )
+      {
+        for ( const std::string &entry : listDirectory( path, 64 ) )
+        {
+          if ( dimapMetadataName( baseNameOf( entry ) ) )
+          {
+            metadata = entry;
+            break;
+          }
+        }
+      }
+      result.productId = baseNameOf( root.empty() ? path : root );
+      if ( metadata.empty() )
+      {
+        result.completeness = ProductCompleteness::Invalid;
+        result.missingConstituents.push_back( "DIM_*.XML" );
+        return result;
+      }
+      try
+      {
+        result.metadata = readProductMetadata( metadata, ProductKind::DimapProduct );
+      }
+      catch ( const std::exception &error )
+      {
+        result.notes["metadata"] = error.what();
+      }
+      ProductAsset metaAsset;
+      metaAsset.path = metadata;
+      metaAsset.role = "metadata";
+      metaAsset.nativeBandName = baseNameOf( metadata );
+      result.assets.push_back( std::move( metaAsset ) );
+
+      int measurementCount = 0;
+      if ( isDirectoryLocal( root ) )
+      {
+        for ( const std::string &entry : listDirectory( root, 256 ) )
+        {
+          if ( isDirectoryLocal( entry ) )
+            continue;
+          const std::string lower = lowerAscii( baseNameOf( entry ) );
+          const bool raster = lower.size() >= 4
+                              && ( lower.compare( lower.size() - 4, 4, ".tif" ) == 0
+                                   || ( lower.size() >= 5
+                                        && ( lower.compare( lower.size() - 5, 5, ".tiff" ) == 0
+                                             || lower.compare( lower.size() - 4, 4, ".jp2" ) == 0 ) ) );
+          if ( !raster )
+            continue;
+          ProductAsset asset;
+          asset.path = entry;
+          asset.role = "measurement";
+          asset.nativeBandName = baseNameOf( entry );
+          ++measurementCount;
+          result.assets.push_back( std::move( asset ) );
+        }
+      }
+      if ( measurementCount == 0 )
+      {
+        result.completeness = ProductCompleteness::PartialReadable;
+        result.missingConstituents.push_back( "IMG GeoTIFF or JPEG2000" );
+      }
+      else
+      {
+        result.completeness = ProductCompleteness::Complete;
+      }
+      return result;
+    }
+};
+
+class ViirsAdapter final : public ProductAdapter
+{
+  public:
+    std::string id() const override { return "viirs_container"; }
+    ProductKind kind() const override { return ProductKind::ViirsContainer; }
+
+    bool accepts( const std::string &path ) const override
+    {
+      const std::string base = upperOf( baseNameOf( path ) );
+      return base.rfind( "VNP", 0 ) == 0 || base.rfind( "VJ1", 0 ) == 0
+             || base.rfind( "VJ2", 0 ) == 0;
+    }
+
+    ProductAssets enumerate( const std::string &path ) const override
+    {
+      ProductAssets result;
+      result.kind = ProductKind::ViirsContainer;
+      result.adapterId = id();
+      result.productId = baseNameOf( path );
+      if ( !existsLocal( path ) )
+      {
+        result.completeness = ProductCompleteness::Invalid;
+        result.missingConstituents.push_back( baseNameOf( path ) );
+        return result;
+      }
+      try
+      {
+        result.metadata = readProductMetadata( path, ProductKind::ViirsContainer );
+      }
+      catch ( const std::exception &error )
+      {
+        result.notes["metadata"] = error.what();
+      }
+
+      ensureGdalRegistered();
+      QuietCplErrors quiet;
+      const std::string gdalPath = ResourceUri::toGdalPath( path );
+      GDALDatasetH dataset =
+        GDALOpenEx( gdalPath.c_str(), GDAL_OF_RASTER | GDAL_OF_READONLY, nullptr, nullptr, nullptr );
+      if ( dataset == nullptr )
+      {
+        result.completeness = ProductCompleteness::Invalid;
+        result.missingConstituents.push_back( baseNameOf( path ) + " (GDAL cannot open)" );
+        return result;
+      }
+      GdalDatasetGuard guard( dataset );
+      int subdatasetCount = 0;
+      if ( CSLConstList metadataList = GDALGetMetadata( dataset, "SUBDATASETS" ) )
+      {
+        for ( CSLConstList entry = metadataList; *entry; ++entry )
+        {
+          const std::string item = *entry;
+          const std::size_t eq = item.find( '=' );
+          if ( eq == std::string::npos )
+            continue;
+          const std::string key = item.substr( 0, eq );
+          if ( key.find( "_NAME" ) == std::string::npos )
+            continue;
+          if ( ++subdatasetCount > 64 )
+          {
+            result.notes["subdatasets"] = "enumeration bounded at 64";
+            break;
+          }
+          ProductAsset asset;
+          asset.path = item.substr( eq + 1 );
+          asset.role = "measurement";
+          asset.nativeBandName = key.substr( 0, key.find( "_NAME" ) );
+          result.assets.push_back( std::move( asset ) );
+        }
+      }
+      result.completeness = subdatasetCount > 0 ? ProductCompleteness::Complete
+                                                : ProductCompleteness::PartialReadable;
+      if ( subdatasetCount == 0 )
+        result.missingConstituents.push_back( "SUBDATASETS (no variables exposed)" );
+      return result;
+    }
+};
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Named satellite packages (filename conventions). One adapter instance per
+// family so import preflight reports a distinct adapter id.
+// ---------------------------------------------------------------------------
+
+namespace
+{
+
+bool nameEndsWith( const std::string &text, const char *suffix )
+{
+  const std::size_t n = std::strlen( suffix );
+  return text.size() >= n && text.compare( text.size() - n, n, suffix ) == 0;
+}
+
+bool isPackagedImageName( const std::string &baseUpper )
+{
+  const std::string lower = lowerAscii( baseUpper );
+  if ( nameEndsWith( lower, ".tif" ) || nameEndsWith( lower, ".tiff" )
+       || nameEndsWith( lower, ".jp2" ) || nameEndsWith( lower, ".img" ) )
+    return true;
+  return baseUpper.rfind( "IMG-", 0 ) == 0;
+}
+
+bool isDirectoryPackage( ProductKind kind )
+{
+  switch ( kind )
+  {
+    case ProductKind::WorldViewProduct:
+    case ProductKind::PlanetScopeProduct:
+    case ProductKind::EnmapProduct:
+    case ProductKind::Alos2Product:
+    case ProductKind::Radarsat2Product:
+    case ProductKind::Jilin1Product:
+    case ProductKind::SuperViewProduct:
+      return true;
+    default:
+      return false;
+  }
+}
+
+class NamedSatelliteAdapter final : public ProductAdapter
+{
+  public:
+    explicit NamedSatelliteAdapter( ProductKind kind )
+      : mKind( kind )
+    {}
+
+    std::string id() const override { return productKindName( mKind ); }
+    ProductKind kind() const override { return mKind; }
+
+    bool accepts( const std::string &path ) const override
+    {
+      if ( namedSatelliteKind( upperOf( baseNameOf( path ) ) ) == mKind )
+        return true;
+      if ( !isDirectoryPackage( mKind ) || !isDirectoryLocal( path ) )
+        return false;
+      for ( const std::string &entry : listDirectory( path, 64 ) )
+      {
+        if ( namedSatelliteKind( upperOf( baseNameOf( entry ) ) ) == mKind )
+          return true;
+      }
+      return false;
+    }
+
+    ProductAssets enumerate( const std::string &path ) const override
+    {
+      ProductAssets result;
+      result.kind = mKind;
+      result.adapterId = id();
+      result.productId = baseNameOf( path );
+      try
+      {
+        result.metadata = readProductMetadata( path, mKind );
+      }
+      catch ( const std::exception &error )
+      {
+        result.notes["metadata"] = error.what();
+      }
+
+      if ( isDirectoryPackage( mKind ) )
+        return enumerateDirectory( path, result );
+      return enumerateContainer( path, result );
+    }
+
+  private:
+    ProductKind mKind;
+
+    ProductAssets enumerateDirectory( const std::string &path, ProductAssets result ) const
+    {
+      std::string root = path;
+      if ( !isDirectoryLocal( path ) )
+        root = parentOf( path );
+      result.productId = baseNameOf( root.empty() ? path : root );
+      int measurementCount = 0;
+      int markerCount = 0;
+      const bool directoryIsFamily =
+        namedSatelliteKind( upperOf( baseNameOf( root ) ) ) == mKind;
+      const auto consider = [&]( const std::string &entry ) {
+        const std::string base = upperOf( baseNameOf( entry ) );
+        const bool family = namedSatelliteKind( base ) == mKind;
+        const bool image = isPackagedImageName( base );
+        // A sibling image is part of this product only when its own name
+        // says so, or the directory itself is the product (RS2_*, WV02_*).
+        // Otherwise a file sitting next to unrelated scenes would absorb them.
+        if ( !( family || ( image && directoryIsFamily ) ) )
+          return;
+        ProductAsset asset;
+        asset.path = entry;
+        asset.nativeBandName = baseNameOf( entry );
+        if ( image )
+        {
+          asset.role = "measurement";
+          ++measurementCount;
+        }
+        else
+        {
+          asset.role = "metadata";
+          ++markerCount;
+        }
+        result.assets.push_back( std::move( asset ) );
+      };
+      if ( !isDirectoryLocal( path ) )
+        consider( path );
+      if ( isDirectoryLocal( root ) )
+      {
+        for ( const std::string &entry : listDirectory( root, 256 ) )
+        {
+          if ( !isDirectoryLocal( entry ) )
+            consider( entry );
+        }
+      }
+      if ( measurementCount == 0 )
+      {
+        result.completeness = markerCount > 0 ? ProductCompleteness::PartialReadable
+                                              : ProductCompleteness::Invalid;
+        result.missingConstituents.push_back( "measurement image" );
+      }
+      else
+      {
+        result.completeness = ProductCompleteness::Complete;
+      }
+      return result;
+    }
+
+    ProductAssets enumerateContainer( const std::string &path, ProductAssets result ) const
+    {
+      if ( !existsLocal( path ) || isDirectoryLocal( path ) )
+      {
+        result.completeness = ProductCompleteness::Invalid;
+        result.missingConstituents.push_back( baseNameOf( path ) );
+        return result;
+      }
+      ensureGdalRegistered();
+      QuietCplErrors quiet;
+      const std::string gdalPath = ResourceUri::toGdalPath( path );
+      GDALDatasetH dataset =
+        GDALOpenEx( gdalPath.c_str(), GDAL_OF_RASTER | GDAL_OF_READONLY, nullptr, nullptr, nullptr );
+      if ( dataset == nullptr )
+      {
+        result.completeness = ProductCompleteness::Invalid;
+        result.missingConstituents.push_back( baseNameOf( path ) + " (GDAL cannot open)" );
+        return result;
+      }
+      GdalDatasetGuard guard( dataset );
+      int subdatasetCount = 0;
+      if ( CSLConstList metadataList = GDALGetMetadata( dataset, "SUBDATASETS" ) )
+      {
+        for ( CSLConstList entry = metadataList; *entry; ++entry )
+        {
+          const std::string item = *entry;
+          const std::size_t eq = item.find( '=' );
+          if ( eq == std::string::npos )
+            continue;
+          const std::string key = item.substr( 0, eq );
+          if ( key.find( "_NAME" ) == std::string::npos )
+            continue;
+          if ( ++subdatasetCount > 64 )
+          {
+            result.notes["subdatasets"] = "enumeration bounded at 64";
+            break;
+          }
+          ProductAsset asset;
+          asset.path = item.substr( eq + 1 );
+          asset.role = "measurement";
+          asset.nativeBandName = key.substr( 0, key.find( "_NAME" ) );
+          result.assets.push_back( std::move( asset ) );
+        }
+      }
+      if ( subdatasetCount == 0 )
+      {
+        ProductAsset asset;
+        asset.path = path;
+        asset.role = "measurement";
+        asset.nativeBandName = baseNameOf( path );
+        result.assets.push_back( std::move( asset ) );
+      }
+      result.completeness = ProductCompleteness::Complete;
+      return result;
+    }
+};
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -1006,6 +1484,21 @@ ProductAdapterRegistry::ProductAdapterRegistry()
   mAdapters.push_back( std::make_unique<Sentinel2Adapter>() );
   mAdapters.push_back( std::make_unique<Sentinel1Adapter>() );
   mAdapters.push_back( std::make_unique<ModisAdapter>() );
+  mAdapters.push_back( std::make_unique<Sentinel3Adapter>() );
+  mAdapters.push_back( std::make_unique<DimapAdapter>() );
+  mAdapters.push_back( std::make_unique<ViirsAdapter>() );
+  const ProductKind namedFamilies[] = {
+    ProductKind::Sentinel5P, ProductKind::Sentinel6, ProductKind::AsterContainer,
+    ProductKind::PrismaContainer, ProductKind::EnmapProduct,
+    ProductKind::EcostressContainer, ProductKind::EmitContainer,
+    ProductKind::Icesat2Container, ProductKind::GoesAbi, ProductKind::FengyunProduct,
+    ProductKind::HimawariProduct, ProductKind::WorldViewProduct,
+    ProductKind::PlanetScopeProduct, ProductKind::Alos2Product,
+    ProductKind::Radarsat2Product, ProductKind::Jilin1Product,
+    ProductKind::SuperViewProduct,
+  };
+  for ( const ProductKind named : namedFamilies )
+    mAdapters.push_back( std::make_unique<NamedSatelliteAdapter>( named ) );
   // Chinese satellite families (ADR 0157) — specific adapters before the
   // GenericRaster fallback.
   mAdapters.push_back( makeGaofenAdapter() );

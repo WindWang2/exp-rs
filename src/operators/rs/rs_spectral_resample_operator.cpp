@@ -10,6 +10,7 @@
 #include "operators/algorithms/spectral_resampling.h"
 #include "operators/algorithms/spectral_wavelength.h"
 #include "data/raster/gdal_dataset_wrapper.h"
+#include "geospatial/util/atomic_fs.h"
 
 #include <QFile>
 #include <QString>
@@ -281,14 +282,18 @@ Json::Value RsSpectralResampleOperator::run(const Json::Value& params,
             bandNodata[static_cast<size_t>(b - 1)] = static_cast<float>(nd);
     }
 
+    // EN-12-F03: stage beside the target. Creating at outputPath truncates
+    // a previous product before the flush that can still fail.
     QString outErr;
-    GDALDatasetH outDs = createOutputTiff(QString::fromStdString(outputPath), width, height,
+    const QString stagedOutPath = QString::fromStdString(
+        sicnu::geo::atomic_fs::reservedStagedPathFor(outputPath));
+    GDALDatasetH outDs = createOutputTiff(stagedOutPath, width, height,
                                           dstBands, static_cast<int>(GDT_Float32),
                                           ds.geoTransform(), ds.projection(), &outErr);
     if (!outDs)
         throw RSOperatorError(ErrorCode::FileNotWritable,
                               "Failed to create resampled raster: " + outErr.toStdString());
-    DatasetFileGuard outGuard{outDs, QString::fromStdString(outputPath), false};
+    DatasetFileGuard outGuard{outDs, stagedOutPath, false};
 
     for (int t = 0; t < dstBands; ++t)
     {
@@ -388,8 +393,18 @@ Json::Value RsSpectralResampleOperator::run(const Json::Value& params,
                                "GDALClose failed flushing spectral-resample output — refusing to commit" );
     }
     outGuard.ds = nullptr;
-    outGuard.committed = true;
     ds.close();
+    try
+    {
+        sicnu::geo::atomic_fs::publishStagedFile( stagedOutPath.toStdString(), outputPath );
+    }
+    catch ( const sicnu::geo::GeoError &e )
+    {
+        sicnu::geo::atomic_fs::discardStaged( stagedOutPath.toStdString() );
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "Failed to publish resampled raster: " + std::string( e.what() ) );
+    }
+    outGuard.committed = true;
     context.reportProgress(1.0, "Spectral resampling complete");
 
     Json::Value result(Json::objectValue);

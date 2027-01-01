@@ -12,6 +12,7 @@
 
 #include <QString>
 
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -105,7 +106,16 @@ Json::Value RsThresholdRasterOperator::run(const Json::Value& params,
 
     ChangeStreamingOptions opts;
     opts.makeMask = true;
-    opts.threshold = static_cast<float>(getDouble(params, "threshold", 0.5));
+    // EN-37-F04: float(1e300) is undefined and, where it becomes Inf, every
+    // comparison against the manual threshold is wrong.
+    const double thresholdRaw = getDouble(params, "threshold", 0.5);
+    if (!std::isfinite(thresholdRaw)
+        || thresholdRaw > static_cast<double>(std::numeric_limits<float>::max())
+        || thresholdRaw < static_cast<double>(std::numeric_limits<float>::lowest())) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "threshold must be a finite value representable as float32");
+    }
+    opts.threshold = static_cast<float>(thresholdRaw);
     opts.thresholdMethod = getEnum(params, "thresholdMethod", s_threshold_methods, "manual");
     opts.percentile = getDouble(params, "percentile", 90.0);
     opts.statisticalK = getDouble(params, "statisticalK", 2.0);

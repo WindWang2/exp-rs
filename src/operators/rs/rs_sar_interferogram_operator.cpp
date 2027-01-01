@@ -123,10 +123,14 @@ Json::Value RsSarInterferogramOperator::executionEstimate() const {
 }
 
 Json::Value RsSarInterferogramOperator::estimateExecution( const Json::Value &params ) const {
-    int window = getInt( params, "coherenceWindow", 5 );
-    if ( window < 1 )
-        window = 5;
-    const uint64_t bufDim = static_cast<uint64_t>( kTileDim + window + 1 );
+    // EN-37-F03: validate before the buffer-side sum. kTileDim + INT_MAX
+    // overflows signed int inside the old cast and is undefined.
+    const int window = getInt( params, "coherenceWindow", 5 );
+    if ( window < 1 || window > kMaxWindow || window % 2 == 0 )
+        throw RSOperatorError( ErrorCode::InvalidParameter,
+                               "coherenceWindow must be an odd integer in [1, "
+                                   + std::to_string( kMaxWindow ) + "]" );
+    const uint64_t bufDim = static_cast<uint64_t>( kTileDim ) + static_cast<uint64_t>( window ) + 1ULL;
     Json::Value est( Json::objectValue );
     est["tileWidth"] = Json::Value::UInt64( kTileDim );
     est["tileHeight"] = Json::Value::UInt64( kTileDim );

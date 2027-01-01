@@ -966,6 +966,21 @@ void WorkflowSessionController::onTaskUpdated( const sicnu::AlgorithmTaskInfo &i
                                     ? tr( "Output commit failed" )
                                     : commitResult.diagnostics().first().message;
       emit stepStatusChanged( targetStepId, "failed" );
+      if ( isPipelineJob )
+      {
+        // UI3-02-F05: this return sits above the pipeline terminal
+        // bookkeeping. A completed pipeline whose output commit failed
+        // used to leave m_runInFlight set, so later submits were rejected
+        // until restart. An unfinished pipeline keeps its id so the
+        // remaining steps still match.
+        const auto pipeInfo =
+          sicnu::TaskCenter::instance().getPipelineInfo( m_activePipelineId );
+        if ( pipeInfo.isCompleted )
+        {
+          m_runInFlight = false;
+          m_activePipelineId = -1;
+        }
+      }
       if ( panelShowsThisJob && m_panel )
         m_panel->setFailed( commitError );
       emit statusMessage( commitError );

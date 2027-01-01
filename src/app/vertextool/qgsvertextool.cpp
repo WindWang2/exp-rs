@@ -145,6 +145,21 @@ static QgsGeometry geometryToMultiPoint( const QgsGeometry &geom )
   return outputGeom;
 }
 
+constexpr int kMaxFeatureBandVertices = 4096;
+
+static void setFeatureBandMarkers( QgsRubberBand *band, const QgsGeometry &geom, QgsVectorLayer *layer )
+{
+  const QgsAbstractGeometry *abstractGeom = geom.constGet();
+  if ( !band || !abstractGeom || abstractGeom->nCoordinates() > kMaxFeatureBandVertices )
+  {
+    if ( band )
+      band->setVisible( false );
+    return;
+  }
+  band->setToGeometry( geometryToMultiPoint( geom ), layer );
+  band->setVisible( true );
+}
+
 
 //
 // snapping match filters
@@ -1553,8 +1568,7 @@ void QgsVertexTool::updateFeatureBand( const QgsPointLocator::Match &m )
             mNurbsControlPolygonBand->addPoint( pt );
           mNurbsControlPolygonBand->setVisible( true );
 
-          mFeatureBandMarkers->setToGeometry( geometryToMultiPoint( geom ), m.layer() );
-          mFeatureBandMarkers->setVisible( true );
+          setFeatureBandMarkers( mFeatureBandMarkers, geom, m.layer() );
         }
       }
     }
@@ -1563,8 +1577,7 @@ void QgsVertexTool::updateFeatureBand( const QgsPointLocator::Match &m )
       // Not a NURBS curve
       mBezierMarker->setVisible( false );
       mNurbsControlPolygonBand->setVisible( false );
-      mFeatureBandMarkers->setToGeometry( geometryToMultiPoint( geom ), m.layer() );
-      mFeatureBandMarkers->setVisible( true );
+      setFeatureBandMarkers( mFeatureBandMarkers, geom, m.layer() );
     }
 
     if ( QgsWkbTypes::isCurvedType( geom.wkbType() ) )
@@ -3135,14 +3148,16 @@ void QgsVertexTool::setHighlightedVertices( const QList<Vertex> &listVertices, H
   {
     disconnect( mLockedFeature.get(), &QgsLockedFeature::selectionChanged, this, &QgsVertexTool::lockedFeatureSelectionChanged );
 
-    mLockedFeature->deselectAllVertices();
+    QVector<int> vertexNrs;
+    vertexNrs.reserve( mSelectedVertices.size() );
     for ( const Vertex &vertex : std::as_const( mSelectedVertices ) )
     {
       // we should never be able to select vertices that are not from the locked feature
       // cppcheck-suppress assertWithSideEffect
       Q_ASSERT( mLockedFeature->featureId() == vertex.fid && mLockedFeature->layer() == vertex.layer );
-      mLockedFeature->selectVertex( vertex.vertexId );
+      vertexNrs.append( vertex.vertexId );
     }
+    mLockedFeature->replaceVertexSelection( vertexNrs );
 
     connect( mLockedFeature.get(), &QgsLockedFeature::selectionChanged, this, &QgsVertexTool::lockedFeatureSelectionChanged );
   }

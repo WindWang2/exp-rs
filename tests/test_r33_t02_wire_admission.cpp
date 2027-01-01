@@ -33,6 +33,8 @@
 #include <QFile>
 #include <QFileInfo>
 
+#include "support/sicnu_test_portability.h"
+
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -89,7 +91,7 @@ QByteArray float32Bytes( float value )
 
 namespace {
 struct HttpAllowPrivateEnv {
-  HttpAllowPrivateEnv() { setenv("SICNU_HTTP_ALLOW_PRIVATE", "1", 1); }
+  HttpAllowPrivateEnv() { sicnu_test::setEnv( "SICNU_HTTP_ALLOW_PRIVATE", "1" ); }
 } gHttpAllowPrivateEnv;
 }
 TEST_CASE( "wire protocol typing distinguishes omitted from mistyped", "[models][wire][r33t02]" )

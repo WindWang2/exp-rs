@@ -22,6 +22,7 @@
 #include "geospatial/remote/range_cache.h"
 #include "support/http_range_server.h"
 #include "support/offline_probe.h"
+#include "support/sicnu_test_portability.h"
 
 #include <cpl_conv.h>
 #include <cpl_error.h>
@@ -157,8 +158,11 @@ namespace
 /// an unguarded setenv leaks into sibling cases of the same binary.
 struct ScopedEnv
 {
-  ScopedEnv( const char *name, const char *value ) : mName( name ) { setenv( name, value, 1 ); }
-  ~ScopedEnv() { unsetenv( mName ); }
+  ScopedEnv( const char *name, const char *value ) : mName( name )
+  {
+    sicnu_test::setEnv( name, value );
+  }
+  ~ScopedEnv() { sicnu_test::unsetEnv( mName ); }
   ScopedEnv( const ScopedEnv & ) = delete;
   ScopedEnv &operator=( const ScopedEnv & ) = delete;
   const char *mName;

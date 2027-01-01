@@ -101,12 +101,13 @@ Application and native algorithm modules use C++20. Optional Python SDK/plugin w
 
 ## 7. Skills
 
-Project skills live under `.agents/skills/` (zcode reads this directory). `.claude/skills/` carries a byte-identical copy of those 37 plus vendor skills that exist only on the Claude Code side. Mirror state and the one-sidedness rules: `review/SKILL_MIRROR.md`. Prefer project skills for engineering workflows (`tdd`, `implement`, `to-spec`, `code-review`, …).
+Project skills live under `.agents/skills/` (zcode reads this directory). `.claude/skills/` carries a byte-identical copy of those 39 plus vendor skills that exist only on the Claude Code side. Mirror state and the one-sidedness rules: `review/SKILL_MIRROR.md`. Prefer project skills for engineering workflows (`tdd`, `implement`, `to-spec`, `code-review`, `ocr-review`, …).
 
 Additional vendor skills (provenance = the upstream repos cited inline; no local vendor directory exists):
 
 * **Qt AI skills** ([TheQtCompanyRnD/agent-skills](https://github.com/TheQtCompanyRnD/agent-skills)): `qt-cpp-review`, `qt-qml-review`, `qt-qml`, `qt-ui-design`, `qt-cmake-project`, `qt-cpp-docs`, `qt-qml-docs`, `qt-qml-test`, `qt-qml-test-run`, `qt-qml-profiler`, `qt-figma-token-extraction`, `qt-figma-component-generation`.
 * **frontend-design** ([anthropics/claude-code](https://github.com/anthropics/claude-code) plugin): distinctive UI/visual design guidance.
+* **open-code-review-delegate** ([alibaba/open-code-review](https://github.com/alibaba/open-code-review), Apache-2.0, v1.14.9): delegation-mode review skill, mirrored on both sides. Requires the `ocr` CLI (`npm install -g @alibaba-group/open-code-review`); no separate LLM provider is needed — OCR selects files and resolves its ruleset, the host agent reviews with its own model. The native-mode sibling (`open-code-review`) is intentionally not vendored because it needs its own provider key.
 
 ## 8. UI theme & desktop architecture (Canopy Lab)
 

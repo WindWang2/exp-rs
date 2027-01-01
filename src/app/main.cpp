@@ -601,9 +601,11 @@ int main(int argc, char *argv[])
             Json::StreamWriterBuilder builder;
             builder["indentation"] = "  ";
             std::cout << Json::writeString(builder, tools) << std::endl;
-            // UI3-02-F11: same standard teardown as the MCP/GUI chains — the
-            // query paths used to delete the QApplication without exitQgis(),
-            // dropping auth/provider/GDAL cleanup into static destruction.
+            // UI3-02-F11: armSession already wrote session-live.json. A
+            // successful tool query is not a crash — clear the marker or
+            // the next GUI launch offers a false recovery. Then the same
+            // teardown as the MCP/GUI chains (exitQgis before delete).
+            sicnu::app::session::CrashRecord::markCleanExit( sessionDir );
             QThreadPool::globalInstance()->waitForDone( 5000 );
             QgsApplication::exitQgis();
             delete app;
@@ -616,6 +618,8 @@ int main(int argc, char *argv[])
                           << t.name << " - " << t.displayName << "\n  "
                           << t.description << std::endl;
             }
+            // UI3-02-F11: same clean-exit marker as --export-tools.
+            sicnu::app::session::CrashRecord::markCleanExit( sessionDir );
             QThreadPool::globalInstance()->waitForDone( 5000 );
             QgsApplication::exitQgis();
             delete app;

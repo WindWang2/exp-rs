@@ -311,12 +311,10 @@ template<class T> class QObjectParentUniquePtr
      */
     inline QObjectParentUniquePtr<T> &operator=( T *child )
     {
-      if ( child && !mParent )
-      {
-        qWarning() << "Assigning pointer to QObjectParentUniquePtr with nullptr parent.";
-      }
-      delete mChild;
-      mChild = child;
+      // VD-04-F01: reset() rejects self-assignment; this overload used to
+      // delete mChild and then store the same pointer, so the next
+      // destruction double-freed it.
+      reset( child );
       return *this;
     }
 

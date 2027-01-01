@@ -772,23 +772,74 @@ std::optional<AssetSnapshot> DataManager::asset( AssetId id ) const
   return record->snapshot;
 }
 
-QVector<AssetSnapshot> DataManager::assets( const AssetQuery &query ) const
+QVector<AssetSnapshot> DataManager::assets( const AssetQuery &query, bool *hasMore ) const
 {
+  if ( hasMore )
+    *hasMore = false;
   const auto snap = m_impl->getSnapshot();
   if ( !snap )
     return {};
+  const int limit = query.limit;
   QVector<AssetSnapshot> snapshots;
-  snapshots.reserve( static_cast<int>( snap->records.size() ) );
-  snap->records.forEach( [&]( const Impl::AssetRecord &record ) {
-    if ( query.kind && record.snapshot.kind() != *query.kind )
-      return;
-    if ( query.state && record.snapshot.state() != *query.state )
-      return;
-    if ( query.persistence && record.snapshot.persistence() != *query.persistence )
-      return;
+  if ( limit > 0 )
+  {
+    const quint64 capped = std::min( snap->records.size(), static_cast<quint64>( limit ) );
+    snapshots.reserve( static_cast<int>( capped ) );
+  }
+  else
+  {
+    snapshots.reserve( static_cast<int>( snap->records.size() ) );
+  }
 
+  // Insertion order matches SnapshotView::forEach (sealed shards, then tail).
+  // forEach cannot cancel, so this walk stops once a match past `limit`
+  // proves hasMore. That further snapshot is not copied.
+  bool truncated = false;
+  auto consider = [&]( const Impl::AssetRecord &record ) -> bool {
+    if ( query.kind && record.snapshot.kind() != *query.kind )
+      return true;
+    if ( query.state && record.snapshot.state() != *query.state )
+      return true;
+    if ( query.persistence && record.snapshot.persistence() != *query.persistence )
+      return true;
+    if ( limit > 0 && snapshots.size() >= limit )
+    {
+      truncated = true;
+      return false;
+    }
     snapshots.push_back( record.snapshot );
-  } );
+    return true;
+  };
+  auto walk = [&]( const std::shared_ptr<const internal::RecordShard> &shard ) -> bool {
+    if ( !shard )
+      return true;
+    for ( const Impl::AssetRecord &record : shard->records )
+    {
+      internal::catalogScaleCounters().recordVisits.fetch_add( 1, std::memory_order_relaxed );
+      if ( !consider( record ) )
+        return false;
+    }
+    return true;
+  };
+
+  const internal::CatalogRecordStore::SnapshotView &view = snap->records;
+  bool keep = true;
+  if ( view.sealed )
+  {
+    for ( const auto &shard : *view.sealed )
+    {
+      if ( !walk( shard ) )
+      {
+        keep = false;
+        break;
+      }
+    }
+  }
+  if ( keep )
+    walk( view.tail );
+
+  if ( hasMore )
+    *hasMore = truncated;
   return snapshots;
 }
 

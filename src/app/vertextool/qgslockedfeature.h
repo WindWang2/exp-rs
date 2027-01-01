@@ -65,6 +65,12 @@ class APP_EXPORT QgsLockedFeature : public QObject
     void deselectAllVertices();
 
     /**
+     * Replace the selection and emit selectionChanged once.
+     * Selecting vertices one by one wakes every listener per vertex.
+     */
+    void replaceVertexSelection( const QVector<int> &vertexNrs );
+
+    /**
      * Inverts selection of vertex with number
      * \param vertexNr number of vertex which is to be inverted
      */

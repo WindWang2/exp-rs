@@ -751,8 +751,8 @@ void QgisDesktopWindow::onProjectWrite(QDomDocument &doc)
 void QgisDesktopWindow::onCrsChanged(const QgsCoordinateReferenceSystem &crs)
 {
     QgsProject::instance()->setCrs(crs);
+    // setDestinationCrs already refreshes when the CRS changes.
     m_mapCanvas->setDestinationCrs(crs);
-    m_mapCanvas->refresh();
     updateCrsDisplay();
 }
 
@@ -784,10 +784,12 @@ void QgisDesktopWindow::onLayerTreeClicked(const QModelIndex &index)
         {
             if ( auto *rl = qobject_cast<QgsRasterLayer *>( layer ) )
             {
-                m_histogramStretch->setRasterLayer( rl );
                 if ( m_histogramStretchDock && m_histogramStretchDock->isVisible() )
+                {
+                    m_histogramStretch->setRasterLayer( rl );
                     m_histogramStretchDock->setWindowTitle(
                       tr( "Display Stretch — %1" ).arg( rl->name() ) );
+                }
             }
         }
         syncStatusBarLayer( layer );

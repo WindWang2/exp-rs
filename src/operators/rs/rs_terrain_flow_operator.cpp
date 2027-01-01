@@ -18,6 +18,8 @@
 #include <gdal.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <limits>
 #include <string>
 #include <vector>
@@ -404,15 +406,27 @@ Json::Value RsTerrainFlowOperator::run( const Json::Value &params, RSOperatorCon
                                    "threshold must be a finite number ≥ 1 "
                                    "(accumulation counts are self-inclusive)" );
         context.reportProgress( 0.7, "Accumulating drainage" );
-        std::vector<float> acc( n, 0.0f );
-        if ( !TerrainFlow::flowAccumulation( dir.data(), acc.data(), width, height,
-                                             filled.data(), nodata ) )
+        // EN-13-F11: the float accumulation overload is exact only to 2^24
+        // cells. Threshold the uint64 counts, then hand the kernel a 0/1
+        // mask so the stream test does not round the count.
+        std::vector<std::uint64_t> counts;
+        if ( !TerrainFlow::flowAccumulationCounts( dir.data(), width, height,
+                                                   filled.data(), nodata, &counts ) )
             throw RSOperatorError( ErrorCode::ComputationError, "Flow accumulation failed" );
+        constexpr double kTwo64 = 18446744073709551616.0;
+        const double need = std::ceil( threshold );
+        std::vector<float> acc( n, 0.0f );
+        for ( std::size_t i = 0; i < n; ++i )
+        {
+            const bool meets = need < kTwo64 && need >= 0.0
+                               && counts[i] >= static_cast<std::uint64_t>( need );
+            if ( meets )
+                acc[i] = 1.0f;
+        }
         context.reportProgress( 0.8, "Extracting stream network" );
         TerrainHydrology::StreamNetwork net;
         if ( !TerrainHydrology::streamNetwork( dir.data(), acc.data(), width, height,
-                                               filled.data(), nodata,
-                                               static_cast<float>( threshold ), &net ) )
+                                               filled.data(), nodata, 1.0f, &net ) )
             throw RSOperatorError( ErrorCode::ComputationError, "Stream network failed" );
         productData.assign( n, 0.0f );
         // NoData cells carry the sentinel (#783 spirit): masked areas must

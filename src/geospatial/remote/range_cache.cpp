@@ -1681,10 +1681,17 @@ class RangeCacheHandle final : public VSIVirtualHandle
         static_cast<std::uint64_t>( length ) >= remainingInResource
           ? mSize
           : position + static_cast<std::uint64_t>( length );
-      const std::uint64_t fetchEnd = std::min<std::uint64_t>(
-        desiredEnd,
-        fetchStart + std::min<std::uint64_t>( config.maxSingleFetchBytes, runAvailable ) );
-      const std::uint64_t fallbackBytes = fetchEnd > position ? fetchEnd - position : 0;
+      // Short reads used to stop at the caller's end, so the block was stored
+      // as a prefix and the next read of that block missed. Extend at least
+      // through fetchStart+blockSize. maxSingleFetchBytes and the bytes left
+      // in the resource still cap the run. fallbackBytes stays the caller's
+      // window: the destination buffer is only `length` bytes.
+      const std::uint64_t runLimit =
+        fetchStart + std::min<std::uint64_t>( config.maxSingleFetchBytes, runAvailable );
+      const std::uint64_t callerEnd = std::min<std::uint64_t>( desiredEnd, runLimit );
+      const std::uint64_t blockEnd = std::min<std::uint64_t>( fetchStart + blockSize, runLimit );
+      const std::uint64_t fetchEnd = std::max( callerEnd, blockEnd );
+      const std::uint64_t fallbackBytes = callerEnd > position ? callerEnd - position : 0;
 
       // 12.0 fetch-cancel veto: a cancelled resource starts no new origin
       // fetch — the reader degrades to the direct fallback (the correctness

@@ -1,9 +1,10 @@
 /***************************************************************************
  * rs_raster_spatial_operators.cpp — Milestone G implementation.
  *
- * Mask ops run full-frame over the Milestone A primitives (their documented
- * contract); window ops stream halo tiles. Every op shares one mask loader
- * with sentinel/NaN → NaN normalization and strict 0/1 validity.
+ * rs:morphology streams row strips whose halo matches the structuring
+ * radius, so the full-frame border rule is unchanged. The other mask ops
+ * stay full-frame over the Milestone A primitives. Every op shares one
+ * mask loader with sentinel/NaN → NaN normalization and strict 0/1 validity.
  ***************************************************************************/
 #include "rs_raster_spatial_operators.h"
 
@@ -172,9 +173,159 @@ int resolveBandParam( const Json::Value &params, const std::string &path )
     return band;
 }
 
+/// Radius of pixels an output cell reads. Erode/dilate grow by one cell per
+/// iteration. Open and close are one erode plus one dilate per iteration.
+int morphologyRadius( const std::string &op, int iterations )
+{
+    return ( op == "open" || op == "close" ) ? 2 * iterations : iterations;
+}
+
+/// One row strip plus a real-pixel halo. The strip's image-edge side is the
+/// buffer edge, so the primitive's out-of-raster rule (erode: foreground,
+/// dilate: background) matches a full-frame pass. Interior strips discard
+/// the halo, which is the only place a buffer edge would differ.
+Json::Value runMorphologyStream( const Json::Value &params, RSOperatorContext &context )
+{
+    const std::string inputPath = requireString( params, "input" );
+    const std::string outputPath = requireString( params, "output" );
+    const int band = resolveBandParam( params, inputPath );
+    const auto conn = parseConnectivity( getEnum( params, "connectivity", s_conn, "8" ) );
+    const std::string op = getEnum( params, "op", s_morphOps, "dilate" );
+    const int iterations = std::clamp( getInt( params, "iterations", 1 ), 1, 100 );
+    const int radius = morphologyRadius( op, iterations );
+
+    GdalDatasetWrapper ds;
+    if ( !ds.open( QString::fromStdString( inputPath ) ) )
+        throw RSOperatorError( ErrorCode::GdalError, "Failed to open input raster: " + inputPath );
+    const int width = ds.width();
+    const int height = ds.height();
+    if ( width <= 0 || height <= 0 )
+        throw RSOperatorError( ErrorCode::InvalidInputData, "Input raster is empty: " + inputPath );
+
+    bool hasSentinel = false;
+    float sentinel = 0.0f;
+    {
+        bool flag = false;
+        const double nd = ds.bandNoDataValue( band, &flag );
+        if ( flag && std::isfinite( nd ) )
+        {
+            hasSentinel = true;
+            sentinel = static_cast<float>( nd );
+        }
+    }
+
+    GdalStreamingOutput out( QString::fromStdString( outputPath ), width, height, 1,
+                             GDT_Float32, ds.geoTransform(), ds.projection() );
+    if ( !out.isOpen() )
+        throw RSOperatorError( ErrorCode::FileNotWritable, "Failed to create output raster: " + outputPath );
+    out.setNoDataValue( std::numeric_limits<double>::quiet_NaN() );
+
+    constexpr int kStripRows = 256;
+    const int stripCount = ( height + kStripRows - 1 ) / kStripRows;
+    std::vector<float> window;
+    std::vector<uint8_t> mask;
+    std::vector<uint8_t> scratch;
+    std::vector<float> frame;
+    int stripIndex = 0;
+    for ( int y0 = 0; y0 < height; y0 += kStripRows )
+    {
+        const int y1 = std::min( height, y0 + kStripRows );
+        const int readY0 = std::max( 0, y0 - radius );
+        const int readY1 = std::min( height, y1 + radius );
+        const int readH = readY1 - readY0;
+        const size_t n = static_cast<size_t>( width ) * static_cast<size_t>( readH );
+        window.resize( n );
+        if ( !ds.readBandWindow( band, 0, readY0, width, readH, window.data() ) )
+        {
+            out.abandon();
+            throw RSOperatorError( ErrorCode::GdalError,
+                                   "Failed to read band " + std::to_string( band ) );
+        }
+        mask.resize( n );
+        for ( size_t i = 0; i < n; ++i )
+        {
+            const float v = window[i];
+            if ( !std::isfinite( v ) || ( hasSentinel && v == sentinel ) )
+            {
+                mask[i] = 255;
+                continue;
+            }
+            if ( v != 0.0f && v != 1.0f )
+            {
+                out.abandon();
+                throw RSOperatorError(
+                    ErrorCode::InvalidInputData,
+                    "rs:morphology requires a 0/1 mask; found value " + std::to_string( v ) +
+                        " — normalize first (rs:threshold_raster / rs:recode)" );
+            }
+            mask[i] = v == 1.0f ? 1 : 0;
+        }
+        scratch.resize( n );
+        bool ran = true;
+        if ( op == "erode" )
+            ran = sicnu::rs::primitives::erodeN( mask.data(), scratch.data(), width, readH, iterations, conn );
+        else if ( op == "dilate" )
+            ran = sicnu::rs::primitives::dilateN( mask.data(), scratch.data(), width, readH, iterations, conn );
+        else if ( op == "open" )
+        {
+            for ( int it = 0; it < iterations; ++it )
+                sicnu::rs::primitives::open( mask.data(), scratch.data(), width, readH, conn );
+        }
+        else
+        {
+            for ( int it = 0; it < iterations; ++it )
+                sicnu::rs::primitives::close( mask.data(), scratch.data(), width, readH, conn );
+        }
+        if ( !ran )
+        {
+            out.abandon();
+            throw RSOperatorError( ErrorCode::InvalidParameter, "rs:morphology iteration count was rejected" );
+        }
+
+        const int outH = y1 - y0;
+        const int localY = y0 - readY0;
+        frame.resize( static_cast<size_t>( width ) * static_cast<size_t>( outH ) );
+        for ( int row = 0; row < outH; ++row )
+        {
+            const uint8_t *src = mask.data() + ( static_cast<size_t>( localY + row ) * static_cast<size_t>( width ) );
+            float *dst = frame.data() + static_cast<size_t>( row ) * static_cast<size_t>( width );
+            for ( int x = 0; x < width; ++x )
+                dst[x] = src[x] == 255 ? kNaNF : static_cast<float>( src[x] );
+        }
+        GdalBlockStream::Tile tile;
+        tile.xOffset = 0;
+        tile.yOffset = y0;
+        tile.width = width;
+        tile.height = outH;
+        tile.halo = 0;
+        tile.bufferWidth = width;
+        tile.bufferHeight = outH;
+        tile.index = stripIndex;
+        tile.totalTiles = stripCount;
+        tile.rasterWidth = width;
+        tile.rasterHeight = height;
+        if ( !out.writeTile( 1, tile, frame.data() ) )
+        {
+            out.abandon();
+            throw RSOperatorError( ErrorCode::GdalError, "Failed to write output raster" );
+        }
+        ++stripIndex;
+        context.reportProgress( 0.2 + 0.7 * static_cast<double>( stripIndex ) / stripCount,
+                                "Computing rs:morphology" );
+    }
+    QString closeError;
+    if ( !out.closeWithError( &closeError ) )
+        throw RSOperatorError( ErrorCode::GdalError, "Failed to finalize output: " + closeError.toStdString() );
+    context.reportProgress( 1.0, "Morphology complete" );
+    return finishResult( "rs:morphology", outputPath, width, height );
+}
+
 Json::Value runMaskOp( const std::string &opName, const Json::Value &params,
                        RSOperatorContext &context )
 {
+    if ( opName == "rs:morphology" )
+        return runMorphologyStream( params, context );
+
     const std::string inputPath = requireString( params, "input" );
     const std::string outputPath = requireString( params, "output" );
     const int band = resolveBandParam( params, inputPath );
@@ -183,41 +334,10 @@ Json::Value runMaskOp( const std::string &opName, const Json::Value &params,
 
     MaskInput in = loadMask( inputPath, band, true, opName );
     std::vector<uint8_t> mask = toByteMask( in.values );
-    std::vector<uint8_t> scratch( mask.size() );
 
     context.reportProgress( 0.2, "Computing " + opName );
 
-    if ( opName == "rs:morphology" )
-    {
-        const std::string op = getEnum( params, "op", s_morphOps, "dilate" );
-        const int iterations = std::clamp( getInt( params, "iterations", 1 ), 1, 100 );
-        if ( op == "erode" )
-            sicnu::rs::primitives::erodeN( mask.data(), scratch.data(), in.width, in.height, iterations, conn );
-        else if ( op == "dilate" )
-            sicnu::rs::primitives::dilateN( mask.data(), scratch.data(), in.width, in.height, iterations, conn );
-        else if ( op == "open" )
-        {
-            for ( int it = 0; it < iterations; ++it )
-                sicnu::rs::primitives::open( mask.data(), scratch.data(), in.width, in.height, conn );
-        }
-        else
-        {
-            for ( int it = 0; it < iterations; ++it )
-                sicnu::rs::primitives::close( mask.data(), scratch.data(), in.width, in.height, conn );
-        }
-        GdalStreamingOutput out( QString::fromStdString( outputPath ), in.width, in.height, 1,
-                                 GDT_Float32, in.ds.geoTransform(), in.ds.projection() );
-        if ( !out.isOpen() )
-            throw RSOperatorError( ErrorCode::FileNotWritable, "Failed to create output raster: " + outputPath );
-        out.setNoDataValue( std::numeric_limits<double>::quiet_NaN() );
-        std::vector<float> frame( mask.size() );
-        for ( size_t i = 0; i < mask.size(); ++i )
-            frame[i] = mask[i] == 255 ? kNaNF : static_cast<float>( mask[i] );
-        writeFrame( out, frame, in.width, in.height, in.ds );
-        context.reportProgress( 1.0, "Morphology complete" );
-        return finishResult( opName, outputPath, in.width, in.height );
-    }
-    else if ( opName == "rs:sieve" )
+    if ( opName == "rs:sieve" )
     {
         const int minArea = std::max( 1, getInt( params, "min_area_pixels", 10 ) );
         const size_t removed = sicnu::rs::primitives::removeSmallObjects(

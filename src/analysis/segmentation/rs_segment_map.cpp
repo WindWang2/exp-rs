@@ -8,6 +8,7 @@
 
 #include <QFile>
 
+#include <algorithm>
 #include <cmath>
 
 #include "geospatial/util/atomic_fs.h"
@@ -452,6 +453,56 @@ QVector<QPoint> RsSegmentMap::pixelCoords( quint32 segmentId ) const
     QVector<QPoint> coords = buildCoordsForSegment( segmentId );
     QWriteLocker writer( &mCacheLock );
     mCoordsCache.insert( segmentId, coords );
+    return coords;
+}
+
+QVector<QPoint> RsSegmentMap::samplePixelCoords( quint32 segmentId, int maxPoints ) const
+{
+    if ( segmentId == 0 || maxPoints <= 0 || mLabels.isEmpty() || mWidth <= 0 || mHeight <= 0 )
+        return {};
+
+    // Stride from the size cache, then one label scan. Never calls
+    // ensureCoordsIndex — that index is a QPoint per non-zero pixel.
+    ensureSizeCache();
+    const auto sizeIt = mSizeCache.constFind( segmentId );
+    if ( sizeIt == mSizeCache.constEnd() || sizeIt.value() <= 0 )
+        return {};
+
+    const int64_t total = sizeIt.value();
+    const int64_t limit = maxPoints;
+    // ceil(total / maxPoints) spans the segment and stays within maxPoints.
+    int64_t stride = 1;
+    if ( total > limit )
+    {
+        stride = total / limit;
+        if ( total % limit != 0 )
+            ++stride;
+    }
+
+    QVector<QPoint> coords;
+    coords.reserve( static_cast<int>( std::min( total, limit ) ) );
+
+    int64_t seen = 0;
+    const qsizetype nLabels = mLabels.size();
+    for ( int64_t r = 0; r < mHeight; ++r )
+    {
+        for ( int64_t c = 0; c < mWidth; ++c )
+        {
+            const size_t idx = static_cast<size_t>( r ) * static_cast<size_t>( mWidth )
+                               + static_cast<size_t>( c );
+            if ( idx >= static_cast<size_t>( nLabels ) )
+                return coords;
+            if ( mLabels[static_cast<qsizetype>( idx )] != segmentId )
+                continue;
+            if ( seen % stride == 0 )
+            {
+                coords.append( QPoint( static_cast<int>( c ), static_cast<int>( r ) ) );
+                if ( coords.size() >= static_cast<qsizetype>( maxPoints ) )
+                    return coords;
+            }
+            ++seen;
+        }
+    }
     return coords;
 }
 

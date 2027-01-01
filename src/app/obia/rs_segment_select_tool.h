@@ -3,8 +3,8 @@
 //
 // When the user clicks on the map, this tool reads the segment label at
 // that pixel from the RsSegmentMap and emits a signal with the segment ID.
-// All pixels belonging to the selected segment are highlighted with a
-// QgsRubberBand.
+// Up to 5000 pixels of the selected segment are highlighted with a
+// QgsRubberBand (a stride sample, not every pixel of a large object).
 #pragma once
 
 #include <qgsmaptool.h>

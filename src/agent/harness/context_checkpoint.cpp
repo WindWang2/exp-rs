@@ -470,12 +470,25 @@ Json::Value HarnessSessionStore::stalenessReport( const HarnessSessionState &sta
     }
     const QString path = QString::fromStdString( saved.get( "path", "" ).asString() );
     const Json::Value revisionValue = saved.get( "revision", 0 );
-    const long long revision = revisionValue.isIntegral() ? revisionValue.asInt64() : 0;
+    long long revision = 0;
+    if ( !fitsTruncatedInt64( revisionValue, revision ) )
+      revision = 0;
     const Json::Value current = identityForFile( path, revision );
     entry["current"] = current;
-    const bool sameSize = saved.get( "size", 0 ).asInt64() == current.get( "size", 0 ).asInt64();
-    const bool sameMtime =
-      saved.get( "mtime_ms", 0 ).asInt64() == current.get( "mtime_ms", 0 ).asInt64();
+    // AG3-01-F06: size and mtime_ms are untrusted too. asInt64() throws
+    // Json::LogicError on an object, a string, or a uint64 past int64.
+    long long savedSize = 0;
+    long long savedMtime = 0;
+    if ( !fitsTruncatedInt64( saved.get( "size", 0 ), savedSize ) ||
+         !fitsTruncatedInt64( saved.get( "mtime_ms", 0 ), savedMtime ) )
+    {
+      entry["stale"] = true;
+      entry["reason"] = "no_identity";
+      report[ slot ] = entry;
+      continue;
+    }
+    const bool sameSize = savedSize == current.get( "size", 0 ).asInt64();
+    const bool sameMtime = savedMtime == current.get( "mtime_ms", 0 ).asInt64();
     if ( current.get( "size", 0 ).asInt64() < 0 )
     {
       entry["stale"] = true;

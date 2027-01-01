@@ -8,7 +8,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
-#include <QTextStream>
+#include <QSaveFile>
 
 #include <gdal.h>
 
@@ -87,6 +87,10 @@ Json::Value TemporalSceneRef::toJson() const
     v["quality_band"] = qualityBand;
   if ( maskBand > 0 )
     v["mask_band"] = maskBand;
+  // EN-04-F04: derivedBand pins a precomputed sample band. Omitting it made
+  // save/load reset the pin to 0 and re-apply physical-band scale.
+  if ( derivedBand > 0 )
+    v["derived_band"] = derivedBand;
   // Multimodal observation contract (goal §11): optional additive fields,
   // serialized only when claimed so legacy descriptors stay byte-stable.
   if ( !modality.isEmpty() )
@@ -159,6 +163,7 @@ TemporalSceneRef TemporalSceneRef::fromJson( const Json::Value &v, QString *erro
        !requireStr( "time_source", &s.timeSource ) || !requireStr( "platform", &s.platform ) ||
        !requireStr( "processing_level", &s.processingLevel ) ||
        !requireInt( "quality_band", &s.qualityBand ) || !requireInt( "mask_band", &s.maskBand ) ||
+       !requireInt( "derived_band", &s.derivedBand ) ||
        !requireInt( "index", &s.originalIndex ) )
     return s;
   if ( v.isMember( "time" ) )
@@ -408,27 +413,67 @@ bool TemporalSceneRef::parseInline( const Json::Value &entry, int index,
       }
       s.maskBand = band;
     }
+    if ( entry.isMember( "derived_band" ) )
+    {
+      int band = 0;
+      if ( !strictIntIfFits( entry["derived_band"], &band ) )
+      {
+        if ( error )
+          *error = QStringLiteral( "scene 'derived_band' must be an integer" );
+        return false;
+      }
+      s.derivedBand = band;
+    }
     if ( entry.isMember( "asset_id" ) && entry["asset_id"].isString() )
       s.assetId = QString::fromStdString( entry["asset_id"].asString() );
     if ( entry.isMember( "asset_revision" ) && entry["asset_revision"].isString() )
       s.assetRevision = QString::fromStdString( entry["asset_revision"].asString() );
 
-    if ( entry.isMember( "modality" ) && entry["modality"].isString() )
+    // EN-04-F08: a present field with the wrong JSON type used to be dropped
+    // while parseInline still returned true. fromJson rejects the same shape.
+    if ( entry.isMember( "modality" ) )
+    {
+      if ( !entry["modality"].isString() )
+      {
+        if ( error )
+          *error = QStringLiteral( "scene 'modality' must be a string" );
+        return false;
+      }
       s.modality = QString::fromStdString( entry["modality"].asString() );
-    if ( entry.isMember( "sensor" ) && entry["sensor"].isString() )
+    }
+    if ( entry.isMember( "sensor" ) )
+    {
+      if ( !entry["sensor"].isString() )
+      {
+        if ( error )
+          *error = QStringLiteral( "scene 'sensor' must be a string" );
+        return false;
+      }
       s.sensor = QString::fromStdString( entry["sensor"].asString() );
+    }
     if ( entry.isMember( "radiometric_state" ) && entry["radiometric_state"].isString() )
       s.radiometricState = QString::fromStdString( entry["radiometric_state"].asString() );
     if ( entry.isMember( "resolution_m" ) && entry["resolution_m"].isNumeric() )
       s.resolutionMeters = entry["resolution_m"].asDouble();
     if ( entry.isMember( "cloud_cover_percent" ) && entry["cloud_cover_percent"].isNumeric() )
       s.cloudCoverPercent = entry["cloud_cover_percent"].asDouble();
-    if ( entry.isMember( "polarizations" ) && entry["polarizations"].isArray() )
+    if ( entry.isMember( "polarizations" ) )
     {
+      if ( !entry["polarizations"].isArray() )
+      {
+        if ( error )
+          *error = QStringLiteral( "scene 'polarizations' must be an array of strings" );
+        return false;
+      }
       for ( const auto &p : entry["polarizations"] )
       {
-        if ( p.isString() )
-          s.polarizations.append( QString::fromStdString( p.asString() ) );
+        if ( !p.isString() )
+        {
+          if ( error )
+            *error = QStringLiteral( "scene 'polarizations' must be an array of strings" );
+          return false;
+        }
+        s.polarizations.append( QString::fromStdString( p.asString() ) );
       }
     }
     if ( entry.isMember( "band_roles" ) && entry["band_roles"].isArray() )
@@ -741,31 +786,27 @@ bool TemporalCollection::fromJson( const Json::Value &v, TemporalCollection *out
 
 bool TemporalCollection::save( const QString &filePath ) const
 {
-  QFile f( filePath );
-  if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text ) )
-    return false;
+  // EN-04-F07: Truncate plus QFile::remove on a short write deleted a
+  // previously good descriptor. Stage the new bytes and commit only if the
+  // write completes.
   Json::StreamWriterBuilder builder;
   builder["indentation"] = "  ";
   std::unique_ptr<Json::StreamWriter> writer( builder.newStreamWriter() );
   std::ostringstream oss;
   const int jsonWriteStatus = writer->write( toJson(), &oss );
   if ( jsonWriteStatus != 0 || !oss )
+    return false;
+  const std::string encoded = oss.str();
+  QSaveFile f( filePath );
+  if ( !f.open( QIODevice::WriteOnly | QIODevice::Text ) )
+    return false;
+  const qint64 wrote = f.write( encoded.data(), static_cast<qint64>( encoded.size() ) );
+  if ( wrote != static_cast<qint64>( encoded.size() ) )
   {
-    f.close();
-    QFile::remove( filePath );
+    f.cancelWriting();
     return false;
   }
-  QTextStream ts( &f );
-  ts << QString::fromStdString( oss.str() );
-  ts.flush(); // surface ENOSPC now, not in the destructor
-  if ( ts.status() != QTextStream::Ok )
-  {
-    ts.resetStatus();
-    f.close();
-    QFile::remove( filePath ); // never leave a truncated descriptor behind
-    return false;
-  }
-  return true;
+  return f.commit();
 }
 
 bool TemporalCollection::load( const QString &filePath, TemporalCollection *out, QString *error )

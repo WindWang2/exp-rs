@@ -400,7 +400,7 @@ std::string fabricCachedPath( const std::string &fetchablePath )
   {
     if ( !RemoteRangeCache::installed() )
       throw GeoError( ErrorCode::InvalidArgument,
-                      "fabricCachedPath: remote http path '" + fetchablePath
+                      "fabricCachedPath: remote http path '" + displayForm( fetchablePath )
                         + "' refused — the guarded range cache is not installed "
                           "(#1765: no unguarded /vsicurl/ fallback; install "
                           "RemoteRangeCache before planning remote fabric reads)" );

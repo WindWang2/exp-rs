@@ -16,6 +16,8 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 
+#include "support/sicnu_test_portability.h"
+
 #include <atomic>
 #include <cstdlib>
 #include <chrono>
@@ -156,12 +158,12 @@ TEST_CASE( "#r14B HTTP inference refuses private endpoints without SICNU_HTTP_AL
     ~PrivateEnvGuard()
     {
       if ( had )
-        setenv( "SICNU_HTTP_ALLOW_PRIVATE", old.c_str(), 1 );
+        sicnu_test::setEnv( "SICNU_HTTP_ALLOW_PRIVATE", old );
       else
-        unsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+        sicnu_test::unsetEnv( "SICNU_HTTP_ALLOW_PRIVATE" );
     }
   } envGuard;  // TE-11-F09
-  unsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+  sicnu_test::unsetEnv( "SICNU_HTTP_ALLOW_PRIVATE" );
 
   ModelInfo info;
   info.name = "remote-http";

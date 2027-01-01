@@ -73,34 +73,41 @@ Json::Value OpenCvOperatorBase::run(const Json::Value& params, RSOperatorContext
     }
 
     context.logInfo("Reading raster: " + inputPath);
-    std::vector<cv::Mat> bands = readRasterBandsToMats(inputPath);
-    if (bands.empty()) {
-        throw RSOperatorError(ErrorCode::InvalidInputData,
-                              "Failed to read raster bands from: " + inputPath);
-    }
-
-    const int bandCount = static_cast<int>(bands.size());
-    for (int i = 0; i < bandCount; ++i) {
-        context.throwIfCancelled();
-        context.reportProgress(static_cast<double>(i) / bandCount,
-                               "Processing band " + std::to_string(i + 1) + "/" + std::to_string(bandCount));
-
-        applyFilter(bands[i], params);
-
-        context.reportProgress(static_cast<double>(i + 1) / bandCount,
-                               "Finished band " + std::to_string(i + 1));
-    }
-
-    context.logInfo("Writing output: " + outputPath + " (staged)");
     // Never write or delete the caller's final path before the complete raster
     // exists. GDAL creators need a non-pre-created staged name; publish is the
     // atomic rename after fsync, so a pre-existing product survives failures.
+    // Per-band filters (gaussian, mean, median k<=5, canny) load, filter, and
+    // write one band before the next is read, so peak memory is one band.
     const std::string stagedPath = sicnu::geo::atomic_fs::reservedStagedPathFor(outputPath);
+    context.logInfo("Writing output: " + outputPath + " (staged)");
+    int bandCount = 0;
     std::string writeError;
-    if (!writeMatsToRaster(stagedPath, bands, inputPath, &writeError)) {
+    bool sourceReadFailed = false;
+    try {
+        if (!filterBandsToRaster(stagedPath, inputPath,
+                                 [&](int index, int count, cv::Mat& band) {
+                                     context.throwIfCancelled();
+                                     context.reportProgress(
+                                         static_cast<double>(index) / count,
+                                         "Processing band " + std::to_string(index + 1) + "/" +
+                                             std::to_string(count));
+                                     applyFilter(band, params);
+                                     context.reportProgress(
+                                         static_cast<double>(index + 1) / count,
+                                         "Finished band " + std::to_string(index + 1));
+                                 },
+                                 &bandCount, &writeError, &sourceReadFailed)) {
+            sicnu::geo::atomic_fs::discardStaged(stagedPath);
+            if (sourceReadFailed) {
+                throw RSOperatorError(ErrorCode::InvalidInputData,
+                                      "Failed to read raster bands from: " + inputPath);
+            }
+            throw RSOperatorError(ErrorCode::FileNotWritable,
+                                  "Failed to write output raster: " + writeError);
+        }
+    } catch (...) {
         sicnu::geo::atomic_fs::discardStaged(stagedPath);
-        throw RSOperatorError(ErrorCode::FileNotWritable,
-                              "Failed to write output raster: " + writeError);
+        throw;
     }
     try {
         sicnu::geo::atomic_fs::fsyncFile(stagedPath);

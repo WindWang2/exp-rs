@@ -9,7 +9,7 @@
   Adapters *understand products*; pixel I/O stays delegated to GDAL. The
   registry answers three questions for a product path:
     1. which family claims it (Landsat MTL / Sentinel-2 SAFE / Sentinel-1
-       SAFE / MODIS container / generic raster fallback)
+       SAFE / Sentinel-3 SAFE / DIMAP / MODIS / VIIRS / generic raster fallback)
     2. what constituents does it carry (measurements, masks, annotations,
        metadata sidecars, browse imagery) with native band names, canonical
        band roles and declared resolutions
@@ -93,8 +93,8 @@ class ProductAdapter
     virtual ProductAssets enumerate( const std::string &path ) const = 0;
 };
 
-/// Registry of built-in adapters (Landsat MTL, Sentinel-2 SAFE, Sentinel-1
-/// SAFE, MODIS container) plus the GenericRaster fallback that always claims
+/// Registry of built-in adapters (Landsat MTL, Sentinel-1/2/3 SAFE, DIMAP,
+/// MODIS, VIIRS) plus the GenericRaster fallback that always claims
 /// openable rasters. Process-wide, thread-safe after first use.
 class ProductAdapterRegistry
 {

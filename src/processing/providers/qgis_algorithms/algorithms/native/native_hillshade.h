@@ -113,71 +113,21 @@ protected:
             ? static_cast<float>( dp->sourceNoDataValue( 1 ) )
             : std::numeric_limits<float>::quiet_NaN();
 
-        // 64-bit pixel count: int products overflow past 2^31 px (#446)
-        const size_t nPixels = static_cast<size_t>( nCols ) * static_cast<size_t>( nRows );
-        QVector<float> demData( static_cast<qsizetype>( nPixels ) );
-        QVector<float> hsData( static_cast<qsizetype>( nPixels ) );
-
-        // Read block-by-block for progress reporting
-        const int blockSize = 256;
-        for ( int row = 0; row < nRows; row += blockSize )
-        {
-            for ( int col = 0; col < nCols; col += blockSize )
-            {
-                if ( feedback->isCanceled() )
-                    return {};
-
-                const int bw = std::min( blockSize, nCols - col );
-                const int bh = std::min( blockSize, nRows - row );
-                QgsRectangle blockExtent = layer->extent();
-                const double xMin = blockExtent.xMinimum() + col * unitsPerPixelX;
-                const double xMax = xMin + bw * unitsPerPixelX;
-                const double yMax = blockExtent.yMaximum() - row * unitsPerPixelY;
-                const double yMin = yMax - bh * unitsPerPixelY;
-                blockExtent = QgsRectangle( xMin, yMin, xMax, yMax );
-
-                std::unique_ptr<QgsRasterBlock> block( dp->block( 1, blockExtent, bw, bh ) );
-                // A failed read used to be filled with the NoData sentinel (or
-                // 0) and silently produced a hillshade of fabricated heights.
-                if ( !block || !block->isValid() )
-                    throw QgsProcessingException(
-                        QObject::tr( "Could not read DEM block at (%1, %2)" ).arg( col ).arg( row ) );
-
-                for ( int r = 0; r < bh; ++r )
-                {
-                    for ( int c = 0; c < bw; ++c )
-                    {
-                        const double val = block->value( r, c );
-                        demData[static_cast<size_t>( row + r ) * nCols + ( col + c )] = std::isnan( val ) ? nodata : static_cast<float>( val );
-                    }
-                }
-            }
-            feedback->setProgress( 50.0 * row / nRows );
-        }
-
-        // Apply z-factor
-        if ( std::abs( zFactor - 1.0 ) > 1e-6 )
-        {
-            for ( qsizetype i = 0; i < demData.size(); ++i )
-            {
-                if ( demData[i] != nodata && !std::isnan( demData[i] ) )
-                    demData[i] *= static_cast<float>( zFactor );
-            }
-        }
-
-        // Compute hillshade (cell sizes in the DEM's own units — metres for a
-        // geographic CRS after the PROC-F-1 conversion above)
-        if ( !TerrainAnalysis::hillshade( demData.constData(), hsData.data(), nCols, nRows,
-                                          static_cast<float>( cellSizeX ), static_cast<float>( cellSizeY ), nodata,
-                                          static_cast<float>( sunAzimuth ), static_cast<float>( sunElevation ) ) )
-        {
+        if ( nCols <= 0 || nRows <= 0 )
             throw QgsProcessingException( QObject::tr( "Hillshade computation failed" ) );
-        }
 
+        // Horn 3x3. A 1-pixel halo keeps every output pixel on the same
+        // interior/border path it has in a full-image call: image-edge
+        // pixels stay on the buffer edge (out-of-image neighbours are
+        // nodata) and interior pixels see their real neighbours.
+        constexpr int kTile = 256;
+        constexpr int kHalo = 1;
+
+        QgsRasterBlockFeedback blockFeedback;
         if ( feedback->isCanceled() )
-            return {};
-
-        feedback->setProgress( 60 );
+            blockFeedback.cancel();
+        QObject::connect( feedback, &QgsFeedback::canceled,
+                          &blockFeedback, &QgsFeedback::cancel, Qt::DirectConnection );
 
         // Write output raster through staging: a failed/cancelled run must
         // not leave a partial file at the target nor destroy the old result.
@@ -205,28 +155,92 @@ protected:
         // (−9999/0) in an otherwise 0..255 product.
         outDp->setNoDataValue( 1, std::numeric_limits<double>::quiet_NaN() );
 
-        // Write hillshade data block-by-block
-        for ( int row = 0; row < nRows; row += blockSize )
+        const int tilesX = nCols / kTile + ( nCols % kTile ? 1 : 0 );
+        const int tilesY = nRows / kTile + ( nRows % kTile ? 1 : 0 );
+        const long long tileTotal = std::max<long long>( 1, static_cast<long long>( tilesX ) * tilesY );
+        int tileDone = 0;
+        const bool scaleZ = std::abs( zFactor - 1.0 ) > 1e-6;
+        const float zScale = static_cast<float>( zFactor );
+
+        for ( int row = 0; row < nRows; row += kTile )
         {
-            for ( int col = 0; col < nCols; col += blockSize )
+            for ( int col = 0; col < nCols; col += kTile )
             {
-                if ( feedback->isCanceled() )
+                if ( feedback->isCanceled() || blockFeedback.isCanceled() )
                 {
                     outDpOwner.reset();
                     // The stage guard discards the partial file; the target
                     // is untouched (#1043).
                     return {};
                 }
-                const int bw = std::min( blockSize, nCols - col );
-                const int bh = std::min( blockSize, nRows - row );
+
+                const int bw = std::min( kTile, nCols - col );
+                const int bh = std::min( kTile, nRows - row );
+                const int row0 = std::max( 0, row - kHalo );
+                const int col0 = std::max( 0, col - kHalo );
+                const int row1 = std::min( nRows, row + bh + kHalo );
+                const int col1 = std::min( nCols, col + bw + kHalo );
+                const int rw = col1 - col0;
+                const int rh = row1 - row0;
+
+                const double xMin = layer->extent().xMinimum() + col0 * unitsPerPixelX;
+                const double xMax = xMin + rw * unitsPerPixelX;
+                const double yMax = layer->extent().yMaximum() - row0 * unitsPerPixelY;
+                const double yMin = yMax - rh * unitsPerPixelY;
+                const QgsRectangle blockExtent( xMin, yMin, xMax, yMax );
+
+                std::unique_ptr<QgsRasterBlock> block( dp->block( 1, blockExtent, rw, rh, &blockFeedback ) );
+                // A failed read used to be filled with the NoData sentinel (or
+                // 0) and silently produced a hillshade of fabricated heights.
+                if ( !block || !block->isValid() )
+                {
+                    outDpOwner.reset();
+                    if ( feedback->isCanceled() || blockFeedback.isCanceled() )
+                        return {};
+                    throw QgsProcessingException(
+                        QObject::tr( "Could not read DEM block at (%1, %2)" ).arg( col ).arg( row ) );
+                }
+
+                const size_t windowPixels = static_cast<size_t>( rw ) * static_cast<size_t>( rh );
+                QVector<float> demData( static_cast<qsizetype>( windowPixels ) );
+                QVector<float> hsData( static_cast<qsizetype>( windowPixels ) );
+                for ( int r = 0; r < rh; ++r )
+                {
+                    for ( int c = 0; c < rw; ++c )
+                    {
+                        const double val = block->value( r, c );
+                        demData[static_cast<qsizetype>( r ) * rw + c] = std::isnan( val ) ? nodata : static_cast<float>( val );
+                    }
+                }
+                block.reset();
+
+                if ( scaleZ )
+                {
+                    for ( qsizetype i = 0; i < demData.size(); ++i )
+                    {
+                        if ( demData[i] != nodata && !std::isnan( demData[i] ) )
+                            demData[i] *= zScale;
+                    }
+                }
+
+                // Cell sizes stay in the DEM's own units — metres for a
+                // geographic CRS after the PROC-F-1 conversion above.
+                if ( !TerrainAnalysis::hillshade( demData.constData(), hsData.data(), rw, rh,
+                                                  static_cast<float>( cellSizeX ), static_cast<float>( cellSizeY ), nodata,
+                                                  static_cast<float>( sunAzimuth ), static_cast<float>( sunElevation ) ) )
+                {
+                    outDpOwner.reset();
+                    throw QgsProcessingException( QObject::tr( "Hillshade computation failed" ) );
+                }
 
                 QgsRasterBlock outBlock( Qgis::DataType::Float32, bw, bh );
                 for ( int r = 0; r < bh; ++r )
                 {
+                    const int srcR = ( row + r ) - row0;
                     for ( int c = 0; c < bw; ++c )
                     {
-                        const float value =
-                            hsData[static_cast<size_t>( row + r ) * nCols + ( col + c )];
+                        const int srcC = ( col + c ) - col0;
+                        const float value = hsData[static_cast<qsizetype>( srcR ) * rw + srcC];
                         outBlock.setValue(
                             r, c, ( value == nodata || !std::isfinite( value ) )
                                      ? std::numeric_limits<double>::quiet_NaN()
@@ -238,8 +252,9 @@ protected:
                     outDpOwner.reset();
                     throw QgsProcessingException( QObject::tr( "Failed to write hillshade block at (%1, %2)" ).arg( col ).arg( row ) );
                 }
+                ++tileDone;
+                feedback->setProgress( 100.0 * tileDone / tileTotal );
             }
-            feedback->setProgress( 60 + 40.0 * row / nRows );
         }
         outDpOwner.reset();
         if ( !staged->publish( &stageError ) )

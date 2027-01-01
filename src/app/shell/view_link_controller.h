@@ -40,6 +40,7 @@
 #include "display/qgis_display_manager.h"
 
 #include <qgscoordinatereferencesystem.h>
+#include <qgscoordinatetransform.h>
 #include <qgsvertexmarker.h>
 
 class QgsMapCanvas;
@@ -186,8 +187,20 @@ class ViewLinkController : public QObject
 
     QgsMapCanvas *canvasFor( sicnu::display::DisplayViewId viewId ) const;
 
+    /// One cursor transform per (source view, target view). Rebuilt only
+    /// when either CRS changes — not on every pointer move.
+    struct CursorTransformCache
+    {
+        sicnu::display::DisplayViewId sourceId;
+        sicnu::display::DisplayViewId targetId;
+        QgsCoordinateReferenceSystem sourceCrs;
+        QgsCoordinateReferenceSystem targetCrs;
+        QgsCoordinateTransform transform;
+    };
+
     QPointer<sicnu::display::QgisDisplayManager> m_displayManager;
     QVector<ViewRecord> m_views;
+    QVector<CursorTransformCache> m_cursorTransforms;
     bool mCenterSync = true;
     bool mScaleSync = true;
     bool mCursorSync = true;

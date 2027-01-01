@@ -136,11 +136,10 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     void onLlmFinished();
     void onErrorOccurred( const QString &errorMsg );
 
-    /// 四期 (WP D) R2-6: one coalesced lineage rebuild per commit burst.
-    /// assetAdded + assetChanged fire twice per committed asset; a direct
-    /// rebuild per signal would run the bounded mirror/CTE scan 2× per
-    /// asset on the GUI thread — the same debounce contract the outputs
-    /// panel's scheduleRefresh uses.
+    /// 四期 (WP D) R2-6: assetAdded + assetChanged fire twice per committed
+    /// asset. This only restarts the 250 ms timer; the timeout slot is the
+    /// one rebuild (same contract as the outputs panel's scheduleRefresh).
+    void scheduleLineageRebuild();
     void onLineageRebuildTimeout();
 
   private:
@@ -190,6 +189,10 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     /// conversation; tracked in m_welcomeLabel so sendPrompt can retire the
     /// live card instead of guessing by object name.
     void makeWelcomeCard();
+    /// Coalesces streamed answer/reasoning repaints to about 50 ms.
+    /// flushStreamRepaint paints the latest accumulated text immediately.
+    void scheduleStreamRepaint();
+    void flushStreamRepaint();
 
     // Must bind before the executor/dispatcher members are constructed.
     sicnu::TaskCenter &m_taskCenter;
@@ -254,6 +257,9 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     QPointer<QLabel> m_currentContentLabel;
     QString m_accumulatedReasoning;
     QString m_accumulatedContent;
+    /// Single-shot; armed by token slots, flushed on stream end.
+    QTimer *m_streamRepaintTimer = nullptr;
+    bool m_streamTextDirty = false;
     bool m_isStreaming = false;
 
     /// Per-run bookkeeping for stop→cancel routing and the run inspector.

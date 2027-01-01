@@ -252,14 +252,20 @@ void RoiStatisticsWidget::computeStatistics()
     // band boundaries when a newer request supersedes it.
     const quint64 scanGeneration = sicnu::app::RsScanPool::instance().nextGeneration( this );
     m_scanGeneration = scanGeneration;
-    QPointer<RoiStatisticsWidget> self = this;
+    // UI3-03-F02: the worker must not copy or read a QPointer, and must not
+    // pass self.data() into the scan pool. `landing` is created here on the
+    // GUI thread; only queued callbacks dereference it. `ownerKey` is an
+    // opaque map key (the pool drops it when this widget is destroyed).
+    const void *ownerKey = this;
+    const auto landing = std::make_shared<QPointer<RoiStatisticsWidget>>( this );
     const std::shared_ptr<std::atomic<uint64_t>> epoch = m_requestEpoch;
-    sicnu::app::RsScanPool::instance().pool().start([self, epoch, source, bandCount, roiWkt, roiStatistics, layerExtent, reqId, scanGeneration]() {
+    sicnu::app::RsScanPool::instance().pool().start([landing, ownerKey, epoch, source, bandCount, roiWkt, roiStatistics, layerExtent, reqId, scanGeneration]() {
         QVector<BandStats> stats(bandCount);
         QString error;
 
-        if (sicnu::app::RsScanPool::instance().isStale(scanGeneration, self.data()) || epoch->load() != reqId) {
-            QMetaObject::invokeMethod(qApp, [self, reqId]() {
+        if (sicnu::app::RsScanPool::instance().isStale(scanGeneration, ownerKey) || epoch->load() != reqId) {
+            QMetaObject::invokeMethod(qApp, [landing, reqId]() {
+                const QPointer<RoiStatisticsWidget> self = landing ? *landing : QPointer<RoiStatisticsWidget>();
                 if (!self || *self->m_requestEpoch != reqId)
                     return;
                 self->m_computing = false;
@@ -274,7 +280,8 @@ void RoiStatisticsWidget::computeStatistics()
 
         GDALDatasetH ds = GDALOpen(source.toUtf8().constData(), GA_ReadOnly);
         if (!ds) {
-            QMetaObject::invokeMethod(qApp, [self, reqId, error = tr("Cannot open raster.")]() {
+            QMetaObject::invokeMethod(qApp, [landing, reqId, error = tr("Cannot open raster.")]() {
+                const QPointer<RoiStatisticsWidget> self = landing ? *landing : QPointer<RoiStatisticsWidget>();
                 if (!self || *self->m_requestEpoch != reqId)
                     return;
                 self->m_computing = false;
@@ -327,7 +334,8 @@ void RoiStatisticsWidget::computeStatistics()
         const double yHi = clampToRaster( std::ceil( pyMax ), rHeight );
         if ( xLo < 0.0 || yLo < 0.0 || xHi < 0.0 || yHi < 0.0 ) {
             GDALClose(ds);
-            QMetaObject::invokeMethod(qApp, [self, reqId, error = tr("ROI cannot be mapped into raster pixels.")]() {
+            QMetaObject::invokeMethod(qApp, [landing, reqId, error = tr("ROI cannot be mapped into raster pixels.")]() {
+                const QPointer<RoiStatisticsWidget> self = landing ? *landing : QPointer<RoiStatisticsWidget>();
                 if (!self || *self->m_requestEpoch != reqId)
                     return;
                 self->m_computing = false;
@@ -343,7 +351,8 @@ void RoiStatisticsWidget::computeStatistics()
 
         if (xSize <= 0 || ySize <= 0) {
             GDALClose(ds);
-            QMetaObject::invokeMethod(qApp, [self, reqId, error = tr("ROI outside raster extent.")]() {
+            QMetaObject::invokeMethod(qApp, [landing, reqId, error = tr("ROI outside raster extent.")]() {
+                const QPointer<RoiStatisticsWidget> self = landing ? *landing : QPointer<RoiStatisticsWidget>();
                 if (!self || *self->m_requestEpoch != reqId)
                     return;
                 self->m_computing = false;
@@ -383,9 +392,10 @@ void RoiStatisticsWidget::computeStatistics()
         for (int b = 0; b < bandCount; ++b) {
             // Cooperative cancellation (#797): a superseded scan abandons the
             // remaining bands promptly instead of monopolising a scan worker.
-            if (sicnu::app::RsScanPool::instance().isStale(scanGeneration, self.data()) || epoch->load() != reqId) {
+            if (sicnu::app::RsScanPool::instance().isStale(scanGeneration, ownerKey) || epoch->load() != reqId) {
                 GDALClose(ds);
-                QMetaObject::invokeMethod(qApp, [self, reqId]() {
+                QMetaObject::invokeMethod(qApp, [landing, reqId]() {
+                    const QPointer<RoiStatisticsWidget> self = landing ? *landing : QPointer<RoiStatisticsWidget>();
                     if (!self || *self->m_requestEpoch != reqId)
                         return;
                     self->m_computing = false;
@@ -454,7 +464,8 @@ void RoiStatisticsWidget::computeStatistics()
         }
         GDALClose(ds);
 
-        QMetaObject::invokeMethod(qApp, [self, reqId, roiStatistics, stats = std::move(stats)]() mutable {
+        QMetaObject::invokeMethod(qApp, [landing, reqId, roiStatistics, stats = std::move(stats)]() mutable {
+            const QPointer<RoiStatisticsWidget> self = landing ? *landing : QPointer<RoiStatisticsWidget>();
             if (!self || *self->m_requestEpoch != reqId)
                 return;  // superseded by a newer request or the widget died
             self->m_stats = std::move(stats);

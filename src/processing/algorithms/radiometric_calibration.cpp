@@ -999,7 +999,13 @@ namespace exp_radiometric
         radiance[i] = noData;
         continue;
       }
-      radiance[i] = static_cast<float>( params.radianceGain * value + params.radianceBias );
+      // EN-02-F23: ±Inf DN is not NoData. The header contract is NaN for a
+      // non-finite intermediate, not a written Inf.
+      const double radianceD = params.radianceGain * static_cast<double>( value )
+                               + params.radianceBias;
+      radiance[i] = std::isfinite( radianceD )
+                        ? static_cast<float>( radianceD )
+                        : std::numeric_limits<float>::quiet_NaN();
     }
     return true;
   }

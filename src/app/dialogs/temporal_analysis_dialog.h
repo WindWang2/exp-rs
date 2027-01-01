@@ -80,6 +80,7 @@ private slots:
 private:
     void setupUi();
     void refreshStatusColumn();
+    void applyStatusTexts( const QStringList &texts );
     Json::Value buildScenesJson() const;
     QStringList scenePaths() const;
     void collectProducedOutputs( const Json::Value &result );
@@ -114,4 +115,10 @@ private:
     sicnu::data::DataManager *m_dataManager = nullptr;
     std::optional<sicnu::data::CollectionId> m_activeCollectionId;
     QStringList m_producedOutputs;
+    // Bumped on every refresh so an older open cannot paint over a newer one.
+    quint64 m_statusGeneration = 0;
+    // In-flight status watcher, parented to this dialog. Not touched after
+    // the dialog is destroyed (the watcher is a child; the apply slot also
+    // checks QPointer).
+    QObject *m_statusWatcher = nullptr;
 };

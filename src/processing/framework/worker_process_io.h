@@ -36,12 +36,20 @@ class WorkerDiagnosticsRing
     /// channel into the ring (non-blocking).
     void drain( QProcess &process )
     {
+        // EN-07-F02: a worker that writes stderr faster than this loop reads
+        // it never sees an empty chunk. Bound one call so the host can
+        // return to its deadline; the ring still keeps only the tail.
+        constexpr int kMaxBytesPerDrain = 1024 * 1024;
+        int taken = 0;
         for ( ;; )
         {
             const QByteArray chunk = process.readAllStandardError();
             if ( chunk.isEmpty() )
                 break;
             append( chunk );
+            taken += chunk.size();
+            if ( taken >= kMaxBytesPerDrain )
+                break;
         }
     }
 

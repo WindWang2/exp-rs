@@ -12,11 +12,15 @@
 #include "data/raster/gdal_dataset_wrapper.h"
 #include "data/raster/gdal_multiband_block_stream.h"
 #include "data/raster/gdal_cell_geometry.h"
+#include "data/raster/math_utils.h"
+
+#include <ogr_spatialref.h>
 
 #include <QString>
 
 #include <gdal.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -232,6 +236,34 @@ Json::Value RsTerrainViewshedOperator::run( const Json::Value &params,
         sicnu::processing::gdal_util::isGeographicCrs( projection )
         || ( ( projection.contains( "GEOGCS" ) || projection.contains( "GEOGCRS" ) )
              && !projection.contains( "PROJCS" ) && !projection.contains( "PROJCRS" ) );
+    // EN-13-F12: the LOS kernel measures distance with metre cell sizes.
+    // A radius left in degrees or feet is compared against those metres
+    // and cuts the viewshed at the wrong distance.
+    double radiusGround = radius;
+    if ( radius > 0.0 && isGeographic )
+    {
+        const double phiDeg = MathUtils::sceneCentreLatitudeDeg( gt, height );
+        const MathUtils::Wgs84ArcMeters arc = MathUtils::wgs84ArcAtLatitudeDeg( phiDeg );
+        const double metresPerDegree =
+            std::sqrt( std::max( 0.0, arc.perDegLon ) * std::max( 0.0, arc.perDegLat ) );
+        if ( !( metresPerDegree > 0.0 ) || !std::isfinite( metresPerDegree ) )
+            throw RSOperatorError( ErrorCode::InvalidInputData,
+                                   "cannot convert a geographic radius to metres" );
+        radiusGround = radius * metresPerDegree;
+    }
+    else if ( radius > 0.0 && !projection.isEmpty() && !isGeographic )
+    {
+        OGRSpatialReferenceH srs = OSRNewSpatialReference( nullptr );
+        if ( srs
+             && OSRSetFromUserInput( srs, projection.toUtf8().constData() ) == OGRERR_NONE )
+        {
+            const double metresPerUnit = OSRGetLinearUnits( srs, nullptr );
+            if ( std::isfinite( metresPerUnit ) && metresPerUnit > 0.0 )
+                radiusGround = radius * metresPerUnit;
+        }
+        if ( srs )
+            OSRDestroySpatialReference( srs );
+    }
     if ( wantCurvature && isGeographic )
         throw RSOperatorError(
             ErrorCode::InvalidParameter,
@@ -279,7 +311,7 @@ Json::Value RsTerrainViewshedOperator::run( const Json::Value &params,
             p.obsRow = row;
             p.observerHeight = observerHeight;
             p.targetHeight = targetHeight;
-            p.radius = radius;
+            p.radius = radiusGround;
             p.curvatureFactor = curvatureFactor;
             observers.push_back( p );
         }
@@ -301,7 +333,7 @@ Json::Value RsTerrainViewshedOperator::run( const Json::Value &params,
             p.obsRow = row;
             p.observerHeight = observerHeight;
             p.targetHeight = targetHeight;
-            p.radius = radius;
+            p.radius = radiusGround;
             p.curvatureFactor = curvatureFactor;
             observers.push_back( p );
         }

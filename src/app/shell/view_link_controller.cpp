@@ -153,6 +153,12 @@ void ViewLinkController::removeView( sicnu::display::DisplayViewId viewId )
             record.marker = nullptr;
         }
         m_views.removeAt( i );
+        for ( int t = m_cursorTransforms.size() - 1; t >= 0; --t )
+        {
+            const CursorTransformCache &entry = m_cursorTransforms.at( t );
+            if ( entry.sourceId == viewId || entry.targetId == viewId )
+                m_cursorTransforms.removeAt( t );
+        }
         break;
     }
 }
@@ -520,8 +526,38 @@ void ViewLinkController::propagateCursorFrom( sicnu::display::DisplayViewId sour
             }
             try
             {
-                QgsCoordinateTransform ct( sourceCrs, targetCrs, QgsProject::instance() );
-                targetPoint = ct.transform( targetPoint );
+                // Cache one transform per view pair. Constructing a
+                // QgsCoordinateTransform builds a PROJ pipeline; do that
+                // only when either CRS changes.
+                int index = -1;
+                for ( int i = 0; i < m_cursorTransforms.size(); ++i )
+                {
+                    const CursorTransformCache &entry = m_cursorTransforms.at( i );
+                    if ( entry.sourceId == sourceId && entry.targetId == peer.id )
+                    {
+                        index = i;
+                        break;
+                    }
+                }
+                if ( index < 0 )
+                {
+                    CursorTransformCache created;
+                    created.sourceId = sourceId;
+                    created.targetId = peer.id;
+                    created.sourceCrs = sourceCrs;
+                    created.targetCrs = targetCrs;
+                    created.transform = QgsCoordinateTransform( sourceCrs, targetCrs, QgsProject::instance() );
+                    m_cursorTransforms.append( created );
+                    index = m_cursorTransforms.size() - 1;
+                }
+                CursorTransformCache &entry = m_cursorTransforms[index];
+                if ( !( entry.sourceCrs == sourceCrs ) || !( entry.targetCrs == targetCrs ) )
+                {
+                    entry.sourceCrs = sourceCrs;
+                    entry.targetCrs = targetCrs;
+                    entry.transform = QgsCoordinateTransform( sourceCrs, targetCrs, QgsProject::instance() );
+                }
+                targetPoint = entry.transform.transform( targetPoint );
             }
             catch ( const QgsCsException & )
             {

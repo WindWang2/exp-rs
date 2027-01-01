@@ -497,12 +497,11 @@ void AgentCopilotDockWidget::setContext( data::DataManager *dataManager, QgsMapC
   InteractionToolRegistry::instance().registerBuiltinTools( &m_viewControlService, &m_rasterDisplayService, dataManager );
   // Asset commit events refresh the outputs panel (GOAL 05: event-driven).
   // scheduleRefresh coalesces bursts (assetAdded + assetChanged per commit)
-  // into one bounded collection pass. The PMF connects use UniqueConnection;
-  // the lineage signal connects below use a RECEIVER slot (the debounce
-  // member slot), so they can also be UniqueConnection — and setContext
-  // runs on every project change, so the previous pass is disconnected
-  // explicitly first (a same-manager re-entry would otherwise stack one
-  // more rebuild per pass).
+  // into one bounded collection pass. The lineage connects use
+  // scheduleLineageRebuild, which only restarts the 250 ms timer — the
+  // timeout slot is the one rebuild. setContext runs on every project
+  // change, so the previous pass is disconnected explicitly first (a
+  // same-manager re-entry would otherwise stack one more rebuild per pass).
   if ( dataManager && m_resultsPanel )
   {
     connect( dataManager, &sicnu::data::DataManager::assetAdded,
@@ -523,10 +522,10 @@ void AgentCopilotDockWidget::setContext( data::DataManager *dataManager, QgsMapC
     }
     disconnect( dataManager, &sicnu::data::DataManager::assetAdded, this, nullptr );
     connect( dataManager, &sicnu::data::DataManager::assetAdded,
-             this, &AgentCopilotDockWidget::onLineageRebuildTimeout, Qt::UniqueConnection );
+             this, &AgentCopilotDockWidget::scheduleLineageRebuild, Qt::UniqueConnection );
     disconnect( dataManager, &sicnu::data::DataManager::assetChanged, this, nullptr );
     connect( dataManager, &sicnu::data::DataManager::assetChanged,
-             this, &AgentCopilotDockWidget::onLineageRebuildTimeout, Qt::UniqueConnection );
+             this, &AgentCopilotDockWidget::scheduleLineageRebuild, Qt::UniqueConnection );
   }
   if ( m_resultsPanel ) m_resultsPanel->refresh();
   if ( m_lineageGraph )
@@ -535,6 +534,13 @@ void AgentCopilotDockWidget::setContext( data::DataManager *dataManager, QgsMapC
         AgentServices::instance().workspaceService(), QString() ) );
   refreshConversationIdentity();
   setRunControlsEnabled( !m_isStreaming );
+}
+
+void AgentCopilotDockWidget::scheduleLineageRebuild()
+{
+  // Restart collapses assetAdded + assetChanged into one timeout rebuild.
+  if ( m_lineageRebuildTimer )
+    m_lineageRebuildTimer->start();
 }
 
 void AgentCopilotDockWidget::onLineageRebuildTimeout()
@@ -1184,6 +1190,9 @@ void AgentCopilotDockWidget::onClearClicked()
   m_clearAfterRun = m_isStreaming;
   if ( m_isStreaming ) cancelCurrentRunTasks();
   m_hideRunDelivery = true;
+  if ( m_streamRepaintTimer )
+    m_streamRepaintTimer->stop();
+  m_streamTextDirty = false;
   m_currentReasoningLabel = nullptr;
   m_currentContentLabel = nullptr;
   m_toolCallCards.clear();
@@ -1417,6 +1426,9 @@ void AgentCopilotDockWidget::appendUserMessageCard( const QString &text )
 
 void AgentCopilotDockWidget::appendAssistantMessageCard()
 {
+  // Paint the previous answer before this card replaces the label pointers.
+  flushStreamRepaint();
+
   auto *card = new QFrame( m_chatContainer );
   card->setObjectName( QStringLiteral( "agentBubble" ) );
   card->setFrameShape( QFrame::StyledPanel );
@@ -1444,11 +1456,40 @@ void AgentCopilotDockWidget::appendAssistantMessageCard()
 void AgentCopilotDockWidget::onReasoningTokenReceived( const QString &text )
 {
   m_accumulatedReasoning += text;
-  if ( m_currentReasoningLabel )
+  scheduleStreamRepaint();
+}
+
+void AgentCopilotDockWidget::scheduleStreamRepaint()
+{
+  m_streamTextDirty = true;
+  if ( !m_streamRepaintTimer )
+  {
+    m_streamRepaintTimer = new QTimer( this );
+    m_streamRepaintTimer->setSingleShot( true );
+    m_streamRepaintTimer->setInterval( 50 );
+    connect( m_streamRepaintTimer, &QTimer::timeout,
+             this, &AgentCopilotDockWidget::flushStreamRepaint );
+  }
+  // Throttle, don't restart: a token burst paints about every 50 ms,
+  // carrying whatever has accumulated, instead of setText per token.
+  if ( !m_streamRepaintTimer->isActive() )
+    m_streamRepaintTimer->start();
+}
+
+void AgentCopilotDockWidget::flushStreamRepaint()
+{
+  if ( m_streamRepaintTimer )
+    m_streamRepaintTimer->stop();
+  if ( !m_streamTextDirty )
+    return;
+  m_streamTextDirty = false;
+  if ( m_currentReasoningLabel && !m_accumulatedReasoning.isEmpty() )
   {
     m_currentReasoningLabel->setVisible( true );
     m_currentReasoningLabel->setText( tr( "<b>Reasoning:</b><br/>%1" ).arg( m_accumulatedReasoning.toHtmlEscaped() ) );
   }
+  if ( m_currentContentLabel && !m_accumulatedContent.isEmpty() )
+    m_currentContentLabel->setText( m_accumulatedContent.toHtmlEscaped() );
 }
 
 void AgentCopilotDockWidget::onMalformedToolCall( const QJsonObject &detail )
@@ -1482,10 +1523,7 @@ void AgentCopilotDockWidget::onMalformedToolCall( const QJsonObject &detail )
 void AgentCopilotDockWidget::onContentTokenReceived( const QString &text )
 {
   m_accumulatedContent += text;
-  if ( m_currentContentLabel )
-  {
-    m_currentContentLabel->setText( m_accumulatedContent.toHtmlEscaped() );
-  }
+  scheduleStreamRepaint();
 }
 
 void AgentCopilotDockWidget::onToolCallParsed( const QJsonObject &toolCallJson )
@@ -1531,6 +1569,11 @@ void AgentCopilotDockWidget::onToolCallParsed( const QJsonObject &toolCallJson )
 
 void AgentCopilotDockWidget::appendErrorMessage( const QString &errorMsg )
 {
+  // The error replaces the answer label. Drop a pending coalesced paint so
+  // the stream-end flush cannot put the answer back over the error.
+  if ( m_streamRepaintTimer )
+    m_streamRepaintTimer->stop();
+  m_streamTextDirty = false;
   if ( !m_currentContentLabel ) appendAssistantMessageCard();
   if ( m_currentContentLabel )
   {
@@ -1647,6 +1690,7 @@ AgentCopilotDockWidget::~AgentCopilotDockWidget()
 
 void AgentCopilotDockWidget::onLlmFinished()
 {
+  flushStreamRepaint();
   m_conversationSettled = true;
   m_toolHost->finishConversation( m_currentRunId );
   m_hostIdle = m_toolHost->isRunIdle( m_currentRunId );
@@ -1959,6 +2003,9 @@ void AgentCopilotDockWidget::checkpointSaveFailed( bool publishedButUnverified )
 
 void AgentCopilotDockWidget::finishRunUi()
 {
+  // Stream end can beat the 50 ms timer. Paint the full accumulated text
+  // before the run is reported idle, so the tail is not left unpainted.
+  flushStreamRepaint();
   if ( isPiBackend() && m_piSessionActive && ( m_cancelRequested || !m_lastError.isEmpty() ) ) m_piResetRequired = true;
   const bool wasStreaming = m_isStreaming;
   m_isStreaming = false;
@@ -1988,6 +2035,9 @@ void AgentCopilotDockWidget::finishRunUi()
 
 void AgentCopilotDockWidget::renderRestoredHistory( const QJsonObject &checkpoint )
 {
+  if ( m_streamRepaintTimer )
+    m_streamRepaintTimer->stop();
+  m_streamTextDirty = false;
   m_currentReasoningLabel = m_currentContentLabel = nullptr;
   m_toolCallCards.clear();
   m_approvalButtons.clear();
@@ -2051,6 +2101,7 @@ void AgentCopilotDockWidget::renderRestoredHistory( const QJsonObject &checkpoin
         message.value( QStringLiteral( "toolName" ) ).toString(),
         message.value( QStringLiteral( "isError" ) ).toBool() ? tr( "Earlier failure" ) : tr( "Earlier completion" ) ) );
   }
+  flushStreamRepaint();
   m_currentReasoningLabel = m_currentContentLabel = nullptr;
 }
 

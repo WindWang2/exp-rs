@@ -382,6 +382,9 @@ public:
     /// session can flush on demand; the poll tick calls the same method).
     /// Never modal: failures land in the notification center.
     bool writeAutosaveSidecar();
+    /// F-05/F-06 session epoch. Bumped at story boundaries (open / new /
+    /// successful Save As). Readers compare a stamp taken when work started.
+    quint64 sessionEpoch() const { return m_sessionEpoch; }
 
   public slots:
     void addRasterLayer();
@@ -394,6 +397,17 @@ public:
     void syncMapToolActionStates( QgsMapTool *activeTool );
     void newProject();
     void openProject();
+    /**
+     * Recent-projects menu and run-history jump. Same guards as
+     * openProject() — workbench shutdown, then unsaved changes — then
+     * openProjectFrom. Startup, recovery, and tests keep calling
+     * openProjectFrom directly (no confirms).
+     *
+     * Returns false only when the open was attempted and failed, so the
+     * jump can keep its failure status. A declined guard does not open
+     * and returns true.
+     */
+    bool openProjectInteractive(const QString &filePath);
     void saveProject();
     void saveProjectAs();
     void importLayer();

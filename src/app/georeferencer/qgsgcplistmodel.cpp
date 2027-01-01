@@ -378,6 +378,10 @@ bool QgsGCPListModel::setData( const QModelIndex &index, const QVariant &value, 
           {
             const QgsCoordinateTransform transform( mTargetCrs, pointCrs, mTransformContext );
             destinationPoint = transform.transform( destinationPoint );
+            // UI3-01-F13: the typed value was finite, but the inverse
+            // transform can still yield a non-finite point without throwing.
+            if ( !std::isfinite( destinationPoint.x() ) || !std::isfinite( destinationPoint.y() ) )
+              return false;
           }
           catch ( const QgsCsException & )
           {

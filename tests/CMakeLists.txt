@@ -18202,6 +18202,11 @@ target_link_libraries(test_fixture_dialog_forms PRIVATE
   Qt6::Gui
   Qt6::Widgets
   Qt6::Test
+)
+# product_import_dialog.cpp calls QtConcurrent::run. Static-lib PRIVATE
+# usage does not reach the test executables that pull that object in.
+target_link_libraries(test_fixture_dialog_forms PUBLIC
+  Qt6::Concurrent
   GDAL::GDAL
   qgis_core
   qgis_gui

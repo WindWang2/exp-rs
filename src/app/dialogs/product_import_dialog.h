@@ -83,6 +83,14 @@ class ProductImportDialog : public QDialog
 
   private:
     void setupUi();
+    /// Browse and the Probe button. `probe()` stays synchronous for headless
+    /// callers; this walks the product tree on a worker.
+    void beginAsyncProbe();
+    /// Drops an in-flight probe so its result cannot touch the dialog.
+    void retireInFlightProbe();
+    /// Paints a probe outcome. `cnSummary` is empty except for CN families.
+    bool publishProbe( const QString &source, bool ok, const QString &error,
+                       const sicnu::ImportPreview &preview, const QString &cnSummary );
     /// CN families: read-only dry-run preflight summary (ADR 0159) rendered
     /// in the status label; empty for other families. Consumes the
     /// standardized import-plan service — no product logic lives here.
@@ -114,4 +122,11 @@ class ProductImportDialog : public QDialog
     QLabel *m_statusLabel = nullptr;
     QPushButton *m_importButton = nullptr;
     QPushButton *m_cancelButton = nullptr;
+
+    // In-flight directory probe. Generation and source path both have to
+    // match before a result is applied, so a destroyed dialog, Cancel, or a
+    // newer directory cannot paint a stale preview.
+    quint64 m_probeGeneration = 0;
+    QObject *m_probeWatcher = nullptr;
+    QObject *m_probeProgress = nullptr;
 };

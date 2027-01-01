@@ -329,6 +329,17 @@ void QgisDesktopWindow::setupDockWidgets()
     addDockWidget( Qt::RightDockWidgetArea, m_histogramStretchDock );
     tabifyDockWidget( m_spectralDock, m_histogramStretchDock );
     m_histogramStretchDock->hide();
+    connect( m_histogramStretchDock, &QgsDockWidget::visibilityChanged, this,
+             [this]( bool visible ) {
+                 if ( !visible || !m_histogramStretch || !m_mapCanvas )
+                     return;
+                 auto *rl = qobject_cast<QgsRasterLayer *>( m_mapCanvas->currentLayer() );
+                 if ( !rl )
+                     return;
+                 m_histogramStretch->setRasterLayer( rl );
+                 m_histogramStretchDock->setWindowTitle(
+                     tr( "Display Stretch — %1" ).arg( rl->name() ) );
+             } );
 
     // Spectral Workbench 11 (endmember/table panel; independent dock, hidden
     // by default — the artifact path is loaded inside the panel).
@@ -578,7 +589,9 @@ void QgisDesktopWindow::setupDockWidgets()
         connect( panel, &sicnu::app::RunHistoryDialog::jumpToProjectRequested,
                  this, [ this ]( const QString &projectPath )
                  {
-                     if ( !openProjectFrom( projectPath ) )
+                     // false only after an attempted open fails. A declined
+                     // guard returns true and must not claim the open failed.
+                     if ( !openProjectInteractive( projectPath ) )
                          statusBar()->showMessage(
                              QObject::tr( "Could not open project %1" ).arg( projectPath ),
                              5000 );

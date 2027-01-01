@@ -22,6 +22,32 @@
 #include "data/raster/gdal_dataset_wrapper.h"
 #include "processing/gdal/staged_raster_output.h"
 
+#include <algorithm>
+#include <vector>
+
+namespace
+{
+constexpr int kSceneTile = 256;
+
+QgsRectangle sceneTileExtent( const QgsRectangle &extent, int nCols, int nRows,
+                              int col, int row, int bw, int bh )
+{
+    const double xmin = extent.xMinimum()
+                        + static_cast<double>( col ) / static_cast<double>( nCols ) * extent.width();
+    const double xmax = ( col + bw == nCols )
+                          ? extent.xMaximum()
+                          : extent.xMinimum()
+                              + static_cast<double>( col + bw ) / static_cast<double>( nCols ) * extent.width();
+    const double ymax = extent.yMaximum()
+                        - static_cast<double>( row ) / static_cast<double>( nRows ) * extent.height();
+    const double ymin = ( row + bh == nRows )
+                          ? extent.yMinimum()
+                          : extent.yMaximum()
+                              - static_cast<double>( row + bh ) / static_cast<double>( nRows ) * extent.height();
+    return QgsRectangle( xmin, ymin, xmax, ymax );
+}
+} // namespace
+
 void RasterMergeBandsAlgorithm::initAlgorithm( const QVariantMap & )
 {
     addParameter( new QgsProcessingParameterMultipleLayers( QStringLiteral( "INPUT_LAYERS" ), QObject::tr( "Input layers" ),
@@ -83,52 +109,44 @@ QVariantMap RasterMergeBandsAlgorithm::processAlgorithm( const QVariantMap &para
     if ( totalBands == 0 )
         throw QgsProcessingException( QObject::tr( "Input layers have no bands" ) );
 
-    // Read all bands from all layers into memory blocks, then write merged output
-    std::vector<std::unique_ptr<QgsRasterBlock>> blocks;
-    int currentBand = 0;
-
-    for ( QgsRasterLayer *rl : rasterLayers )
-    {
-        if ( feedback->isCanceled() )
-            return QVariantMap();
-
-        QgsRasterDataProvider *provider = rl->dataProvider();
-        for ( int band = 1; band <= provider->bandCount(); ++band )
-        {
-            if ( feedback->isCanceled() )
-                return QVariantMap();
-
-            std::unique_ptr<QgsRasterBlock> block( provider->block( band, extent, nCols, nRows ) );
-            if ( !block || !block->isValid() )
-                throw QgsProcessingException( QObject::tr( "Could not read band %1 from %2" ).arg( band ).arg( rl->name() ) );
-
-            blocks.push_back( std::move( block ) );
-            currentBand++;
-            feedback->setProgress( 50.0 * currentBand / totalBands );
-        }
-    }
-
-    if ( feedback->isCanceled() || static_cast<int>( blocks.size() ) < totalBands )
+    if ( feedback->isCanceled() )
         return QVariantMap();
-
-    // Write multi-band output using GDAL
-    GDALDriverH hDriver = GDALGetDriverByName( "GTiff" );
-    if ( !hDriver )
-        throw QgsProcessingException( QObject::tr( "GTiff driver not available" ) );
 
     // Output type contract: the output band type is the GDALDataTypeUnion of all
     // input band types — the narrowest GDAL type that preserves every input band.
     // Same-type inputs therefore keep their type; mixed inputs promote to the
     // wider type (e.g. Byte+Float32 -> Float32) instead of silently truncating
-    // wider bands to the first band's type.
-    GDALDataType gdalType = GDT_Unknown;
-    for ( const std::unique_ptr<QgsRasterBlock> &block : blocks )
+    // wider bands to the first band's type. block() builds each tile with
+    // provider->dataType(band), so the union is known before any pixel is read.
+    struct SourceBand
     {
-        const GDALDataType blockType = QgsGdalUtils::gdalDataTypeFromQgisDataType( block->dataType() );
+        QgsRasterDataProvider *provider = nullptr;
+        int band = 1;
+        QString layerName;
+        Qgis::DataType dataType = Qgis::DataType::UnknownDataType;
+    };
+    std::vector<SourceBand> sources;
+    sources.reserve( static_cast<size_t>( totalBands ) );
+    for ( QgsRasterLayer *rl : rasterLayers )
+    {
+        QgsRasterDataProvider *provider = rl->dataProvider();
+        for ( int band = 1; band <= provider->bandCount(); ++band )
+            sources.push_back( SourceBand{ provider, band, rl->name(), provider->dataType( band ) } );
+    }
+
+    GDALDataType gdalType = GDT_Unknown;
+    for ( const SourceBand &src : sources )
+    {
+        const GDALDataType blockType = QgsGdalUtils::gdalDataTypeFromQgisDataType( src.dataType );
         if ( blockType == GDT_Unknown )
-            throw QgsProcessingException( QObject::tr( "Unsupported band data type %1" ).arg( qgsEnumValueToKey( block->dataType() ) ) );
+            throw QgsProcessingException( QObject::tr( "Unsupported band data type %1" ).arg( qgsEnumValueToKey( src.dataType ) ) );
         gdalType = ( gdalType == GDT_Unknown ) ? blockType : GDALDataTypeUnion( gdalType, blockType );
     }
+
+    // Write multi-band output using GDAL
+    GDALDriverH hDriver = GDALGetDriverByName( "GTiff" );
+    if ( !hDriver )
+        throw QgsProcessingException( QObject::tr( "GTiff driver not available" ) );
 
     // Stage beside the destination, publish atomically on success (#617).
     auto staged = sicnu::processing::makeStagedRasterOutput( destTarget );
@@ -161,27 +179,65 @@ QVariantMap RasterMergeBandsAlgorithm::processAlgorithm( const QVariantMap &para
             throw QgsProcessingException( QObject::tr( "Could not set projection on %1" ).arg( dest ) );
     }
 
+    QgsRasterBlockFeedback blockFeedback;
+    if ( feedback->isCanceled() )
+        blockFeedback.cancel();
+    QObject::connect( feedback, &QgsFeedback::canceled,
+                      &blockFeedback, &QgsFeedback::cancel, Qt::DirectConnection );
+
+    const int tilesX = nCols / kSceneTile + ( nCols % kSceneTile ? 1 : 0 );
+    const int tilesY = nRows / kSceneTile + ( nRows % kSceneTile ? 1 : 0 );
+    const long long tileTotal = std::max<long long>( 1, static_cast<long long>( tilesX ) * tilesY );
+
     for ( int b = 0; b < totalBands; ++b )
     {
         if ( feedback->isCanceled() )
             return QVariantMap();
+        const SourceBand &src = sources[static_cast<size_t>( b )];
         GDALRasterBandH hBand = GDALGetRasterBand( hOutDs.get(), b + 1 );
         if ( !hBand )
             throw QgsProcessingException( QObject::tr( "Could not open output band %1" ).arg( b + 1 ) );
-        if ( blocks[b]->hasNoDataValue() )
+
+        bool nodataDeclared = false;
+        int tileDone = 0;
+        for ( int row = 0; row < nRows; row += kSceneTile )
         {
-            GDALSetRasterNoDataValue( hBand, blocks[b]->noDataValue() );
+            for ( int col = 0; col < nCols; col += kSceneTile )
+            {
+                if ( feedback->isCanceled() || blockFeedback.isCanceled() )
+                    return QVariantMap();
+
+                const int bw = std::min( kSceneTile, nCols - col );
+                const int bh = std::min( kSceneTile, nRows - row );
+                const QgsRectangle tileExtent = sceneTileExtent( extent, nCols, nRows, col, row, bw, bh );
+                std::unique_ptr<QgsRasterBlock> block(
+                    src.provider->block( src.band, tileExtent, bw, bh, &blockFeedback ) );
+                if ( !block || !block->isValid() )
+                {
+                    if ( feedback->isCanceled() || blockFeedback.isCanceled() )
+                        return QVariantMap();
+                    throw QgsProcessingException(
+                        QObject::tr( "Could not read band %1 from %2" ).arg( src.band ).arg( src.layerName ) );
+                }
+                if ( !nodataDeclared )
+                {
+                    if ( block->hasNoDataValue() )
+                        GDALSetRasterNoDataValue( hBand, block->noDataValue() );
+                    nodataDeclared = true;
+                }
+                // eBufType declares the type of the user buffer — each block's own type,
+                // not the output type. GDAL converts buffer -> output band type itself.
+                const GDALDataType bufType = QgsGdalUtils::gdalDataTypeFromQgisDataType( block->dataType() );
+                if ( bufType == GDT_Unknown )
+                    throw QgsProcessingException(
+                        QObject::tr( "Unsupported band data type %1" ).arg( qgsEnumValueToKey( block->dataType() ) ) );
+                void *data = block->bits();
+                if ( GDALRasterIO( hBand, GF_Write, col, row, bw, bh, data, bw, bh, bufType, 0, 0 ) != CE_None )
+                    throw QgsProcessingException( QObject::tr( "Error writing band %1" ).arg( b + 1 ) );
+                ++tileDone;
+                feedback->setProgress( 100.0 * ( static_cast<double>( b ) + static_cast<double>( tileDone ) / tileTotal ) / totalBands );
+            }
         }
-        const void *data = blocks[b]->bits();
-        // eBufType declares the type of the user buffer — each block's own type,
-        // not the output type. GDAL converts buffer -> output band type itself.
-        const GDALDataType bufType = QgsGdalUtils::gdalDataTypeFromQgisDataType( blocks[b]->dataType() );
-        CPLErr cplErr = GDALRasterIO( hBand, GF_Write, 0, 0, nCols, nRows,
-                                     const_cast<void *>( data ), nCols, nRows,
-                                     bufType, 0, 0 );
-        if ( cplErr != CE_None )
-            throw QgsProcessingException( QObject::tr( "Error writing band %1" ).arg( b + 1 ) );
-        feedback->setProgress( 50.0 + 50.0 * ( b + 1 ) / totalBands );
     }
     // GDALClose is where the GTiff driver reports deferred write failures
     // (disk full, quota): the per-band GF_Write checks only covered the

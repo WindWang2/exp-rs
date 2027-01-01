@@ -157,9 +157,12 @@ void QgisDesktopWindow::openImageEnhancementPanel()
                                  tr("Please select a raster layer first."));
         return;
     }
-    ImageEnhancementPanel dialog(this);
-    dialog.setRasterLayer(rasterLayer);
-    dialog.exec();
+    // Modeless: exec() kept the main window frozen until the task finished.
+    // Nothing after exec() used the dialog; DeleteOnClose frees it.
+    auto *dialog = new ImageEnhancementPanel(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setRasterLayer(rasterLayer);
+    dialog->show();
 }
 
 // ---------------------------------------------------------------------------
@@ -549,24 +552,32 @@ void QgisDesktopWindow::openMosaicDialog()
 
 void QgisDesktopWindow::openTemporalAnalysisDialog()
 {
-    TemporalAnalysisDialog dialog(this);
+    auto *dialog = new TemporalAnalysisDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
     if (m_projectContext)
-        dialog.setDataManager(&m_projectContext->dataManager());
-    if (dialog.exec() == QDialog::Accepted && dialog.wantsRasterLoad())
-    {
+        dialog->setDataManager(&m_projectContext->dataManager());
+    // The post-exec load moves onto finished so the dialog can be modeless.
+    // QPointer: a destroyed dialog must not be asked for its outputs.
+    const QPointer<TemporalAnalysisDialog> guard(dialog);
+    connect(dialog, &QDialog::finished, this, [this, guard](int result) {
+        if (!guard)
+            return;
+        if (result != QDialog::Accepted || !guard->wantsRasterLoad())
+            return;
         // Load every produced raster: grouped composite runs write one file
         // per period, and the bare output path alone would load nothing
         // (#719). Falls back to the requested path for operators whose result
         // payload was not captured.
-        QStringList outputs = dialog.producedOutputs();
+        QStringList outputs = guard->producedOutputs();
         if (outputs.isEmpty())
-            outputs.append(dialog.outputPath());
+            outputs.append(guard->outputPath());
         for (const QString &outPath : outputs)
         {
             if (!outPath.isEmpty() && QFile::exists(outPath))
                 loadRasterLayer(outPath);
         }
-    }
+    });
+    dialog->show();
 }
 
 // ---------------------------------------------------------------------------

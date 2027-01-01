@@ -228,7 +228,9 @@ class QgsClassificationMainWindow : public QMainWindow
     /// Rebuild RsRoiCollection from sample layer features (training cache).
     void rebuildRoisFromSampleLayer();
     /// Push RsRoiCollection geometries into the sample layer (load path).
-    void syncSampleLayerFromRois();
+    /// When \a pixelCounts has one entry per ROI, that streaming burn count
+    /// is stored in px_count; otherwise the stored index-list size is used.
+    void syncSampleLayerFromRois( const QVector<qint64> &pixelCounts = {} );
     void updateRoiStatusLabels();
     int resolveActiveClassId( int preferred = 0 ) const;
     void ensureSampleLayerEditing( bool on );
@@ -266,6 +268,10 @@ class QgsClassificationMainWindow : public QMainWindow
     QAction *m_addPolygonAction = nullptr;
     QAction *m_deleteSelectedAction = nullptr;
     bool mSuppressSampleSync = false;
+    /// A digitize or ROI-reload burn passed the 250000-candidate ceiling.
+    /// The stored index list is only a prefix; training must report the
+    /// extraction budget error instead of treating that prefix as complete.
+    bool m_roiCandidateCapped = false;
 
     RsClassifyWorkflowController *m_workflow = nullptr;
     std::unique_ptr<RsClassifyWorkflowBridge> m_workflowBridge;

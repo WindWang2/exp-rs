@@ -105,9 +105,10 @@ class DataManagerPanel : public QDockWidget
     /// snapshot. Every collection keeps its own page index, so a refresh,
     /// rename, move or filter change never maps an old row index onto a new
     /// asset identity. Page state is keyed by CollectionId, not by tree row.
-    /// Defaults to the pre-existing row cap, so current catalogs render
-    /// exactly as before; hosts/tests lower it to exercise real paging.
-    static constexpr int kDefaultCollectionPageSize = kDefaultStandaloneRowCap;
+    /// Default page is 200 (same order as the workbench enum cap). The
+    /// standalone row cap stays kDefaultStandaloneRowCap. Hosts and tests
+    /// may still lower this page.
+    static constexpr int kDefaultCollectionPageSize = 200;
     void setCollectionPageSize( int pageSize );
     int collectionPageSize() const { return m_collectionPageSize; }
     int collectionPage( const sicnu::data::CollectionId &id ) const;

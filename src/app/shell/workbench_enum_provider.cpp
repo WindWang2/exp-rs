@@ -121,11 +121,12 @@ QVector<Choice> WorkbenchEnumProvider::choicesFor( const QString &sourceId,
     QVector<Choice> choices;
     if ( m_dataManager )
     {
-      // Snapshot read on the manager's owning thread (GUI). AssetQuery has
-      // no limit field yet (data-track seam) — the read is O(catalog), but
-      // label building stops at the cap and the RESOLVED list is bounded
-      // (review B5).
-      const auto assets = m_dataManager->assets();
+      // One past the cap: the loop below still probes one further valid asset
+      // for the sentinel. hasMore is a match past that copied window.
+      bool hasMore = false;
+      sicnu::data::AssetQuery query;
+      query.limit = kMaxChoices + 1;
+      const auto assets = m_dataManager->assets( query, &hasMore );
       choices.reserve( qMin( assets.size(), kMaxChoices ) );
       bool sourceHasMore = false;
       for ( const auto &asset : assets )
@@ -146,6 +147,8 @@ QVector<Choice> WorkbenchEnumProvider::choicesFor( const QString &sourceId,
           path.isEmpty() ? id : QFileInfo( path ).fileName() + QStringLiteral( " — " ) + id;
         choices.append( { id, label } );
       }
+      if ( hasMore && choices.size() >= kMaxChoices )
+        sourceHasMore = true;
       return capChoices( std::move( choices ), source, sourceHasMore );
     }
     return capChoices( std::move( choices ), source );

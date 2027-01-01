@@ -472,7 +472,20 @@ TemporalPreflightReport runPreflight( const TemporalCollection &collection,
     bool unsupportedMaskType = false;
     rad.maskBand = resolveMaskBand( ds, s.maskBand, &maskKind, &unsupportedMaskType );
     rad.maskKind = maskKind;
-    if ( unsupportedMaskType )
+    // EN-04-F03: an explicit mask_band past the dataset used to look like an
+    // unsupported dtype (GDT_Unknown), clear the mask, and stay non-blocking.
+    if ( s.maskBand > ds.bandCount() )
+    {
+      report.issues.append( { QStringLiteral( "temporal.mask_band_range" ),
+                               QStringLiteral( "scene %1: mask_band %2 is outside the %3-band dataset" )
+                                   .arg( s.path )
+                                   .arg( s.maskBand )
+                                   .arg( ds.bandCount() ),
+                               true, s.path } );
+      rad.maskBand = 0;
+      rad.maskKind.clear();
+    }
+    else if ( unsupportedMaskType )
     {
       report.issues.append( { QStringLiteral( "temporal.mask_unsupported_dtype" ),
                                QStringLiteral( "scene %1: mask band %2 uses a dtype wider than "

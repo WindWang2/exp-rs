@@ -28,6 +28,7 @@
 #include <QHash>
 #include <QMap>
 #include <QSet>
+#include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTreeWidget>
@@ -254,7 +255,7 @@ class RsObiaMainWindow : public QMainWindow
     QDockWidget *mClassDock = nullptr;
     QTableWidget *mClassTable = nullptr;
     QDockWidget *mSegmentDock = nullptr;
-    QTableWidget *mSegmentTable = nullptr;
+    QTableView *mSegmentTable = nullptr;
     QDockWidget *mUncertaintyDock = nullptr;
     QTableWidget *mUncertaintyTable = nullptr;
     QDockWidget *mFeatureDock = nullptr;

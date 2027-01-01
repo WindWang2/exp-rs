@@ -776,13 +776,62 @@ Json::Value runSpectralIndexCore(const std::string& defaultIndex,
         }
     }
 
-    if ( !reusableInputIdentity && runOpts.mode == ChunkedRunOptions::Mode::Resumable ) {
+    // ChunkedRunOptions::mode defaults to Resumable, which fsyncs every tile.
+    // The common NDVI path did not ask for that: only an explicit resumable
+    // mode or a resume base keeps the checkpointed run. A requested resume
+    // against an input with no verifiable revision still fails closed.
+    {
         const bool explicitResume = mode == "resumable" || ( mode.isBool() && mode.asBool() );
-        if ( !runOpts.resumeStateBase.empty() || explicitResume )
-            throw RSOperatorError( ErrorCode::InvalidInputData,
-                                   "Resuming a spectral index requires a verifiable input revision" );
-        context.logInfo( "Input revision unavailable; streaming the spectral index without checkpoint reuse" );
-        runOpts.mode = ChunkedRunOptions::Mode::Pipeline;
+        const bool resumeRequested = explicitResume || !runOpts.resumeStateBase.empty();
+        if ( resumeRequested ) {
+            runOpts.mode = ChunkedRunOptions::Mode::Resumable;
+            if ( !reusableInputIdentity )
+                throw RSOperatorError( ErrorCode::InvalidInputData,
+                                       "Resuming a spectral index requires a verifiable input revision" );
+        } else if ( runOpts.mode == ChunkedRunOptions::Mode::Resumable ) {
+            if ( !reusableInputIdentity )
+                context.logInfo( "Input revision unavailable; streaming the spectral index without checkpoint reuse" );
+            runOpts.mode = ChunkedRunOptions::Mode::Pipeline;
+        }
+    }
+
+    // EN-12-F08: tif size/mtime does not move when only the PAM sidecar
+    // changes. The digest has to carry every participating band's offset
+    // and NoData (GDAL already merged the sidecar into this open dataset).
+    {
+        Json::Value radiometry( Json::arrayValue );
+        auto noteBand = [&]( const char *which, GdalDatasetWrapper &dataset, int band ) {
+            if ( band < 1 || band > dataset.bandCount() )
+                return;
+            bool has = false;
+            const double nd = dataset.bandNoDataValue( band, &has );
+            Json::Value row( Json::objectValue );
+            row["dataset"] = which;
+            row["band"] = band;
+            row["offset"] = readDeclaredOffset( dataset, band );
+            if ( has && std::isfinite( nd ) )
+                row["nodata"] = nd;
+            radiometry.append( row );
+        };
+        noteBand( "input", ds, nirBand );
+        noteBand( "input", ds, redBand );
+        noteBand( "input", ds, greenBand );
+        noteBand( "input", ds, blueBand );
+        noteBand( "input", ds, swirBand );
+        noteBand( "input", ds, swir2Band );
+        noteBand( "input", ds, redEdgeBand );
+        if ( canonicalParams.isMember( "postfire" ) && canonicalParams["postfire"].isString()
+             && indexName == "dNBR" )
+        {
+            GdalDatasetWrapper postProbe;
+            const std::string postPath = canonicalParams["postfire"].asString();
+            if ( !postProbe.open( QString::fromStdString( postPath ) ) )
+                throw RSOperatorError( ErrorCode::InvalidInputData,
+                                       "Cannot open post-fire raster for identity: " + postPath );
+            noteBand( "postfire", postProbe, canonicalParams.get( "postNir", 0 ).asInt() );
+            noteBand( "postfire", postProbe, canonicalParams.get( "postSwir2", 0 ).asInt() );
+        }
+        canonicalParams["bandRadiometry"] = radiometry;
     }
 
     // Identity stamp (R29-T02 WP02, same contract as the change-streaming

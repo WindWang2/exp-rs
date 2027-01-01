@@ -863,6 +863,25 @@ TEST_CASE( "21 readiness stays honest when no preflight facts are injected",
 }
 
 
+TEST_CASE( "LabSpec 2 detail is the student explanation when description_zh is absent",
+           "[functional]" )
+{
+  Json::Value spec;
+  spec["id"] = "lab12_sar_processing";
+  spec["steps"][0]["id"] = "s1";
+  spec["steps"][0]["title"] = "辐射定标";
+  spec["steps"][0]["detail"] = "同一校准常数定标两景。";
+  spec["steps"][0]["operator_id"] = "rs:sar_calibrate";
+  spec["steps"][0]["headless_note"] = "pipeline 步骤 cal_before";
+  spec["steps"][0]["params"]["calibrationA"] = 100.0;
+  const auto timeline = LabStepTimeline::fromLabSpec( spec );
+  REQUIRE( timeline.steps.size() == 1 );
+  CHECK( timeline.steps[0].descriptionZh == "同一校准常数定标两景。" );
+  CHECK( timeline.steps[0].whyHintZh == "同一校准常数定标两景。" );
+  CHECK( timeline.steps[0].completionHint == "pipeline 步骤 cal_before" );
+  CHECK( timeline.steps[0].params["calibrationA"].asDouble() == 100.0 );
+}
+
 TEST_CASE( "LabSpec reflection titles and ids work without an explicit kind", "[functional]" )
 {
   for ( const char *title : { "Reflect on results", "THINKING about uncertainty", "reflection" } )

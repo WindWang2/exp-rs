@@ -60,8 +60,12 @@ void GdalMultibandBlockStream::buildTiles()
     const std::int64_t rows64 =
         ( static_cast<std::int64_t>( m_rasterHeight ) + m_tileHeight - 1 ) / m_tileHeight;
     const std::int64_t total64 = cols64 * rows64;
+    // EN-07-F04: GdalBlockStream refuses more than 4e6 tiles. A 1×1 tiling
+    // of a ~46340² raster is still under INT_MAX and would reserve tens of
+    // GB of Tile records before the first pixel is read.
+    constexpr std::int64_t kMaxStreamTiles = 4000000;
     if ( cols64 <= 0 || rows64 <= 0
-         || total64 > static_cast<std::int64_t>( std::numeric_limits<int>::max() ) )
+         || total64 > kMaxStreamTiles )
         return;
     const int cols = static_cast<int>( cols64 );
     const int rows = static_cast<int>( rows64 );

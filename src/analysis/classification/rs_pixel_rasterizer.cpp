@@ -54,7 +54,9 @@ bool burnAndCollectWindow( OGRLayerH layer,
                            const BurnWindow &window,
                            const std::function<bool()> &isCanceled,
                            const RsPixelRasterizer::PixelSink &sink,
-                           bool *cancelled )
+                           bool *cancelled,
+                           bool acceptSinkStop,
+                           bool *stoppedBySink )
 {
     const int winW = window.col1 - window.col0 + 1;
     const int winH = window.rowEnd - window.rowStart;
@@ -104,7 +106,13 @@ bool burnAndCollectWindow( OGRLayerH layer,
             const int globalCol = window.col0 + x;
             if ( !sink( static_cast<quint64>( globalRow ) * static_cast<quint64>( W )
                         + static_cast<quint64>( globalCol ) ) )
-                return false;
+            {
+                // Admission failure discards the prefix. A caller that asked
+                // to keep the prefix stops the burn without an error.
+                if ( acceptSinkStop && stoppedBySink )
+                    *stoppedBySink = true;
+                return acceptSinkStop;
+            }
         }
         // Scanline cancellation checks are amortized over 64 rows.
         if ( isCanceled && ++rowsSinceCancelCheck >= 64 )
@@ -140,7 +148,8 @@ bool RsPixelRasterizer::rasterizeEach( const QgsGeometry &geom,
                                        bool *ok,
                                        const std::function<bool()> &isCanceled,
                                        bool *cancelled,
-                                       qint64 maxWindowPixels )
+                                       qint64 maxWindowPixels,
+                                       bool acceptSinkStop )
 {
     if ( cancelled )
         *cancelled = false;
@@ -304,9 +313,13 @@ bool RsPixelRasterizer::rasterizeEach( const QgsGeometry &geom,
         const int chunkEnd = chunkStart + std::min( chunkRows, row1 - chunkStart + 1 );
         const BurnWindow window{ col0, col1, chunkStart, chunkEnd };
         bool cancelledNow = false;
+        bool stoppedBySink = false;
         if ( !burnAndCollectWindow( OGRLayer::ToHandle( layer ), mask.get(), gt, W, window,
-                                    isCanceled, sink, &cancelledNow ) )
+                                    isCanceled, sink, &cancelledNow, acceptSinkStop,
+                                    &stoppedBySink ) )
             return fail( cancelledNow );
+        if ( stoppedBySink )
+            return succeed( true );
         chunkStart = chunkEnd;
     }
     return succeed( true );

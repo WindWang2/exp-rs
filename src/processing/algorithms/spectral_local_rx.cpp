@@ -70,6 +70,27 @@ bool covarianceModeFromText( const std::string &text, CovarianceMode *out )
     return false;
 }
 
+namespace
+{
+
+/// Reused across a pixel loop. resize keeps capacity, so a steady-state
+/// call with the same band count does not heap-allocate. invertDenseMatrix
+/// still allocates its own working copy; that helper is not modified.
+struct RxScoreScratch
+{
+    std::vector<double> mu;
+    std::vector<double> cov;
+    std::vector<double> var;
+    std::vector<double> invCov;
+};
+
+void zeroSized( std::vector<double> &values, size_t n )
+{
+    if ( values.size() != n )
+        values.resize( n );
+    std::fill( values.begin(), values.end(), 0.0 );
+}
+
 bool scorePixel( const float *spectrum,
                  const float *background, size_t backgroundCount, int bands,
                  const Config &config,
@@ -77,7 +98,8 @@ bool scorePixel( const float *spectrum,
                  const uint8_t *hasNoDataBands,
                  float *score,
                  PixelScoreStatus *status,
-                 QString *errorMessage )
+                 QString *errorMessage,
+                 RxScoreScratch &scratch )
 {
     const auto finish = [&]( bool ok, PixelScoreStatus outcome )
     {
@@ -109,8 +131,10 @@ bool scorePixel( const float *spectrum,
     if ( static_cast<int>( validCount ) < minSamples )
         return finish( false, PixelScoreStatus::InsufficientBackground );
 
-    // Mean over valid background pixels.
-    std::vector<double> mu( static_cast<size_t>( bands ), 0.0 );
+    // Mean over valid background pixels. Scratch is zeroed, not reallocated,
+    // when the caller reuses it across pixels.
+    std::vector<double> &mu = scratch.mu;
+    zeroSized( mu, static_cast<size_t>( bands ) );
     for ( size_t p = 0; p < backgroundCount; ++p )
     {
         const float *pixel = background + p * static_cast<size_t>( bands );
@@ -129,7 +153,8 @@ bool scorePixel( const float *spectrum,
         return finish( false, PixelScoreStatus::InsufficientBackground );
     if ( config.covarianceMode == CovarianceMode::Full )
     {
-        std::vector<double> cov( static_cast<size_t>( bands ) * bands, 0.0 );
+        std::vector<double> &cov = scratch.cov;
+        zeroSized( cov, static_cast<size_t>( bands ) * bands );
         for ( size_t p = 0; p < backgroundCount; ++p )
         {
             const float *pixel = background + p * static_cast<size_t>( bands );
@@ -165,7 +190,7 @@ bool scorePixel( const float *spectrum,
         const double load = loadingValue( trace, bands, std::max( 0.0, config.loading ) );
         for ( int i = 0; i < bands; ++i )
             cov[static_cast<size_t>( i ) * bands + i] += load;
-        std::vector<double> invCov;
+        std::vector<double> &invCov = scratch.invCov;
         if ( !sicnu::primitives::invertDenseMatrix( cov, bands, &invCov ) )
             return finish( false, PixelScoreStatus::SingularBackground );
         double rx = 0.0;
@@ -185,7 +210,8 @@ bool scorePixel( const float *spectrum,
     }
 
     // Diagonal mode: per-band variances + the same scaled loading on each.
-    std::vector<double> var( static_cast<size_t>( bands ), 0.0 );
+    std::vector<double> &var = scratch.var;
+    zeroSized( var, static_cast<size_t>( bands ) );
     for ( size_t p = 0; p < backgroundCount; ++p )
     {
         const float *pixel = background + p * static_cast<size_t>( bands );
@@ -226,6 +252,22 @@ bool scorePixel( const float *spectrum,
         return finish( false, PixelScoreStatus::NonFiniteScore );
     *score = static_cast<float>( std::max( 0.0, rx ) );
     return finish( true, PixelScoreStatus::Scored );
+}
+
+} // namespace
+
+bool scorePixel( const float *spectrum,
+                 const float *background, size_t backgroundCount, int bands,
+                 const Config &config,
+                 const float *noDataBands,
+                 const uint8_t *hasNoDataBands,
+                 float *score,
+                 PixelScoreStatus *status,
+                 QString *errorMessage )
+{
+    RxScoreScratch scratch;
+    return scorePixel( spectrum, background, backgroundCount, bands, config,
+                       noDataBands, hasNoDataBands, score, status, errorMessage, scratch );
 }
 
 bool dualWindowRx( const float *pixels, int width, int height, int bands,
@@ -287,7 +329,10 @@ bool dualWindowRx( const float *pixels, int width, int height, int bands,
     result->covarianceMode = config.covarianceMode;
 
     // Working buffer for the per-pixel background gather (window minus guard).
+    // Score scratch is reused for every pixel so the steady state does not
+    // allocate mu/cov/var (invertDenseMatrix may still allocate per pixel).
     std::vector<float> background;
+    RxScoreScratch scoreScratch;
     const size_t windowPixels = static_cast<size_t>( config.outerWindow )
                                 * static_cast<size_t>( config.outerWindow );
     background.reserve( std::min( count, windowPixels ) * static_cast<size_t>( bands ) );
@@ -334,7 +379,8 @@ bool dualWindowRx( const float *pixels, int width, int height, int bands,
             float score = 0.0f;
             PixelScoreStatus pixelStatus = PixelScoreStatus::InvalidArguments;
             if ( !scorePixel( center, background.data(), background.size() / bands, bands,
-                              config, noDataBands, hasNoDataBands, &score, &pixelStatus ) )
+                              config, noDataBands, hasNoDataBands, &score, &pixelStatus,
+                              nullptr, scoreScratch ) )
             {
                 // Expected per-window degeneracy: leave unscored (the caller
                 // sees scored=0 and the sample shortfall), not an error.

@@ -201,6 +201,9 @@ bool writeStagedIdentity( const QString &path, const RasterStructure &structure 
   {
     root["content_sha256"] = QString::fromStdString(
       sicnu::geo::io::datasetSha256Hex( path.toStdString() ) );
+  const QFileInfo stagedInfo( path );
+  root["content_bytes"] = QString::number( stagedInfo.size() );
+  root["content_mtime_ms"] = QString::number( stagedInfo.lastModified().toMSecsSinceEpoch() );
   }
   catch ( ... )
   {
@@ -232,15 +235,38 @@ bool stagedMatchesPinnedGrid( const QString &path, const VirtualRasterPinnedGrid
                                 != QStringLiteral( "sicnu.vrt.prepared/1" ) )
     return false;
   const QJsonObject root = document.object();
-  try
+  // Reopening a project used to hash the whole staged GeoTIFF on the GUI
+  // thread. Size and mtime recorded at write time identify an unchanged
+  // file; a missing stamp or a mismatch still hashes.
+  const QFileInfo stagedInfo( path );
+  const bool stampMatches =
+    root.contains( QStringLiteral( "content_bytes" ) )
+    && root.contains( QStringLiteral( "content_mtime_ms" ) )
+    && root["content_bytes"].toString() == QString::number( stagedInfo.size() )
+    && root["content_mtime_ms"].toString()
+         == QString::number( stagedInfo.lastModified().toMSecsSinceEpoch() );
+  if ( !stampMatches )
   {
-    if ( root["content_sha256"].toString().toStdString()
-         != sicnu::geo::io::datasetSha256Hex( path.toStdString() ) )
+    try
+    {
+      if ( root["content_sha256"].toString().toStdString()
+           != sicnu::geo::io::datasetSha256Hex( path.toStdString() ) )
+        return false;
+    }
+    catch ( ... )
+    {
       return false;
-  }
-  catch ( ... )
-  {
-    return false;
+    }
+    // Remember the stamp so the next open does not hash this file again.
+    QJsonObject stamped = root;
+    stamped.insert( QStringLiteral( "content_bytes" ), QString::number( stagedInfo.size() ) );
+    stamped.insert( QStringLiteral( "content_mtime_ms" ),
+                    QString::number( stagedInfo.lastModified().toMSecsSinceEpoch() ) );
+    const QByteArray stampedBytes = QJsonDocument( stamped ).toJson( QJsonDocument::Compact );
+    sicnu::platform::sidecar::write(
+      { stagedIdentityPath( path ).toUtf8().constData(),
+        std::string( stampedBytes.constData(), static_cast<std::size_t>( stampedBytes.size() ) ),
+        "", sicnu::platform::sidecar::kDefaultMaxSidecarBytes } );
   }
 
   ensureGdalRuntime();

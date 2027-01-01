@@ -22,10 +22,34 @@
 #include <cpl_conv.h>
 #include <cpl_vsi.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
 #include <vector>
+
+namespace
+{
+constexpr int kSceneTile = 256;
+
+QgsRectangle sceneTileExtent( const QgsRectangle &extent, int nCols, int nRows,
+                              int col, int row, int bw, int bh )
+{
+    const double xmin = extent.xMinimum()
+                        + static_cast<double>( col ) / static_cast<double>( nCols ) * extent.width();
+    const double xmax = ( col + bw == nCols )
+                          ? extent.xMaximum()
+                          : extent.xMinimum()
+                              + static_cast<double>( col + bw ) / static_cast<double>( nCols ) * extent.width();
+    const double ymax = extent.yMaximum()
+                        - static_cast<double>( row ) / static_cast<double>( nRows ) * extent.height();
+    const double ymin = ( row + bh == nRows )
+                          ? extent.yMinimum()
+                          : extent.yMaximum()
+                              - static_cast<double>( row + bh ) / static_cast<double>( nRows ) * extent.height();
+    return QgsRectangle( xmin, ymin, xmax, ymax );
+}
+} // namespace
 
 void RasterNdviAlgorithm::initAlgorithm( const QVariantMap & )
 {
@@ -72,42 +96,6 @@ QVariantMap RasterNdviAlgorithm::processAlgorithm( const QVariantMap &parameters
 
     feedback->setProgress( 10 );
 
-    // Read red band (band 1)
-    std::unique_ptr<QgsRasterBlock> redBlock( redProvider->block( 1, extent, nCols, nRows ) );
-    if ( !redBlock || !redBlock->isValid() )
-        throw QgsProcessingException( QObject::tr( "Could not read red band" ) );
-
-    feedback->setProgress( 30 );
-
-    // Read NIR band (band 1)
-    std::unique_ptr<QgsRasterBlock> nirBlock( nirProvider->block( 1, extent, nCols, nRows ) );
-    if ( !nirBlock || !nirBlock->isValid() )
-        throw QgsProcessingException( QObject::tr( "Could not read NIR band" ) );
-
-    feedback->setProgress( 50 );
-
-    // Extract float arrays from blocks
-    qgssize pixelCount = static_cast<qgssize>( nCols ) * nRows;
-    std::vector<float> redData( pixelCount );
-    std::vector<float> nirData( pixelCount );
-    std::vector<float> ndviData( pixelCount );
-
-    const float outNodata = std::numeric_limits<float>::quiet_NaN();
-
-    for ( qgssize i = 0; i < pixelCount; i++ )
-    {
-        if ( redBlock->isNoData( i ) || nirBlock->isNoData( i ) )
-        {
-            redData[i] = outNodata;
-            nirData[i] = outNodata;
-        }
-        else
-        {
-            redData[i] = static_cast<float>( redBlock->value( i ) );
-            nirData[i] = static_cast<float>( nirBlock->value( i ) );
-        }
-    }
-
     // #1740/#2193: NDVI's ratio cancels SICNU_NUMERIC_SCALE but NOT
     // SICNU_NUMERIC_OFFSET. Subtract each band's stored-space offset before
     // the ratio or the index is silently wrong on imported level-2 products:
@@ -115,21 +103,16 @@ QVariantMap RasterNdviAlgorithm::processAlgorithm( const QVariantMap &parameters
     // the stamp is -BOA_ADD_OFFSET = +1000) stores rho 0.4/0.1 as DN
     // 5000/2000 — the offset-blind ratio is 5000/2000 = 2.5, the true NDVI
     // 0.6; Landsat 8/9 C2 L2 (stamped -ADD/MULT) is biased the same way.
-    sicnu::processing::toolbox::applyNumericOffset(
-        redData, sicnu::processing::toolbox::numericOffsetFromLayer( redLayer ) );
-    sicnu::processing::toolbox::applyNumericOffset(
-        nirData, sicnu::processing::toolbox::numericOffsetFromLayer( nirLayer ) );
+    // Offsets are dataset metadata, resolved once and applied per tile.
+    const double redOffset = sicnu::processing::toolbox::numericOffsetFromLayer( redLayer );
+    const double nirOffset = sicnu::processing::toolbox::numericOffsetFromLayer( nirLayer );
+    const float outNodata = std::numeric_limits<float>::quiet_NaN();
 
-    // Compute NDVI using SpectralIndices
-    SpectralIndices::ndvi( nirData.data(), redData.data(), ndviData.data(), pixelCount );
-
-    for ( qgssize i = 0; i < pixelCount; i++ )
-    {
-        if ( redBlock->isNoData( i ) || nirBlock->isNoData( i ) )
-            ndviData[i] = outNodata;
-    }
-
-    feedback->setProgress( 70 );
+    QgsRasterBlockFeedback blockFeedback;
+    if ( feedback->isCanceled() )
+        blockFeedback.cancel();
+    QObject::connect( feedback, &QgsFeedback::canceled,
+                      &blockFeedback, &QgsFeedback::cancel, Qt::DirectConnection );
 
     // Write the block to the output file
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
@@ -153,23 +136,100 @@ QVariantMap RasterNdviAlgorithm::processAlgorithm( const QVariantMap &parameters
     GDALRasterBandH band = GDALGetRasterBand( dataset, 1 );
     GDALSetRasterNoDataValue( band, outNodata );
 
-    std::vector<float> rowData( nCols );
-    for ( int row = 0; row < nRows; row++ )
+    auto discardOutput = [&]() {
+        if ( GDALDatasetH handle = datasetScope.release() )
+            GDALClose( handle );
+        VSIUnlink( dest.toUtf8().constData() );
+    };
+
+    const int tilesX = nCols / kSceneTile + ( nCols % kSceneTile ? 1 : 0 );
+    const int tilesY = nRows / kSceneTile + ( nRows % kSceneTile ? 1 : 0 );
+    const long long tileTotal = std::max<long long>( 1, static_cast<long long>( tilesX ) * tilesY );
+    int tileDone = 0;
+    std::vector<float> redData;
+    std::vector<float> nirData;
+    std::vector<float> ndviData;
+    std::vector<char> nodataMask;
+
+    for ( int row = 0; row < nRows; row += kSceneTile )
     {
-        for ( int col = 0; col < nCols; col++ )
+        for ( int col = 0; col < nCols; col += kSceneTile )
         {
-            qgssize idx = static_cast<qgssize>( row ) * nCols + col;
-            rowData[col] = ndviData[idx];
-        }
-        // A per-row write error must not be swallowed: the algorithm would
-        // report success with a truncated output (#631 P1-25).
-        if ( GDALRasterIO( band, GF_Write, 0, row, nCols, 1, rowData.data(), nCols, 1, GDT_Float32, 0, 0 ) != CE_None )
-        {
-            GDALClose( datasetScope.release() );
-            // Remove the truncated output: a failed run must not leave a
-            // plausible-looking partial raster behind (#1043).
-            VSIUnlink( dest.toUtf8().constData() );
-            throw QgsProcessingException( QObject::tr( "Failed to write NDVI output row %1" ).arg( row ) );
+            if ( feedback->isCanceled() || blockFeedback.isCanceled() )
+            {
+                discardOutput();
+                return {};
+            }
+
+            const int bw = std::min( kSceneTile, nCols - col );
+            const int bh = std::min( kSceneTile, nRows - row );
+            const QgsRectangle tileExtent = sceneTileExtent( extent, nCols, nRows, col, row, bw, bh );
+            const qgssize pixelCount = static_cast<qgssize>( bw ) * static_cast<qgssize>( bh );
+
+            std::unique_ptr<QgsRasterBlock> redBlock( redProvider->block( 1, tileExtent, bw, bh, &blockFeedback ) );
+            if ( !redBlock || !redBlock->isValid() )
+            {
+                discardOutput();
+                if ( feedback->isCanceled() || blockFeedback.isCanceled() )
+                    return {};
+                throw QgsProcessingException( QObject::tr( "Could not read red band" ) );
+            }
+            std::unique_ptr<QgsRasterBlock> nirBlock( nirProvider->block( 1, tileExtent, bw, bh, &blockFeedback ) );
+            if ( !nirBlock || !nirBlock->isValid() )
+            {
+                discardOutput();
+                if ( feedback->isCanceled() || blockFeedback.isCanceled() )
+                    return {};
+                throw QgsProcessingException( QObject::tr( "Could not read NIR band" ) );
+            }
+
+            redData.resize( pixelCount );
+            nirData.resize( pixelCount );
+            ndviData.resize( pixelCount );
+            nodataMask.resize( pixelCount );
+            for ( qgssize i = 0; i < pixelCount; i++ )
+            {
+                const bool missing = redBlock->isNoData( i ) || nirBlock->isNoData( i );
+                nodataMask[i] = missing ? 1 : 0;
+                if ( missing )
+                {
+                    redData[i] = outNodata;
+                    nirData[i] = outNodata;
+                }
+                else
+                {
+                    redData[i] = static_cast<float>( redBlock->value( i ) );
+                    nirData[i] = static_cast<float>( nirBlock->value( i ) );
+                }
+            }
+            redBlock.reset();
+            nirBlock.reset();
+
+            sicnu::processing::toolbox::applyNumericOffset( redData, redOffset );
+            sicnu::processing::toolbox::applyNumericOffset( nirData, nirOffset );
+            SpectralIndices::ndvi( nirData.data(), redData.data(), ndviData.data(), pixelCount );
+            for ( qgssize i = 0; i < pixelCount; i++ )
+            {
+                if ( nodataMask[i] )
+                    ndviData[i] = outNodata;
+            }
+
+            for ( int r = 0; r < bh; ++r )
+            {
+                // A per-row write error must not be swallowed: the algorithm would
+                // report success with a truncated output (#631 P1-25).
+                if ( GDALRasterIO( band, GF_Write, col, row + r, bw, 1,
+                                   ndviData.data() + static_cast<qgssize>( r ) * bw,
+                                   bw, 1, GDT_Float32, 0, 0 )
+                     != CE_None )
+                {
+                    discardOutput();
+                    throw QgsProcessingException( QObject::tr( "Failed to write NDVI output row %1" ).arg( row + r ) );
+                }
+            }
+
+            ++tileDone;
+            feedback->setProgress( 10.0 + 60.0 * tileDone / tileTotal );
         }
     }
 

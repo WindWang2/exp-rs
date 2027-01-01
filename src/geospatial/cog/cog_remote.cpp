@@ -194,6 +194,15 @@ CogRemoteReport validateCogRemote( const std::string &url, const CogRemoteOption
     report.reason = "declared content type is not a raster media type: " + probe.contentType;
     return report;
   }
+  if ( !probe.acceptsRanges )
+  {
+    // Known before GDALOpenEx. Do not open: a range-blind origin would
+    // pull the whole object during the structural pass.
+    report.state = "fail";
+    report.reason = "the origin does not accept byte ranges; COG random access would "
+                    "degrade to whole-file downloads";
+    return report;
+  }
 
   // ── structural validation over /vsicurl/ (range requests only) ──────────
   if ( callCancelled( options.cancelled ) )
@@ -271,15 +280,6 @@ CogRemoteReport validateCogRemote( const std::string &url, const CogRemoteOption
     report.state = "fail";
     std::string reason = failingCheckReason( validation.checks );
     report.reason = reason.empty() ? "failed COG structural validation" : reason;
-    return report;
-  }
-  if ( !probe.acceptsRanges )
-  {
-    // A structurally valid COG on a server that ignores Range headers would
-    // trigger whole-file downloads — the badge says so instead of lying.
-    report.state = "fail";
-    report.reason = "the origin does not accept byte ranges; COG random access would "
-                    "degrade to whole-file downloads";
     return report;
   }
 

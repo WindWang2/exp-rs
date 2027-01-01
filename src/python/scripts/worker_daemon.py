@@ -22,6 +22,10 @@ algo_executors = {}
 # array builds a multi-GB Python list that the wire check would reject
 # anyway (R35-T05 WP15).
 _JSON_REPLY_BUDGET_BYTES = 1048576
+# Host severs a frame above 4 MiB and drops lines above 1 MiB. The worker
+# must apply the same caps on the way in: a peer that never sends '\\n'
+# otherwise grows the recv buffer without bound (X-IO-01-F08).
+_IPC_BUFFER_LIMIT = 4 * 1024 * 1024
 
 
 def _json_element_text_estimate(dtype):
@@ -273,8 +277,21 @@ class SicnuMapCanvasProxy:
             # multi-byte UTF-8 sequence split across a recv boundary waits
             # for its continuation instead of being corrupted.
             buf_bytes += data
+            if len(buf_bytes) > _IPC_BUFFER_LIMIT:
+                sys.stderr.write(
+                    "WorkerDaemon: proxy IPC buffer exceeded 4 MiB; closing\n"
+                )
+                try:
+                    self._s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                _pending_proxy_buf = b""
+                return {}
             while b"\n" in buf_bytes:
                 raw, buf_bytes = buf_bytes.split(b"\n", 1)
+                if len(raw) > _JSON_REPLY_BUDGET_BYTES:
+                    sys.stderr.write("WorkerDaemon: dropping IPC line above 1 MiB\n")
+                    continue
                 # Complete-line framing means a decode failure here is
                 # genuinely invalid UTF-8, not a split multibyte sequence.
                 # errors="replace" used to launder invalid bytes (e.g. 0xff)
@@ -413,8 +430,21 @@ class SicnuPythonIface:
             # multi-byte UTF-8 sequence split across a recv boundary waits
             # for its continuation instead of being corrupted.
             buf_bytes += data
+            if len(buf_bytes) > _IPC_BUFFER_LIMIT:
+                sys.stderr.write(
+                    "WorkerDaemon: proxy IPC buffer exceeded 4 MiB; closing\n"
+                )
+                try:
+                    self._s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                _pending_proxy_buf = b""
+                return None
             while b"\n" in buf_bytes:
                 raw, buf_bytes = buf_bytes.split(b"\n", 1)
+                if len(raw) > _JSON_REPLY_BUDGET_BYTES:
+                    sys.stderr.write("WorkerDaemon: dropping IPC line above 1 MiB\n")
+                    continue
                 # Same strict-UTF-8 doctrine as canvas.get_state above: a
                 # complete line that does not decode is malformed input and
                 # must not be laundered into U+FFFD placeholders.
@@ -1082,8 +1112,17 @@ def main():
             # paths/strings are routine) splits across a recv boundary,
             # which killed the daemon (break) and every resident plugin.
             buffer_bytes += data
+            if len(buffer_bytes) > _IPC_BUFFER_LIMIT:
+                sys.stderr.write(
+                    "WorkerDaemon: IPC buffer exceeded 4 MiB without a complete "
+                    "frame; closing\n"
+                )
+                break
             while b"\n" in buffer_bytes:
                 raw_line, buffer_bytes = buffer_bytes.split(b"\n", 1)
+                if len(raw_line) > _JSON_REPLY_BUDGET_BYTES:
+                    sys.stderr.write("WorkerDaemon: dropping IPC line above 1 MiB\n")
+                    continue
                 # A COMPLETE line that still fails strict UTF-8 is malformed
                 # input, not a boundary artifact. Dropping it (with a note)
                 # replaces the old errors="replace", which silently rewrote

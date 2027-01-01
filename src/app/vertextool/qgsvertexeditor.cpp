@@ -538,15 +538,15 @@ void QgsVertexEditorWidget::updateVertexSelection( const QItemSelection &, const
 
   mUpdatingVertexSelection = true;
 
-  mLockedFeature->deselectAllVertices();
-
   const QgsCoordinateTransform t( mLockedFeature->layer()->crs(), mCanvas->mapSettings().destinationCrs(), QgsProject::instance() );
   std::unique_ptr<QgsRectangle> bbox;
   const QModelIndexList indexList = mTableView->selectionModel()->selectedRows();
+  QVector<int> vertexNrs;
+  vertexNrs.reserve( indexList.size() );
   for ( const QModelIndex &index : indexList )
   {
     const int vertexIdx = index.row();
-    mLockedFeature->selectVertex( vertexIdx );
+    vertexNrs.append( vertexIdx );
 
     // create a bounding box of selected vertices
     const QgsPointXY point( mLockedFeature->vertexMap().at( vertexIdx )->point() );
@@ -555,17 +555,24 @@ void QgsVertexEditorWidget::updateVertexSelection( const QItemSelection &, const
     else
       bbox->combineExtentWith( point );
   }
+  mLockedFeature->replaceVertexSelection( vertexNrs );
 
-  //ensure that newly selected vertices are visible in canvas
+  // Pan only when a selected vertex sits outside the current view.
+  // Combining with the visible extent and refreshing kept the same
+  // extent and still redrew every layer.
   if ( bbox )
   {
     try
     {
-      QgsRectangle transformedBbox = t.transform( *bbox );
+      const QgsRectangle transformedBbox = t.transform( *bbox );
       const QgsRectangle canvasExtent = mCanvas->mapSettings().visibleExtent();
-      transformedBbox.combineExtentWith( canvasExtent );
-      mCanvas->setExtent( transformedBbox, true );
-      mCanvas->refresh();
+      if ( !canvasExtent.contains( transformedBbox ) )
+      {
+        QgsRectangle expanded = transformedBbox;
+        expanded.combineExtentWith( canvasExtent );
+        mCanvas->setExtent( expanded, true );
+        mCanvas->refresh();
+      }
     }
     catch ( QgsCsException &cse )
     {

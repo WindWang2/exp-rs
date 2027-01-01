@@ -75,9 +75,16 @@ class QGIS_ANALYSIS_EXPORT RsSegmentMap
     /// Number of unique segments (excluding nodata 0).
     int segmentCount() const;
 
-    /// Pixel coordinates belonging to a segment.
-    /// Builds coords only for the requested segment (lazy), not a full map cache.
+    /// Every pixel belonging to a segment. When the map has more than 8
+    /// segments this builds the full inverted index (a QPoint per non-zero
+    /// pixel). Interactive callers should use samplePixelCoords().
     QVector<QPoint> pixelCoords( quint32 segmentId ) const;
+
+    /// Up to maxPoints coordinates of one segment, strided from the size
+    /// cache across one scan of the label image. Does not build the full
+    /// per-segment coordinate index. maxPoints <= 0, id 0, and unknown ids
+    /// return an empty vector.
+    QVector<QPoint> samplePixelCoords( quint32 segmentId, int maxPoints ) const;
 
     /// Number of pixels in a segment. Uses a size-only cache (no QPoint storage).
     int pixelCount( quint32 segmentId ) const;

@@ -19,12 +19,14 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QFutureWatcher>
 #include <QGroupBox>
 #include <QFrame>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -32,8 +34,11 @@
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
 
+#include <QtConcurrent>
+
 #include <algorithm>
 #include <functional>
+#include <vector>
 
 namespace
 {
@@ -65,6 +70,66 @@ enum SceneColumns
     ColStatus,
     ColCount
 };
+
+struct SceneStatusInput
+{
+    QString path;
+    QString timeText;
+};
+
+// Same open/compare as the old GUI-thread loop. Strings are produced here so
+// the caller thread only paints them. Row 0 is the grid reference; a failed
+// open of that row leaves every later scene as "Grid unknown".
+QStringList sceneStatusTexts( const std::vector<SceneStatusInput> &inputs )
+{
+  QStringList texts;
+  texts.reserve( static_cast<int>( inputs.size() ) );
+  int refW = 0;
+  int refH = 0;
+  GdalDatasetWrapper refDsHolder;
+  const GdalDatasetWrapper *refDs = nullptr;
+  for ( int row = 0; row < static_cast<int>( inputs.size() ); ++row )
+  {
+    GdalDatasetWrapper ds;
+    if ( !ds.open( inputs[static_cast<size_t>( row )].path ) )
+    {
+      texts << TemporalAnalysisDialog::tr( "Cannot Open" );
+      continue;
+    }
+    if ( row == 0 )
+    {
+      refW = ds.width();
+      refH = ds.height();
+      if ( refDsHolder.open( inputs[static_cast<size_t>( row )].path ) )
+        refDs = &refDsHolder;
+    }
+    if ( !refDs )
+    {
+      texts << TemporalAnalysisDialog::tr( "Grid unknown" );
+      continue;
+    }
+    QStringList status;
+    const sicnu::data::RasterGrid grid = sicnu::processing::gridFromDataset( ds );
+    const sicnu::data::RasterGrid refGrid = sicnu::processing::gridFromDataset( *refDs );
+    const bool gridOk = ds.width() == refW && ds.height() == refH &&
+                        sicnu::data::compareGrids( refGrid, grid ).compatible();
+    status << ( gridOk ? TemporalAnalysisDialog::tr( "Grids consistent" )
+                       : TemporalAnalysisDialog::tr( "Grids inconsistent" ) );
+    if ( inputs[static_cast<size_t>( row )].timeText.isEmpty() )
+      status << TemporalAnalysisDialog::tr( "Missing time" );
+    bool hasQa = false;
+    for ( int b = 1; b <= ds.bandCount() && !hasQa; ++b )
+    {
+      const QString role = ds.bandMetadataItem( b, "SICNU_BAND_ROLE" );
+      if ( role == QLatin1String( "qa" ) || role == QLatin1String( "scene_classification" ) )
+        hasQa = true;
+    }
+    if ( hasQa )
+      status << TemporalAnalysisDialog::tr( "QA✓" );
+    texts << status.join( QStringLiteral( " · " ) );
+  }
+  return texts;
+}
 
 } // namespace
 
@@ -417,55 +482,67 @@ void TemporalAnalysisDialog::removeSelectedScenes()
 
 void TemporalAnalysisDialog::refreshStatusColumn()
 {
-  // Quick per-scene status vs the first scene: dimensions/CRS + QA band.
-  int refW = 0;
-  int refH = 0;
-  GdalDatasetWrapper refDsHolder;
-  const GdalDatasetWrapper *refDs = nullptr;
+  // Opening every scene blocked the caller (loadCollection runs before
+  // exec()). Snapshot the rows here, paint "Checking…" immediately, and open
+  // off the GUI thread. A newer refresh supersedes an older one.
+  const quint64 generation = ++m_statusGeneration;
+  if ( m_statusWatcher )
+  {
+    m_statusWatcher->disconnect();
+    m_statusWatcher->deleteLater();
+    m_statusWatcher = nullptr;
+  }
+
+  std::vector<SceneStatusInput> inputs;
+  inputs.reserve( static_cast<size_t>( m_sceneTable->rowCount() ) );
   for ( int row = 0; row < m_sceneTable->rowCount(); ++row )
   {
-    const QString path = m_sceneTable->item( row, ColPath )->text();
-    GdalDatasetWrapper ds;
-    if ( !ds.open( path ) )
+    SceneStatusInput input;
+    const QTableWidgetItem *pathItem = m_sceneTable->item( row, ColPath );
+    const QTableWidgetItem *timeItem = m_sceneTable->item( row, ColTime );
+    input.path = pathItem ? pathItem->text() : QString();
+    input.timeText = timeItem ? timeItem->text().trimmed() : QString();
+    inputs.push_back( input );
+    if ( QTableWidgetItem *statusItem = m_sceneTable->item( row, ColStatus ) )
+      statusItem->setText( tr( "Checking…" ) );
+  }
+  if ( inputs.empty() )
+    return;
+
+  auto *watcher = new QFutureWatcher<QStringList>( this );
+  m_statusWatcher = watcher;
+  const QPointer<TemporalAnalysisDialog> guard( this );
+  connect( watcher, &QFutureWatcher<QStringList>::finished, this,
+           [guard, watcher, generation]()
+  {
+    if ( !guard )
+      return; // dialog already destroyed; do not touch its widgets
+    const bool current = generation == guard->m_statusGeneration
+                         && guard->m_statusWatcher == watcher;
+    if ( guard->m_statusWatcher == watcher )
+      guard->m_statusWatcher = nullptr;
+    if ( !current )
     {
-      m_sceneTable->item( row, ColStatus )->setText( tr( "Cannot Open" ) );
-      continue;
+      watcher->deleteLater();
+      return; // a newer refresh owns the column
     }
-    if ( row == 0 )
-    {
-      refW = ds.width();
-      refH = ds.height();
-      // keep the reference dataset open for the compareGrids-based status
-      if ( refDsHolder.open( path ) )
-        refDs = &refDsHolder;
-    }
-    if ( !refDs )
-    {
-      m_sceneTable->item( row, ColStatus )->setText( tr( "Grid unknown" ) );
-      continue;
-    }
-    QStringList status;
-    // Same gate as the operator preflight (data::compareGrids: CRS / pixel
-    // size / sub-pixel origin / extent), so the dialog can never claim a
-    // compatibility the scientific gate rejects.
-    const sicnu::data::RasterGrid grid = sicnu::processing::gridFromDataset( ds );
-    const sicnu::data::RasterGrid refGrid = sicnu::processing::gridFromDataset( *refDs );
-    const bool gridOk = ds.width() == refW && ds.height() == refH &&
-                        sicnu::data::compareGrids( refGrid, grid ).compatible();
-    status << ( gridOk ? tr( "Grids consistent" ) : tr( "Grids inconsistent" ) );
-    const QString timeText = m_sceneTable->item( row, ColTime )->text().trimmed();
-    if ( timeText.isEmpty() )
-      status << tr( "Missing time" );
-    bool hasQa = false;
-    for ( int b = 1; b <= ds.bandCount() && !hasQa; ++b )
-    {
-      const QString role = ds.bandMetadataItem( b, "SICNU_BAND_ROLE" );
-      if ( role == QLatin1String( "qa" ) || role == QLatin1String( "scene_classification" ) )
-        hasQa = true;
-    }
-    if ( hasQa )
-      status << tr( "QA✓" );
-    m_sceneTable->item( row, ColStatus )->setText( status.join( QStringLiteral( " · " ) ) );
+    const QStringList texts = watcher->result();
+    watcher->deleteLater();
+    guard->applyStatusTexts( texts );
+  } );
+  watcher->setFuture( QtConcurrent::run( [inputs]()
+  {
+    return sceneStatusTexts( inputs );
+  } ) );
+}
+
+void TemporalAnalysisDialog::applyStatusTexts( const QStringList &texts )
+{
+  const int rows = m_sceneTable->rowCount();
+  for ( int row = 0; row < rows && row < texts.size(); ++row )
+  {
+    if ( QTableWidgetItem *item = m_sceneTable->item( row, ColStatus ) )
+      item->setText( texts.at( row ) );
   }
 }
 

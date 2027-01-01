@@ -73,6 +73,12 @@ std::size_t resolveWarpMemoryLimit( const Json::Value &params )
         if ( !( v > 0.0 ) || !std::isfinite( v ) )
             throw RSOperatorError( ErrorCode::InvalidParameter,
                                    "warpMemoryLimitBytes must be a positive number" );
+        // EN-10-F08: a finite double above 2^64 does not fit in size_t, and
+        // the cast itself is undefined. 2^64 is the first such value.
+        constexpr double kMaxAddressableBytes = 18446744073709551616.0;
+        if ( v >= kMaxAddressableBytes )
+            throw RSOperatorError( ErrorCode::InvalidParameter,
+                                   "warpMemoryLimitBytes exceeds the addressable byte range" );
         return static_cast<std::size_t>( v );
     }
     return 0; // GDAL default
@@ -375,12 +381,17 @@ Json::Value RsAlignOperator::run(const Json::Value& params,
     const QString refWkt = ref.projection();
     const bool sameCrs = sicnu::data::isSameCrs(src.projection(), refWkt);
     const auto srcGt = src.geoTransform();
+    // EN-10-F09: the reference is already required north-up. A source with
+    // the same origin, size and scale but a non-zero rotation/shear is a
+    // different grid — copying it would publish rotated pixels as aligned.
     const bool sameGrid = sameCrs && src.width() == ref.width() &&
                           src.height() == ref.height() &&
                           std::abs(srcGt[0] - gt[0]) < 1e-9 &&
                           std::abs(srcGt[3] - gt[3]) < 1e-9 &&
                           std::abs(srcGt[1] - gt[1]) < 1e-12 &&
-                          std::abs(srcGt[5] - gt[5]) < 1e-12;
+                          std::abs(srcGt[5] - gt[5]) < 1e-12 &&
+                          std::abs(srcGt[2]) < 1e-12 &&
+                          std::abs(srcGt[4]) < 1e-12;
 
     sicnu::geo::TranslateResult result;
     bool alreadyAligned = false;

@@ -28,7 +28,13 @@ double Summary::fraction( uint16_t flag ) const
     // Single-bit flag words only; FlagNone (0) has no index.
     if ( pixels == 0 || flag == 0 || ( flag & ( flag - 1 ) ) != 0 )
         return 0.0;
-    return static_cast<double>( counts[flagIndex( flag )] ) / static_cast<double>( pixels );
+    // EN-02-F22: counts[] is one slot per defined flag (bits 0..8). A
+    // single-bit word above that vocabulary is not a count — reading it
+    // is out of bounds.
+    const size_t idx = flagIndex( flag );
+    if ( idx >= 9 )
+        return 0.0;
+    return static_cast<double>( counts[idx] ) / static_cast<double>( pixels );
 }
 
 void evaluateReflectance( const float *rho, uint16_t *flags, size_t count,
@@ -76,7 +82,7 @@ void evaluateReflectance( const float *rho, uint16_t *flags, size_t count,
 
 void propagate( uint16_t *flags, const uint16_t *stepFlags, size_t count )
 {
-    if ( flags == stepFlags )
+    if ( !flags || !stepFlags || flags == stepFlags )
         return;
     for ( size_t i = 0; i < count; ++i )
         flags[i] |= stepFlags[i];
@@ -84,6 +90,8 @@ void propagate( uint16_t *flags, const uint16_t *stepFlags, size_t count )
 
 void markFromMask( uint16_t *flags, const uint8_t *mask, size_t count, uint16_t which )
 {
+    if ( !flags || !mask )
+        return;
     for ( size_t i = 0; i < count; ++i )
         if ( mask[i] )
             flags[i] |= which;
@@ -92,6 +100,8 @@ void markFromMask( uint16_t *flags, const uint8_t *mask, size_t count, uint16_t 
 void addSaturationBits( uint16_t *flags, const uint16_t *qaBits, size_t count,
                         uint16_t bandMask )
 {
+    if ( !flags || !qaBits )
+        return;
     for ( size_t i = 0; i < count; ++i )
         if ( qaBits[i] & bandMask )
             flags[i] |= FlagSaturationQa;
