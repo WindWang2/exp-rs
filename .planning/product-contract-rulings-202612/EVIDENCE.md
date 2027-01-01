@@ -22,7 +22,7 @@ Every capability claim maps to a local command + exit code, or is marked not-exe
 - Build wave 1: `cmake --build --preset linux-dev --target test_contract_rulings_w1_data test_data_manager test_data_source_providers` → **exit 0** (full dependency graph compiled incl. vendored qgis_core/gui; ninja -j2 per preset cap; load ≤ 12.7 on 16 cores, RSS ≤ ~4 GB — no throttle triggers).
 - Resource logging note: per-60-s CPU/RSS sampling was not scripted; the load/RSS spot checks above were taken at 5 checkpoints during the wave (all within limits) — recorded as the honest sampling cadence.
 - Python lane (no build needed): `python3 tests/support/plugin_schema_first_check.py .` → exit 0 ("out-of-range rejected typed: parameter 'n' = 1000000000 is outside the declared maximum 32 (gate:bounded)").
-- Pre-existing failure noted (NOT introduced by this track): `python3 -m unittest tests.test_python_sdk_unit` fails on origin/master identically (`test_publish_to_iface_registers_all`: 1 != 3 — module-scoped publish vs process-global registry count). Out of scope; that ctest lane is not part of this track's evidence.
+- Pre-existing failure noted (NOT introduced by this track): `python3 -m unittest tests.test_python_sdk_unit` fails on origin/master identically (`test_publish_to_iface_registers_all`: 1 != 3 — module-scoped publish vs process-global registry count). Out of scope; that ctest lane is not part of this track's evidence. → fixed upstream by #3038 during the track; after the final rebase the same command reports `Ran 6 tests … OK`.
 - test_python_sdk_unit was NOT extended: its process-global OPERATORS table makes the process-wide registration count assertion order-dependent; the isolated-script route (tests/support/plugin_schema_first_check.py, spawned by the EN-24-F04 Catch2 case) is the python-side verification instead.
 - Build wave 2 (R7 test-wave fixes): `cmake --build --preset linux-dev` (full preset, 7757 steps after the #3035 cherry-pick touched a header) → **exit 0**; then per-target incremental builds `--target test_contract_rulings_w1_{geo,app,python}` → **exit 0** each (1–3 steps). Load spot checks: 6.2 / 1.11 / 1.5 on 16 cores, RSS < 70% — no throttle trigger.
 - Build wave 3 (symbol gate + flipped targets): `cmake --build --preset linux-dev --target sicnu_geo_rs test_data_manager test_data_source_providers test_a2_w2` → **exit 0**.
@@ -109,6 +109,36 @@ Trigger: `test_data_manager` still carried a pre-ruling dedup assertion (a diffe
 | #12 autosave | `test_session_window_wiring` | all 24 assertions in 4 cases passed, then **exit 139 at process exit** — backtrace `__cxa_finalize` → `libopencv_dnn.so` → `libnvidia-glcore.so` static destructor (NVIDIA driver teardown, environment class; no ruling code on the stack). Recorded, not touched |
 | #2 identity | `test_data_manager` (331 assertions / 42 cases), `test_data_source_providers` (135 / 14) | data_manager FAILED at `:310-312` (pre-ruling dedup expectation) → flipped → all passed |
 
+
+## Final verification (after the final rebase onto origin/master `13827ca670`)
+
+- Final rebase: `git fetch origin --prune` → origin/master `f4ac91982b..13827ca670` (6 commits past the previous base `ea0e071036`); `git rebase origin/master` → clean (8 commits replayed; the #3035 cherry-pick auto-dropped as already upstream). `git status --porcelain` after R9: clean.
+- Post-rebase build: the rebase touched a widely included core header (7145-step full-tree rebuild at ~40 steps/min under -j2 was not the requirement — Phase 5 asks for THIS track's targets). `cmake --build --preset linux-dev --target <48 targets: the 5 contract targets + sicnu_geo_rs + test_data_manager test_data_source_providers test_a2_w2 test_cn_product_families11 + the 37 affected-sweep binaries>` → **exit 0** (`ninja -n` → "no work to do").
+- Post-rebase `ctest -N` (gate 2/7): geo 6 · app 3 · wms 2 · python 4 · data 4 · `test_a2_w2::` 6 · `test_data_manager::`/`test_data_source_providers::` 0 (bare-case registration, see table) · `contract_rulings` **19**.
+- Post-rebase run: `ctest --preset linux-dev -R 'contract_rulings|test_data_manager::|test_data_source_providers::|test_a2_w2::' --output-on-failure` → **100% tests passed out of 25** (65.59 s).
+- Post-rebase affected sweep: 35/36 binaries "All tests passed"; the one non-zero is the known `test_session_window_wiring` exit 139 (NVIDIA static destructor after all 24 assertions pass).
+- `python3 -m unittest tests.test_python_sdk_unit` → `Ran 6 tests … OK` (the pre-existing failure noted under Build log was fixed upstream by #3038, now part of the base).
+- `git status --porcelain` at the final commit (R10): only ` .planning/product-contract-rulings-202612/EVIDENCE.md` and `PR_BODY.md` modified (this evidence write); `src/`/`tests/`/`docs/` clean after R9.
+- Existence assertions (runbook step 5, `docs/agents/goal-template.md` two loops, with `<本 GOAL.md>` = this track's GOAL.md): both loops → **empty output** (exit 0).
+- `bash scripts/local-gate.sh --fast --targets '<the 9 test targets + sicnu_geo_rs>' --tests 'contract_rulings|test_a2_w2::'` → **exit 1**, twice (pre- and post-rebase, identical shape):
+  configure PASS · build PASS · ctest PASS (matched 25) · node PASS (162 tests: 147 pass / 0 fail / 15 skipped; model-runtime-lifecycle not-executed — prerequisite `SICNU_TEST_PI_NODE_MODULES` unmet) · **translations FAIL (17 problems)** · words PASS · github PASS.
+  Translations analysis (`scripts/check_translation_freshness.py`): on **origin/master `13827ca670` itself the step is already red — `FRESHNESS GATE: FAIL (14 problem(s))`, exit 1** (verified on a `git archive` export of master); this branch adds exactly **3**: the new `tr()` strings `QgisDesktopWindow` "Slow autosave writes: the autosave interval is stretched to …" (#12), `QgisDesktopWindow` "Autosave writes are within budget again: …" (#12), `QgsClipboard` "%1 feature(s) could not be projected into the destination CRS and were skipped; …" (#11). `resources/translations/**` is READ-ONLY for this track (owned by the translations track), so the three strings are handed over for the `.ts` update; no `--skip` was used to hide the step. Gate 9's "exit 0" is therefore not reachable on this base independent of this PR — recorded as the honest outcome.
+
+### Completion gate checklist
+
+| # | item | result |
+| --- | --- | --- |
+| 1 | PR_BODY 13-row table, statuses, cases, visible change; blocked-by ≤ 2; deviations table | 13 rows all `implemented-as-default`; blocked-by **0**; deviations table empty ("无") |
+| 2 | per-entry behavior case passing + mutation record; `ctest -N -R 'contract_rulings'` ≥ 13; 100% passed | mutation table 12/12 KILLED + revert green (#5 is the gate itself); match count **19**; run **100%** |
+| 3 | #2: auth-less persisted identity unchanged; auth-bearing dedups by credential | X-EN-06-F15 both cases + `test_data_manager`/`test_data_source_providers` flipped, all passing |
+| 4 | #11: untransformable not pasted, rest pasted, skip count reported; contract doc in `git diff --name-only origin/master -- docs` | UI3-02-F06 case + `test_a2_w2::UI3-02-F06`; `docs/ui-architecture.md` §14.1 in the diff |
+| 5 | #12: interval grows, caps, returns after two in-budget writes | UI3-02-F13 machine case (19 assertions) + wiring source pin |
+| 6 | symbol gate → `nm -D` 0 hits; scripted case in the tests | `PY_EMBED_GATE ok: no Py_Initialize symbol … (nm -D)`; ctest `#13486 … Passed` |
+| 7 | every new/modified target: post-rebase build exit 0 + `-N` match ≥ 1 + 100% passed | build exit 0; counts above; the two bare-registered targets run directly (42/331 and 14/135 all passed) |
+| 8 | ADR 0224 exists with 13 rulings; ledger rows no longer "待产品裁决" | `test -s` ok; `check_adr_ledger.py` → duplicates=0 index_missing=0 broken_links=0; 12 id rows `ruled-adr-0224` + the cn_fixtures summary cell |
+| 9 | `local-gate --fast` exit 0; PR_BODY CI statement; `.github` zero-diff; no forbidden literal in EVIDENCE | **translations step red: 14 pre-existing on master + 3 new strings (read-only scope, handed over) — exit 1 recorded**; CI statement present; `.github` diff empty; literal count 0 |
+| 10 | three reviews in REVIEW_LOG, `grep -cE '\| P0 \|\|\| P1 \|.*open'` → 0 | reviews #1/#2/#3 + inline test-wave findings; grep → **0** |
+| 11 | indeterminate words in GOAL.md → 0 | grep → **0** |
 
 ## Recorded coverage letter-deviations (honest test accounting, gate 2)
 

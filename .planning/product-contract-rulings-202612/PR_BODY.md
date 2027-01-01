@@ -2,6 +2,8 @@
 
 **未使用 CI，验收全部来自本地命令**（`ctest` 定向目标 + `scripts/local-gate.sh --fast` 的实际退出码；不读取任何远端运行结果或 PR 检查状态）。PR 只创建、不合并——最终裁决权在维护者。
 
+**本地门禁如实声明**：`local-gate.sh --fast` → **exit 1**，7 步中 6 步 PASS（configure / build / ctest 25 matched / node 162 tests 0 fail / words / github），唯一红步 **translations**（17 个问题）。其中 **14 个在本分支基线上就已存在**（master 自身在该步为红），**3 个是本 PR 新增的 `tr()` 字符串**（`QgisDesktopWindow` "Slow autosave writes: …"、"Autosave writes are within budget again: …"；`QgsClipboard` "%1 feature(s) could not be projected …"）。`resources/translations/**` 为本 track 只读（归属翻译 track 02），故这 3 条随 .ts 更新移交，未使用 `--skip` 掩盖。明细见 EVIDENCE.md "Final verification"。
+
 ## 产品裁决清单（13 行）
 
 | # | 编号 | 状态 | 行为用例（本机通过） | 对外可见的变化 |
@@ -31,6 +33,8 @@
 | #1 | serializer 侧的即时拒绝（`DataProjectSerializer::write` 中拒绝部分文档）不在本 track 写入范围 | 该文件不在 write scope；in-scope 契约已覆盖 saveStoreAs 拒绝+关店+typed 错误与部分文档缓存隔离，见 ADR 0224 #1 边界注记 |
 | #3 | GetTile 的 receive 帽在共享 core 管理器（`src/core/qgstiledownloadmanager.cpp`，64 MiB 固定）保持现状 | `src/core` 只读；推导帽重写记为后续 track |
 | #5 | 门禁为脚本化 ctest（nm 扫描默认构建产物），Linux-only 注册 | 符号扫描依赖 binutils；Windows 走 `scripts/build.ps1` 链路另议 |
+| #13 | **只读范围的最小守卫**：`src/processing/algorithms/satellite_products.cpp` 注册表回退 band 清单循环加了 6 行 `isAliasRow` 跳过（该目录归属 track 01，本 track 只读） | review #2 F3（P1）强制：别名行只用于角色查找，若不跳过，无清单的 CBERS sidecar 会把本地别名与官方编号一起枚举到同一 TIFF——这是裁决未授权的回归。仅此 6 行，无其他改动；DECISIONS D-13。请 track 01 知悉（先合入者为准） |
+| #9 / 门禁 | `local-gate --fast` 的 translations 步为红（见顶部声明）：14 个既有 + 3 个本 PR 新增 `tr()` 字符串 | `resources/translations/**` 归属翻译 track 02，本 track 只读；3 条字符串随 `.ts` 更新移交 |
 
 ## 旧断言 → 新断言（对应裁决编号）
 
