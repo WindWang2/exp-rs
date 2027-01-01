@@ -758,7 +758,7 @@ class CORE_EXPORT QgsCoordinateTransform
      * The same auth_id pairs might have multiple transformations, as they can be based on different coordinate
      * operations, allowance of ballpark transforms, and the source or destination coordinate epoch.
      */
-    static QMultiHash< QPair< QString, QString >, QgsCoordinateTransform > sTransforms;
+    static QMultiHash< QPair< QString, QString >, QgsCoordinateTransform > &sTransforms;
     static bool sDisableCache;
 
 
