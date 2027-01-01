@@ -11,7 +11,12 @@ Sources of truth, per the track's autonomy defaults:
     `git status --porcelain` ∪ `git diff --name-only <ref>` (rename judged by
     its destination, quoted paths unquoted);
   * source file (.cpp/.cc/.cxx/.mm) → targets: compile_commands.json
-    `file` → `output` → the `CMakeFiles/<target>.dir/` segment;
+    `file` → `output` → the `CMakeFiles/<target>.dir/` segment; a tests/
+    source that compile_commands does not know (a test target registered
+    after the last configure — the #3025/#3050 incident shape) falls back to
+    the registration text itself: `sicnu_add_test(NAME)` / `sicnu_discover_tests(NAME)`
+    / explicit `(qt_)add_executable` source lists in tests/**/CMakeLists.txt;
+    a tests/ source NO target compiles fails the derivation (fail-closed);
   * header file (.h/.hh/.hpp/.hxx/.inl/.tpp) → targets: the reverse of
     `ninja -t deps` (dep path → object outputs → targets); a header absent
     from the deps view falls back to the same-named .cpp's targets and is
@@ -48,6 +53,14 @@ OUTPUT_TARGET_RULE = re.compile(r"CMakeFiles/([^/]+)\.dir/")
 DEPS_BLOCK_RULE = re.compile(r"^(\S[^\s:]*): #deps \d+")
 DEPS_TIMEOUT_S = 30
 LARGE_TARGET_HINT = 60
+# CMake text parsing (same shapes as check_source_pin_impact.cmake_target_map):
+# compile_commands.json only knows about CONFIGURED sources, so a test target
+# registered since the last configure (the exact #3025/#3050 incident shape —
+# a new test file that no build has ever seen) is invisible to it. The
+# registration text itself is the fallback source of truth.
+ADD_EXECUTABLE = re.compile(r"(?:^|[^\w])(?:qt_)?add_executable\s*\(")
+CPP_TOKEN = re.compile(r"[A-Za-z0-9_./+-]+\.cpp\b")
+SICNU_TEST_FN = re.compile(r"(?:^|[^\w])sicnu_(?:add_test|discover_tests)\s*\(")
 
 
 def die(reason: str):
@@ -134,6 +147,48 @@ def load_compile_commands(build_dir: Path) -> tuple[dict[str, set[str]], dict[st
     return by_file, by_output
 
 
+def cmake_stem_map(root: Path) -> dict[str, set[str]]:
+    """tests/**/CMakeLists.txt registration text → stem → targets.
+
+    Two registration shapes, mirroring check_source_pin_impact's parsing:
+      * ``sicnu_add_test(NAME …)`` / ``sicnu_discover_tests(NAME …)`` compile
+        ``NAME.cpp`` (qt_add_executable(${NAME} ${NAME}.cpp) in the wrapper);
+      * explicit ``(qt_)add_executable(<target> … <src>.cpp …)`` lists.
+    Parameterized names (``${…}``) are skipped — their stem IS the target and
+    the compile_commands path covers configured instances anyway.
+    """
+    out: dict[str, set[str]] = {}
+    tests_dir = root / "tests"
+    if not tests_dir.is_dir():
+        return out
+    for cm in sorted(tests_dir.rglob("CMakeLists.txt")):
+        text = cm.read_text(encoding="utf-8", errors="replace")
+        for pattern, name_index in ((SICNU_TEST_FN, 0), (ADD_EXECUTABLE, None)):
+            for m in pattern.finditer(text):
+                i, depth = m.end(), 1
+                while i < len(text) and depth:
+                    if text[i] == "(":
+                        depth += 1
+                    elif text[i] == ")":
+                        depth -= 1
+                    i += 1
+                body = text[m.end():i - 1]
+                tokens = body.replace("\n", " ").split()
+                if pattern is SICNU_TEST_FN:
+                    if tokens and "$" not in tokens[0]:
+                        stem = Path(tokens[0]).stem
+                        out.setdefault(stem, set()).add(tokens[0])
+                    continue
+                if not tokens or "$" in tokens[0]:
+                    continue
+                target = tokens[0]
+                for src in CPP_TOKEN.findall(body):
+                    stem = src.rsplit("/", 1)[-1][:-4]
+                    if "$" not in src:
+                        out.setdefault(stem, set()).add(target)
+    return out
+
+
 def load_dep_map(build_dir: Path) -> dict[str, set[str]]:
     """`ninja -t deps` → dep path (normalized abs) → object-output paths (abs)."""
     ninja = shutil.which("ninja")
@@ -218,6 +273,7 @@ def main() -> int:
 
     consumers = default_consumers(gate_script)
     by_file, by_output = load_compile_commands(build_dir)
+    stem_map = cmake_stem_map(root)
 
     changed = changed_files(root, args.diff_ref)
     dep_map: dict[str, set[str]] = {}
@@ -228,15 +284,27 @@ def main() -> int:
     traces: list[dict] = []
     unresolved: list[str] = []
     unresolved_in_deps: list[str] = []
+    unmapped_tests: list[str] = []
     for rel in sorted(changed):
         suffix = Path(rel).suffix.lower()
         abs_path = os.path.normpath(str(root / rel))
         note = changed[rel]
         if suffix in SOURCE_EXTS:
             targets = sorted(by_file.get(abs_path, set()))
-            how = "compile_commands" if targets else "not-in-compile_commands"
             if targets:
+                how = "compile_commands"
                 derived[rel] = set(targets)
+            elif rel.startswith("tests/") and Path(rel).stem in stem_map:
+                # registered but never configured (new test target): the
+                # registration text is the only source that knows it
+                targets = sorted(stem_map[Path(rel).stem])
+                how = "cmake-text(new-target-not-yet-configured)"
+                derived[rel] = set(targets)
+            elif rel.startswith("tests/"):
+                how = "unmapped(no-compile_commands,no-cmake-registration)"
+                unmapped_tests.append(rel)
+            else:
+                how = "not-in-compile_commands"
             traces.append({"file": rel, "kind": "source", "how": how,
                            "targets": targets, "origin": note})
         elif suffix in HEADER_EXTS:
@@ -281,6 +349,13 @@ def main() -> int:
     if unresolved:
         print("affected-targets: unresolved headers (no deps entry, no same-name cpp): "
               + ", ".join(unresolved), file=sys.stderr)
+    if unmapped_tests:
+        # A changed test source that no target compiles is the #3025 incident
+        # shape (an unregistered test file) — fail closed, never silently skip.
+        print("affected-targets: ERROR: changed test source(s) compiled by NO target "
+              "(unregistered or never configured): " + ", ".join(unmapped_tests),
+              file=sys.stderr)
+        sys.exit(1)
     if len(ordered) > LARGE_TARGET_HINT:
         print(f"affected-targets: {len(ordered)} targets exceed {LARGE_TARGET_HINT} — "
               "building all of them as derived (size hint, not a failure)", file=sys.stderr)
@@ -302,6 +377,7 @@ def main() -> int:
             "derived_targets": sorted(t for ts in derived.values() for t in ts),
             "unresolved": unresolved,
             "unresolved_in_deps": unresolved_in_deps,
+            "unmapped_tests": unmapped_tests,
             "files": traces,
         }, indent=1))
     else:

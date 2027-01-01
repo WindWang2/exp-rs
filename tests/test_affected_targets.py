@@ -238,6 +238,40 @@ class AffectedTargetsTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("tgt_e", r.stdout.split())
 
+    def test_new_unregistered_shape_new_target_maps_from_cmake_text(self):
+        # The #3025/#3050 incident shape: a test target registered since the
+        # last configure — compile_commands.json is stale and does not know
+        # the source. The registration text must supply the target.
+        self.fx.commit_all()
+        (self.fx.root / "tests").mkdir(exist_ok=True)
+        (self.fx.root / "tests" / "test_brand_new.cpp").write_text("int t;\n")
+        (self.fx.root / "tests" / "CMakeLists.txt").write_text(
+            "sicnu_add_test(test_brand_new TIMEOUT 300)\n")
+        # a stale-but-configured tree: knows other sources, not the new one
+        (self.fx.root / "src" / "a.cpp").write_text("int a;\n")
+        self.fx.compile_commands([
+            {"file": str(self.fx.root / "src/a.cpp"),
+             "output": str(self.fx.build / "src/CMakeFiles/libx.dir/a.cpp.o"),
+             "command": "c++"}])
+        r = self.fx.run(env_path=self.fx.build / "fakebin")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("test_brand_new", r.stdout.split())
+
+    def test_unregistered_test_source_fails_closed(self):
+        # a changed tests/*.cpp compiled by NO target is the #3025 incident —
+        # the derivation must fail loudly, never silently skip it
+        self.fx.commit_all()
+        (self.fx.root / "tests").mkdir(exist_ok=True)
+        (self.fx.root / "tests" / "orphan_test.cpp").write_text("int o;\n")
+        self.fx.compile_commands([
+            {"file": str(self.fx.root / "src/a.cpp"),
+             "output": str(self.fx.build / "src/CMakeFiles/libx.dir/a.cpp.o"),
+             "command": "c++"}])
+        r = self.fx.run()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("orphan_test.cpp", r.stderr)
+        self.assertIn("compiled by NO target", r.stderr)
+
     def test_large_derivation_prints_hint_but_stays_zero(self):
         src = self.fx.root / "src" / "big.cpp"
         self.fx.commit_all()
