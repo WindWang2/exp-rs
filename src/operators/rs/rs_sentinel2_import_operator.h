@@ -23,6 +23,7 @@ class RsSentinel2ImportOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sentinel2_import"; }
     std::string displayName() const override { return "Sentinel-2 Product Import"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "data-formats"; }
     std::string description() const override {
         return "Import a Sentinel-2 SAFE product into a multi-band GeoTIFF.";

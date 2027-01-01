@@ -24,6 +24,7 @@ class RsTerrainViewshedOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:terrain_viewshed"; }
     std::string displayName() const override { return "Terrain Viewshed"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "terrain"; }
     std::string description() const override {
         return "Line-of-sight viewshed (single or cumulative observers) over a "

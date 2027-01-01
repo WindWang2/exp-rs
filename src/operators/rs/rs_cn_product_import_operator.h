@@ -33,6 +33,7 @@ class RsCnProductImportOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:cn_product_import"; }
     std::string displayName() const override { return "Chinese Satellite Product Import"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "data-formats"; }
     std::string description() const override {
         return "Import any supported Chinese satellite L1A product (GF-1/2/6/7, ZY-3, ZY-1 02C, "

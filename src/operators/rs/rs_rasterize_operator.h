@@ -39,6 +39,7 @@ class RsRasterizeOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:rasterize"; }
     std::string displayName() const override { return "Rasterize Vector"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "raster-vector"; }
     std::string description() const override {
         return "Burn vector geometries onto a reference raster grid (constant "

@@ -24,6 +24,7 @@ class RsTemporalCompositeOperator : public RSOperator
 public:
   std::string name() const override { return "rs:temporal_composite"; }
   std::string displayName() const override { return "Best Pixel Composite"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
   std::string group() const override { return "temporal"; }
   std::string description() const override;
   RSOperatorMemoryPolicy memoryPolicy() const override
