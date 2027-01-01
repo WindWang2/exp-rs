@@ -209,6 +209,21 @@ instances never collide and connection teardown
 pi/test/r43_push_fallback.test.mjs pi/test/r43_push_storm.test.mjs`
 (push, fallback, backpressure).
 
+HTTP transport push (ADR 0225, tls-and-push track): over
+`EXP_RS_MCP_HTTP` the bridge now opens ONE SSE stream per session after
+the initialize handshake, so the push mode above works on the HTTP
+transport too — the notifications arrive on the SAME dispatch path as
+stdio. The server's stream carries per-session monotone event `id:`s and
+accepts a reconnecting client's `Last-Event-ID` header verbatim; it keeps
+NO event backlog, so events emitted while the stream was down are not
+replayed (the bridge reconnects with an exponential backoff — 250 ms ×2,
+30 s cap — and closes the channel for good when the session is deleted).
+With `--mcp-http-tls-cert/key` (ADR 0225) the same stream rides TLS; the
+bridge pins the trust anchor with `EXP_RS_MCP_HTTP_CA_FILE`.
+`node --test pi/test/r49_http_tls_push.test.mjs` covers the channel end
+to end (push, reconnect + Last-Event-ID, isolation, DELETE teardown, and
+the real-process TLS e2e).
+
 ## HTTP 传输（本地回环，Streamable HTTP）
 
 Outputs encryption track (GOAL 04 / WP-D); program entry wired in GOAL 01.
@@ -331,8 +346,11 @@ sicnu_geo_rs --mcp-http 8765 \
   client session at a time unless the session/auth flags above say
   otherwise**; Origin header validated (DNS-rebinding MUST), 8 MiB
   request-body cap (413), 16 KiB header cap (431), SSE idle closes at
-  90 s; the transport is plaintext HTTP — non-loopback exposure is for
-  trusted segments or a TLS-terminating reverse proxy (ADR 0222 §7).
+  90 s; the transport is plaintext loopback HTTP by default — since
+  ADR 0225 it can serve TLS in-process (`--mcp-http-tls-cert`/`-key`),
+  and a non-loopback plaintext bind refuses at startup unless
+  `--mcp-http-allow-plaintext` is passed explicitly (see
+  `docs/security/network-boundaries.md`).
 - HTTP edge behavior, for client implementers: `Transfer-Encoding: chunked`
   requests are rejected with 400 (loopback clients send `Content-Length`);
   a second concurrent SSE stream is refused with 503 (single-channel

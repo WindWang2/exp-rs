@@ -885,3 +885,167 @@ TEST_CASE( "Options::host drives the convenience listen(); a hostname is refused
     REQUIRE_THAT( reason.toStdString(), ContainsSubstring( "localhost" ) );
     REQUIRE( named.port() == 0 );
 }
+
+// tls-and-push WP-C (gate 5, server half): SSE frames carry monotone
+// per-session `id:` lines, a reconnecting client's Last-Event-ID header is
+// accepted verbatim (recorded, NOT replayed — the transport keeps no
+// backlog), and the next event continues the server's own counter. The
+// ADDITION-only rule holds: this case is new, no existing case was edited.
+TEST_CASE( "SSE frames carry per-session event ids; Last-Event-ID is accepted without replay",
+           "[mcp_http_bridge][sse][tls_push]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    REQUIRE( bridge.listen( 0 ) );
+
+    const HttpReply initReply = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" ) );
+    REQUIRE( initReply.status == 200 );
+    const QString sessionId = initReply.header( "Mcp-Session-Id" );
+
+    const HttpReply subscribeReply = httpRequest(
+        bridge.port(),
+        simplePost(
+            R"({"jsonrpc":"2.0","id":2,"method":"resources/subscribe","params":{"uri":"exp-rs://outputs/exec-id-1"}})",
+            sessionId ) );
+    REQUIRE( subscribeReply.status == 200 );
+
+    // a reconnecting client claims a forged/unknown Last-Event-ID: the
+    // stream still opens and the event ids continue from the SERVER's own
+    // counter (no replay from a claimed id — there is no backlog)
+    QTcpSocket sse;
+    sse.connectToHost( QHostAddress::LocalHost, bridge.port() );
+    REQUIRE( sse.waitForConnected( 2000 ) );
+    sse.write( "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n"
+               "Last-Event-ID: 999\r\nMcp-Session-Id: " + sessionId.toLatin1() + "\r\n\r\n" );
+    sse.flush();
+    QByteArray sseHead;
+    REQUIRE( waitUntil( [&] {
+        sseHead += sse.readAll();
+        return sseHead.contains( "\r\n\r\n" );
+    } ) );
+    REQUIRE( sseHead.startsWith( "HTTP/1.1 200" ) );
+
+    sicnu::agent::OutputResourceEvent first;
+    first.uri = "exp-rs://outputs/exec-id-1/asset-id-1";
+    first.kind = "created";
+    first.executionId = "exec-id-1";
+    first.assetId = "asset-id-1";
+    bridge.server()->notifyOutputEvent( first );
+
+    QByteArray frames;
+    REQUIRE( waitUntil(
+        [&] {
+            frames += sse.readAll();
+            return frames.contains( "asset-id-1" );
+        },
+        8000 ) );
+    // the frame carries the server's counter (1), never the claimed id
+    REQUIRE( frames.contains( "id: 1\r\n" ) );
+    REQUIRE( frames.contains( "event: message\r\n" ) );
+    REQUIRE( frames.contains( "notifications/resources/updated" ) );
+
+    sicnu::agent::OutputResourceEvent second;
+    second.uri = "exp-rs://outputs/exec-id-1/asset-id-2";
+    second.kind = "created";
+    second.executionId = "exec-id-1";
+    second.assetId = "asset-id-2";
+    bridge.server()->notifyOutputEvent( second );
+    REQUIRE( waitUntil(
+        [&] {
+            frames += sse.readAll();
+            return frames.contains( "id: 2\r\n" );
+        },
+        8000 ) );
+    REQUIRE( frames.contains( "asset-id-2" ) );
+
+    sse.disconnectFromHost();
+    // the client reconnects (Last-Event-ID bookkeeping, no replay): the
+    // stream opens again and continues at the next counter value
+    QTcpSocket sse2;
+    sse2.connectToHost( QHostAddress::LocalHost, bridge.port() );
+    REQUIRE( sse2.waitForConnected( 2000 ) );
+    sse2.write( "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n"
+                "Last-Event-ID: 2\r\nMcp-Session-Id: " + sessionId.toLatin1() + "\r\n\r\n" );
+    sse2.flush();
+    QByteArray head2;
+    REQUIRE( waitUntil( [&] {
+        head2 += sse2.readAll();
+        return head2.contains( "\r\n\r\n" );
+    } ) );
+    REQUIRE( head2.startsWith( "HTTP/1.1 200" ) );
+    sicnu::agent::OutputResourceEvent third;
+    third.uri = "exp-rs://outputs/exec-id-1/asset-id-3";
+    third.kind = "created";
+    third.executionId = "exec-id-1";
+    third.assetId = "asset-id-3";
+    bridge.server()->notifyOutputEvent( third );
+    QByteArray frames2;
+    REQUIRE( waitUntil(
+        [&] {
+            frames2 += sse2.readAll();
+            return frames2.contains( "id: 3\r\n" );
+        },
+        8000 ) );
+    REQUIRE( frames2.contains( "asset-id-3" ) );
+    sse2.disconnectFromHost();
+
+    bridge.close();
+}
+
+TEST_CASE( "the plaintext guard judges the decoded address: an IPv4-mapped IPv6 form "
+           "cannot slip past as unbindable",
+           "[mcp_http_bridge][tls_and_push]" )
+{
+    ensureApp();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QByteArray token = QByteArrayLiteral(
+        "3f8a1c5e7b9d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f3a" );
+    const QString tokenPath = writeTokenFile( dir, token );
+
+    // ::ffff:0.0.0.0 is the IPv4-mapped spelling of the wildcard: the raw
+    // form matches neither the wildcard enums nor any interface address,
+    // but it names the real 0.0.0.0 surface. The guard judges the decoded
+    // value (review #2 F-3) — Linux happens to refuse a mapped bind, but
+    // the refusal must not rest on that accident.
+    const QHostAddress mappedAny( QStringLiteral( "::ffff:0.0.0.0" ) );
+    REQUIRE( !mappedAny.isNull() );
+
+    // no token source: the historical binding guard answers first (raw
+    // judgment, master verbatim)
+    McpHttpBridge refused;
+    QString bindError;
+    REQUIRE( !refused.listen( mappedAny, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "token source" ) );
+
+    // with a token source the NEW guard fires on the decoded wildcard and
+    // names both remedies, exactly like the plain 0.0.0.0 form
+    McpHttpBridge::Options options;
+    options.tokenSource = tokenPath;
+    refused.setOptions( options );
+    REQUIRE( !refused.listen( mappedAny, 0, &bindError ) );
+    REQUIRE_THAT( bindError.toStdString(),
+                  ContainsSubstring( "refuses a non-loopback plaintext bind" ) );
+    REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "--mcp-http-allow-plaintext" ) );
+    REQUIRE( refused.port() == 0 );
+
+    // the mapped LOOPBACK form stays loopback under the decoded judgment:
+    // the new guard must NOT fire (whatever the OS does with the mapped
+    // bind is the historical answer)
+    McpHttpBridge mappedLoopback;
+    mappedLoopback.setOptions( options );
+    const bool bound = mappedLoopback.listen(
+        QHostAddress( QStringLiteral( "::ffff:127.0.0.1" ) ), 0, &bindError );
+    if ( bound )
+    {
+        REQUIRE( mappedLoopback.port() != 0 );
+        mappedLoopback.close();
+    }
+    else
+    {
+        REQUIRE_THAT( bindError.toStdString(), ContainsSubstring( "listen failed" ) );
+    }
+    REQUIRE( !bindError.contains( "plaintext" ) );
+}

@@ -1129,6 +1129,10 @@ r6_dev.cmd
 !.planning/mcp-http-network-posture-202612/
 .planning/mcp-http-network-posture-202612/*
 !.planning/mcp-http-network-posture-202612/*.md
+# MCP HTTP TLS + notification-push track (GOAL 04: in-process TLS / https client / SSE push) planning notes (markdown only).
+!.planning/mcp-http-tls-and-push-202612/
+.planning/mcp-http-tls-and-push-202612/*
+!.planning/mcp-http-tls-and-push-202612/*.md
 
 # p2p3-inline-c-xcut-and-processing-202612 track (GOAL 01: 横切与 processing/operators 中从未认领的 43 条 P2/P3 wave 3) planning notes (markdown only).
 !.planning/p2p3-inline-c-xcut-and-processing-202612/

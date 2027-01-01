@@ -39,6 +39,7 @@
 
 #include <functional>
 
+class McpHttpTlsServer;
 class McpServer;
 class QTcpServer;
 class QTimer;
@@ -103,6 +104,23 @@ public:
         int maxConnections = 16;
         /// The single MCP endpoint path (spec: one endpoint, POST + GET).
         QString endpointPath = QStringLiteral( "/mcp" );
+        /// PEM certificate + private key pair (tls-and-push WP-A, ADR
+        /// 0225). Both empty = the plaintext default posture (listener is
+        /// a plain QTcpServer, byte-identical to the historical shape);
+        /// exactly one set is a typed listen() refusal naming the missing
+        /// item. When both are set and load cleanly, the listener becomes
+        /// an McpHttpTlsServer: every accepted connection is a QSslSocket
+        /// after a completed handshake (min TLS 1.2, ALPN http/1.1,
+        /// 10 s handshake ceiling — mcp_http_limits.h).
+        QString tlsCertPath;
+        QString tlsKeyPath;
+        /// Explicit plaintext allowance for a NON-loopback bind
+        /// (tls-and-push WP-A; `--mcp-http-allow-plaintext`). Without TLS
+        /// and without this flag, a non-loopback bind is refused with a
+        /// message naming both remedies; with the flag the bind proceeds
+        /// and the bridge emits a transportRejected warning (the entry
+        /// additionally writes one stderr line — DECISIONS D-5).
+        bool allowPlaintextNonLoopback = false;
     };
 
     /// Creates the bridge and its transport-adapted McpServer instance.

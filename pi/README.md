@@ -178,16 +178,41 @@ client should present. `pi/test/r48_http_network_posture_e2e.test.mjs`
 drives the real entry across scopes, rotation, per-client caps and the
 origin-flag refusal (honest skip when the binary is not built).
 
-Known shape differences over HTTP (all deliberate, documented): the bridge
-opens **no SSE channel**, so server→client push (`resources/updated`) is
-dropped server-side with a note and consumers fall back to polling — the
-same degradation a push-less stdio server exercises (`r43` fallback); a
+TLS and push (ADR 0225, tls-and-push track): point `EXP_RS_MCP_HTTP` at an
+`https://` loopback origin to select TLS — the loopback/port/path rules are
+scheme-independent. With https, `EXP_RS_MCP_HTTP_CA_FILE` names a PEM
+certificate (or bundle) that becomes the ONLY trust anchor for that
+endpoint: it is read and validated ONCE at construction, and a missing or
+unparseable file is a typed `HTTP_CA_INVALID` configuration error BEFORE
+any request leaves the process — the bridge never falls back to the system
+store. Server hostname and chain verification stay on. The transport runs
+on `node:http`/`node:https` (one connection per request — no keep-alive
+pool), so redirects surface as plain statuses and a pinned CA that does
+not sign the server certificate is a typed connection failure.
+
+After the initialize handshake the bridge opens ONE SSE stream per HTTP
+session on the same `/mcp` endpoint and parses it with the stdio grammar:
+every `notifications/*` frame the server emits is delivered to Pi through
+the SAME dispatch path as over stdio (queue cap, drain, handler
+containment) — `resources/subscribe` now actually pushes over HTTP. A
+dropped stream reconnects with an exponential backoff (250 ms ×2, capped
+at 30 s) carrying the last seen event id as `Last-Event-ID`; the server
+keeps no backlog, so events emitted during the gap are not replayed. The
+channel closes — with no reconnect — when the session ends (DELETE at
+`stop()`, a server-side 404, or a re-handshake).
+`pi/test/r49_http_tls_push.test.mjs` drives the TLS + push floors against
+a fake TLS server and the real `sicnu_geo_rs --mcp-http-tls-*` entry
+(honest skip when the binary or the openssl CLI is missing).
+
+Known shape differences over HTTP (all deliberate, documented): a
 `bridge.stop()` inside the process-exit hook cannot await the `DELETE`, so
 an orphaned loopback session may survive until the server's crash-recovery
 rule reaps it (a header-less `initialize` replaces it). Loopback-only is a
-**transport invariant**, not just an env check: every request is sent with
-`redirect: "error"`, so a 307/308 answered by whatever listens on the
-loopback port can never forward the request body elsewhere. Failure
+**transport invariant**, not just an env check: the `node:http`/`node:https`
+transport never follows redirects (node answers them as plain statuses and
+the bridge treats a 3xx as a transport failure), so a 307/308 answered by
+whatever listens on the loopback port can never forward the request body
+elsewhere. Failure
 semantics mirror the stdio path's typed contract: a server-originated
 JSON-RPC error passes through untyped and keeps the session; a request past
 its deadline is `REQUEST_TIMEOUT` and sends `notifications/cancelled`; a

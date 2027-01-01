@@ -52,6 +52,18 @@ constexpr int kMaxConnectionsPerClient = 8;
 /// is monotone non-decreasing and never exceeds 2 seconds.
 constexpr long long kAuthThrottleMaxMs = 2000;
 
+/// TLS listener ceilings (mcp-http-tls-and-push-202612, DECISIONS D-2).
+/// The handshake timeout bounds one QSslSocket server-side handshake — a
+/// client that connects and never progresses must not hold the accept
+/// path open indefinitely; expiry aborts only that connection. The PEM
+/// ceiling bounds one certificate / private-key file at listen() time.
+/// The minimum protocol version is pinned as TLS 1.2 (the name rides in
+/// refusal messages); the QSsl enum itself lives in mcp_http_tls.cpp —
+/// this header stays Qt-free on purpose.
+constexpr int kTlsHandshakeTimeoutMs = 10 * 1000;
+constexpr long long kTlsMaxFileBytes = 1LL * 1024 * 1024;
+constexpr std::string_view kTlsMinProtocolName = "TLS 1.2";
+
 /// JSON-RPC server-error code answered to a read-only token that names a
 /// method or tool outside its allow-list (DECISIONS D-5, revised after
 /// review #1: -32000 already carries transport semantics, -32002 is the

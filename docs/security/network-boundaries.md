@@ -46,7 +46,7 @@ Enforcement philosophy:
 | 17 | WMS GetMap / GetFeatureInfo response bodies | `src/providers/wms/qgswmsprovider.cpp` | — | GetMap: DERIVED receive-stage cap (ADR 0224 #3) — `w×h×4×2` of the target image with the #2845 fixed 256 MiB as the floor, `abort()` beyond it; GetFeatureInfo: fixed 64 MiB receive cap (was: the last uncapped WMS surface), read buffer capped + progress abort + typed log line naming the cap, wired on the initial reply AND every redirect hop. GetLegend keeps its fixed 16 MiB cap (#2845); the GetTile receive cap lives in the shared tile download manager (`src/core/qgstiledownloadmanager.cpp`, 64 MiB) | ADR 0224 (EN-20-F11) |
 | 14 | ops session channel autonomy gate | `src/agent_ops/operations_coordinator.cpp` | the wire `domain` (and its `"research"` default — both model-reachable) never scopes the gate: the channel has no teacher credential, so its callers stay on the research surface; the policy comes from an explicitly injected `Dependencies::autonomyPolicy` or, when untouched, from the installed course policy in `AutonomyPolicyHolder` (was: frozen research-default policy + wire domain — a lab student could re-scope out of the structural rule, #2760) | — | this track |
 | 15 | Harness execution gate (reference implementation) | `src/agent/harness/plan_tools.cpp` (`decideToolExecutionImpl`) | role normalized + teacher credential required; domain host-derived; policy = course layer + credentialed session/labspec layers | — | pre-existing |
-| 16 | MCP HTTP listener (INBOUND) | `src/agent/mcp_http_bridge.cpp` (+ `mcp_http_auth.cpp`) | The only inbound listener in the table. Binds `127.0.0.1` BY DEFAULT; a non-loopback binding is accepted ONLY with a loaded bearer-token source (`--mcp-http-token-file` / `SICNU_MCP_HTTP_TOKEN` ⇄ address guard in `listen()`, typed startup failure either way). Hostnames are never resolved (literal IPv4/IPv6 only — a resolve-to-loopback rebinding shape cannot form); `0.0.0.0` / `::` count as non-loopback. Origin header validated per the MCP spec MUST — with `--mcp-http-allowed-origin` (non-loopback + token only) the check is an exact serialized-origin allow-list answering CORS headers (never `Allow-Credentials`), otherwise the fixed loopback shape. `Authorization: Bearer` enforced on every request when configured (uniform 401, constant-time compare, duplicate `Authorization` refused); per-token scopes (`read-only` = fixed six methods + inspection-tool `tools/call`, typed `-32001` refusals); token files rotate WITHOUT restart (mtime/size probe ≤ 1/s per origin; removed tokens keep a configurable grace, then 401); consecutive 401s per origin throttle 0..2000 ms; per-client session ceiling and per-origin connection slots (503 + `Retry-After`); the token never reaches logs or error bodies. PLAINTEXT HTTP — transport encryption is a reverse-proxy concern (ADR 0222 §7, ADR 0223). Full posture: section below | 8 MiB body (413); 16 KiB headers (431); 16 concurrent connections (503 + `Retry-After`), ≤ 8 per origin; sessions ≤ `--mcp-http-max-sessions` (1..64, default 1) and ≤ `--mcp-http-max-sessions-per-client` per origin when set (both 503); SSE server backlog 4 MiB; token file ≤ 4 KiB + owner-only permissions + ≤ 64 lines + ≥ 16 bytes/token | outputs-mcp-http-sessions-auth-202612 (ADR 0222) + mcp-http-network-posture-202612 (ADR 0223) |
+| 16 | MCP HTTP listener (INBOUND) | `src/agent/mcp_http_bridge.cpp` (+ `mcp_http_auth.cpp`) | The only inbound listener in the table. Binds `127.0.0.1` BY DEFAULT; a non-loopback binding is accepted ONLY with a loaded bearer-token source (`--mcp-http-token-file` / `SICNU_MCP_HTTP_TOKEN` ⇄ address guard in `listen()`, typed startup failure either way). Hostnames are never resolved (literal IPv4/IPv6 only — a resolve-to-loopback rebinding shape cannot form); `0.0.0.0` / `::` count as non-loopback. Origin header validated per the MCP spec MUST — with `--mcp-http-allowed-origin` (non-loopback + token only) the check is an exact serialized-origin allow-list answering CORS headers (never `Allow-Credentials`), otherwise the fixed loopback shape. `Authorization: Bearer` enforced on every request when configured (uniform 401, constant-time compare, duplicate `Authorization` refused); per-token scopes (`read-only` = fixed six methods + inspection-tool `tools/call`, typed `-32003` refusals — `-32001` is taken by the session-not-initialized error); token files rotate WITHOUT restart (mtime/size probe ≤ 1/s per origin; removed tokens keep a configurable grace, then 401); consecutive 401s per origin throttle 0..2000 ms; per-client session ceiling and per-origin connection slots (503 + `Retry-After`); the token never reaches logs or error bodies. Transport encryption is IN-PROCESS since ADR 0225: `--mcp-http-tls-cert <pem>` + `--mcp-http-tls-key <pem>` (pair; key file under the token-file permission contract; min TLS 1.2; ALPN `http/1.1`; 10 s handshake ceiling; plaintext clients and failed handshakes are aborted per connection, never reach the HTTP parser). A non-loopback bind WITHOUT TLS refuses at startup unless `--mcp-http-allow-plaintext` is given explicitly (one stderr warning line with it — the explicit residual replacing old R4). Two adjacent residuals are registered with that refusal: hosts with the `ip_nonlocal_bind` sysctl can bind UNCONFIGURED addresses, which slips past the bindability prediction the guard uses (the token guard still applies there, and the OS bind succeeds silently — DECISIONS D-5); IPv4-mapped IPv6 forms (`::ffff:a.b.c.d`) are decoded before the guard judges them, so they cannot slip past as "not a wildcard, not a local address". The SSE stream carries per-session monotone `id:`s and accepts `Last-Event-ID` verbatim, with NO backlog (no replay). Full posture: section below | 8 MiB body (413); 16 KiB headers (431); 16 concurrent connections (503 + `Retry-After`), ≤ 8 per origin; sessions ≤ `--mcp-http-max-sessions` (1..64, default 1) and ≤ `--mcp-http-max-sessions-per-client` per origin when set (both 503); SSE server backlog 4 MiB; TLS: PEM files ≤ 1 MiB each + key owner-only permissions + handshake ≤ 10 s; token file ≤ 4 KiB + owner-only permissions + ≤ 64 lines + ≥ 16 bytes/token | outputs-mcp-http-sessions-auth-202612 (ADR 0222) + mcp-http-network-posture-202612 (ADR 0223) + mcp-http-tls-and-push-202612 (ADR 0225) |
 
 ## MCP HTTP transport (inbound listener — entry 16, ADR 0222)
 
@@ -81,9 +81,15 @@ posture; ADR 0222 leaves it byte-identical.
    simply turns auth on locally.
 2. Bind a SPECIFIC interface address (`--mcp-http-host 192.168.1.10`), not
    `0.0.0.0` / `::`; hostnames are refused outright (never resolved).
-3. Put a TLS-terminating reverse proxy or an SSH tunnel in front for
-   anything beyond a trusted L2 segment — the token is wire-visible
-   (residual R4).
+3. (ADR 0225 — residual R4 CLOSED) Prefer in-process TLS: give
+   `--mcp-http-tls-cert <pem>` + `--mcp-http-tls-key <pem>` (PEM pair, key
+   file under the same owner-only rule as a token file, minimum TLS 1.2,
+   ALPN `http/1.1`, 10 s handshake ceiling — failed handshakes are
+   aborted per connection). Without TLS, anything beyond a trusted L2
+   segment still needs an SSH tunnel — the token is wire-visible, and a
+   non-loopback plaintext bind now REFUSES at startup unless
+   `--mcp-http-allow-plaintext` is given explicitly (the new explicit
+   residual; the entry writes one stderr warning line when it is).
 4. Set `--mcp-http-max-sessions` to the number of concurrent clients you
    actually have; idle sessions are reaped after 30 min only when > 1.
 5. Treat the token like a password: rotation no longer needs a restart
@@ -209,9 +215,17 @@ bundles).
   Qt's parser limits bound parser memory, the depth gate bounds what a
   consumer will traverse. A streaming pre-parse depth gate would need a
   non-QDom parser and is a non-goal of this track.
-* **R4 — MCP HTTP listener is plaintext (entry 16, ADR 0222 §7):** the
-  bearer token authenticates but does not encrypt; on any network segment
-  between client and server the token is wire-visible. Non-loopback
-  exposure is therefore for trusted L2 segments or behind a TLS-terminating
-  reverse proxy; TLS termination / OAuth-style authorization remain
-  follow-up tracks (no in-process TLS is planned).
+* **R4 — CLOSED by ADR 0225 (tls-and-push track, 2027-01-01):** the MCP
+  HTTP listener serves TLS in-process (`--mcp-http-tls-cert/key` →
+  `McpHttpTlsServer`: min TLS 1.2, ALPN `http/1.1`, 10 s handshake
+  ceiling, key file under the token-file permission contract, expired
+  certificates and SSL-less Qt runtimes refuse the start). The residual
+  that REPLACES it: `--mcp-http-allow-plaintext` is an explicit opt-in
+  that permits a non-loopback plaintext bind (typed refusal without it;
+  one stderr warning line with it) — wire visibility of tokens and
+  payloads applies exactly when that flag is given. The server→client
+  SSE stream now carries per-session monotone event `id:`s and accepts a
+  reconnecting client's `Last-Event-ID` verbatim; the transport keeps NO
+  event backlog, so events during a disconnect are not replayed (the
+  header is bookkeeping, not a redelivery guarantee — "不保证补发").
+  OAuth-style authorization remains a follow-up track (unchanged).

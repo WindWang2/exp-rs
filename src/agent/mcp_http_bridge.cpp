@@ -2,12 +2,16 @@
 // mcp_http_bridge.h for the posture; DECISIONS D-7 for the seam reading.
 #include "mcp_http_bridge.h"
 
+#include "mcp_http_limits.h"
+#include "mcp_http_tls.h"
 #include "mcp_server.h"
 
 #include <QByteArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QNetworkInterface>
+#include <QSslSocket>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
@@ -24,6 +28,7 @@
 
 #include <array>
 #include <cstdio>
+#include <cstring>
 #include <exception>
 
 namespace
@@ -34,6 +39,45 @@ constexpr int kRequestIdleSeconds = 30;       // header/body idle ceiling
 constexpr qint64 kMaxSseBacklogBytes = 4 * 1024 * 1024;
 const char kCrlfcrlf[] = "\r\n\r\n";
 constexpr char kSseEventName[] = "message";
+
+/// The address as the binding guards should JUDGE it: an IPv4-mapped IPv6
+/// text form (::ffff:a.b.c.d) decodes to its IPv4 value so isLoopback()
+/// and bindWouldExpose() see the surface the address really names
+/// (review #2 F-3: Linux happens to refuse a mapped bind, but the refusals
+/// must not rest on that accident). The ::ffff:0:0/96 prefix is tested by
+/// hand — toIPv4Address()'s compatibility conversions would fold ::1 into
+/// a v4 quad too, changing loopback judgment. The bind itself still uses
+/// the address the operator typed.
+QHostAddress guardAddress( const QHostAddress &address )
+{
+    if ( address.protocol() != QAbstractSocket::IPv6Protocol )
+        return address;
+    const Q_IPV6ADDR v6 = address.toIPv6Address();
+    static constexpr quint8 kMappedPrefix[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff };
+    if ( memcmp( v6.c, kMappedPrefix, sizeof( kMappedPrefix ) ) != 0 )
+        return address;
+    return QHostAddress( ( quint32( v6.c[12] ) << 24 ) | ( quint32( v6.c[13] ) << 16 )
+                             | ( quint32( v6.c[14] ) << 8 ) | quint32( v6.c[15] ) );
+}
+
+/// True when @p address would actually BIND on this host and therefore
+/// become a real listening surface: the wildcard enums always bind; a
+/// specific address binds when it is one of THIS host's configured
+/// interface addresses. An unconfigured non-local address (the RFC 5737 /
+/// RFC 3849 TEST-NET families the tests use) can only bind with the
+/// ip_nonlocal_bind sysctl — there the historical OS bind refusal answers
+/// verbatim, exactly as before this track (tls-and-push DECISIONS D-5:
+/// the plaintext guard never shadows observable master behavior; that
+/// sysctl's bypass residual is registered in network-boundaries.md and
+/// DECISIONS D-5). Callers pass guardAddress() output — mapped forms are
+/// decoded before they get here.
+bool bindWouldExpose( const QHostAddress &address )
+{
+    if ( address == QHostAddress::AnyIPv4 || address == QHostAddress::AnyIPv6
+         || address == QHostAddress::Any )
+        return true;
+    return QNetworkInterface::allAddresses().contains( address );
+}
 
 QString headerValue( const QList<QPair<QByteArray, QByteArray>> &headers, const char *name )
 {
@@ -241,6 +285,11 @@ struct McpHttpBridge::Connection
     QString pendingSession;
     bool pendingHasSession = false;
     bool pendingKeepAlive = false;
+    /// Last-Event-ID of THIS GET request (tls-and-push WP-C): recorded
+    /// verbatim on the session — the transport keeps no backlog, so there
+    /// is nothing to replay (ADR 0225: the header is bookkeeping, not a
+    /// redelivery guarantee).
+    QString pendingLastEventId;
     /// Authority of THIS request's bearer token (network-posture WP-A):
     /// true when auth is enabled and the token presented on this request
     /// carries the read-only scope. Never set without auth (the default
@@ -276,6 +325,14 @@ struct McpHttpBridge::Session
     QString peerAddress;
     HttpServer *server = nullptr;
     Connection *sseChannel = nullptr;
+    /// Monotone per-session SSE event counter (tls-and-push WP-C): every
+    /// frame this session's channel carries gets `id: <n>` (n starts at
+    /// 1). The transport keeps no backlog — a reconnecting client's
+    /// Last-Event-ID is recorded, never replayed.
+    qint64 sseEventCounter = 0;
+    /// The Last-Event-ID the session's channel client last claimed ("" =
+    /// none seen yet). Recorded verbatim; never acted on beyond that.
+    QString sseLastEventId;
     qint64 lastActivityMs = 0;
     /// True while a request is dispatching on this session's server — the
     /// idle reaper must not end it mid-flight (a handler may run a nested
@@ -417,13 +474,86 @@ bool McpHttpBridge::listen( const QHostAddress &address, quint16 port, QString *
             return reject( QStringLiteral( "invalid token: %1" )
                                .arg( QString::fromStdString( result.error ) ) );
     }
+    // TLS material (tls-and-push WP-A, DECISIONS D-2): the pair is
+    // required whole (the file contracts, expiry and key match live in
+    // McpHttpTlsServer::setMaterial), and the Qt runtime must support SSL
+    // at all. Any refusal here leaves nothing bound.
+    const bool tlsRequested =
+        !m_options.tlsCertPath.isEmpty() || !m_options.tlsKeyPath.isEmpty();
+    if ( tlsRequested && m_options.tlsCertPath.isEmpty() )
+        return reject( QStringLiteral(
+            "TLS requires the certificate as well: --mcp-http-tls-key was given without "
+            "--mcp-http-tls-cert" ) );
+    if ( tlsRequested && m_options.tlsKeyPath.isEmpty() )
+        return reject( QStringLiteral(
+            "TLS requires the private key as well: --mcp-http-tls-cert was given without "
+            "--mcp-http-tls-key" ) );
+    if ( tlsRequested && !QSslSocket::supportsSsl() )
+        return reject( QStringLiteral(
+            "this Qt runtime reports no usable SSL support (QSslSocket::supportsSsl() is "
+            "false); the TLS parameters cannot be honored" ) );
     // Binding guard (ADR 0222): non-loopback is only possible WITH a
-    // token source; the default posture stays loopback-only.
+    // token source; the default posture stays loopback-only. It keeps its
+    // ORIGINAL position (before the plaintext guard below) so a non-
+    // loopback bind without ANY of the new flags still answers the
+    // historical "token source" refusal verbatim — the ADR 0222 message
+    // and ordering are part of the unchanged default posture (gate 1).
+    // The RAW address is judged here, exactly as master judged it.
     if ( !address.isLoopback() && !loaded.enabled() )
         return reject( QStringLiteral(
             "MCP HTTP transport refuses non-loopback binding: %1 without a token source "
             "(configure a token file; loopback is the default posture)" )
                            .arg( address.toString() ) );
+    // Plaintext guard (tls-and-push WP-A, DECISIONS D-5): a non-loopback
+    // bind without TLS needs the explicit allowance; the refusal names
+    // BOTH remedies (enable TLS, or pass --mcp-http-allow-plaintext). It
+    // runs only once a token source exists (or loopback), so it never
+    // shadows the binding guard above. It judges the DECODED address
+    // (review #2 F-3): an IPv4-mapped form must not slip past as "not a
+    // wildcard, not an interface address" while naming a real IPv4
+    // surface. Refusal messages still print the address the operator
+    // typed; the token guard above keeps master's raw judgment.
+    const QHostAddress judged = guardAddress( address );
+    if ( !judged.isLoopback() && bindWouldExpose( judged ) && !tlsRequested )
+    {
+        if ( !m_options.allowPlaintextNonLoopback )
+            return reject( QStringLiteral(
+                "MCP HTTP transport refuses a non-loopback plaintext bind: %1 without TLS "
+                "(give --mcp-http-tls-cert/--mcp-http-tls-key, or pass "
+                "--mcp-http-allow-plaintext explicitly)" )
+                               .arg( address.toString() ) );
+        emit transportRejected( QStringLiteral(
+            "plaintext transport on a non-loopback bind (--mcp-http-allow-plaintext); tokens "
+            "and payloads are visible on the wire" ) );
+    }
+    // Listener type follows the posture (DECISIONS D-3): the swap happens
+    // after every validation passed and before the bind, so a refusal
+    // above never disturbs a live listener and the plaintext default keeps
+    // today's plain QTcpServer byte-identically.
+    if ( tlsRequested )
+    {
+        auto *tlsListener = qobject_cast<McpHttpTlsServer *>( m_listener );
+        if ( tlsListener == nullptr )
+        {
+            auto *fresh = new McpHttpTlsServer( this );
+            connect( fresh, &QTcpServer::newConnection, this, &McpHttpBridge::onNewConnection );
+            m_listener->deleteLater();
+            m_listener = fresh;
+            tlsListener = fresh;
+        }
+        QString materialError;
+        if ( !tlsListener->setMaterial( m_options.tlsCertPath, m_options.tlsKeyPath,
+                                        &materialError ) )
+            return reject( materialError );
+        tlsListener->setHandshakeTimeoutMs( mcphttp::kTlsHandshakeTimeoutMs );
+    }
+    else if ( qobject_cast<McpHttpTlsServer *>( m_listener ) != nullptr )
+    {
+        auto *plain = new QTcpServer( this );
+        connect( plain, &QTcpServer::newConnection, this, &McpHttpBridge::onNewConnection );
+        m_listener->deleteLater();
+        m_listener = plain;
+    }
     if ( !m_listener->listen( address, port ) )
         return reject( QStringLiteral( "listen failed: %1" ).arg( m_listener->errorString() ) );
     m_auth = loaded;
@@ -566,6 +696,11 @@ void McpHttpBridge::reapIdleSessions()
     {
         Session *session = findSession( id );
         if ( session != nullptr && !session->dispatching
+             // An open SSE channel IS session activity (review #2 F-7): a
+             // subscriber parked on the push stream makes no requests, and
+             // reaping it would kill exactly the delivery this transport
+             // now promises. The channel's own idle ceiling still applies.
+             && session->sseChannel == nullptr
              && now - session->lastActivityMs > m_options.idleTimeoutMs )
         {
             emit transportRejected( QStringLiteral( "an idle session was reaped after the idle ceiling" ) );
@@ -734,7 +869,9 @@ void McpHttpBridge::writeSseEvent( const QString &sessionId, const QByteArray &f
         return;
     }
     QByteArray event;
-    event += "event: ";
+    event += "id: ";
+    event += QByteArray::number( ++session->sseEventCounter );
+    event += "\r\nevent: ";
     event += kSseEventName;
     event += "\r\ndata: ";
     event += frame;
@@ -1084,6 +1221,7 @@ void McpHttpBridge::processBuffer( Connection *connection )
             connection->pendingSession = sessionHeader;
             connection->pendingHasSession = !sessionHeader.isEmpty();
             connection->pendingKeepAlive = keepAlive;
+            connection->pendingLastEventId = headerValue( headers, "Last-Event-ID" );
 
 
             // Session liveness: every authenticated request naming a live
@@ -1202,6 +1340,11 @@ void McpHttpBridge::handleGetSse( Connection *connection )
     connection->isSse = true;
     connection->ownerSession = session->id;
     session->sseChannel = connection;
+    // tls-and-push WP-C: record the reconnecting client's claim verbatim.
+    // The transport keeps no event backlog (ADR 0225) — the header is
+    // resumability bookkeeping, and events during the gap are not
+    // replayed ("不保证补发", documented in network-boundaries.md).
+    session->sseLastEventId = connection->pendingLastEventId;
     connection->idleTimer->start( m_options.sseIdleSeconds * 1000 );
 }
 

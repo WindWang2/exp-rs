@@ -19,6 +19,13 @@ sicnu_pi_recipe_digest(_pi_recipe_digest)
 set(SICNU_PI_RECIPE_DIGEST "${_pi_recipe_digest}" PARENT_SCOPE)
 
 add_library(sicnu_agent_core OBJECT
+  # TLS-terminating listener for the MCP HTTP bridge (tls-and-push track,
+  # DECISIONS D-4): registered here because gate 8 keeps
+  # src/app/CMakeLists.txt untouched; the symbol reaches sicnu_geo_rs and
+  # the mcp_http tests through sicnu_agent (SHARED), which embeds this
+  # object library and is linked by both.
+  mcp_http_tls.cpp
+  mcp_http_tls.h
   output_verifier.cpp
   output_verifier.h
   lab_data_pack.cpp
