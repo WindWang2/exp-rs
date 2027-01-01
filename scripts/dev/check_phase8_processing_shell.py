@@ -79,12 +79,14 @@ SPLIT_SPECS: List[Dict[str, object]] = [
         "parent": "sicnu_geo_rs_shell",
         # 245->246, core 19->20: c5e19aad9d (2026-12-29, MCP HTTP transport)
         # added src/agent/mcp_http_auth.cpp (+2 headers) to rs_app_shell_core.
-        "expected_tu_count": 246,
+        # 246->247, maptools 32->33: teaching-magic-wand-and-background-export-
+        # 202612 added src/app/map_tools/rs_magic_wand_tool.cpp (UI3-03-F04).
+        "expected_tu_count": 247,
         "subtargets": {
             "rs_app_shell_core": 20,
             "rs_app_shell_workbench": 34,
             "rs_app_shell_dialogs": 41,
-            "rs_app_shell_maptools": 32,
+            "rs_app_shell_maptools": 33,
             "rs_app_shell_widgets": 24,
             "rs_app_shell_shell": 20,
             "rs_app_shell_editing": 44,

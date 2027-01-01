@@ -397,6 +397,8 @@ void QgisDesktopWindow::setupMenu()
          tr( "Compare two layers side by side." ) );
     tip( addCmd( viewMenu, "map.swipe" ),
          tr( "Drag the divider on the map to compare the layers above and below." ) );
+    tip( addCmd( viewMenu, "classification.magic_wand" ),
+         tr( "Click the map to grow a spectrally homogeneous region into the classification studio ROI." ) );
     viewMenu->addSeparator();
     // Multi-view shell (Wave D): secondary Display View beside main canvas.
     m_secondaryViewAction = viewMenu->addAction( ic( "dis_l_y" ), tr( "Second View" ) );
@@ -545,6 +547,20 @@ void QgisDesktopWindow::setupMenu()
     tip( classifyMenu->addAction( ic( "su_ervised" ), tr( "Classification / Change Studio..." ),
                                   this, &QgisDesktopWindow::openClassificationStudio ),
          tr( "Interactive classification and change analysis with linked input/result products." ) );
+    // UI3-03-F04: the magic-wand selection command is registered HERE (just
+    // before its first projection) because the activation handler and the
+    // checked probe are shell-bound (registerMagicWandCommand in
+    // workbench/command_registry.cpp takes injected std::functions so the
+    // registry TU stays fixture-linkable).
+    sicnu::app::registerMagicWandCommand(
+      m_commandRegistry,
+      [this]() { activateMagicWandTool(); },
+      [this]() {
+          return m_mapCanvas && m_mapCanvas->mapTool()
+                 && m_mapCanvas->mapTool()->objectName() == QStringLiteral( "rsMagicWandTool" );
+      } );
+    tip( addCmd( classifyMenu, "classification.magic_wand" ),
+         tr( "Click the map to grow a spectrally homogeneous region into the classification studio ROI." ) );
 #ifdef SICNU_HAS_CLASSIFY
     tip( classifyMenu->addAction( ic( "su_ervised" ), tr( "Supervised Classification (pixel level)..." ),
                                   this, &QgisDesktopWindow::openClassificationWindow ),

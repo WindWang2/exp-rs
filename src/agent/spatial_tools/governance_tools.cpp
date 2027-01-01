@@ -38,10 +38,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <limits>
 #include <set>
 #include <sstream>
 #include <string>
+
+#include "platform/portable.h"
 
 namespace sicnu::agent::spatial_tools
 {
@@ -1012,183 +1015,21 @@ class AssetExportTool final : public SpatialTool
         return schemaForObject( { { "status", "string" }, { "manifestPath", "string" } }, { "status" } );
     }
 
+    // Background-export track: execute() composes the three split stages on
+    // ONE thread (see prepareAssetExportStage / runAssetExportStage /
+    // commitAssetExportStage) so the inline path — MCP standalone, CLI,
+    // existing tests — keeps producing identical envelopes and error codes,
+    // while the copilot host runs the same stages across threads.
     SpatialToolResult execute( const Json::Value &input ) override
     {
-        WorkspaceService *ws = service();
-        sicnu::data::DataManager *manager = AgentServices::instance().dataManager();
-        if ( !ws || !ws->isStoreOpen() || !manager )
-            return unavailable();
-        std::string error;
-        const QString destPath = requireStringField( input, "destPath", &error );
-        if ( !error.empty() )
-            return SpatialToolResult::failure( error, "INVALID_PARAMETER", "validation", false );
-
-        QVector<sicnu::outputs::OutputRecord> all = collectOutputRecords( manager, ws );
-
-        // Phase-4 (WP A): archived sources export from the cold dir — the
-        // overlay rewrites the record path to the cold copy and marks the
-        // state; exportOutputsToDirectory then verifies it against the cold
-        // manifest before copying (options.archiveLedger below), so an
-        // unproven cold copy ends as a typed failed entry, never shipped.
-        sicnu::outputs::ArchiveLedger archiveLedger;
-        const bool haveArchiveLedger =
-            loadWorkspaceArchiveLedger( ws, archiveLedger ) && !archiveLedger.entries.empty();
-        if ( haveArchiveLedger )
-        {
-            const std::vector<sicnu::outputs::OutputRecord> projected = sicnu::outputs::applyArchiveOverlay(
-                std::vector<sicnu::outputs::OutputRecord>( all.cbegin(), all.cend() ), archiveLedger );
-            all = QVector<sicnu::outputs::OutputRecord>( projected.cbegin(), projected.cend() );
-        }
-
-        // Selection: explicit assetIds win; otherwise executionId; never both
-        // semantics at once, and never an unbounded whole-catalog export.
-        bool haveSelection = false;
-        if ( input.isMember( "assetIds" ) && input["assetIds"].isArray() )
-        {
-            std::set<std::string> wanted;
-            for ( const Json::Value &id : input["assetIds"] )
-                if ( id.isString() )
-                    wanted.insert( id.asString() );
-            if ( !wanted.empty() )
-            {
-                QVector<sicnu::outputs::OutputRecord> selected;
-                for ( const sicnu::outputs::OutputRecord &record : all )
-                    if ( wanted.count( record.assetId ) > 0 )
-                        selected.push_back( record );
-                QStringList unknown;
-                for ( const std::string &id : wanted )
-                    if ( std::none_of( selected.cbegin(), selected.cend(),
-                                       [&]( const sicnu::outputs::OutputRecord &r ) { return r.assetId == id; } ) )
-                        unknown << QString::fromStdString( id );
-                if ( !unknown.isEmpty() )
-                    return SpatialToolResult::failure(
-                        QStringLiteral( "unknown assetIds: %1" ).arg( unknown.join( QStringLiteral( ", " ) ) )
-                            .toStdString(),
-                        "NOT_FOUND", "validation", false );
-                all = selected;
-                haveSelection = true;
-            }
-        }
-        if ( !haveSelection && input.isMember( "executionId" ) && input["executionId"].isString() )
-        {
-            const std::string executionId = input["executionId"].asString();
-            QVector<sicnu::outputs::OutputRecord> selected;
-            for ( const sicnu::outputs::OutputRecord &record : all )
-                if ( record.executionId == executionId )
-                    selected.push_back( record );
-            if ( selected.isEmpty() )
-                return SpatialToolResult::failure( "no outputs for execution " + executionId, "NOT_FOUND",
-                                                   "validation", false );
-            all = selected;
-            haveSelection = true;
-        }
-        if ( !haveSelection )
-            return SpatialToolResult::failure( "assetIds or executionId is required (unbounded export is "
-                                               "refused)",
-                                               "INVALID_PARAMETER", "validation", false );
-
-        // The destination must not sit inside the governed tree and must not
-        // swallow governed sources: refuse when the destination contains (or
-        // equals) any selected source, or when a source contains the
-        // destination (exporting into an artifact's own directory). An
-        // unresolvable path also refuses — absence of proof is not proof of
-        // absence. (exportOutputsToDirectory re-checks the same invariant on
-        // the std::filesystem side; this loop names the offending record.)
-        // A CUSTOM zipPath must additionally not land inside a governed
-        // directory; the default <dest>.zip sits beside the already-cleared
-        // destination and inherits its clearance.
-        const bool wantZip = input.isMember( "zip" ) && input["zip"].isBool() && input["zip"].asBool();
-        QString customZipParent;
-        if ( wantZip && input.isMember( "zipPath" ) && input["zipPath"].isString() &&
-             !input["zipPath"].asString().empty() )
-            customZipParent =
-                QFileInfo( QString::fromStdString( input["zipPath"].asString() ) ).absolutePath();
-        for ( const sicnu::outputs::OutputRecord &record : all )
-        {
-            const QString sourceDir = QFileInfo( QString::fromStdString( record.path ) ).absolutePath();
-            const Overlap overlap = pathsOverlap( sourceDir, destPath );
-            Overlap zipOverlap = Overlap::No;
-            if ( !customZipParent.isEmpty() )
-            {
-                // One direction only: the zip is a FILE — it must not be
-                // placed inside a governed directory, but a governed
-                // directory beside or below the zip's parent is untouched.
-                namespace containment = sicnu::agent::tool_catalog::containment;
-                const QString sourceCanon = containment::weaklyCanonicalPath( sourceDir );
-                const QString zipCanon = containment::weaklyCanonicalPath( customZipParent );
-                if ( sourceCanon.isEmpty() || zipCanon.isEmpty() )
-                    zipOverlap = Overlap::Unknown;
-                else
-                    zipOverlap = containment::canonicalPathWithin( zipCanon, sourceCanon ) ? Overlap::Yes
-                                                                                           : Overlap::No;
-            }
-            if ( overlap == Overlap::Unknown || zipOverlap == Overlap::Unknown )
-                return SpatialToolResult::failure(
-                    QStringLiteral( "destination cannot be resolved safely (refusing closed): %1" )
-                        .arg( destPath )
-                        .toStdString(),
-                    "EXPORT_DEST_INVALID", "validation", false );
-            if ( overlap == Overlap::Yes || zipOverlap == Overlap::Yes )
-                return SpatialToolResult::failure(
-                    QStringLiteral( "destination %1 overlaps the governed asset tree of %2" )
-                        .arg( destPath, QString::fromStdString( record.path ) )
-                        .toStdString(),
-                    "EXPORT_DEST_INVALID", "validation", false );
-        }
-
-        sicnu::outputs::ExportOptions options;
-        if ( haveArchiveLedger )
-            options.archiveLedger = &archiveLedger;
-        sicnu::outputs::ExportResult result =
-        // ACP-safe boundary via portable::toLocalPath: destPath crosses to the
-        // fs-consuming export seam as UTF-8 bytes; the seam converts through
-        // toLocalPath/pathFromUtf8 internally (never a bare fs::path(std::string)).
-        sicnu::outputs::exportOutputsToDirectory( std::vector<sicnu::outputs::OutputRecord>( all.cbegin(), all.cend() ),
-                                      destPath.toStdString(), options );
-        if ( result.status == sicnu::outputs::ExportStatus::InvalidDestination ||
-             result.status == sicnu::outputs::ExportStatus::IoError )
-        {
-            return SpatialToolResult::failure( result.error, sicnu::outputs::exportStatusToString( result.status ),
-                                               "io", false );
-        }
-
-        Json::Value out( Json::objectValue );
-        out["status"] = sicnu::outputs::exportStatusToString( result.status );
-        out["manifestPath"] = result.manifestPath;
-        out["copied"] = result.copied;
-        out["missing"] = result.missing;
-        out["failed"] = result.failed;
-        out["totalBytes"] = ( Json::Int64 ) result.totalBytes;
-        out["destination"] = destPath.toStdString();
-
-        // Optional zip deliverable (Qt-side adapter; the export itself stays
-        // a directory + manifest on disk). A zip failure must not discard the
-        // successful directory export's envelope — the caller can still read
-        // manifestPath/copied/missing, with zipFailed marking the delivery.
-        if ( wantZip )
-        {
-            const QString zipPath = input.isMember( "zipPath" ) && input["zipPath"].isString()
-                                        ? QString::fromStdString( input["zipPath"].asString() )
-                                        : destPath + QStringLiteral( ".zip" );
-            QString zipError;
-            if ( !zipExportedDirectory( destPath, zipPath, &zipError ) )
-            {
-                out["zipFailed"] = true;
-                out["zipError"] = zipError.toStdString();
-            }
-            else
-                out["zipPath"] = zipPath.toStdString();
-        }
-
-        // Optional verification pass against the written manifest.
-        if ( input.isMember( "verify" ) && input["verify"].isBool() && input["verify"].asBool() )
-        {
-            const std::string mismatch = sicnu::outputs::verifyExportedTree( result.manifestPath );
-            out["verified"] = mismatch.empty();
-            if ( !mismatch.empty() )
-                out["verifyError"] = mismatch;
-        }
-        return SpatialToolResult::ok( out );
+        SpatialToolResult inlineResult;
+        const std::optional<AssetExportStage> stage = prepareAssetExportStage( input, &inlineResult );
+        if ( !stage.has_value() )
+            return inlineResult;
+        const AssetExportOutcome outcome = runAssetExportStage( *stage );
+        if ( outcome.cancelled )
+            return SpatialToolResult::failure( "export cancelled", "EXPORT_CANCELLED", "io", true );
+        return commitAssetExportStage( *stage, outcome );
     }
 };
 
@@ -1358,6 +1199,370 @@ std::optional<sicnu::processing::ExecutionId> executionIdFromTaskReference( cons
 }
 
 } // namespace
+
+namespace {
+
+/// Unique staging destination sibling of the requested destination (same
+/// parent so the commit rename is a same-filesystem atomic move; the export
+/// kernel's own internal staging dir lives beside it with a different
+/// prefix).
+QString copilotStagingPath( const QString &destPathQt )
+{
+    return QFileInfo( destPathQt ).absolutePath() + QStringLiteral( "/.exp-rs-copilot-%1-%2" )
+                                                  .arg( QCoreApplication::applicationPid() )
+                                                  .arg( QDateTime::currentMSecsSinceEpoch() );
+}
+
+} // namespace
+
+void abandonAssetExportStaging( const AssetExportStage &stage )
+{
+    std::error_code rmEc;
+    std::filesystem::remove_all( sicnu::portable::pathFromUtf8( stage.stagingDestPath ), rmEc );
+    QFile::remove( QString::fromStdString( stage.stagingZipPath ) );
+}
+
+std::optional<AssetExportStage> prepareAssetExportStage( const Json::Value &input,
+                                                         SpatialToolResult *inlineResult )
+{
+    const auto fail = [inlineResult]( SpatialToolResult refusal ) -> std::optional<AssetExportStage> {
+        if ( inlineResult )
+            *inlineResult = refusal;
+        return std::nullopt;
+    };
+
+    WorkspaceService *ws = service();
+    sicnu::data::DataManager *manager = AgentServices::instance().dataManager();
+    if ( !ws || !ws->isStoreOpen() || !manager )
+        return fail( unavailable() );
+    std::string error;
+    const QString destPath = requireStringField( input, "destPath", &error );
+    if ( !error.empty() )
+        return fail( SpatialToolResult::failure( error, "INVALID_PARAMETER", "validation", false ) );
+
+    QVector<sicnu::outputs::OutputRecord> all = collectOutputRecords( manager, ws );
+
+    // Phase-4 (WP A): archived sources export from the cold dir — the
+    // overlay rewrites the record path to the cold copy and marks the
+    // state; exportOutputsToDirectory then verifies it against the cold
+    // manifest before copying (options.archiveLedger below), so an
+    // unproven cold copy ends as a typed failed entry, never shipped.
+    sicnu::outputs::ArchiveLedger archiveLedger;
+    const bool haveArchiveLedger =
+        loadWorkspaceArchiveLedger( ws, archiveLedger ) && !archiveLedger.entries.empty();
+    if ( haveArchiveLedger )
+    {
+        const std::vector<sicnu::outputs::OutputRecord> projected = sicnu::outputs::applyArchiveOverlay(
+            std::vector<sicnu::outputs::OutputRecord>( all.cbegin(), all.cend() ), archiveLedger );
+        all = QVector<sicnu::outputs::OutputRecord>( projected.cbegin(), projected.cend() );
+    }
+
+    // Selection: explicit assetIds win; otherwise executionId; never both
+    // semantics at once, and never an unbounded whole-catalog export.
+    bool haveSelection = false;
+    if ( input.isMember( "assetIds" ) && input["assetIds"].isArray() )
+    {
+        std::set<std::string> wanted;
+        for ( const Json::Value &id : input["assetIds"] )
+            if ( id.isString() )
+                wanted.insert( id.asString() );
+        if ( !wanted.empty() )
+        {
+            QVector<sicnu::outputs::OutputRecord> selected;
+            for ( const sicnu::outputs::OutputRecord &record : all )
+                if ( wanted.count( record.assetId ) > 0 )
+                    selected.push_back( record );
+            QStringList unknown;
+            for ( const std::string &id : wanted )
+                if ( std::none_of( selected.cbegin(), selected.cend(),
+                                   [&]( const sicnu::outputs::OutputRecord &r ) { return r.assetId == id; } ) )
+                    unknown << QString::fromStdString( id );
+            if ( !unknown.isEmpty() )
+                return fail( SpatialToolResult::failure(
+                    QStringLiteral( "unknown assetIds: %1" ).arg( unknown.join( QStringLiteral( ", " ) ) )
+                        .toStdString(),
+                    "NOT_FOUND", "validation", false ) );
+            all = selected;
+            haveSelection = true;
+        }
+    }
+    if ( !haveSelection && input.isMember( "executionId" ) && input["executionId"].isString() )
+    {
+        const std::string executionId = input["executionId"].asString();
+        QVector<sicnu::outputs::OutputRecord> selected;
+        for ( const sicnu::outputs::OutputRecord &record : all )
+            if ( record.executionId == executionId )
+                selected.push_back( record );
+        if ( selected.isEmpty() )
+            return fail( SpatialToolResult::failure( "no outputs for execution " + executionId, "NOT_FOUND",
+                                                     "validation", false ) );
+        all = selected;
+        haveSelection = true;
+    }
+    if ( !haveSelection )
+        return fail( SpatialToolResult::failure( "assetIds or executionId is required (unbounded export is "
+                                                 "refused)",
+                                                 "INVALID_PARAMETER", "validation", false ) );
+
+    // The destination must not sit inside the governed tree and must not
+    // swallow governed sources: refuse when the destination contains (or
+    // equals) any selected source, or when a source contains the
+    // destination (exporting into an artifact's own directory). An
+    // unresolvable path also refuses — absence of proof is not proof of
+    // absence. (The export kernel re-checks the same invariant on the
+    // staging destination; this loop names the offending record.)
+    // A CUSTOM zipPath must additionally not land inside a governed
+    // directory; the default <dest>.zip sits beside the already-cleared
+    // destination and inherits its clearance.
+    const bool wantZip = input.isMember( "zip" ) && input["zip"].isBool() && input["zip"].asBool();
+    QString customZipParent;
+    if ( wantZip && input.isMember( "zipPath" ) && input["zipPath"].isString() &&
+         !input["zipPath"].asString().empty() )
+        customZipParent =
+            QFileInfo( QString::fromStdString( input["zipPath"].asString() ) ).absolutePath();
+    for ( const sicnu::outputs::OutputRecord &record : all )
+    {
+        const QString sourceDir = QFileInfo( QString::fromStdString( record.path ) ).absolutePath();
+        const Overlap overlap = pathsOverlap( sourceDir, destPath );
+        Overlap zipOverlap = Overlap::No;
+        if ( !customZipParent.isEmpty() )
+        {
+            // One direction only: the zip is a FILE — it must not be
+            // placed inside a governed directory, but a governed
+            // directory beside or below the zip's parent is untouched.
+            namespace containment = sicnu::agent::tool_catalog::containment;
+            const QString sourceCanon = containment::weaklyCanonicalPath( sourceDir );
+            const QString zipCanon = containment::weaklyCanonicalPath( customZipParent );
+            if ( sourceCanon.isEmpty() || zipCanon.isEmpty() )
+                zipOverlap = Overlap::Unknown;
+            else
+                zipOverlap = containment::canonicalPathWithin( zipCanon, sourceCanon ) ? Overlap::Yes
+                                                                                       : Overlap::No;
+        }
+        if ( overlap == Overlap::Unknown || zipOverlap == Overlap::Unknown )
+            return fail( SpatialToolResult::failure(
+                QStringLiteral( "destination cannot be resolved safely (refusing closed): %1" )
+                    .arg( destPath )
+                    .toStdString(),
+                "EXPORT_DEST_INVALID", "validation", false ) );
+        if ( overlap == Overlap::Yes || zipOverlap == Overlap::Yes )
+            return fail( SpatialToolResult::failure(
+                QStringLiteral( "destination %1 overlaps the governed asset tree of %2" )
+                    .arg( destPath, QString::fromStdString( record.path ) )
+                    .toStdString(),
+                "EXPORT_DEST_INVALID", "validation", false ) );
+    }
+
+    // Kernel parity (order included): inside the kernel the empty- and
+    // already-exists destination refusals are the first destination checks —
+    // they run AFTER the execute-level selection/overlap refusals. The split
+    // path targets a staging destination, so both checks move to this stage
+    // with the exact kernel envelopes (message text, code, category,
+    // retryable unchanged) and keep master's refusal precedence.
+    if ( destPath.isEmpty() )
+        return fail( SpatialToolResult::failure(
+            "destination is empty",
+            sicnu::outputs::exportStatusToString( sicnu::outputs::ExportStatus::InvalidDestination ),
+            "io", false ) );
+    {
+        std::error_code existsEc;
+        if ( std::filesystem::exists( sicnu::portable::pathFromUtf8( destPath.toStdString() ), existsEc ) )
+            return fail( SpatialToolResult::failure(
+                "destination already exists: " + destPath.toStdString(),
+                sicnu::outputs::exportStatusToString( sicnu::outputs::ExportStatus::InvalidDestination ),
+                "io", false ) );
+    }
+
+    AssetExportStage stage;
+    stage.records.assign( all.cbegin(), all.cend() );
+    if ( haveArchiveLedger )
+    {
+        stage.archiveLedger = archiveLedger;
+        stage.haveArchiveLedger = true;
+    }
+    stage.destPath = destPath.toStdString();
+    stage.destPathQt = destPath;
+    stage.wantZip = wantZip;
+    if ( wantZip )
+        // Master parity: a string zipPath is used verbatim (an empty one
+        // fails the zip attempt into the zipFailed envelope exactly like the
+        // inline path); a non-string falls back to <dest>.zip.
+        stage.zipPath = ( input.isMember( "zipPath" ) && input["zipPath"].isString() )
+                            ? input["zipPath"].asString()
+                            : ( destPath + QStringLiteral( ".zip" ) ).toStdString();
+    stage.verify = input.isMember( "verify" ) && input["verify"].isBool() && input["verify"].asBool();
+    stage.stagingDestPath = copilotStagingPath( destPath ).toStdString();
+    if ( stage.wantZip )
+        stage.stagingZipPath =
+            ( QString::fromStdString( stage.stagingDestPath ) + QStringLiteral( ".zip" ) ).toStdString();
+    return stage;
+}
+
+AssetExportOutcome runAssetExportStage( const AssetExportStage &stage,
+                                        const std::function<bool()> &shouldStop )
+{
+    AssetExportOutcome outcome;
+    sicnu::outputs::ExportOptions options;
+    if ( stage.haveArchiveLedger )
+        options.archiveLedger = &stage.archiveLedger;
+    options.shouldStop = shouldStop;
+    const sicnu::outputs::ExportResult result = sicnu::outputs::exportOutputsToDirectory(
+        stage.records, stage.stagingDestPath, options );
+
+    if ( result.status == sicnu::outputs::ExportStatus::InvalidDestination ||
+         result.status == sicnu::outputs::ExportStatus::IoError )
+    {
+        outcome.result = SpatialToolResult::failure( result.error,
+                                                     sicnu::outputs::exportStatusToString( result.status ),
+                                                     "io", false );
+        return outcome;
+    }
+    outcome.kernelOk = result.status == sicnu::outputs::ExportStatus::Success
+                       || result.status == sicnu::outputs::ExportStatus::Partial;
+    outcome.stagedManifest = result.manifestPath;
+
+    // Cancellation: the kernel recorded the uncopied entries honestly, but
+    // a cancelled copilot delivery must leave the destination untouched and
+    // no residue — remove the staged tree and report the typed mark. The
+    // post-run flag poll also covers the race where the flag was set after
+    // the copy loop finished (nothing published either way).
+    if ( shouldStop && shouldStop() )
+    {
+        abandonAssetExportStaging( stage );
+        outcome.cancelled = true;
+        outcome.kernelOk = false;
+        outcome.stagedManifest.clear();
+        outcome.stagedZip.clear();
+        return outcome;
+    }
+
+    Json::Value out( Json::objectValue );
+    out["status"] = sicnu::outputs::exportStatusToString( result.status );
+    out["manifestPath"] = result.manifestPath;
+    out["copied"] = result.copied;
+    out["missing"] = result.missing;
+    out["failed"] = result.failed;
+    out["totalBytes"] = ( Json::Int64 ) result.totalBytes;
+    out["destination"] = stage.destPath;
+
+    // Optional zip deliverable (Qt-side adapter; the export itself stays a
+    // directory + manifest on disk). The zip is built over the STAGED tree
+    // and lands at the staging zip path; the commit stage renames it onto
+    // the final zip path. When the kernel produced no tree (budget
+    // refusal), the fast-fail zip attempt targets the requested destination
+    // directly so the error text matches the inline path verbatim.
+    if ( stage.wantZip )
+    {
+        const QString zipSourceDir = outcome.kernelOk
+                                         ? QString::fromStdString( stage.stagingDestPath )
+                                         : stage.destPathQt;
+        QString zipError;
+        if ( !zipExportedDirectory( zipSourceDir, QString::fromStdString( stage.stagingZipPath ), &zipError ) )
+        {
+            out["zipFailed"] = true;
+            out["zipError"] = zipError.toStdString();
+        }
+        else
+            outcome.stagedZip = stage.stagingZipPath;
+    }
+
+    // Optional verification pass against the (staged) manifest — the bytes
+    // the commit publishes are exactly these.
+    if ( stage.verify )
+    {
+        const std::string mismatch = sicnu::outputs::verifyExportedTree( result.manifestPath );
+        out["verified"] = mismatch.empty();
+        if ( !mismatch.empty() )
+            out["verifyError"] = mismatch;
+    }
+    // Post-delivery re-poll: a cancel landing after the post-kernel poll but
+    // during the zip/verify tail would strand the staged tree/zip — the host
+    // drops such outcomes (run already cancelling) without committing, so
+    // the worker removes its own staging here as well (D19).
+    if ( shouldStop && shouldStop() )
+    {
+        abandonAssetExportStaging( stage );
+        outcome.cancelled = true;
+        outcome.kernelOk = false;
+        outcome.stagedManifest.clear();
+        outcome.stagedZip.clear();
+        return outcome;
+    }
+    outcome.result = SpatialToolResult::ok( out );
+    return outcome;
+}
+
+SpatialToolResult commitAssetExportStage( const AssetExportStage &stage,
+                                          const AssetExportOutcome &outcome )
+{
+    if ( outcome.cancelled )
+    {
+        // Defensive: hosts drop cancelled outcomes before committing (the
+        // staging tree was already removed by the run stage).
+        return SpatialToolResult::failure( "export cancelled", "EXPORT_CANCELLED", "io", true );
+    }
+    if ( !outcome.kernelOk )
+        return outcome.result; // typed kernel refusal or the zero envelope — nothing staged
+
+    namespace fs = std::filesystem;
+    const fs::path staged = sicnu::portable::pathFromUtf8( stage.stagingDestPath );
+    const fs::path dest = sicnu::portable::pathFromUtf8( stage.destPath );
+    std::error_code ec;
+    fs::rename( staged, dest, ec );
+    if ( ec )
+    {
+        // Kernel parity: a destination that appeared between the pre-flight
+        // check and this rename FAILS CLOSED — never merge staged files
+        // into a tree someone else created. Transient rename failures retry
+        // once; a recursive copy fallback would risk exactly the
+        // half-populated / merged-destination outcomes the contract forbids.
+        std::error_code existsEc;
+        if ( fs::exists( dest, existsEc ) )
+        {
+            abandonAssetExportStaging( stage );
+            return SpatialToolResult::failure( "destination appeared concurrently: " + stage.destPath,
+                                               sicnu::outputs::exportStatusToString(
+                                                   sicnu::outputs::ExportStatus::InvalidDestination ),
+                                               "io", false );
+        }
+        ec.clear();
+        fs::rename( staged, dest, ec );
+        if ( ec )
+        {
+            abandonAssetExportStaging( stage );
+            return SpatialToolResult::failure( "publish failed: " + ec.message(),
+                                               sicnu::outputs::exportStatusToString(
+                                                   sicnu::outputs::ExportStatus::IoError ),
+                                               "io", false );
+        }
+    }
+
+    SpatialToolResult finalResult = outcome.result;
+    Json::Value &out = finalResult.output;
+    // The staged manifest moved with the rename — repoint at its published
+    // location (computed on the requested path exactly like the kernel does).
+    out["manifestPath"] = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( stage.destPath ) / "manifest.json" );
+
+    // Zip publish: staged zip → final zip path (atomic replace, X-EN-04-F16).
+    if ( stage.wantZip && !outcome.stagedZip.empty() )
+    {
+        if ( !sicnu::geo::atomic_fs::renameReplaceQuiet( outcome.stagedZip, stage.zipPath ) )
+        {
+            // A failed publish never destroys a previous deliverable; the
+            // caller can still read the directory export's envelope, with
+            // zipFailed marking the delivery (same shape as the inline zip
+            // failure).
+            out["zipFailed"] = true;
+            out["zipError"] = QStringLiteral( "cannot publish zip %1 (fresh archive kept at %2)" )
+                                  .arg( QString::fromStdString( stage.zipPath ),
+                                        QString::fromStdString( outcome.stagedZip ) )
+                                  .toStdString();
+        }
+        else
+            out["zipPath"] = stage.zipPath;
+    }
+    return finalResult;
+}
 
 QVector<sicnu::outputs::OutputRecord> collectOutputRecords( const sicnu::data::DataManager *dataManager,
                                                             const sicnu::workspace::WorkspaceService *workspace,

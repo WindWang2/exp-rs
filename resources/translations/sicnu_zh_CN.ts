@@ -9901,6 +9901,10 @@ Revision: %2</source>
         <translation>跳过含有未解析占位符的参数: %1</translation>
     </message>
     <message>
+        <source>Skipping argument that resolved to an empty value</source>
+        <translation>跳过解析为空值的参数</translation>
+    </message>
+    <message>
         <source>No command specified in tool configuration</source>
         <translation>工具配置中未指定命令</translation>
     </message>
@@ -23118,6 +23122,10 @@ Last frames:
         <translation>输出栅格 (GLCM)</translation>
     </message>
     <message>
+        <source>MIN must be a finite value strictly less than MAX (got MIN=%1, MAX=%2)</source>
+        <translation>MIN 必须为严格小于 MAX 的有限值（MIN=%1，MAX=%2）</translation>
+    </message>
+    <message>
         <source>glcm</source>
         <translation>glcm</translation>
     </message>
@@ -23748,6 +23756,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Cannot write output file: %1</source>
         <translation>无法写入输出文件：%1</translation>
+    </message>
+    <message>
+        <source>Cannot write output file: %1 (%2)</source>
+        <translation>无法写入输出文件：%1（%2）</translation>
     </message>
     <message>
         <source>Reproject Layer</source>
@@ -25082,6 +25094,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>OTB 分割已取消</translation>
     </message>
     <message>
+        <source>OTB Segmentation timed out after %1 s and was terminated.</source>
+        <translation>OTB 分割在 %1 s 后超时并被终止。</translation>
+    </message>
+    <message>
         <source>OTB Segmentation crashed (killed by signal): %1</source>
         <translation>OTB 分段崩溃（被信号终止）：%1</translation>
     </message>
@@ -25100,6 +25116,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>OTB label size mismatch: %1x%2 vs source %3x%4</source>
         <translation>OTB 标签尺寸不匹配：%1x%2，源为 %3x%4</translation>
+    </message>
+    <message>
+        <source>OTB segmentation succeeded but the void relabel pass failed (input unreadable or grid mismatch): %1</source>
+        <translation>OTB 分割已成功，但空值重标签步骤失败（输入不可读或网格不匹配）：%1</translation>
     </message>
     <message>
         <source>%1 → %2</source>
@@ -25238,6 +25258,14 @@ Remove anyway?</source>
     <message>
         <source>This command is currently unavailable.</source>
         <translation>该命令当前不可用。</translation>
+    </message>
+    <message>
+        <source>Magic Wand Selection</source>
+        <translation>魔棒选区</translation>
+    </message>
+    <message>
+        <source>Click the map to grow a spectrally homogeneous region and hand it to the classification studio as an ROI (background job, cancellable).</source>
+        <translation>在地图上点击，按光谱同质性生长出一片区域并送入分类工作台作为 ROI（后台任务，可取消）。</translation>
     </message>
     <message>
         <source>MAX_DISTANCE must be a finite, non-negative value</source>
@@ -25406,6 +25434,26 @@ Remove anyway?</source>
     <message>
         <source>%1 was modified within the last 10 minutes — it may belong to a running export and was left untouched.</source>
         <translation>%1 在最近 10 分钟内有过改动——它可能属于正在进行的导出，保持原样未动。</translation>
+    </message>
+    <message>
+        <source>Magic wand selection (seed %1, %2)</source>
+        <translation>魔棒选区（种子 %1，%2）</translation>
+    </message>
+    <message>
+        <source>SCALE must be a finite value greater than zero (got &apos;%1&apos;)</source>
+        <translation>SCALE 必须为大于零的有限值（得到“%1”）</translation>
+    </message>
+    <message>
+        <source>ZFACTOR must be a finite value greater than zero (got &apos;%1&apos;)</source>
+        <translation>ZFACTOR 必须为大于零的有限值（得到“%1”）</translation>
+    </message>
+    <message>
+        <source>MAX_DISTANCE must be a finite value of zero or greater (got &apos;%1&apos;)</source>
+        <translation>MAX_DISTANCE 必须为不小于零的有限值（得到“%1”）</translation>
+    </message>
+    <message>
+        <source>THRESHOLD must be an integer of zero or greater (got &apos;%1&apos;)</source>
+        <translation>THRESHOLD 必须为不小于零的整数（得到“%1”）</translation>
     </message>
 </context>
 <context>
@@ -25654,8 +25702,18 @@ Remove anyway?</source>
         <translation>自动保存标记写入失败：%1</translation>
     </message>
     <message>
+        <source>The autosave copy was written WITHOUT the SICNU data catalog — recovery from it would lose datasets and labels:
+%1</source>
+        <translation>自动保存副本写入时未包含 SICNU 数据目录——从中恢复将丢失数据集与标签：
+%1</translation>
+    </message>
+    <message>
         <source>Autosave took %1 ms (over the 2 s budget)</source>
         <translation>自动保存耗时 %1 ms（超过 2 s 预算）</translation>
+    </message>
+    <message>
+        <source>Failed to clear the autosave copy for %1 — it will be offered again at the next start</source>
+        <translation>无法清除 %1 的自动保存副本——它将在下次启动时再次提供</translation>
     </message>
     <message>
         <source>Autosave</source>
@@ -26602,6 +26660,10 @@ If display / processing references exist, their presentations are removed cascad
     <message>
         <source>Clear Recent Projects</source>
         <translation>清除最近工程列表</translation>
+    </message>
+    <message>
+        <source>Click the map to grow a spectrally homogeneous region into the classification studio ROI.</source>
+        <translation>在地图上点击，按光谱同质性生长出一片区域并送入分类工作台作为 ROI。</translation>
     </message>
     <message>
         <source>Mosaic multiple rasters into a continuous image.</source>
@@ -27992,6 +28054,18 @@ Build with SICNU_HAS_OBIA=ON to enable this feature.</source>
     <message>
         <source>Classification requested — provisional id %1 (awaiting product path)</source>
         <translation>已请求分类 — 临时 id %1（等待产品路径）</translation>
+    </message>
+    <message>
+        <source>Magic wand deactivated</source>
+        <translation>魔棒已退出</translation>
+    </message>
+    <message>
+        <source>Magic Wand Selection</source>
+        <translation>魔棒选区</translation>
+    </message>
+    <message>
+        <source>Magic wand active — click the map to grow a region</source>
+        <translation>魔棒已激活——点击地图生长区域</translation>
     </message>
     <message>
         <source>Mission workflow identity: %1 (fp %2…)</source>
@@ -91696,6 +91770,10 @@ Error was: %2</source>
 %2</translation>
     </message>
     <message>
+        <source>ROI cannot be mapped into raster pixels.</source>
+        <translation>ROI 无法映射到栅格像素。</translation>
+    </message>
+    <message>
         <source>ROI statistics computed for %1 bands, %2 pixels</source>
         <translation>已计算 ROI 统计：%1 个波段，%2 个像素</translation>
     </message>
@@ -94199,6 +94277,10 @@ A new task will be created with the same parameters.</source>
     <message>
         <source>Classification produced no output raster.</source>
         <translation>分类未生成输出栅格。</translation>
+    </message>
+    <message>
+        <source>Uncertainty sidecar ignored (%1)</source>
+        <translation>已忽略不确定性伴随文件（%1）</translation>
     </message>
     <message>
         <source>No uncertainty sidecar (unsupervised method)</source>
@@ -101309,6 +101391,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>原生工具分派失败。</translation>
     </message>
     <message>
+        <source>Asset export cancelled.</source>
+        <translation>产物导出已取消。</translation>
+    </message>
+    <message>
         <source>Native tool validation refused the request.</source>
         <translation>原生工具校验未通过，已拒绝此请求。</translation>
     </message>
@@ -104509,6 +104595,14 @@ Reason: %2</source>
     <message>
         <source>Autosave copy recovered: %1</source>
         <translation>已恢复自动保存副本：%1</translation>
+    </message>
+    <message>
+        <source>Cannot discard the autosave copy:
+%1
+It will be offered again at the next start.</source>
+        <translation>无法丢弃自动保存副本：
+%1
+它将在下次启动时再次提供。</translation>
     </message>
     <message>
         <source>Autosave copy discarded: %1</source>
