@@ -440,8 +440,9 @@ TEST_CASE( "Provider results carry no renderer state or credentials",
   CHECK_FALSE( value.canonicalSource.contains( QStringLiteral( "secret" ) ) );
   CHECK_FALSE( value.canonicalSource.contains( source.authConfigId ) );
 
-  // And via the manager: the same source registered twice with different auth
-  // bindings still deduplicates (auth is not part of SourceKey).
+  // And via the manager: the same source registered under a DIFFERENT auth
+  // binding is a distinct asset (X-EN-06-F15 / ADR 0224: the auth binding
+  // joins the identity when non-empty; was: still deduplicated).
   DataManager manager;
   RegisterRequest first;
   first.source = source;
@@ -452,8 +453,15 @@ TEST_CASE( "Provider results carry no renderer state or credentials",
   second.source.authConfigId = QStringLiteral( "different-secret-auth-id" );
   const auto secondResult = manager.registerSource( second );
 
-  CHECK( secondResult.assetId == firstResult.assetId );
-  CHECK( secondResult.reusedExisting );
+  CHECK_FALSE( secondResult.assetId == firstResult.assetId );
+  CHECK_FALSE( secondResult.reusedExisting );
+
+  // Re-registering under the SAME auth binding still deduplicates.
+  RegisterRequest third;
+  third.source = source;
+  const auto thirdResult = manager.registerSource( third );
+  CHECK( thirdResult.assetId == firstResult.assetId );
+  CHECK( thirdResult.reusedExisting );
 }
 
 TEST_CASE( "Providers resolve only structural metadata, not statistics",

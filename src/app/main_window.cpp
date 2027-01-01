@@ -447,8 +447,13 @@ void QgisDesktopWindow::autosaveTick()
   const int intervalSec = sicnu::app::session::desktopAutosaveIntervalSec();
   if ( intervalSec <= 0 )
     return;
+  // UI3-02-F13 (ADR 0224): the EFFECTIVE interval carries the adaptive
+  // backoff stretched after over-budget writes (bounded: never below the
+  // configured value, at most 8× it).
+  const qint64 effectiveIntervalMs =
+    static_cast<qint64>( m_autosaveBackoff.effectiveIntervalSec( intervalSec ) ) * 1000LL;
   const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-  if ( m_lastAutosaveMs != 0 && nowMs - m_lastAutosaveMs < intervalSec * 1000LL )
+  if ( m_lastAutosaveMs != 0 && nowMs - m_lastAutosaveMs < effectiveIntervalMs )
     return;
 
   writeAutosaveSidecar();
@@ -601,6 +606,21 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
                            .arg( catalogDiagnostics.join( QLatin1Char( '\n' ) ) ) );
   if ( budget.elapsed() > kAutosaveBudgetMs )
     notifyAutosaveIssue( tr( "Autosave took %1 ms (over the 2 s budget)" ).arg( budget.elapsed() ) );
+  // UI3-02-F13 (ADR 0224): feed the adaptive backoff; notify whenever the
+  // effective interval deviates from the configured one (stretch) or
+  // returns to it (two consecutive in-budget writes).
+  if ( m_autosaveBackoff.onWriteCompleted( budget.elapsed(), kAutosaveBudgetMs ) )
+  {
+    const int configuredSec = sicnu::app::session::desktopAutosaveIntervalSec();
+    const int effectiveSec = m_autosaveBackoff.effectiveIntervalSec( configuredSec );
+    if ( effectiveSec > configuredSec )
+      notifyAutosaveIssue( tr( "Slow autosave writes: the autosave interval is stretched to %1 s (configured %2 s) until writes finish within the budget again" )
+                             .arg( effectiveSec )
+                             .arg( configuredSec ) );
+    else
+      notifyAutosaveIssue( tr( "Autosave writes are within budget again: the autosave interval is back to the configured %1 s" )
+                             .arg( configuredSec ) );
+  }
   qDebug() << "Autosaved sidecar for" << projectPath;
   return true;
 }

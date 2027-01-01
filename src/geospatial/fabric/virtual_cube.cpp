@@ -7,6 +7,7 @@
 
 #include "geospatial/fabric/virtual_cube.h"
 
+#include "geospatial/crs/crs_policy.h"
 #include "geospatial/fabric/mirror.h"
 #include "geospatial/fabric/object_store.h"
 #include "geospatial/identity/asset_identity.h"
@@ -37,14 +38,42 @@ struct AssetNativeGrid
 {
   bool ok = false;
   std::string authid;
+  std::string wkt;
   double resX = 0.0, resY = 0.0;
   double minX = 0.0, minY = 0.0, maxX = 0.0, maxY = 0.0;
 };
+
+/// EN-17-F07 (ADR 0224, reading (a)): semantic CRS identity — authority-labeled
+/// CRSs compare by authid; an authority-less WKT's identity is its own text
+/// (a parsed authority is honored when GDAL can recover one). Mixed labeled /
+/// unlabeled identities never compare equal: equivalence without an authority
+/// is a guess, and this layer does not guess.
+std::string crsSemanticKey( const std::string &authid, const std::string &wkt )
+{
+  if ( !authid.empty() )
+    return authid;
+  if ( !wkt.empty() )
+  {
+    try
+    {
+      const CrsInfo parsed = Crs::fromWkt( wkt ).toCrsInfo();
+      if ( !parsed.authid.empty() )
+        return parsed.authid;
+    }
+    catch ( const GeoError & )
+    {
+      // fall through: the WKT text itself is the identity
+    }
+    return std::string( "wkt:" ) + wkt;
+  }
+  return std::string();
+}
 
 AssetNativeGrid nativeGridOf( const RasterMetadata &metadata )
 {
   AssetNativeGrid grid;
   grid.authid = metadata.crs.authid;
+  grid.wkt = metadata.crs.wkt;
   if ( metadata.width <= 0 || metadata.height <= 0 || !metadata.hasGeotransform )
     return grid;
   if ( metadata.geotransform[1] == 0.0 )
@@ -381,16 +410,33 @@ VirtualCube VirtualCube::build( const std::vector<AssetRecord> &assets, const Vi
   // cube unbuildable — typed refusal, never a silently wrong grid (#2162).
   // An asset without a declared CRS is compatible but contributes no claim.
   std::string negotiatedAuthid;
-  auto considerCandidate = [ &winner, &winnerGrid, &negotiatedAuthid ](
+  std::string negotiatedWkt;
+  std::string negotiatedKey;
+  auto considerCandidate = [ &winner, &winnerGrid, &negotiatedAuthid, &negotiatedWkt,
+                             &negotiatedKey ](
                              VirtualCubeAssetIndexEntry &entry,
                              const AssetNativeGrid &native ) {
-    if ( !native.authid.empty() )
+    // EN-17-F07 (ADR 0224, reading (a)): an authority-less WKT contributes a
+    // claim too — the identity is the SEMANTIC key above, not the authid
+    // string alone. A labeled candidate adopts its authid as the negotiated
+    // identity when the WKT-only claim was first (same key).
+    const std::string candidateKey = crsSemanticKey( native.authid, native.wkt );
+    if ( !candidateKey.empty() )
     {
-      if ( !negotiatedAuthid.empty() && native.authid != negotiatedAuthid )
+      if ( negotiatedKey.empty() )
+      {
+        negotiatedKey = candidateKey;
+        negotiatedAuthid = native.authid;
+        negotiatedWkt = native.wkt;
+      }
+      else if ( candidateKey != negotiatedKey )
         throw GeoError( ErrorCode::Unsupported,
-                        "cross-CRS cube: assets disagree on CRS (" + negotiatedAuthid +
-                          " vs " + native.authid + ")" );
-      negotiatedAuthid = native.authid;
+                        "cross-CRS cube: assets disagree on CRS (" +
+                          ( negotiatedAuthid.empty() ? negotiatedKey : negotiatedAuthid ) +
+                          " vs " +
+                          ( native.authid.empty() ? candidateKey : native.authid ) + ")" );
+      else if ( negotiatedAuthid.empty() && !native.authid.empty() )
+        negotiatedAuthid = native.authid;
     }
     const bool better = winner == nullptr || native.resX < winnerGrid.resX ||
                         ( native.resX == winnerGrid.resX && native.resY < winnerGrid.resY ) ||
@@ -472,8 +518,12 @@ VirtualCube VirtualCube::build( const std::vector<AssetRecord> &assets, const Vi
                     "cube grid could not be derived: no probed asset carries resolution facts "
                     "(declare an explicit grid)" );
   cube.mGrid.explicitGrid = false;
-  cube.mGrid.crs.valid = !negotiatedAuthid.empty();
+  // EN-17-F07 (ADR 0224, reading (a)): validity follows the negotiated SEMANTIC
+  // identity — an authority-less WKT keeps the cube valid with the WKT
+  // retained in CrsInfo (no longer dropped).
+  cube.mGrid.crs.valid = !negotiatedKey.empty();
   cube.mGrid.crs.authid = negotiatedAuthid;
+  cube.mGrid.crs.wkt = negotiatedWkt;
   cube.mGrid.scaleX = winnerGrid.resX;
   cube.mGrid.scaleY = winnerGrid.resY;
   // Coverage = union of PROBED asset extents (declared facts only).
@@ -691,8 +741,12 @@ VirtualCubeWindowResult VirtualCube::readWindow( int xOff, int yOff, int width, 
       // a known-CRS asset that differs from the grid is refused identically
       // online and offline — a mirror hit must not smuggle a misaligned
       // raster past the guard the online path enforces.
+      // EN-17-F07 (ADR 0224): the guard compares SEMANTIC identities — an
+      // authority-less grid WKT no longer lets labeled assets slip through
+      // (their keys can never match an unlabeled identity).
       if ( mGrid.crs.valid && !entry.epsgAuthid.empty() &&
-           entry.epsgAuthid != mGrid.crs.authid )
+           crsSemanticKey( entry.epsgAuthid, std::string() ) !=
+             crsSemanticKey( mGrid.crs.authid, mGrid.crs.wkt ) )
       {
         provenance.failed = true;
         provenance.errorText = "asset CRS " + entry.epsgAuthid + " differs from grid CRS " +
@@ -765,8 +819,14 @@ VirtualCubeWindowResult VirtualCube::readWindow( int xOff, int yOff, int width, 
       // CRS contract (D-1005): the cube is not a warp engine (the
       // entry-facts guard above already refuses recorded-CRS mismatches;
       // this open-side check still covers unrecorded/undeclared shapes).
-      if ( mGrid.crs.valid && !metadata.crs.authid.empty() &&
-           metadata.crs.authid != mGrid.crs.authid )
+      // EN-17-F07 (ADR 0224): semantic comparison — the asset's own WKT
+      // participates when its authid is empty, so an authority-less asset
+      // matching the grid's authority-less WKT is accepted, and any
+      // labeled-vs-unlabeled mix is refused (never guessed). A CRS-less
+      // asset stays compatible (it contributes no claim to negotiate).
+      const std::string assetCrsKey = crsSemanticKey( metadata.crs.authid, metadata.crs.wkt );
+      if ( mGrid.crs.valid && !assetCrsKey.empty() &&
+           assetCrsKey != crsSemanticKey( mGrid.crs.authid, mGrid.crs.wkt ) )
       {
         provenance.failed = true;
         provenance.errorText = "asset CRS " + metadata.crs.authid + " differs from grid CRS " +

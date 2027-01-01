@@ -377,6 +377,18 @@ feature-count, ordering). The menu text is uniformly Chinese.
 4.0 guardrails (thin-client law, token parity, shortcut conflicts, schema
 form) remain in force.
 
+### 14.1 Feature paste (ADR 0224, UI3-02-F06)
+
+Cross-CRS feature paste never writes coordinates it could not project: an
+untransformable feature is SKIPPED — the pre-2024 #2316/UI-02-F01 idiom
+(paste it as untransformed geometry and continue) is superseded because the
+saved result would be silently misplaced. The rest of the paste proceeds,
+the skip count is reported on the message bar AND the message log, and the
+clipboard keeps the full source set so a later paste into a compatible
+destination still sees every copied feature. Pinned by
+`test_contract_rulings_w1_app` (behavior) and `test_a2_w2` (source
+contract).
+
 ## 12. Workbench 6.0 additions
 
 ### 12.1 Layer lifetime & canvas rendering

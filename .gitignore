@@ -1129,6 +1129,10 @@ r6_dev.cmd
 !.planning/mcp-http-network-posture-202612/
 .planning/mcp-http-network-posture-202612/*
 !.planning/mcp-http-network-posture-202612/*.md
+# Product contract rulings track (GOAL 03: 13 pending-product-ruling closures) planning notes (markdown only).
+!.planning/product-contract-rulings-202612/
+.planning/product-contract-rulings-202612/*
+!.planning/product-contract-rulings-202612/*.md
 # teaching workbench track (magic wand map tool + background export) planning notes (markdown only).
 !.planning/teaching-magic-wand-and-background-export-202612/
 .planning/teaching-magic-wand-and-background-export-202612/*

@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdlib>
 #include <string>
 
@@ -70,6 +71,53 @@ bool sicnuEnvFlagEnabled( const char *name )
     value += static_cast<char>( std::tolower( static_cast<unsigned char>( *c ) ) );
   }
   return value == "1" || value == "true" || value == "yes" || value == "on";
+}
+
+// EN-16-P3-10 (ADR 0224): an OpenFailed from the structural pass is
+// classified by a TYPED re-probe, never by GDAL error text. The open runs
+// inside validateCog's quiet handler (its CPL stream is swallowed and the
+// last-error slot is overwritten by the driver probes that follow), and a
+// "/vsicurl/" open path would make any text matcher read the path scheme as
+// transport evidence. The only trustworthy evidence is asking the origin
+// again: a bounded ranged GET of the head window, large enough that a cut or
+// reset transfer fails instead of yielding its first byte, on the same
+// budgets and policy as the first probe. A typed transport failure or an
+// HTTP error status means the origin could not serve the open → unreachable;
+// a complete answer means the origin is healthy and the failure is
+// structural → fail.
+constexpr std::uintmax_t kOpenReprobeBytes = 64ull * 1024;
+
+bool originUnreachableForOpen( const std::string &url, const CogRemoteOptions &options,
+                               bool blockPrivate, std::string &reason )
+{
+  RemoteProbeOptions reprobe;
+  reprobe.timeoutSeconds = options.timeoutSeconds;
+  reprobe.connectTimeoutSeconds = options.connectTimeoutSeconds;
+  reprobe.maxRetries = options.maxRetries;
+  reprobe.blockPrivateNetworks = blockPrivate;
+  reprobe.maxProbeBytes = kOpenReprobeBytes;
+  try
+  {
+    const RemoteProbeResult again = probeRemote( url, reprobe );
+    if ( again.reachable && again.httpStatus > 0 && again.httpStatus < 400 )
+      return false;
+    reason = again.httpStatus > 0 ? ( "HTTP " + std::to_string( again.httpStatus ) )
+                                  : std::string( "No response from the origin" );
+    return true;
+  }
+  catch ( const GeoError &error )
+  {
+    // The probe's documented transport mappings; anything else (an invalid
+    // input, a policy refusal) cannot be new here — the first probe already
+    // accepted the url under the same options — and propagates unchanged.
+    if ( error.code() == ErrorCode::NetworkError || error.code() == ErrorCode::Timeout
+         || error.code() == ErrorCode::NotFound )
+    {
+      reason = error.what();
+      return true;
+    }
+    throw;
+  }
 }
 } // namespace
 
@@ -195,6 +243,23 @@ CogRemoteReport validateCogRemote( const std::string &url, const CogRemoteOption
   }
   catch ( const GeoError &error )
   {
+    // EN-16-P3-10 (ADR 0224): an open-phase transport failure reports the
+    // honest "unreachable" badge (the origin could not be reached), not a
+    // structural "fail"; everything else keeps the OpenFailed → "fail"
+    // reading.
+    if ( error.code() == ErrorCode::NetworkError || error.code() == ErrorCode::Timeout )
+    {
+      report.state = "unreachable";
+      report.reason = std::string( "the origin could not be reached during the structural open: " ) + error.what();
+      return report;
+    }
+    std::string transportReason;
+    if ( originUnreachableForOpen( url, options, blockPrivate, transportReason ) )
+    {
+      report.state = "unreachable";
+      report.reason = "the origin could not be reached during the structural open: " + transportReason;
+      return report;
+    }
     report.state = "fail";
     report.reason = std::string( "not openable as a dataset over ranged access: " ) + error.what();
     return report;

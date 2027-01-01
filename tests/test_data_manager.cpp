@@ -193,9 +193,12 @@ TEST_CASE( "Asset revisions distinguish unresolved from first resolved data", "[
   CHECK( first.value() == 1 );
 }
 
-TEST_CASE( "Source identity excludes authentication binding but includes data options",
+TEST_CASE( "Source identity splits by auth binding and includes data options",
            "[data_manager]" )
 {
+  // X-EN-06-F15 (ADR 0224): an auth binding joins the identity when
+  // non-empty (was: excluded — "Source identity excludes authentication
+  // binding"); auth-less descriptors keep the legacy URL-level identity.
   SourceDescriptor first;
   first.providerKey = QStringLiteral( "gdal" );
   first.canonicalSource = QStringLiteral( "/data/scene.tif" );
@@ -204,7 +207,19 @@ TEST_CASE( "Source identity excludes authentication binding but includes data op
 
   SourceDescriptor sameData = first;
   sameData.authConfigId = QStringLiteral( "auth-on-another-machine" );
-  CHECK( sameData.sourceKey() == first.sourceKey() );
+  CHECK_FALSE( sameData.sourceKey() == first.sourceKey() );
+
+  SourceDescriptor sameAuth = first;
+  sameAuth.dataOptions.clear();
+  sameAuth.dataOptions.insert( QStringLiteral( "interpretation" ), QStringLiteral( "raw" ) );
+  CHECK( sameAuth.sourceKey() == first.sourceKey() );
+
+  SourceDescriptor authless = first;
+  authless.authConfigId.clear();
+  CHECK_FALSE( authless.sourceKey() == first.sourceKey() );
+
+  SourceDescriptor authlessRepeat = authless;
+  CHECK( authlessRepeat.sourceKey() == authless.sourceKey() );
 
   SourceDescriptor differentInterpretation = first;
   differentInterpretation.dataOptions[QStringLiteral( "interpretation" )] =
@@ -286,8 +301,10 @@ TEST_CASE( "Registering the same source reuses one asset and emits one addition"
   firstRequest.source = memoryRaster( QStringLiteral( "scene-a" ) );
   const auto first = manager->registerSource( firstRequest );
 
+  // ADR 0224 #2 (X-EN-06-F15): a NON-EMPTY auth binding is part of the
+  // identity, so "the same source" keeps the auth-less descriptor. The
+  // auth-split contract itself is pinned by test_contract_rulings_w1_data.
   RegisterRequest repeatedRequest = firstRequest;
-  repeatedRequest.source.authConfigId = QStringLiteral( "different-machine-auth" );
   repeatedRequest.persistence = PersistencePolicy::SessionTemporary;
   const auto repeated = manager->registerSource( repeatedRequest );
 
@@ -297,6 +314,16 @@ TEST_CASE( "Registering the same source reuses one asset and emits one addition"
   CHECK( additions == 1 );
   CHECK( addedId == first.assetId );
   CHECK( manager->assets().size() == 1 );
+
+  // A different non-empty auth binding is a DIFFERENT identity: a second
+  // asset, not a reuse.
+  RegisterRequest otherAuth = firstRequest;
+  otherAuth.source.authConfigId = QStringLiteral( "different-machine-auth" );
+  const auto split = manager->registerSource( otherAuth );
+  CHECK( split.assetId != first.assetId );
+  CHECK_FALSE( split.reusedExisting );
+  CHECK( additions == 2 );
+  CHECK( manager->assets().size() == 2 );
 }
 
 TEST_CASE( "Asset queries filter data kind state and persistence", "[data_manager]" )
