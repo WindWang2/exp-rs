@@ -40,6 +40,7 @@
 #include <QJsonObject>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <qgsmessagebar.h>
 #include <QSettings>
 #include <qgscoordinatereferencesystem.h>
 #include <QStatusBar>
@@ -465,9 +466,6 @@ bool QgisDesktopWindow::openProjectFrom(const QString &filePath)
             break;
     }
 
-    if ( !outcome.governanceStoreOpened )
-        statusBar()->showMessage( tr( "Governance store unavailable: workspace state runs in memory-only mode" ), 5000 );
-
     refreshCanvasLayers();
     updateCanvasEmptyState();
     updateLayersEmptyState();
@@ -495,7 +493,27 @@ bool QgisDesktopWindow::openProjectFrom(const QString &filePath)
     // WP-C: the successful open lands in the recent-projects store.
     sicnu::app::session::RecentProjects::recordOpen(
         sicnu::app::session::sessionDataDir().toStdString(), filePath.toStdString(), 0 );
-    statusBar()->showMessage(tr("Opened project: %1").arg(filePath), 3000);
+    if ( !outcome.governanceStoreOpened )
+    {
+        // The open line used to replace this warning. Keep both: the status
+        // text names the project, and the warning stays on the message bar.
+        statusBar()->showMessage(
+            tr( "Opened project: %1 — governance store unavailable: workspace state runs in memory-only mode" )
+                .arg( filePath ),
+            8000 );
+        if ( m_messageBar )
+        {
+            m_messageBar->pushMessage(
+                tr( "Open Project" ),
+                tr( "Governance store unavailable: workspace state runs in memory-only mode" ),
+                Qgis::MessageLevel::Warning,
+                0 );
+        }
+    }
+    else
+    {
+        statusBar()->showMessage( tr( "Opened project: %1" ).arg( filePath ), 3000 );
+    }
     return true;
 }
 
@@ -564,15 +582,23 @@ void QgisDesktopWindow::saveProject()
     } else if (QgsProject::instance()->write()) {
         updateWindowTitle();
         statusBar()->showMessage(tr("Project saved"), 3000);
+        const QString projectSaveNotice =
+            property( "sicnuPendingProjectSaveNotice" ).toString();
+        setProperty( "sicnuPendingProjectSaveNotice", QString() );
+        if ( !projectSaveNotice.isEmpty() )
+            QMessageBox::warning( this, tr( "Mission Context" ), projectSaveNotice );
         // Session resilience (GOAL 02 WP-A): a real save supersedes the
         // autosave sidecar — drop it so recovery never offers stale state.
         clearAutosaveSidecar(QgsProject::instance()->fileName());
     } else {
         // #1052: a failed write must never be reported as success — the user
-        // would exit believing the work persisted.
+        // would exit believing the work persisted. Drop any notice staged
+        // by writeProject; the file was not committed.
+        setProperty( "sicnuPendingProjectSaveNotice", QString() );
         QMessageBox::warning(
             this, tr("Save Project"),
             tr("Failed to save project:\n%1").arg(QgsProject::instance()->fileName()) );
+        statusBar()->showMessage( tr( "Failed to save project" ), 4000 );
         updateWindowTitle();
     }
 }
@@ -667,8 +693,15 @@ bool QgisDesktopWindow::saveProjectAsTo(const QString &filePath)
                 tr( "The project was saved to %1. Its governance database could not be opened "
                     "or populated. The saved workspace document will be used until the database is available." )
                     .arg( filePath ) );
+        const QString projectSaveNotice =
+            property( "sicnuPendingProjectSaveNotice" ).toString();
+        setProperty( "sicnuPendingProjectSaveNotice", QString() );
+        if ( !projectSaveNotice.isEmpty() )
+            QMessageBox::warning( this, tr( "Mission Context" ), projectSaveNotice );
         return true;
     }
+
+    setProperty( "sicnuPendingProjectSaveNotice", QString() );
 
     // writeProject already replaced the sidecar, rotated .last-good, and may
     // have adopted the target's timeline into memory. Put both back; a
@@ -697,6 +730,7 @@ bool QgisDesktopWindow::saveProjectAsTo(const QString &filePath)
         message += tr( "\n\nThe previous mission sidecar could not be restored:\n%1" )
                        .arg( restoreProblems.join( QLatin1Char( '\n' ) ) );
     QMessageBox::warning( this, tr( "Save Project" ), message );
+    statusBar()->showMessage( tr( "Failed to save project" ), 4000 );
     return false;
 }
 

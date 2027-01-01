@@ -161,7 +161,9 @@ class RsObiaMainWindow : public QMainWindow
     void updateFeatureTreeAvailability();
     int currentClassifyLevel() const;
     void finishPendingUi();
-    void loadClassifiedRaster( const QString &outputPath );
+    /// False when @a outputPath is not a readable raster. Callers must not
+    /// treat that as a finished classification.
+    bool loadClassifiedRaster( const QString &outputPath );
 
     /// Common Task Center submission of an operator job (single-flight gate
     /// is enforced by the callers via isBusy()).

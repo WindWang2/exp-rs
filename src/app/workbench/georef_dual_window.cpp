@@ -37,6 +37,29 @@ namespace rs::app {
 
 namespace {
 
+void showRmse(QLabel* label, bool fitted, double rmse)
+{
+    if (!label)
+        return;
+    if (fitted)
+        label->setText(GeorefDualWindow::tr("RMSE: %1 px").arg(rmse, 0, 'f', 4));
+    else
+        label->setText(GeorefDualWindow::tr("RMSE: — (no fit)"));
+}
+
+/// Drop the canvas layer so a rejected path cannot keep displaying the
+/// previous image as if it were the one just requested.
+void clearCanvasLayer(QgsMapCanvas* canvas, QPointer<QgsRasterLayer>& layer)
+{
+    if (canvas) {
+        canvas->stopRenderingAndSettle();
+        canvas->setLayers({});
+    }
+    if (layer)
+        layer->deleteLater();
+    layer = nullptr;
+}
+
 constexpr int kThrottleMilliseconds = 16; // 60 fps cap
 
 /// Combo index -> transform model (labelled in buildUi).
@@ -224,7 +247,14 @@ void GeorefDualWindow::loadSourceImage(const QString& filePath)
         return;
     auto* layer = new QgsRasterLayer(filePath, QStringLiteral("source"));
     if (!layer->isValid()) {
+        const QString detail = layer->error().message(QgsErrorMessage::Text);
         delete layer;
+        clearCanvasLayer(mSourceCanvas.data(), mSourceLayer);
+        if (mRmseLabel) {
+            mRmseLabel->setText(detail.isEmpty()
+                                    ? tr("Source image failed to load: %1").arg(filePath)
+                                    : tr("Source image failed to load: %1 — %2").arg(filePath, detail));
+        }
         return;
     }
     layer->setParent(this); // window object tree owns the layer
@@ -239,6 +269,7 @@ void GeorefDualWindow::loadSourceImage(const QString& filePath)
     if (mSourceLayer)
         mSourceLayer->deleteLater(); // canvas does not take ownership
     mSourceLayer = layer;
+    showRmse(mRmseLabel, mFitted.success, mDisplayedRmse);
 }
 
 void GeorefDualWindow::loadReferenceImage(const QString& filePath)
@@ -247,7 +278,15 @@ void GeorefDualWindow::loadReferenceImage(const QString& filePath)
         return;
     auto* layer = new QgsRasterLayer(filePath, QStringLiteral("reference"));
     if (!layer->isValid()) {
+        const QString detail = layer->error().message(QgsErrorMessage::Text);
         delete layer;
+        clearCanvasLayer(mReferenceCanvas.data(), mReferenceLayer);
+        if (mRmseLabel) {
+            mRmseLabel->setText(
+                detail.isEmpty()
+                    ? tr("Reference image failed to load: %1").arg(filePath)
+                    : tr("Reference image failed to load: %1 — %2").arg(filePath, detail));
+        }
         return;
     }
     layer->setParent(this); // window object tree owns the layer
@@ -261,6 +300,7 @@ void GeorefDualWindow::loadReferenceImage(const QString& filePath)
     if (mReferenceLayer)
         mReferenceLayer->deleteLater(); // canvas does not take ownership
     mReferenceLayer = layer;
+    showRmse(mRmseLabel, mFitted.success, mDisplayedRmse);
 }
 
 void GeorefDualWindow::setSyncMode(ViewportSyncMode mode)
@@ -464,14 +504,9 @@ void GeorefDualWindow::refitTransform()
             mGcpManager.updatePoint(point);
         }
     }
-    if (mRmseLabel) {
-        // Zero is a legitimate exact fit; only the absence of a successful
-        // solve is "no fit".
-        if (mFitted.success)
-            mRmseLabel->setText(tr("RMSE: %1 px").arg(mDisplayedRmse, 0, 'f', 4));
-        else
-            mRmseLabel->setText(tr("RMSE: — (no fit)"));
-    }
+    // Zero is a legitimate exact fit; only the absence of a successful
+    // solve is "no fit".
+    showRmse(mRmseLabel, mFitted.success, mDisplayedRmse);
 }
 
 void GeorefDualWindow::refreshGcpTable()

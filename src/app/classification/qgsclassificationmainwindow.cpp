@@ -277,6 +277,27 @@ BurnedRoiPixels burnRoiPixels( const QgsGeometry &geom,
   return out;
 }
 
+/// Pool workers must not copy or destroy a QPointer. The holder is created
+/// on the GUI thread; this posts it back so the destructor runs there.
+template <typename T>
+struct GuiPointerHold
+{
+  std::shared_ptr<QPointer<T>> landing;
+  ~GuiPointerHold()
+  {
+    if ( !landing )
+      return;
+    const auto hold = std::move( landing );
+    QMetaObject::invokeMethod(
+      qApp,
+      [hold]() {
+        if ( hold )
+          static_cast<void>( hold->isNull() );
+      },
+      Qt::QueuedConnection );
+  }
+};
+
 } // namespace
 
 QgsClassificationMainWindow::QgsClassificationMainWindow( QgisInterface *iface, QWidget *parent )
@@ -3423,15 +3444,21 @@ void QgsClassificationMainWindow::applyPreview()
       auto *previewLayer = new QgsRasterLayer(
         outForLog, QStringLiteral( "classify_preview" ),
         QStringLiteral( "gdal" ) );
-      if ( previewLayer->isValid() )
+      if ( !previewLayer->isValid() )
       {
-        replacePreviewLayer( previewLayer );
-        addSessionLayer( previewLayer, true );
-      }
-      else
-      {
+        // Leave the previous preview in place and do not report success.
+        const QString detail = previewLayer->error().message( QgsErrorMessage::Text );
         delete previewLayer;
+        const QString message = detail.isEmpty()
+          ? tr( "Preview failed: the result raster is not a valid layer" )
+          : tr( "Preview failed: the result raster is not a valid layer (%1)" ).arg( detail );
+        SICNU_LOG_ERROR( SicnuLogTags::Classification, message );
+        if ( statusBar() )
+          statusBar()->showMessage( message, 6000 );
+        return;
       }
+      replacePreviewLayer( previewLayer );
+      addSessionLayer( previewLayer, true );
       const int durationMs = payload.get( "durationMs", 0 ).asInt();
       if ( statusBar() )
         statusBar()->showMessage( tr( "Preview finished (%1 ms)" ).arg( durationMs ), 5000 );
@@ -3629,6 +3656,7 @@ long QgsClassificationMainWindow::startPostProcessTask(
       if ( polygonizeIntermediate )
         QFile::remove( outRaster );
 
+      bool loadedIntoLayers = false;
       if ( loadToLayers )
       {
         if ( !doPoly && !outRaster.isEmpty() && QFileInfo::exists( outRaster ) )
@@ -3640,6 +3668,7 @@ long QgsClassificationMainWindow::startPostProcessTask(
           {
             replacePreviewLayer( resultLayer );
             addSessionLayer( resultLayer, true );
+            loadedIntoLayers = true;
           }
           else
           {
@@ -3652,9 +3681,14 @@ long QgsClassificationMainWindow::startPostProcessTask(
             outVector, QFileInfo( outVector ).baseName() + tr( " (vector)" ),
             QStringLiteral( "ogr" ) );
           if ( vlayer->isValid() )
+          {
             addSessionLayer( vlayer, true );
+            loadedIntoLayers = true;
+          }
           else
+          {
             delete vlayer;
+          }
         }
       }
 
@@ -3666,7 +3700,7 @@ long QgsClassificationMainWindow::startPostProcessTask(
           msg += QStringLiteral( ": " ) + QFileInfo( outRaster ).fileName();
         if ( doPoly && !outVector.isEmpty() )
           msg += tr( "; vectors %1" ).arg( QFileInfo( outVector ).fileName() );
-        if ( loadToLayers )
+        if ( loadedIntoLayers )
           msg += tr( "(loaded into layers)" );
         statusBar()->showMessage( msg, 6000 );
       }
@@ -3946,14 +3980,17 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
   const quint64 scanGeneration =
     sicnu::app::RsScanPool::instance().nextGeneration( this );
   m_spectralRecomputeScan = scanGeneration;
-  QPointer<QgsClassificationMainWindow> self( this );
+  // Created on the GUI thread. The pool only copies this shared_ptr; the
+  // QPointer is read inside the queued lambda (UI3-01-F11).
+  const auto landing = std::make_shared<QPointer<QgsClassificationMainWindow>>( this );
   // Owner key captured on the GUI thread: isStale's owner map is keyed by
   // raw address — reading the QPointer's internals off-thread would race
   // with GUI-thread destruction (review S3).
   const void *ownerKey = static_cast<const void *>( this );
 
   sicnu::app::RsScanPool::instance().pool().start(
-    [self, ownerKey, rasterPath, bands, idxByClass, classList, ignore, W, H, requestEpoch, scanGeneration]() {
+    [landing, ownerKey, rasterPath, bands, idxByClass, classList, ignore, W, H, requestEpoch, scanGeneration]() {
+      [[maybe_unused]] GuiPointerHold<QgsClassificationMainWindow> hold{ landing };
       QVector<RsSpectralCurveWidget::Curve> curves;
       if ( sicnu::app::RsScanPool::instance().isStale( scanGeneration, ownerKey ) )
         return;
@@ -4115,11 +4152,16 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
 
       // One marshalled hop onto the GUI thread; dropped when the window (or
       // its request) is already gone.
-      QMetaObject::invokeMethod( qApp, [self, requestEpoch, curves]() {
-        if ( !self || self->m_spectralRecomputeEpoch != requestEpoch || !self->m_spectralCurve )
-          return;
-        self->m_spectralCurve->setClassCurves( curves );
-      } );
+      QMetaObject::invokeMethod(
+        qApp,
+        [landing, requestEpoch, curves]() {
+          const QPointer<QgsClassificationMainWindow> self =
+            landing ? *landing : QPointer<QgsClassificationMainWindow>();
+          if ( !self || self->m_spectralRecomputeEpoch != requestEpoch || !self->m_spectralCurve )
+            return;
+          self->m_spectralCurve->setClassCurves( curves );
+        },
+        Qt::QueuedConnection );
     } );
 
   if ( orphanRoiCount > 0 && statusBar() )
@@ -4199,11 +4241,14 @@ void QgsClassificationMainWindow::recomputeJmMatrix()
   // started last cancel the other even though both results are independent.
   const quint64 scanGeneration =
     sicnu::app::RsScanPool::instance().nextGeneration( m_jmMatrix );
-  QPointer<QgsClassificationMainWindow> self( this );
+  // Created on the GUI thread. The pool only copies this shared_ptr; the
+  // QPointer is read inside the queued lambda (UI3-01-F11).
+  const auto landing = std::make_shared<QPointer<QgsClassificationMainWindow>>( this );
   const void *ownerKey = static_cast<const void *>( m_jmMatrix );
 
   sicnu::app::RsScanPool::instance().pool().start(
-    [self, ownerKey, rasterPath, bands, geometries, options, classes, requestEpoch, scanGeneration]() {
+    [landing, ownerKey, rasterPath, bands, geometries, options, classes, requestEpoch, scanGeneration]() {
+      [[maybe_unused]] GuiPointerHold<QgsClassificationMainWindow> hold{ landing };
       if ( sicnu::app::RsScanPool::instance().isStale( scanGeneration, ownerKey ) )
         return;
 
@@ -4218,12 +4263,17 @@ void QgsClassificationMainWindow::recomputeJmMatrix()
       const QHash<QPair<int, int>, double> jm = RsJmSeparability::computeAll(
         res.X, res.y );
 
-      QMetaObject::invokeMethod( qApp, [self, requestEpoch, classes, jm]() {
-        if ( !self || !self->m_jmMatrix
-             || self->property( "_jmRecomputeEpoch" ).toULongLong() != requestEpoch )
-          return;
-        self->m_jmMatrix->setData( classes, jm );
-      } );
+      QMetaObject::invokeMethod(
+        qApp,
+        [landing, requestEpoch, classes, jm]() {
+          const QPointer<QgsClassificationMainWindow> self =
+            landing ? *landing : QPointer<QgsClassificationMainWindow>();
+          if ( !self || !self->m_jmMatrix
+               || self->property( "_jmRecomputeEpoch" ).toULongLong() != requestEpoch )
+            return;
+          self->m_jmMatrix->setData( classes, jm );
+        },
+        Qt::QueuedConnection );
     } );
 }
 

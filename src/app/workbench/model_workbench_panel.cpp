@@ -181,8 +181,10 @@ void ModelWorkbenchPanel::refreshCatalog()
 void ModelWorkbenchPanel::reloadCatalog()
 {
     refreshCatalog();
-    m_statusLabel->setText( tr( "Model catalog rescanned (%1 models)." )
-                                .arg( m_modelTable->rowCount() ) );
+    // rowCount is the search/device filter, not the directory catalog.
+    const int catalogCount = static_cast<int>(
+        sicnu::operators::ModelCatalog::instance().models().size() );
+    m_statusLabel->setText( tr( "Model catalog rescanned (%1 models)." ).arg( catalogCount ) );
 }
 
 void ModelWorkbenchPanel::rebuildModelTable()

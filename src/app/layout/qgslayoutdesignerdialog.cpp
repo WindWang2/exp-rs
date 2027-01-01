@@ -55,6 +55,7 @@
 #include <QStatusBar>
 #include <QDockWidget>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QGridLayout>
 #include <QMessageBox>
 #include <QActionGroup>
@@ -180,6 +181,27 @@ double queryExportDpi( QgsLayout *layout, QWidget *parent, bool isRaster )
         }
     }
     return dpi;
+}
+
+// exportToImage / exportToSvg return Success when every page is skipped.
+// A skipped page 0 writes later pages as "<base>_<n>.<ext>" (n = page + 1),
+// not the dialog path. Report a path only when that file exists.
+QString exportedFileToReport( const QString &chosenPath, int pageCount, bool svgNaming )
+{
+    if ( QFileInfo::exists( chosenPath ) )
+        return chosenPath;
+
+    const QFileInfo fi( chosenPath );
+    const QString baseName = svgNaming ? fi.baseName() : fi.completeBaseName();
+    const QString extension = svgNaming ? fi.completeSuffix() : fi.suffix();
+    for ( int page = 1; page < pageCount; ++page )
+    {
+        const QString candidate = fi.path() + '/' + baseName + '_'
+                                  + QString::number( page + 1 ) + '.' + extension;
+        if ( QFileInfo::exists( candidate ) )
+            return candidate;
+    }
+    return QString();
 }
 
 } // namespace
@@ -1361,8 +1383,15 @@ void QgsLayoutDesignerDialog::onExportToImage()
     QgsLayoutExporter::ExportResult result = exporter.exportToImage(filePath, settings);
 
     if (result == QgsLayoutExporter::Success) {
-        mWindow->statusBar()->showMessage(tr("Exported to %1").arg(filePath), 5000);
-        emit layoutExported();
+        const QString written = exportedFileToReport(filePath, mLayout->pageCollection()->pageCount(),
+                                                     /*svgNaming=*/false);
+        if (written.isEmpty()) {
+            QMessageBox::warning(mWindow, tr("Export"),
+                                 tr("No page was exported."));
+        } else {
+            mWindow->statusBar()->showMessage(tr("Exported to %1").arg(written), 5000);
+            emit layoutExported();
+        }
     } else {
         QMessageBox::warning(mWindow, tr("Export Failed"),
                              tr("Failed to export to image: %1").arg(exporter.errorMessage()));
@@ -1382,8 +1411,15 @@ void QgsLayoutDesignerDialog::onExportToSvg()
     QgsLayoutExporter::ExportResult result = exporter.exportToSvg(filePath, settings);
 
     if (result == QgsLayoutExporter::Success) {
-        mWindow->statusBar()->showMessage(tr("Exported to %1").arg(filePath), 5000);
-        emit layoutExported();
+        const QString written = exportedFileToReport(filePath, mLayout->pageCollection()->pageCount(),
+                                                     /*svgNaming=*/true);
+        if (written.isEmpty()) {
+            QMessageBox::warning(mWindow, tr("Export"),
+                                 tr("No page was exported."));
+        } else {
+            mWindow->statusBar()->showMessage(tr("Exported to %1").arg(written), 5000);
+            emit layoutExported();
+        }
     } else {
         QMessageBox::warning(mWindow, tr("Export Failed"),
                              tr("Failed to export to SVG: %1").arg(exporter.errorMessage()));

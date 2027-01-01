@@ -255,7 +255,7 @@ void QgisDesktopWindow::importLayerBatch( const QStringList &paths, bool raster 
       statusBar()->showMessage(
         tr( "Displayed %1 of %2 source(s)%3" )
           .arg( ok )
-          .arg( batch.size() )
+          .arg( ok + failed )
           .arg( failed == 0 ? QString()
                             : tr( " (%1 could not be displayed)" ).arg( failed ) ),
         5000 );

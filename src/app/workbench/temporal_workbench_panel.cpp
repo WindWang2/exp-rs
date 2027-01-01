@@ -478,7 +478,6 @@ void TemporalWorkbenchPanel::rebuildSceneTable()
     m_model->setScenes( {} );
     m_timeline->setScenes( {}, {} );
     m_collectionSummary->clear();
-    m_qaLabel->clear();
     m_previewBtn->setEnabled( false );
     m_compareBtn->setEnabled( false );
 
@@ -486,9 +485,14 @@ void TemporalWorkbenchPanel::rebuildSceneTable()
     const QString collectionId = m_collectionCombo->currentData().toString();
     if ( !dataManager || collectionId.isEmpty() )
     {
-        m_pageLabel->setText( tr( "Page 1 / 1" ) );
+        // Nothing to page. Keep the empty-state explanation already set by
+        // refreshCollections; "Page 1 / 1" would pretend a catalog exists.
+        if ( !dataManager )
+            m_qaLabel->setText( tr( "The data catalog is unavailable." ) );
+        m_pageLabel->clear();
         return;
     }
+    m_qaLabel->clear();
     const auto id = sicnu::data::CollectionId::fromString( collectionId );
     if ( !id )
         return;

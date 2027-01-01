@@ -685,7 +685,7 @@ void HistogramWidget::drawBars( QPainter &painter, const QRect &chartRect )
 
 void HistogramWidget::drawAxes( QPainter &painter, const QRect &chartRect )
 {
-    painter.setPen( QColor( 170, 170, 170 ) );
+    painter.setPen( palette().color( QPalette::Text ) );
     painter.setFont( QFont( "sans-serif", 8 ) );
 
     const BandData &data = activeBandData();

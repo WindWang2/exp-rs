@@ -13,14 +13,31 @@
 
 namespace sicnu::app
 {
+
+namespace
+{
+
+/// Re-render the step that is already on screen. Evidence swaps are not
+/// visible until showStep runs; a closed section has nothing to repaint.
+void refreshOpenStep( StepExplanationPanel *panel, const QString &runId,
+                      const QStringList &problemCodes )
+{
+    if ( !panel || !panel->hasExplanation() )
+        return;
+    sicnu::explain::ExplanationRequest scoped = panel->lastRequest();
+    scoped.runId = runId.toStdString();
+    panel->showStep( scoped, problemCodes );
+}
+
+} // namespace
+
 StepExplanationSection::StepExplanationSection( StepExplanationPanel::KnowledgeProvider knowledge,
                                                 StepExplanationPanel::GuidanceProvider guidance,
                                                 DocumentProvider document, QWidget *parent )
     : InspectorSection( parent ), m_document( std::move( document ) )
 {
     // Evidence lives here (one adapter per run); the panel re-resolves it on
-    // every render, so evidence swaps are visible on the next populate
-    // without the panel holding a copy.
+    // every render. attach/clear repaint a step that is already open.
     m_panel = new StepExplanationPanel( std::move( knowledge ), std::move( guidance ),
                                         [this]() -> const sicnu::explain::IExecutionEvidence *
                                         { return m_evidence.get(); },
@@ -76,29 +93,32 @@ void StepExplanationSection::attachRunProvenance( const QString &provenanceFileP
     m_evidence.reset();
     m_runId.clear();
     m_evidenceProblemCodes.clear();
-    if ( provenanceFilePath.isEmpty() )
-        return;
-
-    // The adapter owns the record-name grammar (single truth) and the strict
-    // parse; loading ONE named record keeps the run-finish path off any
-    // directory scan.
-    std::vector<sicnu::explain::adapters::EvidenceLoadProblem> problems;
-    m_evidence = sicnu::explain::adapters::ProvenanceFileEvidence::loadFromFile(
-        provenanceFilePath.toStdString(), problems );
-    for ( const auto &problem : problems )
-        m_evidenceProblemCodes.append(
-            QStringLiteral( "%1 [%2]: %3" )
-                .arg( QString::fromStdString( problem.code ),
-                      QString::fromStdString( problem.file ),
-                      QString::fromStdString( problem.message ) ) );
-    if ( !problems.empty() )
-        return; // refused record: serve no run scope at all
-
-    // The adapter is non-null; when the record loaded, the run id comes from
-    // the same grammar the loader validated.
-    m_runId = QString::fromStdString(
-        *sicnu::explain::adapters::ProvenanceFileEvidence::runIdFromFileName(
-            QFileInfo( provenanceFilePath ).fileName().toStdString() ) );
+    if ( !provenanceFilePath.isEmpty() )
+    {
+        // The adapter owns the record-name grammar (single truth) and the strict
+        // parse; loading ONE named record keeps the run-finish path off any
+        // directory scan.
+        std::vector<sicnu::explain::adapters::EvidenceLoadProblem> problems;
+        m_evidence = sicnu::explain::adapters::ProvenanceFileEvidence::loadFromFile(
+            provenanceFilePath.toStdString(), problems );
+        for ( const auto &problem : problems )
+            m_evidenceProblemCodes.append(
+                QStringLiteral( "%1 [%2]: %3" )
+                    .arg( QString::fromStdString( problem.code ),
+                          QString::fromStdString( problem.file ),
+                          QString::fromStdString( problem.message ) ) );
+        if ( problems.empty() )
+        {
+            // The adapter is non-null; when the record loaded, the run id comes
+            // from the same grammar the loader validated. A refused record
+            // serves no run scope at all — the problem codes are the visible
+            // result, not a leftover success.
+            m_runId = QString::fromStdString(
+                *sicnu::explain::adapters::ProvenanceFileEvidence::runIdFromFileName(
+                    QFileInfo( provenanceFilePath ).fileName().toStdString() ) );
+        }
+    }
+    refreshOpenStep( m_panel, m_runId, m_evidenceProblemCodes );
 }
 
 void StepExplanationSection::clearRunEvidence()
@@ -106,6 +126,7 @@ void StepExplanationSection::clearRunEvidence()
     m_evidence.reset();
     m_runId.clear();
     m_evidenceProblemCodes.clear();
+    refreshOpenStep( m_panel, m_runId, m_evidenceProblemCodes );
 }
 
 bool StepExplanationSection::noteWorkflowIdentity( const QString &workflowId,

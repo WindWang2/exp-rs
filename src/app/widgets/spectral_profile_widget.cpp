@@ -1190,7 +1190,7 @@ namespace exp_gui
       return chart.bottom() - ( v - m_minValue ) / ( m_maxValue - m_minValue ) * chart.height();
     };
 
-    painter.setPen( QColor( 128, 136, 148 ) );
+    painter.setPen( palette().color( QPalette::Text ) );
     painter.drawText( QRect( chart.left(), chart.bottom() + 4, chart.width(), 16 ),
                       Qt::AlignHCenter,
                       useWavelengths ? tr( "wavelength (nm)" ) : tr( "band" ) );

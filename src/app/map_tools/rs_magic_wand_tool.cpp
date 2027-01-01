@@ -160,13 +160,16 @@ void RsMagicWandTool::startGrowth( const QPoint &seedPixel, const QString &layer
   auto cancelHook = [cancelFlag] { cancelFlag->store( true ); };
 
   QPointer<rs::app::ClassificationStudioWidget> studio = mStudio;
+  const int generation = mAcceptGeneration;
   const long taskId = mJob->submitJob(
     req, jobExec, cancelHook,
     /*autoLoad=*/false,
-    [this, box, studio]( const QString &, const Json::Value & ) {
+    [this, box, studio, generation]( const QString &, const Json::Value & ) {
       mBusy = false;
-      // The region reaches the widget only when both endpoints are alive;
-      // otherwise the result is dropped (no write-back into dead objects).
+      // Generation covers cancel() replaying an already-finished task while
+      // setMapTool has not yet swapped the canvas tool (isActive() still true).
+      if ( generation != mAcceptGeneration || !isActive() )
+        return;
       if ( studio && mRasterLayer )
         studio->acceptMagicWandRegion( box->region.mask, box->region.width, box->region.height );
     },
@@ -191,6 +194,9 @@ void RsMagicWandTool::startGrowth( const QPoint &seedPixel, const QString &layer
 
 void RsMagicWandTool::cancelGrowth()
 {
+  // Bump first: cancel() of an already-terminal task delivers success
+  // synchronously, before the canvas clears this tool.
+  ++mAcceptGeneration;
   // GuiJobHandle::cancel routes through the owning TaskCenter and is a
   // no-op when nothing is running on the handle.
   if ( mJob )

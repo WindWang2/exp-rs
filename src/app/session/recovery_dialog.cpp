@@ -81,14 +81,24 @@ RecoveryDialog::RecoveryDialog( const RecoveryContext &context, QWidget *parent 
   layout->addWidget( stateCard );
 
   // ── Autosave sidecar summary ─────────────────────────────────────────
+  // state.json Ok is not a usable copy: project.qgs can be gone.
+  const QString sidecarCopyPath = QString::fromStdString(
+    AutosaveStore::sidecarProjectPathFor( m_context.sidecarProjectPath ) );
+  const bool sidecarCopyExists = QFile::exists( sidecarCopyPath );
+
   QString sidecarText;
   switch ( m_context.sidecar.status )
   {
     case AutosaveReadStatus::Ok:
-      sidecarText = tr( "An autosave copy is available.\nProject: %1\nSaved at: %2\n%3" )
-                      .arg( QString::fromStdString( m_context.sidecarProjectPath ),
-                            formatMs( m_context.sidecar.summary.savedAtMs ),
-                            QString::fromStdString( m_context.sidecar.summary.summary ) );
+      if ( sidecarCopyExists )
+      {
+        sidecarText = tr( "An autosave copy is available.\nProject: %1\nSaved at: %2\n%3" )
+                        .arg( QString::fromStdString( m_context.sidecarProjectPath ),
+                              formatMs( m_context.sidecar.summary.savedAtMs ),
+                              QString::fromStdString( m_context.sidecar.summary.summary ) );
+        break;
+      }
+      sidecarText = tr( "No autosave copy is available (the last session had no unsaved project changes, or the project was never saved to disk)." );
       break;
     case AutosaveReadStatus::Corrupted:
       sidecarText = tr( "The autosave copy is corrupted and cannot be recovered (the files are kept in place for inspection).\nProject: %1\nReason: %2" )
@@ -136,7 +146,10 @@ RecoveryDialog::RecoveryDialog( const RecoveryContext &context, QWidget *parent 
     m_context.sidecar.status == AutosaveReadStatus::Ok &&
     QFileInfo::exists( QString::fromStdString(
       m_context.sidecar.summary.sourceProjectPath ) );
-  const bool hasSidecar = m_context.sidecar.status == AutosaveReadStatus::Ok;
+  // A marker without project.qgs cannot be recovered or saved as a new
+  // project — the same refusal the save-as click already makes.
+  const bool hasSidecar =
+    m_context.sidecar.status == AutosaveReadStatus::Ok && sidecarCopyExists;
 
   // GOAL default 2: a missing source project offers ONLY "save as new".
   m_recoverButton->setEnabled( hasSidecar && sourceExists );
@@ -180,60 +193,76 @@ void RecoveryDialog::onRecover()
 {
   const QString sidecarCopy = QString::fromStdString(
     AutosaveStore::sidecarProjectPathFor( m_context.sidecarProjectPath ) );
+
+  QString target;
   if ( sender() == m_saveAsButton )
   {
     // Source gone (or explicit): copy the autosave project file to a
     // user-chosen location and open THAT — the sidecar stays untouched
     // until a successful save clears it.
-    const QString target = chooseSaveAsPath();
+    target = chooseSaveAsPath();
     if ( target.isEmpty() )
       return;
-    // #2820: never delete the user's existing target before the copy
-    // provably succeeds, and never treat a MISSING source as success
-    // (the old `!QFile::exists(sidecarCopy) ||` arm did exactly that and
-    // still reported "Autosave copy recovered"). Stage the copy beside the
-    // target and publish atomically; any failure leaves the old target
-    // untouched and keeps the dialog open.
-    if ( !QFile::exists( sidecarCopy ) )
-    {
-      QMessageBox::warning( this, tr( "Session recovery" ),
-                            tr( "The autosave copy no longer exists:\n%1" ).arg( sidecarCopy ) );
-      return;
-    }
-    const QString staged = QString::fromStdString(
-      sicnu::geo::atomic_fs::reservedStagedPathFor( target.toStdString() ) );
-    // UI3-02-F16: a leftover staged file on a read-only/locked path must be
-    // reported, not silently leaked (the recovery target itself stays
-    // untouched either way); a failed copy that left no file is silent.
-    const auto dropStaged = [ &staged ] {
-      if ( QFileInfo::exists( staged ) && !QFile::remove( staged ) )
-        qWarning( "recovery: staged copy could not be removed: %s",
-                  qUtf8Printable( staged ) );
-    };
-    if ( !QFile::copy( sidecarCopy, staged ) )
-    {
-      dropStaged();
-      QMessageBox::warning( this, tr( "Session recovery" ),
-                            tr( "Cannot copy the autosave copy to:\n%1" ).arg( target ) );
-      return;
-    }
-    try
-    {
-      sicnu::geo::atomic_fs::publishStagedFile( staged.toStdString(), target.toStdString() );
-      m_recoveryProjectPath = target;
-    }
-    catch ( const std::exception &e )
-    {
-      dropStaged();
-      QMessageBox::warning( this, tr( "Session recovery" ),
-                            tr( "Cannot copy the autosave copy to:\n%1\n%2" )
-                              .arg( target, QString::fromUtf8( e.what() ) ) );
-      return;
-    }
   }
   else
   {
-    m_recoveryProjectPath = sidecarCopy;
+    // In-place recover must open the user's project, not the sidecar.
+    // openProjectFrom saves back to the path it was given, so opening the
+    // sidecar project.qgs strands the recovered edits there. Copy onto the
+    // original, then open that path. Do not remove the sidecar here: open
+    // happens after the dialog, and a later successful save clears it.
+    target = QString::fromStdString( m_context.sidecar.summary.sourceProjectPath );
+    if ( target.isEmpty() )
+      target = QString::fromStdString( m_context.sidecarProjectPath );
+    if ( target.isEmpty() || !QFile::exists( target ) )
+    {
+      QMessageBox::warning(
+        this, tr( "Session recovery" ),
+        tr( "The source project file no longer exists; only saving the copy as a new project is possible" ) );
+      return;
+    }
+  }
+  // #2820: never delete the user's existing target before the copy
+  // provably succeeds, and never treat a MISSING source as success
+  // (the old `!QFile::exists(sidecarCopy) ||` arm did exactly that and
+  // still reported "Autosave copy recovered"). Stage the copy beside the
+  // target and publish atomically; any failure leaves the old target
+  // untouched and keeps the dialog open. The sidecar file is not removed.
+  if ( !QFile::exists( sidecarCopy ) )
+  {
+    QMessageBox::warning( this, tr( "Session recovery" ),
+                          tr( "The autosave copy no longer exists:\n%1" ).arg( sidecarCopy ) );
+    return;
+  }
+  const QString staged = QString::fromStdString(
+    sicnu::geo::atomic_fs::reservedStagedPathFor( target.toStdString() ) );
+  // UI3-02-F16: a leftover staged file on a read-only/locked path must be
+  // reported, not silently leaked (the recovery target itself stays
+  // untouched either way); a failed copy that left no file is silent.
+  const auto dropStaged = [ &staged ] {
+    if ( QFileInfo::exists( staged ) && !QFile::remove( staged ) )
+      qWarning( "recovery: staged copy could not be removed: %s",
+                qUtf8Printable( staged ) );
+  };
+  if ( !QFile::copy( sidecarCopy, staged ) )
+  {
+    dropStaged();
+    QMessageBox::warning( this, tr( "Session recovery" ),
+                          tr( "Cannot copy the autosave copy to:\n%1" ).arg( target ) );
+    return;
+  }
+  try
+  {
+    sicnu::geo::atomic_fs::publishStagedFile( staged.toStdString(), target.toStdString() );
+    m_recoveryProjectPath = target;
+  }
+  catch ( const std::exception &e )
+  {
+    dropStaged();
+    QMessageBox::warning( this, tr( "Session recovery" ),
+                          tr( "Cannot copy the autosave copy to:\n%1\n%2" )
+                            .arg( target, QString::fromUtf8( e.what() ) ) );
+    return;
   }
   m_action = RecoveryAction::Recover;
   sicnu::app::NotificationStore::instance().append(
@@ -251,7 +280,12 @@ void RecoveryDialog::onDiscard()
   // reappeared as a recovery offer at the next start and the click had
   // silently done nothing. The failure is named and the dialog stays open,
   // the same contract as the failed-copy paths in onRecover().
-  if ( !m_context.sidecarProjectPath.empty()
+  // clearSidecar returns true when the directory was already absent.
+  // Claim "discarded" only when a sidecar directory was actually removed.
+  const QString sidecarDir = QString::fromStdString(
+    AutosaveStore::sidecarDirFor( m_context.sidecarProjectPath ) );
+  const bool hadSidecar = !sidecarDir.isEmpty() && QFile::exists( sidecarDir );
+  if ( hadSidecar
        && !AutosaveStore::clearSidecar( m_context.sidecarProjectPath ) )
   {
     QMessageBox::warning(
@@ -261,11 +295,14 @@ void RecoveryDialog::onDiscard()
     return;
   }
   m_action = RecoveryAction::Discard;
-  sicnu::app::NotificationStore::instance().append(
-    "session", "warning", tr( "Session recovery" ).toStdString(),
-    tr( "Autosave copy discarded: %1" )
-      .arg( QString::fromStdString( m_context.sidecarProjectPath ) )
-      .toStdString() );
+  if ( hadSidecar )
+  {
+    sicnu::app::NotificationStore::instance().append(
+      "session", "warning", tr( "Session recovery" ).toStdString(),
+      tr( "Autosave copy discarded: %1" )
+        .arg( QString::fromStdString( m_context.sidecarProjectPath ) )
+        .toStdString() );
+  }
   accept();
 }
 
