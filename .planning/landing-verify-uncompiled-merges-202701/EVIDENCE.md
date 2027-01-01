@@ -376,6 +376,16 @@ Gate-4 偏差声明：字面选择器 `ctest -N -R 'test_workspace_services::'` 
 
 **L2 大结局：49 个测试目标全部裁决全绿（36 闭包内 + 13 pin 契约），处置 2 fixed + 2 assertion-updated + 45 pass，0 baseline-red，0 timeout。**
 
+
+## Phase 5（认证，进行中）
+
+| # | Claim | Command | Exit / Result |
+| --- | --- | --- | --- |
+| P5-1 | 存在性断言 1（skills 路径存在性） | goal-template「存在性断言」第 1 条，GOAL.md + 5 规范文件 | 无输出（通过） |
+| P5-2 | 存在性断言 2（docs/review/planning 路径存在性） | 第 2 条命令 | 无输出（通过） |
+| P5-3 | 133 目标终验构建 | `cmake --build --preset linux-dev --target <133> -- -j2` | exit 0（68 步 relink 后全绿） |
+| P5-4 | rebase 状态 | `git fetch origin` + `git log HEAD..origin/master` | 空输出——origin/master 未动，当前 HEAD 即最终 rebase 态；开放 PR 仍 0 |
+
 ## 轮次表（内循环回填）
 
 | 轮 | 工作包 | 批次/目标 | 结果 | 退出码 | 下一步 |
