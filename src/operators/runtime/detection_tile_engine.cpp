@@ -243,7 +243,15 @@ void writeDetectionVector( const std::vector<DetectionBox> &boxes,
     }
     OGR_F_Destroy( feature );
   }
-  GDALClose( outDs );
+  // GDALClose flushes. A failed flush must not fsync or publish a partial
+  // vector (same gate as gdal_polygonize_operator).
+  const CPLErr closeErr = GDALClose( outDs );
+  if ( closeErr != CE_None )
+  {
+    removeVectorFiles( workPath );
+    throw RSOperatorError( ErrorCode::GdalError,
+                           "failed to close detection output: " + workPath.toStdString() );
+  }
 
   // #1174: atomic_fs group publish (sidecars FIRST, main LAST, .bak rollback).
   // Durability gate (atomic_fs.h contract): flush the staged main and every

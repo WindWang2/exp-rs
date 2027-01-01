@@ -3881,7 +3881,8 @@ QVariantMap McpServer::handleRunWorkflow(const QVariantMap &arguments)
     }
     result[QStringLiteral("steps")] = steps;
     result[QStringLiteral("stepCount")] = steps.size();
-    result[QStringLiteral("status")] = QStringLiteral("running");
+    result[QStringLiteral("status")] =
+        info.isFailed ? QStringLiteral("failed") : QStringLiteral("running");
     return result;
 }
 
@@ -3947,24 +3948,54 @@ QVariantMap McpServer::handleGetWorkflowStatus(long pipelineId)
 /// pass through verbatim (the agent needs them to resolve artifacts);
 /// anything outside collapses to its file name, and a non-path string
 /// (placeholder tokens) is returned unchanged.
+static bool pathHasDotDotSegment( const QString &path )
+{
+    const QString normalized = QDir::fromNativeSeparators( path );
+    const QStringList parts = normalized.split( QLatin1Char( '/' ), Qt::SkipEmptyParts );
+    for ( const QString &part : parts )
+    {
+        if ( part == QLatin1String( ".." ) )
+            return true;
+    }
+    return false;
+}
+
+static std::string diagnosticLeafName( const QFileInfo &info )
+{
+    const QString leaf = info.fileName();
+    if ( leaf.isEmpty() || leaf == QLatin1String( "." ) || leaf == QLatin1String( ".." ) )
+        return {};
+    return leaf.toStdString();
+}
+
 static std::string diagnosticArtifactPath( const std::string &rawPath, const QString &wsRoot )
 {
     const QString path = QString::fromStdString( rawPath );
     if ( path.isEmpty() )
         return rawPath;
+    const bool dotDot = pathHasDotDotSegment( path );
     QFileInfo info( path );
-    if ( !info.isAbsolute() && !path.startsWith( QStringLiteral( "/" ), Qt::CaseInsensitive ) )
-        return rawPath; // placeholder/token, not a filesystem path
+    const bool absolute = info.isAbsolute() || path.startsWith( QLatin1Char( '/' ) );
+    // Placeholder / token. Relative text without ".." is not a filesystem path.
+    if ( !absolute && !dotDot )
+        return rawPath;
     // containment::canonicalPathWithin is the sandbox's own rule (it handles
     // a "/" root, where a naive `root + "/"` becomes "//" and nothing
-    // matches — R2 P2-2).
+    // matches — R2 P2-2). A missing file has an empty canonicalFilePath;
+    // prefix-testing the raw string would treat "/ws/../.ssh/id_rsa" as inside.
     const QString canonical = info.canonicalFilePath();
-    const QString resolved = canonical.isEmpty() ? path : canonical;
-    if ( sicnu::agent::tool_catalog::containment::canonicalPathWithin( resolved, wsRoot ) )
-        return rawPath;
-    // Outside the sandbox: keep only the leaf name — enough to identify the
-    // artifact in conversation, not enough to map the host filesystem.
-    return info.fileName().toStdString();
+    if ( !canonical.isEmpty() &&
+         sicnu::agent::tool_catalog::containment::canonicalPathWithin( canonical, wsRoot ) )
+        return dotDot ? canonical.toStdString() : rawPath;
+    if ( canonical.isEmpty() && absolute )
+    {
+        const QString cleaned = QDir::cleanPath( QDir::fromNativeSeparators( path ) );
+        if ( !pathHasDotDotSegment( cleaned ) &&
+             sicnu::agent::tool_catalog::containment::canonicalPathWithin( cleaned, wsRoot ) )
+            return cleaned.toStdString();
+    }
+    // Outside, missing with "..", or a relative ".." path: leaf name only.
+    return diagnosticLeafName( info );
 }
 
 QVariantMap McpServer::handleGetWorkflowStatusByRun(const QString &runId)

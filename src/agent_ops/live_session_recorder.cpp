@@ -160,10 +160,40 @@ std::optional<sicnu::agentbench::AgentTrace> LiveSessionRecorder::projectTrace(
     return trace;
 }
 
+namespace {
+
+void redactGoalAndReason(Json::Value &node)
+{
+    if (node.isObject())
+    {
+        for (const auto &name : node.getMemberNames())
+        {
+            Json::Value &child = node[name];
+            if ((name == "goal" || name == "reason") && child.isString())
+                child = redactSecretText(child.asString());
+            else
+                redactGoalAndReason(child);
+        }
+        return;
+    }
+    if (node.isArray())
+    {
+        for (Json::Value &child : node)
+            redactGoalAndReason(child);
+    }
+}
+
+} // namespace
+
 bool LiveSessionRecorder::persistJournal(const sicnu::agent_loop::SessionJournal &journal,
                                          const std::string &directory, std::string *error) const
 {
-    return journal.save(directory, error);
+    Json::Value doc = journal.toJson();
+    redactGoalAndReason(doc);
+    const auto redacted = sicnu::agent_loop::SessionJournal::fromJson(doc, error);
+    if (!redacted)
+        return false;
+    return redacted->save(directory, error);
 }
 
 std::optional<sicnu::agent_loop::SessionJournal> LiveSessionRecorder::loadJournal(

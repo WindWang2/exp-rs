@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <string>
 
 namespace sicnu::agent::spatial_tools {
@@ -128,6 +129,52 @@ Json::Value bandStats( GDALRasterBand *band )
   }
 }
 
+bool isRefusedVirtualDriver( const char *name )
+{
+  return name && ( std::strcmp( name, "VRT" ) == 0 || std::strcmp( name, "OGRVRT" ) == 0 ||
+                   std::strcmp( name, "OGR_VRT" ) == 0 );
+}
+
+/// Identify first so a VRT is never opened: opening it would read the files
+/// it names, including paths outside the workspace. The allow-list blocks
+/// the same drivers when Identify does not.
+GDALDatasetUniquePtr openRefusingVirtual( const char *path, unsigned int flags, bool *refusedVirtual )
+{
+  if ( refusedVirtual )
+    *refusedVirtual = false;
+  GDALAllRegister();
+  if ( GDALDriverH identified = GDALIdentifyDriverEx( path, flags, nullptr, nullptr ) )
+  {
+    if ( isRefusedVirtualDriver( GDALGetDescription( identified ) ) )
+    {
+      if ( refusedVirtual )
+        *refusedVirtual = true;
+      return {};
+    }
+  }
+  std::vector<std::string> names;
+  const int driverCount = GDALGetDriverCount();
+  for ( int i = 0; i < driverCount; ++i )
+  {
+    const char *name = GDALGetDescription( GDALGetDriver( i ) );
+    if ( name && !isRefusedVirtualDriver( name ) )
+      names.emplace_back( name );
+  }
+  std::vector<const char *> allowed;
+  allowed.reserve( names.size() + 1 );
+  for ( const std::string &name : names )
+    allowed.push_back( name.c_str() );
+  allowed.push_back( nullptr );
+  GDALDatasetUniquePtr ds( GDALDataset::Open( path, flags, allowed.data() ) );
+  if ( ds && isRefusedVirtualDriver( ds->GetDriverName() ) )
+  {
+    ds.reset();
+    if ( refusedVirtual )
+      *refusedVirtual = true;
+  }
+  return ds;
+}
+
 } // namespace
 
 std::string RasterInspectTool::description() const
@@ -213,7 +260,10 @@ SpatialToolResult RasterInspectTool::execute( const Json::Value &input )
 
   // file:// inputs are opened through their local mapping (#1467).
   const std::string openPath = QgsDataSourceResolver::localPath( QString::fromStdString( path ) ).toStdString();
-  GDALDatasetUniquePtr ds( GDALDataset::Open( openPath.c_str(), GDAL_OF_RASTER | GDAL_OF_READONLY ) );
+  bool refusedVirtual = false;
+  GDALDatasetUniquePtr ds( openRefusingVirtual( openPath.c_str(), GDAL_OF_RASTER | GDAL_OF_READONLY, &refusedVirtual ) );
+  if ( refusedVirtual )
+    return SpatialToolResult::failure( "VRT datasets are refused for unattended inspect", "VRT_REFUSED", "validation", false );
   if ( !ds )
     return SpatialToolResult::failure( "GDAL could not open raster: " + path, "gdal_open_failed", "io", false );
 

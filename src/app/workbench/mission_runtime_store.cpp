@@ -136,8 +136,13 @@ bool loadMissionRuntime( const QString &projectFilePath, const QDomDocument &pro
     if ( projectFilePath.isEmpty() && projectDocument.isNull() )
         return true; // no project at all: fresh runtime, not an error
 
-    // ── authority channel 1: sidecar (with last-good recovery) ──────────
+    // ── authority channel 1: sidecar ────────────────────────────────────
+    // A corrupt sidecar must not adopt .last-good here. That snapshot can be
+    // older than the project XML; last-good stays the fallback only after
+    // both the sidecar and the XML fail to decode (below).
     bool authorityDecoded = false;
+    bool sidecarCorrupt = false;
+    QString sidecarError;
     if ( !projectFilePath.isEmpty() )
     {
         const QString side = missionSidecarPathForProject( projectFilePath );
@@ -150,20 +155,8 @@ bool loadMissionRuntime( const QString &projectFilePath, const QDomDocument &pro
             }
             else
             {
-                const QString lastGood = missionRuntimeLastGoodPathForProject( projectFilePath );
-                QString lgErr;
-                if ( !lastGood.isEmpty() && QFileInfo::exists( lastGood )
-                     && readContextSidecarAt( lastGood, out.context, &lgErr ) )
-                {
-                    authorityDecoded = true;
-                    out.recoveredFromLastGood = true;
-                    out.notices.append( QStringLiteral( "authority_recovered_from_last_good" ) );
-                }
-                else
-                {
-                    out.problems.append(
-                        QStringLiteral( "authority_sidecar_unreadable:%1" ).arg( sideErr ) );
-                }
+                sidecarCorrupt = true;
+                sidecarError = sideErr;
             }
         }
     }
@@ -205,6 +198,12 @@ bool loadMissionRuntime( const QString &projectFilePath, const QDomDocument &pro
             out.recoveredFromLastGood = true;
             out.notices.append( QStringLiteral( "authority_recovered_from_last_good" ) );
         }
+    }
+
+    if ( !authorityDecoded && sidecarCorrupt )
+    {
+        out.problems.append(
+            QStringLiteral( "authority_sidecar_unreadable:%1" ).arg( sidecarError ) );
     }
 
     const bool sidecarArtifactPresent =

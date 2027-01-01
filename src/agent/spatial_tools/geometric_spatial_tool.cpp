@@ -116,8 +116,8 @@ Json::Value GeometricSpatialTool::outputSchema() const
     schema["type"] = "object";
     schema["description"] =
         "Platform envelope: success, action, data (action-specific evidence), "
-        "diagnostic_message. Registration actions carry status/reason refusal "
-        "semantics inside data instead of failing the tool call.";
+        "diagnostic_message. An inner success=false fails the tool call; "
+        "registration evidence is still returned with the failure when present.";
     Json::Value props(Json::objectValue);
     props["success"] = [] {
         Json::Value s(Json::objectValue);
@@ -150,22 +150,24 @@ SpatialToolResult GeometricSpatialTool::execute(const Json::Value& input)
     const QJsonObject params = converted.isObject() ? converted.toObject() : QJsonObject();
     const QJsonObject envelope = tool.execute(params);
     Json::Value out = toJsonCpp(envelope);
-    // #2315: the inner tool answers input-validation failures (missing or
-    // wrong-typed action, unknown action) with success=false and NO evidence
-    // payload. Reporting those as SpatialToolResult::ok hid validation
-    // failures behind a success envelope — the typed-refusal contract
-    // violation. Domain refusals (registration status/reason evidence) keep
-    // the deliberate in-data envelope because failure() cannot carry it.
+    // Inner success=false is a tool failure even when data is non-empty.
+    // Validation misses carry no evidence; registration refusals still do,
+    // and SpatialToolResult keeps that payload on the failure result.
     const bool envelopeFailed = out.isObject() && out.isMember( "success" ) &&
                                 out["success"].isBool() && !out["success"].asBool();
     const bool hasEvidence = out.isObject() && out.isMember( "data" ) &&
                              out["data"].isObject() && !out["data"].empty();
-    if ( envelopeFailed && !hasEvidence )
+    if ( envelopeFailed )
     {
         const std::string message = out.isObject() && out["diagnostic_message"].isString()
                                         ? out["diagnostic_message"].asString()
-                                        : "geometric registration input validation failed";
-        return SpatialToolResult::failure( message, "INVALID_PARAMETER", "validation" );
+                                        : "geometric registration failed";
+        SpatialToolResult failed = SpatialToolResult::failure(
+            message, hasEvidence ? "REFUSED" : "INVALID_PARAMETER",
+            hasEvidence ? "runtime" : "validation" );
+        if ( hasEvidence )
+            failed.output = std::move( out );
+        return failed;
     }
     return SpatialToolResult::ok(std::move(out));
 }

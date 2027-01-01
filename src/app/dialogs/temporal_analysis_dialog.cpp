@@ -767,75 +767,11 @@ sicnu::temporal::TemporalCollection TemporalAnalysisDialog::buildCollectionFromU
 void TemporalAnalysisDialog::onRun()
 {
   Json::Value params( Json::objectValue );
-  auto *dm = dataManager();
-  const auto collection = buildCollectionFromUi();
-
-  if ( dm && collection.sceneCount() > 0 )
-  {
-    QString colName = tr( "Time Series Analysis Collection %1" ).arg( QDateTime::currentDateTime().toString( QStringLiteral( "yyyy-MM-dd hh:mm" ) ) );
-    sicnu::data::CollectionId existingId = m_activeCollectionId.value_or( sicnu::data::CollectionId() );
-    QString saveErr;
-    const sicnu::data::CollectionId colId = sicnu::temporal::saveCollectionToWorkspace( *dm, colName, collection, existingId, &saveErr );
-    if ( !colId.isNull() )
-    {
-      m_activeCollectionId = colId;
-      params["collection"] = colId.toString().toStdString();
-    }
-    else
-    {
-      params["scenes"] = buildScenesJson();
-    }
-  }
-  else
-  {
-    params["scenes"] = buildScenesJson();
-  }
-
-  params["output"] = outputPath().toStdString();
-  const QString role = m_bandRoleCombo->currentData().toString();
-  if ( !role.isEmpty() )
-    params["band_role"] = role.toStdString();
-
   const QString id = m_algorithmCombo->currentData().toString();
-  if ( id == QLatin1String( "rs:temporal_summary" ) )
-  {
-    params["include_median"] = m_medianCheck->isChecked();
-  }
-  else if ( id == QLatin1String( "rs:temporal_composite" ) )
-  {
-    params["method"] = m_compositeMethodCombo->currentData().toString().toStdString();
-    params["period"] = m_periodCombo->currentData().toString().toStdString();
-  }
-  else if ( id == QLatin1String( "rs:temporal_index_series" ) )
-  {
-    params["index"] = m_indexCombo->currentData().toString().toStdString();
-  }
-  else if ( id == QLatin1String( "rs:temporal_anomaly" ) )
-  {
-    params["method"] = m_anomalyMethodCombo->currentData().toString().toStdString();
-  }
-  else if ( id == QLatin1String( "rs:temporal_seasonal_breaks" ) )
-  {
-    params["harmonics"] = m_seasonalHarmonicsSpin->value();
-    params["maxBreaks"] = m_seasonalBreaksSpin->value();
-    params["alpha"] = m_seasonalAlphaSpin->value();
-    params["compute_ci"] = m_seasonalCiCheck->isChecked();
-  }
-  else if ( id == QLatin1String( "rs:temporal_model_select" ) )
-  {
-    params["maxHarmonics"] = m_selectHarmonicsSpin->value();
-    params["maxBreaks"] = m_selectBreaksSpin->value();
-    params["penalty"] = m_selectPenaltyCombo->currentData().toString().toStdString();
-    params["cvFolds"] = m_selectCvFoldsSpin->value();
-  }
-  else if ( id == QLatin1String( "rs:temporal_phenology_multi" ) )
-  {
-    params["maxCyclesPerYear"] = m_phenoCyclesSpin->value();
-    params["crossingFraction"] = m_phenoCrossingSpin->value();
-    params["minValidPerSeason"] = m_phenoMinValidSpin->value();
-    params["maxGapFraction"] = m_phenoMaxGapSpin->value();
-  }
-  else if ( id == QLatin1String( "rs:temporal_extract_series" ) )
+
+  // Coordinate checks must run before any collection is saved: an invalid
+  // x,y used to create a workspace collection and only then return.
+  if ( id == QLatin1String( "rs:temporal_extract_series" ) )
   {
     const QStringList xy = m_pointEdit->text().split( QLatin1Char( ',' ) );
     if ( !m_pointEdit->text().trimmed().isEmpty() )
@@ -895,6 +831,73 @@ void TemporalAnalysisDialog::onRun()
     }
   }
 
+  auto *dm = dataManager();
+  const auto collection = buildCollectionFromUi();
+
+  if ( dm && collection.sceneCount() > 0 )
+  {
+    QString colName = tr( "Time Series Analysis Collection %1" ).arg( QDateTime::currentDateTime().toString( QStringLiteral( "yyyy-MM-dd hh:mm" ) ) );
+    sicnu::data::CollectionId existingId = m_activeCollectionId.value_or( sicnu::data::CollectionId() );
+    QString saveErr;
+    const sicnu::data::CollectionId colId = sicnu::temporal::saveCollectionToWorkspace( *dm, colName, collection, existingId, &saveErr );
+    if ( !colId.isNull() )
+    {
+      m_activeCollectionId = colId;
+      params["collection"] = colId.toString().toStdString();
+    }
+    else
+    {
+      params["scenes"] = buildScenesJson();
+    }
+  }
+  else
+  {
+    params["scenes"] = buildScenesJson();
+  }
+
+  params["output"] = outputPath().toStdString();
+  const QString role = m_bandRoleCombo->currentData().toString();
+  if ( !role.isEmpty() )
+    params["band_role"] = role.toStdString();
+
+  if ( id == QLatin1String( "rs:temporal_summary" ) )
+  {
+    params["include_median"] = m_medianCheck->isChecked();
+  }
+  else if ( id == QLatin1String( "rs:temporal_composite" ) )
+  {
+    params["method"] = m_compositeMethodCombo->currentData().toString().toStdString();
+    params["period"] = m_periodCombo->currentData().toString().toStdString();
+  }
+  else if ( id == QLatin1String( "rs:temporal_index_series" ) )
+  {
+    params["index"] = m_indexCombo->currentData().toString().toStdString();
+  }
+  else if ( id == QLatin1String( "rs:temporal_anomaly" ) )
+  {
+    params["method"] = m_anomalyMethodCombo->currentData().toString().toStdString();
+  }
+  else if ( id == QLatin1String( "rs:temporal_seasonal_breaks" ) )
+  {
+    params["harmonics"] = m_seasonalHarmonicsSpin->value();
+    params["maxBreaks"] = m_seasonalBreaksSpin->value();
+    params["alpha"] = m_seasonalAlphaSpin->value();
+    params["compute_ci"] = m_seasonalCiCheck->isChecked();
+  }
+  else if ( id == QLatin1String( "rs:temporal_model_select" ) )
+  {
+    params["maxHarmonics"] = m_selectHarmonicsSpin->value();
+    params["maxBreaks"] = m_selectBreaksSpin->value();
+    params["penalty"] = m_selectPenaltyCombo->currentData().toString().toStdString();
+    params["cvFolds"] = m_selectCvFoldsSpin->value();
+  }
+  else if ( id == QLatin1String( "rs:temporal_phenology_multi" ) )
+  {
+    params["maxCyclesPerYear"] = m_phenoCyclesSpin->value();
+    params["crossingFraction"] = m_phenoCrossingSpin->value();
+    params["minValidPerSeason"] = m_phenoMinValidSpin->value();
+    params["maxGapFraction"] = m_phenoMaxGapSpin->value();
+  }
   // Capture the operator's full result: grouped composites produce one file
   // per period and only the first lands in "output" — the shell must be able
   // to load every produced raster (#719).

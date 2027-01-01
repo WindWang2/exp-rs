@@ -927,6 +927,9 @@ WorkspacePage WorkspaceService::evaluateSmartCollection( const QString &collecti
     q.set = EntitySet::Assets;
     q.offset = offset;
     q.limit = limit;
+    // Predicates are an AND-group. A second equality on the same text field
+    // must not replace the first; disagreeing values cannot both hold.
+    QHash<QString, QString> pinnedText;
     for ( const SmartPredicate &p : record->predicates )
     {
         const QString field = p.field;
@@ -936,40 +939,43 @@ WorkspacePage WorkspaceService::evaluateSmartCollection( const QString &collecti
         // — dropping the predicate and returning the whole library was a
         // silent wrong answer (#2165 / R1-data-P2-02).
         const bool equality = p.op.isEmpty() || p.op == QLatin1String( "eq" );
+        const auto pinText = [ & ]( QString &slot ) -> bool {
+            if ( !equality )
+                return false;
+            const auto it = pinnedText.constFind( field );
+            if ( it != pinnedText.constEnd() )
+                return it.value() == p.value;
+            pinnedText.insert( field, p.value );
+            slot = p.value;
+            return true;
+        };
         if ( field == QLatin1String( "sensor" ) )
         {
-            if ( !equality ) return {};
-            q.sensor = p.value;
+            if ( !pinText( q.sensor ) ) return {};
         }
         else if ( field == QLatin1String( "modality" ) )
         {
-            if ( !equality ) return {};
-            q.modality = p.value;
+            if ( !pinText( q.modality ) ) return {};
         }
         else if ( field == QLatin1String( "crs" ) )
         {
-            if ( !equality ) return {};
-            q.crs = p.value;
+            if ( !pinText( q.crs ) ) return {};
         }
         else if ( field == QLatin1String( "kind" ) )
         {
-            if ( !equality ) return {};
-            q.kind = p.value;
+            if ( !pinText( q.kind ) ) return {};
         }
         else if ( field == QLatin1String( "state" ) )
         {
-            if ( !equality ) return {};
-            q.state = p.value;
+            if ( !pinText( q.state ) ) return {};
         }
         else if ( field == QLatin1String( "tag" ) )
         {
-            if ( !equality ) return {};
-            q.tag = p.value;
+            if ( !pinText( q.tag ) ) return {};
         }
         else if ( field == QLatin1String( "text" ) )
         {
-            if ( !equality ) return {};
-            q.text = p.value;
+            if ( !pinText( q.text ) ) return {};
         }
         else if ( field == QLatin1String( "year" ) )
         {
@@ -980,21 +986,30 @@ WorkspacePage WorkspaceService::evaluateSmartCollection( const QString &collecti
                 return {}; // malformed year value
             const QDateTime start( startDate, QTime( 0, 0 ), Qt::UTC );
             const QDateTime end = start.addYears( 1 );
+            qint64 from = 0;
+            qint64 to = 0;
             if ( equality )
             {
-                q.acquiredFromMs = start.toMSecsSinceEpoch();
-                q.acquiredToMs = end.toMSecsSinceEpoch() - 1;
+                from = start.toMSecsSinceEpoch();
+                to = end.toMSecsSinceEpoch() - 1;
             }
             else if ( p.op == QLatin1String( "gte" ) )
             {
-                q.acquiredFromMs = start.toMSecsSinceEpoch();
+                from = start.toMSecsSinceEpoch();
             }
             else if ( p.op == QLatin1String( "lte" ) )
             {
-                q.acquiredToMs = end.toMSecsSinceEpoch() - 1;
+                to = end.toMSecsSinceEpoch() - 1;
             }
             else
                 return {}; // unsupported operator for year
+            // Intersect with bounds already pinned by earlier year predicates.
+            if ( from > 0 && ( q.acquiredFromMs <= 0 || from > q.acquiredFromMs ) )
+                q.acquiredFromMs = from;
+            if ( to > 0 && ( q.acquiredToMs <= 0 || to < q.acquiredToMs ) )
+                q.acquiredToMs = to;
+            if ( q.acquiredFromMs > 0 && q.acquiredToMs > 0 && q.acquiredFromMs > q.acquiredToMs )
+                return {}; // empty intersection
         }
         else
             return {}; // unknown field: the query cannot express this predicate
@@ -1159,6 +1174,8 @@ QJsonObject WorkspaceService::toProjectJson() const
         o.insert( QStringLiteral( "startedMs" ), r.startedMs );
         o.insert( QStringLiteral( "finishedMs" ), r.finishedMs );
         o.insert( QStringLiteral( "summary" ), r.summary );
+        o.insert( QStringLiteral( "definition" ), r.definition );
+        o.insert( QStringLiteral( "metadata" ), r.header.metadata );
         QJsonArray outputs;
         for ( const QString &output : r.outputAssetIds )
             outputs.append( output );
@@ -1447,6 +1464,14 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
         run.startedMs = o.value( QLatin1String( "startedMs" ) ).toInteger( 0 );
         run.finishedMs = o.value( QLatin1String( "finishedMs" ) ).toInteger( 0 );
         run.summary = o.value( QLatin1String( "summary" ) ).toObject();
+        run.definition = o.value( QLatin1String( "definition" ) ).toObject();
+        run.header.metadata = o.value( QLatin1String( "metadata" ) ).toObject();
+        for ( const auto &output : o.value( QLatin1String( "outputs" ) ).toArray() )
+        {
+            const QString assetId = output.toString();
+            if ( !assetId.isEmpty() )
+                run.outputAssetIds.append( assetId );
+        }
         if ( storeOpen && !m_store.upsertRun( run ) )
             ++failedRuns;
     }

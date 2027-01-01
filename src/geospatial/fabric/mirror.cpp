@@ -8,6 +8,7 @@
 #include "platform/jsonio.h"
 #include "geospatial/fabric/mirror.h"
 
+#include "geospatial/crs/crs_policy.h"
 #include "geospatial/fabric/object_store.h"
 #include "geospatial/identity/asset_identity.h"
 #include "geospatial/remote/remote_identity_token.h"
@@ -688,6 +689,33 @@ std::string resolveMirrorHit( const std::string &mirrorDirectory, const std::str
   return fullPath;
 }
 
+namespace
+{
+
+/// Same identity virtual_cube uses online (crsSemanticKey): an authority wins;
+/// a WKT-only CRS keeps "wkt:" + text so it is not later treated as "no CRS".
+std::string offlineCrsSemanticKey( const std::string &authid, const std::string &wkt )
+{
+  if ( !authid.empty() )
+    return authid;
+  if ( !wkt.empty() )
+  {
+    try
+    {
+      const CrsInfo parsed = Crs::fromWkt( wkt ).toCrsInfo();
+      if ( !parsed.authid.empty() )
+        return parsed.authid;
+    }
+    catch ( const GeoError & )
+    {
+    }
+    return std::string( "wkt:" ) + wkt;
+  }
+  return std::string();
+}
+
+} // namespace
+
 std::string fabricMirrorIndexKey( const std::string &assetPath )
 {
   // Object stores first: every spelling converges on the canonical key.
@@ -744,6 +772,14 @@ bool lookupMirrorAsset( const std::string &mirrorDirectory, const std::string &a
     facts.assetMaxX = facts.assetMinX + facts.resX * facts.rasterWidth;
     facts.assetMinY = facts.assetMaxY + facts.resY * facts.rasterHeight;
     facts.epsgAuthid = grid["epsg"].isString() ? grid["epsg"].asString() : std::string();
+    // epsg stays the authority id (possibly empty). A WKT-only CRS is restored
+    // as the online semantic key so the cube mismatch check still sees it.
+    if ( facts.epsgAuthid.empty() && grid["wkt"].isString() )
+    {
+      const std::string wkt = grid["wkt"].asString();
+      if ( !wkt.empty() )
+        facts.epsgAuthid = offlineCrsSemanticKey( std::string(), wkt );
+    }
   }
   return true;
 }
@@ -1432,6 +1468,8 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
               gtJson.append( gt[i] );
             assetIndex["grid"]["geotransform"] = gtJson;
             assetIndex["grid"]["epsg"] = metadata.crs.authid;
+            if ( !metadata.crs.wkt.empty() )
+              assetIndex["grid"]["wkt"] = metadata.crs.wkt;
             assetIndex["writtenUtc"] = nowIso8601Utc();
             pendingManifestWrites++;
           }

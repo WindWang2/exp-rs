@@ -1,6 +1,7 @@
 // governance_store.cpp — see governance_store.h for the contract.
 #include "governance_store.h"
 #include "secret_locator_store.h"
+#include "workspace_service.h"
 
 #include "data/query_cursor.h"
 #include "runtime/observability/fault_point.h"
@@ -1311,6 +1312,92 @@ Result<void> GovernanceStore::upsertAssets( const QVector<GovernedAsset> &reques
     return Result<void>::success( diagnostics );
 }
 
+Result<void> WorkspaceService::persistAssetVerifications( const QVector<GovernedAsset> &rows,
+                                                         const QVector<bool> &writeStructure )
+{
+    if ( rows.isEmpty() )
+        return Result<void>::success();
+    QReadLocker lifecycleGuard( &m_store.m_lifecycle );
+    if ( !m_store.m_impl )
+        return Result<void>::failure( govDiag( QStringLiteral( "store.closed" ),
+                                               QStringLiteral( "governance store not open" ) ) );
+    if ( m_store.m_impl->readOnly )
+        return Result<void>::failure( govDiag( QStringLiteral( "store.read_only" ),
+                                               QStringLiteral( "store opened read-only (newer schema)" ) ) );
+    std::lock_guard<std::recursive_mutex> lock( m_store.m_impl->mutex );
+    if ( !m_store.m_impl->beginWrite() )
+        return Result<void>::failure( govDiag( QStringLiteral( "store.begin" ), m_store.m_impl->lastError ) );
+
+    // Identity columns (revision, state, display name, source) stay as the
+    // mirror last wrote them. Structure columns are touched only for rows
+    // this pass actually refreshed.
+    Stmt verify( m_store.m_impl->db,
+        "UPDATE assets SET content_fingerprint=?, size_bytes=?, mtime_ms=?, verified_ms=?,"
+        " availability=? WHERE asset_id=?" );
+    Stmt enrich( m_store.m_impl->db,
+        "UPDATE assets SET content_fingerprint=?, size_bytes=?, mtime_ms=?, verified_ms=?,"
+        " availability=?, format=?, crs=?, band_count=?, sensor=?, modality=? WHERE asset_id=?" );
+    if ( !verify || !enrich )
+    {
+        m_store.m_impl->rollbackWrite();
+        return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ),
+                                               QStringLiteral( "asset verification prepare failed" ) ) );
+    }
+    for ( int i = 0; i < rows.size(); ++i )
+    {
+        const GovernedAsset &row = rows.at( i );
+        const bool structure = i < writeStructure.size() && writeStructure.at( i );
+        const QString availability = row.availability.isEmpty() ? QStringLiteral( "unverified" )
+                                                                : row.availability;
+        QString error;
+        bool stepped = false;
+        if ( structure )
+        {
+            enrich.reset();
+            enrich.bind( 1, row.contentFingerprint );
+            enrich.bind( 2, row.sizeBytes );
+            enrich.bind( 3, row.mtimeMs );
+            enrich.bind( 4, row.verifiedMs );
+            enrich.bind( 5, availability );
+            enrich.bind( 6, row.format );
+            enrich.bind( 7, row.crs );
+            enrich.bind( 8, row.bandCount );
+            enrich.bind( 9, row.sensor );
+            enrich.bind( 10, row.modality );
+            enrich.bind( 11, row.assetId );
+            stepped = enrich.step();
+            if ( !stepped )
+                error = enrich.error();
+        }
+        else
+        {
+            verify.reset();
+            verify.bind( 1, row.contentFingerprint );
+            verify.bind( 2, row.sizeBytes );
+            verify.bind( 3, row.mtimeMs );
+            verify.bind( 4, row.verifiedMs );
+            verify.bind( 5, availability );
+            verify.bind( 6, row.assetId );
+            stepped = verify.step();
+            if ( !stepped )
+                error = verify.error();
+        }
+        if ( !stepped || sqlite3_changes( m_store.m_impl->db ) <= 0 )
+        {
+            m_store.m_impl->rollbackWrite();
+            if ( error.isEmpty() )
+                error = QStringLiteral( "verification update matched no row for %1" ).arg( row.assetId );
+            return Result<void>::failure( govDiag( QStringLiteral( "store.verify_asset" ), error ) );
+        }
+    }
+    if ( !m_store.m_impl->commitWrite() )
+        return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
+                                               m_store.m_impl->lastError.isEmpty()
+                                                   ? QStringLiteral( "transaction commit failed" )
+                                                   : m_store.m_impl->lastError ) );
+    return Result<void>::success();
+}
+
 QVector<GovernanceStore::AssetReference> GovernanceStore::collectAssetReferences(
     const QString &assetId, qint64 limit ) const
 {
@@ -1526,7 +1613,12 @@ std::optional<GovernedAsset> GovernanceStore::assetByPath( const QString &path )
             " FROM assets a JOIN aliases al ON al.asset_id=a.asset_id WHERE al.path=?" );
     if ( !s )
         return std::nullopt;
-    s.bind( 1, path );
+    // Aliases are stored after sanitize/redactLocator. A raw presigned URL
+    // never equals that sicnu-ref form, so the same asset is missed.
+    QString lookup = path;
+    if ( sicnu::data::secretlocator::locatorHasEmbeddedSecret( path ) )
+        lookup = sicnu::data::secretlocator::redactLocator( path );
+    s.bind( 1, lookup );
     if ( !s.stepRow() )
         return std::nullopt;
     return m_impl->readAsset( s );
@@ -2446,6 +2538,31 @@ Result<void> GovernanceStore::upsertRun( const RunRecord &run )
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_run" ),
                                                    QStringLiteral( "run tag sync failed: %1" )
                                                        .arg( m_impl->lastError ) ) );
+        }
+        // Insert links the record carries. Do not delete existing rows: a
+        // state transition often upserts a run with an empty output list,
+        // and document restore already cleared run_outputs in this transaction.
+        Stmt link( m_impl->db, "INSERT OR IGNORE INTO run_outputs(run_id, asset_id) VALUES(?,?)" );
+        if ( !link )
+        {
+            m_impl->rollbackWrite();
+            return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ),
+                                                   QStringLiteral( "run outputs prepare failed" ) ) );
+        }
+        for ( const QString &assetId : run.outputAssetIds )
+        {
+            if ( assetId.isEmpty() )
+                continue;
+            link.reset();
+            link.bind( 1, run.id );
+            link.bind( 2, assetId );
+            if ( !link.step() )
+            {
+                m_impl->rollbackWrite();
+                return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_run" ),
+                                                       QStringLiteral( "run output %1 write failed: %2" )
+                                                           .arg( assetId, link.error() ) ) );
+            }
         }
     }
     if ( !m_impl->commitWrite() )

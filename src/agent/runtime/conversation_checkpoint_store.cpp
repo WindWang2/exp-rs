@@ -1,5 +1,6 @@
 #include "conversation_checkpoint_store.h"
 
+#include "agent_ops/secret_redactor.h"
 #include "platform/durable_sidecar.h"
 
 #include <QCryptographicHash>
@@ -330,12 +331,78 @@ State readState( const QString &path, const Binding &binding )
   return state;
 }
 
+/// Bearer / sk- tokens inside message text. Key-name redaction does not see
+/// them. Returns the original value when nothing changes so a clean
+/// checkpoint keeps its bytes and digest.
+QJsonValue scrubTokenValues( const QJsonValue &value, bool *changed )
+{
+  if ( value.isArray() )
+  {
+    const QJsonArray source = value.toArray();
+    QJsonArray array;
+    bool any = false;
+    for ( const QJsonValue &item : source )
+    {
+      bool itemChanged = false;
+      array.append( scrubTokenValues( item, &itemChanged ) );
+      any = any || itemChanged;
+    }
+    if ( !any )
+      return value;
+    if ( changed )
+      *changed = true;
+    return array;
+  }
+  if ( value.isObject() )
+  {
+    const QJsonObject source = value.toObject();
+    QJsonObject object;
+    bool any = false;
+    for ( auto it = source.begin(); it != source.end(); ++it )
+    {
+      bool itemChanged = false;
+      object.insert( it.key(), scrubTokenValues( it.value(), &itemChanged ) );
+      any = any || itemChanged;
+    }
+    if ( !any )
+      return value;
+    if ( changed )
+      *changed = true;
+    return object;
+  }
+  if ( value.isString() )
+  {
+    const QString original = value.toString();
+    const QString scrubbed = QString::fromStdString(
+      sicnu::agent_ops::redactSecretText( original.toStdString() ) );
+    if ( scrubbed == original )
+      return value;
+    if ( changed )
+      *changed = true;
+    return scrubbed;
+  }
+  return value;
+}
+
 WriteResult publish( const QString &path, const Binding &binding, const State &state )
 {
+  QJsonValue checkpointValue = state.checkpoint.isEmpty() ? QJsonValue( QJsonValue::Null )
+                                                          : QJsonValue( state.checkpoint );
+  QString checkpointSha = state.checkpointSha256;
+  if ( !state.checkpoint.isEmpty() )
+  {
+    bool changed = false;
+    const QJsonValue scrubbed = scrubTokenValues( state.checkpoint, &changed );
+    if ( changed && scrubbed.isObject() )
+    {
+      checkpointValue = scrubbed;
+      checkpointSha = sha256( QJsonDocument( scrubbed.toObject() ).toJson( QJsonDocument::Compact ) );
+    }
+  }
   const QJsonObject envelope{ { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-conversation-store/1" ) },
     { QStringLiteral( "projectId" ), binding.projectId }, { QStringLiteral( "conversationId" ), binding.conversationId },
-    { QStringLiteral( "checkpoint" ), state.checkpoint.isEmpty() ? QJsonValue( QJsonValue::Null ) : QJsonValue( state.checkpoint ) },
-    { QStringLiteral( "checkpointSha256" ), state.checkpointSha256 }, { QStringLiteral( "incompleteRunId" ), state.interruptedRunId },
+    { QStringLiteral( "checkpoint" ), checkpointValue },
+    { QStringLiteral( "checkpointSha256" ), checkpointSha }, { QStringLiteral( "incompleteRunId" ), state.interruptedRunId },
     { QStringLiteral( "executionRefs" ), refsToJson( state.executionRefs ) },
     { QStringLiteral( "restoreMode" ), state.restoreMode }, { QStringLiteral( "migratedFrom" ), state.migratedFrom } };
   const QByteArray bytes = QJsonDocument( envelope ).toJson( QJsonDocument::Compact );
@@ -585,7 +652,8 @@ QJsonValue redactValue( const QJsonValue &value )
         return object;
     }
     if ( value.isString() )
-        return scrubPaths( value.toString() );
+        return QString::fromStdString( sicnu::agent_ops::redactSecretText(
+          scrubPaths( value.toString() ).toStdString() ) );
     return value;
 }
 

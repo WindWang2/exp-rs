@@ -13,10 +13,14 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMetaObject>
+#include <QObject>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStringList>
 #include <QThread>
+
+#include <exception>
 
 #include <algorithm>
 #include <atomic>
@@ -38,7 +42,11 @@ namespace {
 /// strictly request/response per process); capabilities/health/
 /// providerDetails are concurrent snapshots — m_negotiated under
 /// m_stateMutex, m_loaded/m_cancelRequested/m_forwards/m_failures atomic.
-/// Lock order is m_inferMutex → m_stateMutex, never the reverse.
+/// The QProcess is created and used only on m_ioThread. Callers marshal
+/// start/write/read/kill/stop with BlockingQueuedConnection. m_marshalMutex
+/// is held across that wait so a nested QProcess event loop cannot queue a
+/// second exchange. Lock order: caller m_marshalMutex, then on the io
+/// thread m_inferMutex → m_stateMutex, never the reverse.
 class PythonWorkerSession final : public IModelRuntime
 {
   public:
@@ -55,12 +63,87 @@ class PythonWorkerSession final : public IModelRuntime
         , m_maxReadBytes( maxBodyMb > 0 ? static_cast<qint64>( maxBodyMb ) * 1024 * 1024
                                         : static_cast<qint64>( 256 ) * 1024 * 1024 )
     {
+      m_ioThread = std::make_unique<QThread>();
+      m_ioThread->setObjectName( QStringLiteral( "sicnu-python-worker" ) );
+      m_ioThread->start();
+      // QThread::start() is void. A failed create leaves isRunning() false;
+      // do not BlockingQueuedConnection onto a thread that never started.
+      if ( !m_ioThread->isRunning() )
+      {
+        m_ioThread.reset();
+        return;
+      }
+      m_ioContext = new QObject;
+      m_ioContext->moveToThread( m_ioThread.get() );
     }
 
-    ~PythonWorkerSession() override { stopWorker(); }
+    ~PythonWorkerSession() override
+    {
+      stopWorker();
+      if ( !m_ioThread )
+        return;
+      if ( m_ioThread->isRunning() && QThread::currentThread() != m_ioThread.get() )
+      {
+        // Delete the context on the io thread (finished is emitted there).
+        if ( m_ioContext )
+        {
+          QObject *ctx = m_ioContext;
+          m_ioContext = nullptr;
+          QObject::connect( m_ioThread.get(), &QThread::finished, m_ioThread.get(),
+                            [ ctx ] { delete ctx; }, Qt::DirectConnection );
+        }
+        m_ioThread->quit();
+        m_ioThread->wait();
+      }
+      else if ( QThread::currentThread() == m_ioThread.get() )
+      {
+        delete m_ioContext;
+        m_ioContext = nullptr;
+        m_ioThread->quit();
+      }
+      else
+      {
+        delete m_ioContext;
+        m_ioContext = nullptr;
+      }
+    }
 
     bool startWorker( std::string *errorMessage )
     {
+      if ( QThread::currentThread() != m_ioThread.get() )
+      {
+        if ( !m_ioThread || !m_ioThread->isRunning() || !m_ioContext )
+        {
+          if ( errorMessage )
+            *errorMessage = "python worker io thread failed to start";
+          return false;
+        }
+        bool ok = false;
+        std::exception_ptr failure;
+        std::lock_guard<std::mutex> gate( m_marshalMutex );
+        const bool invoked = QMetaObject::invokeMethod(
+          m_ioContext,
+          [ & ] {
+            try
+            {
+              ok = startWorker( errorMessage );
+            }
+            catch ( ... )
+            {
+              failure = std::current_exception();
+            }
+          },
+          Qt::BlockingQueuedConnection );
+        if ( !invoked )
+        {
+          if ( errorMessage )
+            *errorMessage = "python worker io thread rejected startup";
+          return false;
+        }
+        if ( failure )
+          std::rethrow_exception( failure );
+        return ok;
+      }
       const QFileInfo scriptInfo( QString::fromStdString( m_workerScript ) );
       if ( !scriptInfo.exists() || !scriptInfo.isFile() )
       {
@@ -68,6 +151,7 @@ class PythonWorkerSession final : public IModelRuntime
           *errorMessage = "python worker script not found: " + m_workerScript;
         return false;
       }
+      m_stdoutCarry.clear();
       m_process = std::make_unique<QProcess>();
       if ( !m_workingDir.empty() )
         m_process->setWorkingDirectory( QString::fromStdString( m_workingDir ) );
@@ -185,9 +269,43 @@ class PythonWorkerSession final : public IModelRuntime
     std::vector<NamedTensor> inferNamed( const std::vector<NamedTensor> &inputs,
                                          const std::vector<std::string> &outputNames ) override
     {
+      if ( QThread::currentThread() != m_ioThread.get() )
+      {
+        if ( !m_ioThread || !m_ioThread->isRunning() || !m_ioContext )
+          throw std::runtime_error( "python worker io thread failed to start" );
+        std::vector<NamedTensor> result;
+        std::exception_ptr failure;
+        std::lock_guard<std::mutex> gate( m_marshalMutex );
+        const bool invoked = QMetaObject::invokeMethod(
+          m_ioContext,
+          [ & ] {
+            try
+            {
+              result = inferOnIo( inputs, outputNames );
+            }
+            catch ( ... )
+            {
+              failure = std::current_exception();
+            }
+          },
+          Qt::BlockingQueuedConnection );
+        if ( !invoked )
+          throw std::runtime_error( "python worker io thread rejected the forward" );
+        if ( failure )
+          std::rethrow_exception( failure );
+        return result;
+      }
+      return inferOnIo( inputs, outputNames );
+    }
+
+    std::vector<NamedTensor> inferOnIo( const std::vector<NamedTensor> &inputs,
+                                        const std::vector<std::string> &outputNames )
+    {
       // The registry hands the same shared session to any thread; the worker
       // protocol is strictly request/response per process — serialize the
-      // whole exchange like the ORT provider serializes Run.
+      // whole exchange like the ORT provider serializes Run. The lock is
+      // taken on the io thread; callers hold m_marshalMutex across the
+      // marshal so this cannot re-enter from a nested QProcess wait.
       std::lock_guard<std::mutex> lock( m_inferMutex );
       // The for-good death is checked BEFORE the loaded guard: a stopped
       // worker leaves !m_process, and without this the exhaustion would
@@ -298,7 +416,7 @@ class PythonWorkerSession final : public IModelRuntime
             // parser, no replay: the request would produce the same
             // oversized answer). The worker is stopped because the exchange
             // is left mid-stream; an abandoned tail must never be served to
-            // the next request.
+            // the next request (stopWorker drops m_stdoutCarry with the process).
             recordFailure( "python worker response exceeds the runtime.provider.max_body_mb "
                            "guard (output invalid); stderr: " + drainStderr() );
             m_permanentlyDead.store( true, std::memory_order_release );
@@ -312,8 +430,9 @@ class PythonWorkerSession final : public IModelRuntime
             // worker is still ALIVE the wire stream is unusable — classify
             // as an output failure, not a crash (the previous catch-all
             // misreported garbage answers as "exited unexpectedly"), and do
-            // not replay: bytes after the first newline are already lost, so
-            // the stream position can never realign with the protocol. Stop
+            // not replay into an alive worker. Bytes after the newline stay
+            // in m_stdoutCarry so a later read stays aligned; stopWorker
+            // clears that carry when the process is replaced. Stop
             // the worker fail-closed, like the oversized branch. A DEAD
             // worker, however, means it crashed mid-line: the trailing
             // newline-terminated fragment is leak output of the crash
@@ -335,13 +454,18 @@ class PythonWorkerSession final : public IModelRuntime
             stopWorker();
             throw std::runtime_error( "python worker sent a malformed response (output invalid)" );
           }
-          if ( attempt == 0 && m_process->state() != QProcess::Running )
+          // One snapshot: NotRunning/Starting is an exit (restart, or a
+          // replay crash that retires the session). Running is the deadline.
+          // Every Failed outcome is one of those two — there is no third
+          // "exited unexpectedly" path that would leave a zombie session.
+          const QProcess::ProcessState processState = m_process->state();
+          if ( attempt == 0 && processState != QProcess::Running )
             continue; // worker EXITED (crash) → restart + replay
           // A crash on the REPLAY attempt exhausts the restart budget: the
           // session is permanently dead (health must not report it usable and
           // the registry must be able to recycle it), never a plain "exited
           // unexpectedly" that leaves a zombie session advertised (#2159).
-          if ( m_process->state() != QProcess::Running )
+          if ( processState != QProcess::Running )
           {
             recordFailure( "python worker crashed during the replay (restart budget "
                            "exhausted); stderr: " + drainStderr() );
@@ -354,30 +478,24 @@ class PythonWorkerSession final : public IModelRuntime
           // crash: classifyInferenceError keys on the message, and
           // "exited unexpectedly" reads ProviderCrash — the live-but-slow
           // case is the Timeout taxonomy the message below pins.
-          if ( m_process->state() == QProcess::Running )
-          {
-            recordFailure( "python worker did not answer within "
-                           + std::to_string( m_timeoutMs ) + " ms (timed out); stderr: "
-                           + drainStderr() );
-            // The worker is alive and will STILL answer, late: the protocol
-            // has no request correlation, so that stale line would be served
-            // to the NEXT request on this shared session (outputs of one
-            // tile attributed to another — the desync the malformed/oversized
-            // branches above refuse). Stop the worker so the stream dies with
-            // it. Mark the session dead FOR GOOD (like those branches): a
-            // stopped worker is not restartable mid-request — without the
-            // flag the next request would fail as "not loaded" forever and
-            // the registry (which only recycles on permanentlyUnavailable())
-            // could never recycle this session.
-            m_permanentlyDead.store( true, std::memory_order_release );
-            stopWorker();
-            throw std::runtime_error( "python worker did not answer within "
-                                      + std::to_string( m_timeoutMs )
-                                      + " ms (timed out)" );
-          }
-          recordFailure( "python worker exited unexpectedly before responding; stderr: "
+          recordFailure( "python worker did not answer within "
+                         + std::to_string( m_timeoutMs ) + " ms (timed out); stderr: "
                          + drainStderr() );
-          throw std::runtime_error( "python worker exited unexpectedly before responding" );
+          // The worker is alive and will STILL answer, late: the protocol
+          // has no request correlation, so that stale line would be served
+          // to the NEXT request on this shared session (outputs of one
+          // tile attributed to another — the desync the malformed/oversized
+          // branches above refuse). Stop the worker so the stream dies with
+          // it. Mark the session dead FOR GOOD (like those branches): a
+          // stopped worker is not restartable mid-request — without the
+          // flag the next request would fail as "not loaded" forever and
+          // the registry (which only recycles on permanentlyUnavailable())
+          // could never recycle this session.
+          m_permanentlyDead.store( true, std::memory_order_release );
+          stopWorker();
+          throw std::runtime_error( "python worker did not answer within "
+                                    + std::to_string( m_timeoutMs )
+                                    + " ms (timed out)" );
         }
         if ( response.contains( QStringLiteral( "error" ) ) )
         {
@@ -546,11 +664,15 @@ class PythonWorkerSession final : public IModelRuntime
     /// never silently truncate (or OOM the host while the timeout runs).
     /// Malformed when a complete line arrives but does not parse as a JSON
     /// object — kept apart from Failed so an ALIVE worker that answers
-    /// garbage is never misreported as "exited unexpectedly" (and never
-    /// handed a replay into a stream whose read position is already lost).
+    /// garbage is never misreported as "exited unexpectedly". Bytes after
+    /// that newline stay in m_stdoutCarry; an alive worker is still stopped
+    /// rather than replayed on the same process.
     ReadOutcome readLine( QJsonObject &document, int timeoutMs )
     {
-      QByteArray line;
+      // Bytes after a previous line's newline were already pulled from the
+      // pipe. Dropping them desynchronizes the next response.
+      QByteArray line = std::move( m_stdoutCarry );
+      m_stdoutCarry.clear();
       // R35-T02 (WP01): the deadline bounds the WHOLE frame exchange. Two
       // pre-fix gaps: (a) it was only checked on the no-data path, so a
       // worker trickling newline-free bytes faster than the 100 ms poll
@@ -585,6 +707,7 @@ class PythonWorkerSession final : public IModelRuntime
           return ReadOutcome::Failed;
       }
       const int newline = line.indexOf( '\n' );
+      m_stdoutCarry = line.mid( newline + 1 );
       QJsonParseError parseError{};
       const QJsonDocument doc =
         QJsonDocument::fromJson( line.left( newline ), &parseError );
@@ -622,6 +745,24 @@ class PythonWorkerSession final : public IModelRuntime
 
     void stopWorker()
     {
+      if ( !m_ioThread || !m_ioThread->isRunning() || !m_ioContext )
+      {
+        m_loaded.store( false, std::memory_order_release );
+        return;
+      }
+      if ( QThread::currentThread() == m_ioThread.get() )
+      {
+        stopWorkerOnIo();
+        return;
+      }
+      std::lock_guard<std::mutex> gate( m_marshalMutex );
+      QMetaObject::invokeMethod( m_ioContext, [ this ] { stopWorkerOnIo(); },
+                                Qt::BlockingQueuedConnection );
+    }
+
+    void stopWorkerOnIo()
+    {
+      m_stdoutCarry.clear();
       if ( !m_process )
         return;
       if ( m_process->state() == QProcess::Running )
@@ -658,8 +799,12 @@ class PythonWorkerSession final : public IModelRuntime
     // inferNamed flips it — atomic, acquire/release against the handshake.
     std::atomic<bool> m_loaded{ false };
     std::mutex m_inferMutex;   // one request/response exchange at a time
+    std::mutex m_marshalMutex; // held by off-thread callers across BlockingQueuedConnection
     mutable std::mutex m_stateMutex; // guards m_negotiated (snapshot reads)
-    std::unique_ptr<QProcess> m_process;
+    std::unique_ptr<QThread> m_ioThread; // owns m_process
+    QObject *m_ioContext = nullptr;      // lives on m_ioThread
+    std::unique_ptr<QProcess> m_process; // affinity: m_ioThread only
+    QByteArray m_stdoutCarry;            // unread tail after the first newline
     std::atomic<bool> m_cancelRequested{ false };
     std::atomic<std::uint64_t> m_forwards{ 0 };
     std::atomic<std::uint64_t> m_failures{ 0 };

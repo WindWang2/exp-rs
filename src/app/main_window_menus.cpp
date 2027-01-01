@@ -17,6 +17,7 @@
 
 #include <QFileInfo>
 #include <QMenuBar>
+#include <QMessageBox>
 
 #include <algorithm>
 #include <QToolBar>
@@ -737,10 +738,21 @@ void QgisDesktopWindow::setupMenu()
     // Session resilience (GOAL 02 WP-B): one-shot safe mode request.
     tip( settingsMenu->addAction( ic( "settings" ), tr( "Restart in Safe Mode next launch…" ),
                                   this, [this]() {
-                                      sicnu::app::session::SafeMode::writeRequestMarker(
-                                          sicnu::app::session::sessionDataDir()
-                                              .toStdString(),
-                                          sicnu::app::session::crashRecordNowMs() );
+                                      const bool wrote =
+                                          sicnu::app::session::SafeMode::writeRequestMarker(
+                                              sicnu::app::session::sessionDataDir()
+                                                  .toStdString(),
+                                              sicnu::app::session::crashRecordNowMs() );
+                                      if ( !wrote )
+                                      {
+                                          statusBar()->showMessage(
+                                              tr( "Safe mode was NOT requested (the request marker could not be written)." ),
+                                              8000 );
+                                          QMessageBox::warning(
+                                              this, tr( "Safe Mode" ),
+                                              tr( "Safe mode was NOT requested. The request marker could not be written." ) );
+                                          return;
+                                      }
                                       statusBar()->showMessage(
                                           tr( "Requested: the next launch runs in safe mode (plugins disabled, Pi backend falls back to Native, remote sources offline)" ),
                                           8000 );

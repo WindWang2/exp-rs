@@ -1379,11 +1379,14 @@ ModelExecutionResult runEnsembleInference( const ModelInfo &ensembleModel,
   } membersGuard{ closeMembers };
 
   GDALDatasetH dst = nullptr;
+  CPLErr writerCloseErr = CE_None;
   auto closeWriter = [ & ]() {
     if ( dst )
     {
-      GDALClose( dst );
+      const CPLErr err = GDALClose( dst );
       dst = nullptr;
+      if ( err != CE_None )
+        writerCloseErr = err;
     }
   };
   struct WriterGuard
@@ -1784,9 +1787,13 @@ ModelExecutionResult runEnsembleInference( const ModelInfo &ensembleModel,
   }
 
   closeMembers();
-  // GDALClose flushes and closes; GTiff reports write failures only through
-  // the file itself, so the publish gate is the closed stage's existence.
+  // GDALClose flushes and reports the write error. A failed close must not
+  // publish a truncated stage just because the file exists.
   closeWriter();
+  if ( writerCloseErr != CE_None )
+    throw RSOperatorError( ErrorCode::GdalError,
+                           "ensemble combine pass failed to close the staged output: "
+                             + stagePath.toStdString() );
   if ( !QFile::exists( stagePath ) )
     throw RSOperatorError( ErrorCode::FileNotWritable,
                            "ensemble combine pass could not write the staged output: "

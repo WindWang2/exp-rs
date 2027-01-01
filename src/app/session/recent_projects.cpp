@@ -131,7 +131,9 @@ bool RecentProjects::recordOpen( const std::string &sessionDir,
   // Recovery copies live INSIDE a sidecar directory (<x>.sicnu-autosave/…);
   // they are transient states of <x>, not separate projects — recording
   // them would pollute the list with sidecar paths (ADR 0213).
-  if ( projectPath.find( ".sicnu-autosave/" ) != std::string::npos )
+  // Windows paths use backslashes; both separators are the marker.
+  if ( projectPath.find( ".sicnu-autosave/" ) != std::string::npos
+       || projectPath.find( ".sicnu-autosave\\" ) != std::string::npos )
     return true; // deliberate no-op, reported as success
   const std::string storePath = storePathFor( sessionDir );
 

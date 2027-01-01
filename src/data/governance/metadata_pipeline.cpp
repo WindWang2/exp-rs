@@ -155,12 +155,14 @@ void MetadataPipeline::runPass( Config config, QVector<QPair<QString, QString>> 
     summary.scanned = work.size();
 
     QVector<GovernedAsset> pending;
+    QVector<bool> pendingStructure;
     auto flush = [ & ]() {
         if ( pending.isEmpty() )
             return;
         const int count = pending.size();
-        const Result<void> write = m_service.store().upsertAssets( pending );
+        const Result<void> write = m_service.persistAssetVerifications( pending, pendingStructure );
         pending.clear();
+        pendingStructure.clear();
         if ( write )
             return;
         QString detail = QStringLiteral( "unknown store error" );
@@ -175,9 +177,9 @@ void MetadataPipeline::runPass( Config config, QVector<QPair<QString, QString>> 
         summary.warnings.append( warning );
         qWarning( "metadata_pipeline.flush_failed: %s", qUtf8Printable( warning ) );
         summary.failed += count;
-        // upsertAssets is transactional: none of these rows is durable, so
-        // they must not remain in the verified count merely because their
-        // in-memory stat/fingerprint pass completed.
+        // The verification write is transactional: none of these rows is
+        // durable, so they must not remain in the verified count merely
+        // because their in-memory stat/fingerprint pass completed.
         summary.verified = qMax( 0, summary.verified - count );
     };
 
@@ -244,6 +246,7 @@ void MetadataPipeline::runPass( Config config, QVector<QPair<QString, QString>> 
                 row->availability = QStringLiteral( "fresh" );
             ++summary.verified;
 
+            bool refreshed = false;
             if ( config.refreshStructure )
             {
                 const GdalFacts facts = readGdalFacts( path );
@@ -254,10 +257,12 @@ void MetadataPipeline::runPass( Config config, QVector<QPair<QString, QString>> 
                     row->bandCount = facts.bandCount;
                     row->sensor = facts.sensor.isEmpty() ? row->sensor : facts.sensor;
                     row->modality = facts.modality.isEmpty() ? row->modality : facts.modality;
+                    refreshed = true;
                     ++summary.enriched;
                 }
             }
             pending.append( *row );
+            pendingStructure.append( refreshed );
         }
 
         const int done = processed.fetch_add( 1 ) + 1;

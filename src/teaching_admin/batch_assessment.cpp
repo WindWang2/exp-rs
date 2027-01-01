@@ -399,13 +399,14 @@ QString reservedNameReason( const QString &name )
 /// (R14-E audit F1): Qt's QDir::Files/Dirs filters follow symlinks, so a
 /// linked student folder or file would grade content from outside the
 /// submissions root, and a DANGLING link matches neither filter and used to
-/// vanish without a row. Links (live or dangling) and non-regular specials
-/// are typed refusals. Hidden-ness stays the CALLING loop's concern: the
-/// unfiltered enumeration sees hidden entries too, and the old QDir::Files
-/// / QDir::Dirs filters never listed them — the loops preserve that.
+/// vanish without a row. Links (live or dangling), NTFS junctions, and
+/// non-regular specials are typed refusals. Qt 6 reports a junction from
+/// isJunction(), not isSymLink(). Hidden-ness stays the CALLING loop's
+/// concern: the unfiltered enumeration sees hidden entries too, and the old
+/// QDir::Files / QDir::Dirs filters never listed them — the loops preserve that.
 bool entryRefused( const QFileInfo &fi, QString *reason )
 {
-    if ( fi.isSymLink() )
+    if ( fi.isSymLink() || fi.isJunction() )
     {
         *reason = QStringLiteral(
           "symlinked entry refused: discovery never follows links out of the submissions root" );

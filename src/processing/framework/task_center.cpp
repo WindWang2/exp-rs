@@ -1840,6 +1840,32 @@ void TaskCenter::updatePipelineForTaskLocked( long taskId )
         const TaskStatus st = m_tasks[it.value()].status;
         if ( !isTerminalStatus( st ) )
         {
+            // Fused members are never scheduled. Only the member whose
+            // declared output is the artifact the fused executor wrote is
+            // completed; any other member must not pin the pipeline open.
+            const AlgorithmTaskInfo &stepTask = m_tasks[it.value()];
+            if ( stepTask.fusedMember )
+            {
+                QString declared = stepTask.outputLayerPath;
+                if ( declared.isEmpty() )
+                    declared = findOutputPathInParams( stepTask.parameterMap );
+                QString produced;
+                for ( auto prodIt = pipe.stepToTaskId.constBegin();
+                      prodIt != pipe.stepToTaskId.constEnd(); ++prodIt )
+                {
+                    const auto prodTask = m_tasks.constFind( prodIt.value() );
+                    if ( prodTask == m_tasks.constEnd() || prodTask->fusedMember
+                         || prodTask->status != TaskStatus::Completed
+                         || !prodTask->resultPayload.isObject()
+                         || !prodTask->resultPayload.isMember( "fused" ) )
+                        continue;
+                    produced = outputPathFromResult( prodTask->resultPayload );
+                    if ( !produced.isEmpty() )
+                        break;
+                }
+                if ( produced.isEmpty() || declared != produced )
+                    continue;
+            }
             allTerminal = false;
             break;
         }
@@ -3653,11 +3679,9 @@ void TaskCenter::markTaskCompleted( long taskId,
     if ( storeRequest )
         storeExecutionResult( std::move( *storeRequest ) );
 
-    // Phase C: a fused-chain head completes its members with the tail payload
-    // (members never dispatch; see submitPipeline). The tail member's declared
-    // output exists, so its own cache store succeeds; intermediate declared
-    // outputs deliberately do not exist and the store refuses them
-    // (fail-closed). Runs outside m_mutex via the public re-entry.
+    // Phase C: members never dispatch (see submitPipeline). Complete a member
+    // only when its declared output is the artifact the executor wrote — the
+    // tail. A middle step whose file was not produced must not be Completed.
     QList<long> fusedMembers;
     {
         QMutexLocker locker( &m_mutex );
@@ -3668,8 +3692,25 @@ void TaskCenter::markTaskCompleted( long taskId,
             m_fusedChains.erase( bindingIt );
         }
     }
+    const QString fusedProducedOutput = outputPathFromResult( resultPayload );
     for ( long memberTaskId : fusedMembers )
+    {
+        QString declaredOutput;
+        {
+            QMutexLocker locker( &m_mutex );
+            const auto it = m_tasks.constFind( memberTaskId );
+            if ( it == m_tasks.constEnd() || isTerminalStatus( it->status ) )
+                continue;
+            declaredOutput = it->outputLayerPath;
+            if ( declaredOutput.isEmpty() )
+                declaredOutput = findOutputPathInParams( it->parameterMap );
+        }
+        if ( declaredOutput.isEmpty() || fusedProducedOutput.isEmpty()
+             || declaredOutput != fusedProducedOutput
+             || !QFile::exists( declaredOutput ) )
+            continue;
         markTaskCompleted( memberTaskId, results, resultPayload );
+    }
 
     flushPendingLaunches();
     flushPendingSignals();
@@ -4570,8 +4611,8 @@ long TaskCenter::submitPipeline( const sicnu::workflow::WorkflowDefinition &def,
     // Phase C (intermediate materialization elimination): when enabled, plan
     // a fused elementwise chain so its member steps never dispatch to the
     // engine individually — the head executes them as one streaming tile
-    // pipeline and members complete with the tail payload. Identity is
-    // preserved (per-step tasks + fingerprints; see fused_chain.h).
+    // pipeline. A member is completed only when its own output was produced.
+    // Identity is preserved (per-step tasks + fingerprints; see fused_chain.h).
     const bool fusedChainsEnabled = [] {
         const char *env = std::getenv( "SICNU_FUSED_CHAIN" );
         return env && ( env[0] == '1' || env[0] == 't' || env[0] == 'T' );
@@ -4736,10 +4777,13 @@ long TaskCenter::submitPipeline( const sicnu::workflow::WorkflowDefinition &def,
             info.stepId = QString::fromStdString( stepId );
             info.pipelineId = pipelineId;
 
-            // Fused-chain wiring (Phase C): head dispatches the fused executor;
-            // members never dispatch and complete with the tail payload.
-            if ( fusedPlan.stepIds.size() >= 2
-                 && ( stepId == fusedPlan.headStepId || stepId == fusedPlan.tailStepId ) )
+            // Fused-chain wiring (Phase C): the head dispatches the fused
+            // executor. Every other step in the plan is a member and is never
+            // scheduled. A member is Completed only when its output exists.
+            const bool inFusedPlan = fusedPlan.stepIds.size() >= 2
+                && std::find( fusedPlan.stepIds.begin(), fusedPlan.stepIds.end(), stepId )
+                       != fusedPlan.stepIds.end();
+            if ( inFusedPlan )
             {
                 if ( stepId == fusedPlan.headStepId )
                 {

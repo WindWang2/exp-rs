@@ -6,12 +6,16 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QUrlQuery>
+
+#include <mutex>
 
 namespace
 {
@@ -36,12 +40,38 @@ QString hashKey( const QString &realLocator )
         QCryptographicHash::hash( realLocator.toUtf8(), QCryptographicHash::Sha256 ).toHex() );
 }
 
-QJsonObject readStore( const QString &path )
+enum class StoreReadStatus
 {
+    Ok,
+    Missing,
+    Failed,
+};
+
+std::mutex &secureStoreMutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+
+/// Missing is a first write. Failed means the file is there but cannot be
+/// parsed — callers must not replace it with a one-key document.
+StoreReadStatus readStore( const QString &path, QJsonObject *entries )
+{
+    if ( entries )
+        *entries = {};
+    if ( !QFileInfo::exists( path ) )
+        return StoreReadStatus::Missing;
     QFile file( path );
     if ( !file.open( QIODevice::ReadOnly ) )
-        return {};
-    return QJsonDocument::fromJson( file.readAll() ).object();
+        return StoreReadStatus::Failed;
+    const QByteArray bytes = file.readAll();
+    QJsonParseError error;
+    const QJsonDocument doc = QJsonDocument::fromJson( bytes, &error );
+    if ( bytes.isEmpty() || error.error != QJsonParseError::NoError || !doc.isObject() )
+        return StoreReadStatus::Failed;
+    if ( entries )
+        *entries = doc.object();
+    return StoreReadStatus::Ok;
 }
 
 bool writeStore( const QString &path, const QJsonObject &entries )
@@ -110,10 +140,18 @@ bool storeSecret( const QString &storeKey, const QString &realLocator )
 {
     if ( storeKey.isEmpty() || realLocator.isEmpty() )
         return false;
+    const std::lock_guard<std::mutex> lock( secureStoreMutex() );
     const QString path = secureStorePath();
     const QString dirPath = QFileInfo( path ).absolutePath();
     QDir().mkpath( dirPath );
-    QJsonObject entries = readStore( path );
+    QJsonObject entries;
+    if ( readStore( path, &entries ) == StoreReadStatus::Failed )
+    {
+        // A torn or corrupt document must not be replaced by only this key.
+        qWarning() << "secretlocator: secure store exists but is not valid JSON;"
+                   << "refusing to replace it." << path;
+        return false;
+    }
     entries.insert( storeKey, realLocator );
     return writeStore( path, entries );
 }
@@ -125,7 +163,16 @@ QString resolveLocator( const QString &locator )
     const QString key = query.queryItemValue( kRefParam );
     if ( key.isEmpty() )
         return locator;
-    const QJsonObject entries = readStore( secureStorePath() );
+    const std::lock_guard<std::mutex> lock( secureStoreMutex() );
+    const QString path = secureStorePath();
+    QJsonObject entries;
+    if ( readStore( path, &entries ) == StoreReadStatus::Failed )
+    {
+        qWarning() << "secretlocator: secure store is unreadable or not a JSON object;"
+                   << "credential-bearing locator cannot be resolved."
+                   << "Restore or remove" << path;
+        return locator;
+    }
     const QString real = entries.value( key ).toString();
     if ( real.isEmpty() )
     {

@@ -527,14 +527,23 @@ void DataDoctorDialog::submitSelectedRepair()
   if ( operatorId.isEmpty() || m_jobHandle->isRunning() )
     return;
   const QString path = m_findingsTable->item( row, kColPath )->text();
-  m_jobHandle->submitJob(
-    repairRequest( operatorId, path ),
-    [this]( const QString &, const Json::Value & ) {
-      m_summaryLabel->setText( tr( "Repair task completed" ) );
-    },
-    [this]( const QString &error, bool ) {
-      m_summaryLabel->setText( tr( "Repair task failed: %1" ).arg( error ) );
-    } );
+  // submitJob returns -1 when the handle is busy or the scheduler rejects.
+  // A rejected submission is not a repair: do not audit it and do not emit
+  // repairTaskSubmitted.
+  if ( m_jobHandle->submitJob(
+         repairRequest( operatorId, path ),
+         [this]( const QString &, const Json::Value & ) {
+           m_summaryLabel->setText( tr( "Repair task completed" ) );
+         },
+         [this]( const QString &error, bool ) {
+           m_summaryLabel->setText( tr( "Repair task failed: %1" ).arg( error ) );
+         } )
+       < 0 )
+  {
+    m_summaryLabel->setText(
+      tr( "Repair task failed: the scheduler rejected the submission" ) );
+    return;
+  }
   // Phase-2 WP A: the submission itself is the audited action (recorded
   // before the signal so a listener sees the trail already written). An
   // audit write failure never blocks the repair.

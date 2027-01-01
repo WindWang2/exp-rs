@@ -65,6 +65,8 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
 #include <QMenu>
 #include <QMenuBar>
 #include <QSettings>
@@ -539,6 +541,32 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
 
   const std::string sidecarCopy =
     sicnu::app::session::AutosaveStore::sidecarProjectPathFor( projectPath.toStdString() );
+  // Keep the previous marker in memory so a failed project write can put it
+  // back. Invalidation still happens BEFORE the copy is rewritten: a crash
+  // mid-write must not leave state.json validating a torn project.qgs.
+  const std::string statePath =
+    sicnu::app::session::AutosaveStore::sidecarStatePathFor( projectPath.toStdString() );
+  QByteArray previousMarker;
+  bool hadRecoverableMarker = false;
+  if ( !statePath.empty() )
+  {
+    QFile markerFile( QString::fromStdString( statePath ) );
+    if ( markerFile.exists() )
+    {
+      if ( !markerFile.open( QIODevice::ReadOnly ) )
+      {
+        if ( sidecarWriteHandler )
+          QObject::disconnect( sidecarWriteHandler );
+        QObject::connect( project, &QgsProject::writeProject, this,
+                          &QgisDesktopWindow::onProjectWrite );
+        notifyAutosaveIssue( tr( "Failed to read the autosave marker before rewrite: %1" )
+                               .arg( QString::fromStdString( statePath ) ) );
+        return false;
+      }
+      previousMarker = markerFile.readAll();
+      hadRecoverableMarker = true;
+    }
+  }
   // The invalidation is part of the crash-or-valid contract: if the old
   // marker survives (read-only dir, EACCES…), the copy about to be written
   // in-place could later read as Ok while torn — abort the tick instead
@@ -580,22 +608,65 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
     }
   } guard{ this, project, projectPath, sidecarWriteHandler };
 
+  const QString sidecarCopyQt = QString::fromStdString( sidecarCopy );
+  const QFileInfo copyBefore( sidecarCopyQt );
+  const bool copyExisted = copyBefore.exists();
+  const qint64 copySizeBefore = copyExisted ? copyBefore.size() : -1;
+  const QDateTime copyMtimeBefore = copyExisted ? copyBefore.lastModified() : QDateTime();
+
   QElapsedTimer budget;
   budget.start();
-  const bool wrote = project->write( QString::fromStdString( sidecarCopy ) );
+  const bool wrote = project->write( sidecarCopyQt );
+
+  // A failed attempt must move the interval clock and stretch the backoff.
+  // Leaving m_lastAutosaveMs at 0 makes every 15 s poll call write() again.
+  // The project stays dirty (WriteScopeGuard). Do not publish an Ok marker
+  // for a copy this attempt did not commit.
+  const auto chargeFailedAutosave = [&]() {
+    m_lastAutosaveMs = QDateTime::currentMSecsSinceEpoch();
+    qint64 charged = budget.elapsed();
+    if ( charged <= kAutosaveBudgetMs )
+      charged = kAutosaveBudgetMs + 1;
+    if ( m_autosaveBackoff.onWriteCompleted( charged, kAutosaveBudgetMs ) )
+    {
+      const int configuredSec = sicnu::app::session::desktopAutosaveIntervalSec();
+      const int effectiveSec = m_autosaveBackoff.effectiveIntervalSec( configuredSec );
+      if ( effectiveSec > configuredSec )
+        notifyAutosaveIssue( tr( "Autosave failed: the interval is stretched to %1 s (configured %2 s) until a write finishes within the budget" )
+                               .arg( effectiveSec )
+                               .arg( configuredSec ) );
+    }
+  };
 
   if ( !wrote )
   {
+    const QFileInfo copyAfter( sidecarCopyQt );
+    const bool copyUnchanged = copyExisted
+                                 ? ( copyAfter.exists() && copyAfter.size() == copySizeBefore
+                                     && copyAfter.lastModified() == copyMtimeBefore )
+                                 : !copyAfter.exists();
+    // Restore the previous marker only when the copy file was not replaced.
+    // A changed or torn project.qgs must stay unrecoverable (no state.json).
+    if ( hadRecoverableMarker && copyUnchanged )
+    {
+      const std::string bytes( previousMarker.constData(),
+                               static_cast<std::size_t>( previousMarker.size() ) );
+      if ( !sicnu::app::session::writeFileSyncAtomic( statePath, bytes ) )
+        notifyAutosaveIssue( tr( "Failed to restore the previous autosave marker after a failed write" ) );
+    }
+    chargeFailedAutosave();
     notifyAutosaveIssue( tr( "Failed to write the autosave copy:\n%1" )
-                           .arg( QString::fromStdString( sidecarCopy ) ) );
+                           .arg( sidecarCopyQt ) );
     return false;
   }
 
   if ( !catalogEmbedded )
   {
     // UI3-02-F12: canWrite() passed but the catalog serializer failed.
-    // invalidateSidecar already ran, so do not publish an Ok marker for a
-    // copy that would restore a project without datasets and labels.
+    // invalidateSidecar already ran, and the copy was replaced, so do not
+    // publish (or restore) an Ok marker for a project without datasets and
+    // labels. A torn or catalog-less copy must not read as recoverable.
+    chargeFailedAutosave();
     notifyAutosaveIssue( tr( "The autosave copy was written WITHOUT the SICNU data catalog — "
                              "recovery from it would lose datasets and labels:\n%1" )
                            .arg( catalogDiagnostics.join( QLatin1Char( '\n' ) ) ) );
@@ -610,6 +681,9 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
     sicnu::app::session::AutosaveStore::writeSidecarState( projectPath.toStdString(), summary );
   if ( !marked.ok )
   {
+    // The copy was replaced, so the previous marker must stay absent (a
+    // half-published sidecar must not read as Ok). Still back off.
+    chargeFailedAutosave();
     notifyAutosaveIssue( tr( "Failed to write the autosave marker: %1" )
                            .arg( QString::fromStdString( marked.error ) ) );
     return false;

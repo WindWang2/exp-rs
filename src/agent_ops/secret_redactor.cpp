@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 
 namespace sicnu::agent_ops {
 namespace {
@@ -193,6 +194,80 @@ Json::Value redactValue(const Json::Value &in, std::size_t maxChars, bool *anyTr
 bool isSecretKey(const std::string &key)
 {
     return keyLooksSecret(key);
+}
+
+namespace {
+
+bool startsWithIgnoreCase(const std::string &text, std::size_t pos, const char *prefix)
+{
+    for (std::size_t i = 0; prefix[i] != '\0'; ++i)
+    {
+        if (pos + i >= text.size())
+            return false;
+        const unsigned char got = static_cast<unsigned char>(text[pos + i]);
+        const unsigned char want = static_cast<unsigned char>(prefix[i]);
+        if (std::tolower(got) != std::tolower(want))
+            return false;
+    }
+    return true;
+}
+
+bool isTokenChar(unsigned char c)
+{
+    return std::isalnum(c) || c == '_' || c == '-' || c == '.' || c == '~' || c == '+' || c == '/' ||
+           c == '=';
+}
+
+/// Replace one embedded prefix at `pos` when a real token follows. Returns
+/// the index to resume from, or `pos` when nothing was consumed.
+std::size_t consumeEmbeddedToken(const std::string &text, std::size_t pos, std::string &out)
+{
+    if (pos > 0 && isTokenChar(static_cast<unsigned char>(text[pos - 1])))
+        return pos;
+    const char *prefixes[] = {"bearer", "sk-", "sk_"};
+    for (const char *prefix : prefixes)
+    {
+        if (!startsWithIgnoreCase(text, pos, prefix))
+            continue;
+        std::size_t cursor = pos + std::strlen(prefix);
+        if (std::strcmp(prefix, "bearer") == 0)
+        {
+            if (cursor >= text.size() || !std::isspace(static_cast<unsigned char>(text[cursor])))
+                return pos;
+            while (cursor < text.size() && std::isspace(static_cast<unsigned char>(text[cursor])))
+                ++cursor;
+        }
+        const std::size_t tokenStart = cursor;
+        while (cursor < text.size() && isTokenChar(static_cast<unsigned char>(text[cursor])))
+            ++cursor;
+        if (cursor - tokenStart < 8)
+            return pos;
+        out += "[REDACTED]";
+        return cursor;
+    }
+    return pos;
+}
+
+} // namespace
+
+std::string redactSecretText(const std::string &text)
+{
+    if (valueLooksSecret(text))
+        return "[REDACTED]";
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size();)
+    {
+        const std::size_t next = consumeEmbeddedToken(text, i, out);
+        if (next != i)
+        {
+            i = next;
+            continue;
+        }
+        out.push_back(text[i]);
+        ++i;
+    }
+    return out;
 }
 
 Json::Value redactAndBound(const Json::Value &in, std::size_t maxPayloadChars, bool *anyTruncated)

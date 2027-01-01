@@ -246,6 +246,13 @@ PackInventory inventoryPacks( const QString &packsDir, const QString &repoRoot, 
                     allPresent = false;
                     continue;
                 }
+                // path_escape is already recorded. Do not open or hash a path
+                // that resolves outside the repo; availability stays failed.
+                if ( !repoRoot.isEmpty() && !staysUnderRoot( repoRoot, rel ) )
+                {
+                    allPresent = false;
+                    continue;
+                }
                 const QString abs = QDir( repoRoot ).filePath( rel );
                 QFileInfo fi( abs );
                 qint64 canonicalSize = -1;

@@ -184,16 +184,19 @@ std::optional<FusedStage> makeThresholdStage( const Json::Value &params )
     auto counts = std::make_shared<std::pair<Json::UInt64, Json::UInt64>>( 0, 0 );
     stage.postRunExtras = std::make_shared<Json::Value>( Json::objectValue );
     stage.tailPlaneObserver =
-        [thresholdF, counts, extras = stage.postRunExtras]( const float *plane, int width,
-                                                            int height ) {
+        [counts, extras = stage.postRunExtras]( const float *plane, int width, int height ) {
             const size_t n = static_cast<size_t>( width ) * height;
             for ( size_t i = 0; i < n; ++i )
             {
                 const float v = plane[i];
                 if ( v == 255.0f )
-                    continue;
+                    continue; // NoData, excluded from the total
                 ++counts->second;
-                if ( v >= thresholdF )
+                // Plane is already the written 0/1/255 mask. Count the
+                // kernel's positive mask (1), not `v >= threshold` — that
+                // re-thresholds 0/1 and marks every pixel or none when the
+                // threshold is <= 0 or > 1.
+                if ( v == 1.0f )
                     ++counts->first;
             }
             ( *extras )["maskedPixels"] = counts->first;

@@ -29,8 +29,11 @@
 #include <QBuffer>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QSaveFile>
+#include <QSignalBlocker>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -237,6 +240,57 @@ QVector<sicnu::experiment::LabReportThumbnail> collectThumbnails( const QString 
         }
     }
     return thumbnails;
+}
+
+/// Bytes of one mission authority file, taken before QgsProject::write so a
+/// writeProject that publishes the sidecar and rotates .last-good can be
+/// undone when the project file itself is not committed.
+struct AuthorityFileSnapshot
+{
+    QString path;
+    bool existed = false;
+    QByteArray bytes;
+};
+
+AuthorityFileSnapshot captureAuthorityFile( const QString &path, QString *error )
+{
+    AuthorityFileSnapshot snap;
+    snap.path = path;
+    if ( path.isEmpty() || !QFileInfo::exists( path ) )
+        return snap;
+    snap.existed = true;
+    QFile file( path );
+    if ( !file.open( QIODevice::ReadOnly ) )
+    {
+        if ( error && error->isEmpty() )
+            *error = path;
+        return snap;
+    }
+    snap.bytes = file.readAll();
+    if ( file.error() != QFile::NoError && error && error->isEmpty() )
+        *error = path;
+    return snap;
+}
+
+bool restoreAuthorityFile( const AuthorityFileSnapshot &snap )
+{
+    if ( snap.path.isEmpty() )
+        return true;
+    if ( !snap.existed )
+    {
+        if ( !QFileInfo::exists( snap.path ) )
+            return true;
+        return QFile::remove( snap.path );
+    }
+    QSaveFile out( snap.path );
+    if ( !out.open( QIODevice::WriteOnly ) )
+        return false;
+    if ( out.write( snap.bytes ) != static_cast<qint64>( snap.bytes.size() ) )
+    {
+        out.cancelWriting();
+        return false;
+    }
+    return out.commit();
 }
 
 } // namespace
@@ -547,26 +601,41 @@ bool QgisDesktopWindow::saveProjectAsTo(const QString &filePath)
     // prior identity/governance until the write succeeds so a failure does
     // not leave title/store pointing at a file that was never saved.
     const QString previousPath = QgsProject::instance()->fileName();
+    // onProjectWrite publishes the mission sidecar and rotates .last-good
+    // during writeProject, before the project file is committed. Snapshot
+    // the previous authority (and the in-memory timeline) so a failed write
+    // cannot leave a newer sidecar or last-good behind.
+    const sicnu::app::MissionContext previousMission = m_mission;
+    const sicnu::app::MissionRuntimeState previousRuntime = m_missionRuntime;
+    const QString targetSidecar =
+        sicnu::app::missionSidecarPathForProject( filePath );
+    const QString targetLastGood =
+        sicnu::app::missionRuntimeLastGoodPathForProject( filePath );
+    QString snapshotError;
+    const AuthorityFileSnapshot sidecarSnap =
+        captureAuthorityFile( targetSidecar, &snapshotError );
+    const AuthorityFileSnapshot lastGoodSnap =
+        captureAuthorityFile( targetLastGood, &snapshotError );
+    if ( !snapshotError.isEmpty() )
+    {
+        QMessageBox::warning(
+            this, tr( "Save Project" ),
+            tr( "Cannot save to:\n%1\n\nThe existing mission authority could not be read, "
+                "so a failed save would destroy it:\n%2" )
+                .arg( filePath, snapshotError ) );
+        return false;
+    }
+
     // The mission authority follows this session: re-home its recorded
     // project ref BEFORE the write, so the sidecar published beside the new
     // file already carries the new identity. A stale ref is not cosmetic —
     // mission reconciliation refuses to run while context.projectRef differs
     // from the open file, so a moved project would silently lose it. A
-    // failed write rolls the refs back together with the file identity.
-    const QString previousMissionRef = m_mission.projectRef;
-    const QString previousTimelineRef = m_missionRuntime.timeline.projectRef();
+    // failed write rolls the whole in-memory mission back.
     if ( m_mission.projectRef != filePath )
         m_mission.projectRef = filePath;
     if ( m_missionRuntime.timeline.projectRef() != filePath )
         m_missionRuntime.timeline.setProjectRef( filePath );
-    // onProjectWrite publishes the mission sidecar beside the TARGET during
-    // the write — before the project file I/O can fail. A sidecar that did
-    // not exist before this transaction is this transaction's orphan on
-    // failure and is removed with the rollback; a pre-existing sidecar (a
-    // real authority of the target) is left untouched.
-    const QString targetSidecar =
-        sicnu::app::missionSidecarPathForProject( filePath );
-    const bool sidecarExisted = QFileInfo::exists( targetSidecar );
 
     if ( QgsProject::instance()->write(filePath) )
     {
@@ -601,24 +670,33 @@ bool QgisDesktopWindow::saveProjectAsTo(const QString &filePath)
         return true;
     }
 
-    if ( m_mission.projectRef != previousMissionRef )
-        m_mission.projectRef = previousMissionRef;
-    if ( m_missionRuntime.timeline.projectRef() != previousTimelineRef )
-        m_missionRuntime.timeline.setProjectRef( previousTimelineRef );
-    // onProjectWrite mirrored the re-homed m_mission into the live runtime
-    // context during the doomed write — the rollback must cover it, or the
-    // session keeps a context.projectRef naming the failed target and
-    // mission reconciliation stays silently disabled.
-    m_missionRuntime.context.projectRef = m_mission.projectRef;
-    if ( !sidecarExisted )
+    // writeProject already replaced the sidecar, rotated .last-good, and may
+    // have adopted the target's timeline into memory. Put both back; a
+    // nested refresh from the watcher must not republish the failed save.
+    QSignalBlocker sidecarWatcherBlock( m_missionSidecarWatcher );
+    Q_UNUSED( sidecarWatcherBlock );
+    m_mission = previousMission;
+    m_missionRuntime = previousRuntime;
+    if ( m_missionPanel )
     {
-        QFile::remove( targetSidecar );
+        m_missionPanel->setTimeline( m_missionRuntime.timeline );
+        m_missionPanel->setMissionHeader(
+            m_mission.missionId, m_missionRuntime.timeline.currentStage(),
+            m_missionRuntime.timeline.revision(),
+            m_missionRuntime.timeline.lastEventSeq() );
     }
+    QStringList restoreProblems;
+    if ( !restoreAuthorityFile( sidecarSnap ) )
+        restoreProblems.append( sidecarSnap.path );
+    if ( !restoreAuthorityFile( lastGoodSnap ) )
+        restoreProblems.append( lastGoodSnap.path );
     QgsProject::instance()->setFileName( previousPath );
     updateWindowTitle();
-    QMessageBox::warning(
-        this, tr("Save Project"),
-        tr("Failed to save project to:\n%1").arg(filePath) );
+    QString message = tr( "Failed to save project to:\n%1" ).arg( filePath );
+    if ( !restoreProblems.isEmpty() )
+        message += tr( "\n\nThe previous mission sidecar could not be restored:\n%1" )
+                       .arg( restoreProblems.join( QLatin1Char( '\n' ) ) );
+    QMessageBox::warning( this, tr( "Save Project" ), message );
     return false;
 }
 
