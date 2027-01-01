@@ -5,7 +5,7 @@
 处置 OCR 深审 P2/P3 清单中"从未出现在 2026-12-20 以来任何已合入 PR 正文"的 43 条：
 横切清单（#2860）31 条 + engine 清单（#2854）`EN-05` 6 条 + `EN-14` 6 条。
 分支基线 `origin/master = 8610e22ff`（2026-12-31，Phase 0 起点后随每两轮一次的 rebase
-推进至 73f9e7d489）。
+推进；收尾最终基线 `b2a19931c0`，全部 gate 证据均采集于该最终基线之后）。
 
 **处置统计：fixed 11 · already-fixed 31 · not-reproduced 1**
 （deferred 0；`deferred-*` + `needs-product-track` = 0 ≤ 6）。
@@ -61,6 +61,8 @@
   `EN-12`、`EN-11` 等）与 `X-BUILD-01-F06`（`.github/**`，No-CI 硬规则）不在本封闭
   清单内，留待后续 wave。
 
+**复核**：独立审查 #1（Phase-0 基线复核）与 #3（Standards/Completion gate）均 PASS；审查 #2 子代理因宿主会话挂起被停止（未返回报告），依规则由主代理内联完成对抗审查（未追加名额）——补出并修复 `executeBounded` 探针未入排水门、PT_REVOKE 后收尾 unload 绕过排水门、extent 容差尺度偏离运行时三处缺陷（先红后绿），全部记录于 `REVIEW_LOG.md` 与 `EVIDENCE.md`（P0/P1 open = 0）。
+
 **契约变化声明**：
 1. EN-14-F05 exact-dedup 键量化 → 位模式（仅合并位相同的 box；量化碰撞但并非相同的
    box 回归 NMS 的 IoU 裁决——这正是清单指认的缺陷面）。
@@ -112,7 +114,7 @@
 | X-IO-02-F05 | P2 | src/processing/framework/schema_validator.cpp:113-121 | already-fixed | 既有 test_schema_validator::"…cardinality…(X-IO-02-F05)" 通过 |
 | X-IO-02-F08 | P2 | src/processing/providers/qgis_algorithms/algorithms/native/native_clip.h:84-94 | already-fixed | test_c1a_w3::X-IO-02-F08（source contract） |
 | X-UI-07-F04 | P2 | src/cli/cli_commands.cpp（runBounded/unload 两处） | fixed | test_c1a_w3::X-EN-05-F02+X-UI-07-F04 + ::X-UI-07-F04（专属编号 pin） |
-| EN-05-F02 | P2 | src/processing/framework/algorithm_preflight.cpp:455-560 | fixed | test_c2_w3::EN-05-F02（先红后绿 4 断言）+ test_preflight:: 11/11 无回归 |
+| EN-05-F02 | P2 | src/processing/framework/algorithm_preflight.cpp:455-600 | fixed | test_c2_w3::EN-05-F02（先红后绿 + 容差/南向/位移判别正控）+ test_preflight:: 11/11 无回归 |
 | EN-05-F03 | P2 | src/processing/framework/fused_chain.cpp:118-131 | fixed | test_c2_w3::EN-05-F03（先红后绿 + 2 正控）+ test_fused_chain 4/4 无回归 |
 | EN-05-F04 | P2 | src/processing/algorithms/terrain_analysis.cpp:817-842 | already-fixed | test_c2_w3::EN-05-F04（行为级 3×3 nodata 中心） |
 | EN-05-F05 | P2 | src/processing/features/feature_cube.cpp:344-357 | already-fixed | test_c2_w3::EN-05-F05（行为级深嵌套 typed 失败） |

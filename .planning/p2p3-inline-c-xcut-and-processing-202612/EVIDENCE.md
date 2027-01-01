@@ -210,3 +210,110 @@ rebase 成本（ccache 命中，54 步 + 复跑约 6 分钟）远小于解释成
   test_r15_C_detection_decode 12/5。
 * **P2-1/P2-2/P2-5**：gate-6 自引用改写（见上）、gate-2 44 实测注记（见 gate-2 节）、
   changed-file 计数 27→26（本节上方 gate-7）。
+
+## Review #2 内联对抗审查补遗（子代理失败 → 主代理内联，不追加名额）
+
+### 子代理 #2 终止事实与处置依据
+
+子代理 #2（只读 `Explore`，ID 前缀 `agent_d483bb71`）于 `2027-01-01 02:53:52` 因宿主会话挂起被停止
+（`metadata.json`：`"status": "stopped"`、`completedAt: 2026-12-31T18:53:52Z`，`output.txt` 全文仅 31 字节
+`Background agent task stopped.`，完成通知未送达）。按 GOAL Subagents 行明文：
+"子代理失败或返回空：主代理内联完成该项审查，记 EVIDENCE.md，不追加名额"——**未派生第 4 个子代理**，
+由主代理按 #2 的六项职责清单逐条内联实读完成审查（结论与逐项判断见 `REVIEW_LOG.md` 的 Review #2 节）。
+
+### 发现的 5 项问题与 TDD 红→绿记录（R2-1..R2-5）
+
+* **R2-1（P1，X-EN-05-F02 / X-UI-07-F04 原修覆盖不全）**：`executeBounded`（cli_commands.cpp:1504）的
+  `adapter->execute` runner 超时 detach 且运行插件适配器代码，却未挂 `ScopedBoundedProbe`；被
+  PT_TIMEOUT / PT_CANCEL / PT_CONCURRENCY（4 并发，外层 `probe.join()` 只等包装器返回、内层早已 detach）/
+  PT_CRASH 调用，排水门数不到它们。
+* **R2-2（P1，排水门被绕过）**：PT_REVOKE 之后 `:2077` 的 round-trip `registry.load()` 与 `:2097` 收尾
+  `registry.unload(pluginId)` 完全不看 `probesDrainedForRevoke`——PT_REVOKE 跳过 unload 后照样卸库。
+* **R2-3（P2，静态析构生命周期）**：`boundedProbeGate()` 函数内静态对象随进程退出析构，而活过 `main()` 的
+  脱管 runner 的 `~ScopedBoundedProbe` 会锁已析构 mutex/cv → 改堆单例永不析构。
+* **R2-4（P1，EN-05-F02 preflight extent 镜像与运行时不等价）**：运行时 `sameExtent`（raster_grid_compat.cpp:32-45）
+  容差尺度取 8 个 min/max 边界的最大值、`RasterGrid::extent()` 用四角 min/max、`extentsOverlap` 判 X∧Y；
+  原 R6 实现用 `|gt[0]|` 作尺度、比 `(x0, y0-eaH)` 形式、overlap 只判 X、`eb` 借用 `first` 的宽高。
+  → 改为逐字等价运行时公式（各用各的 width/height、`extentBounds` 四角 min/max、8 边界尺度 1e-9、2D overlap），
+  `missing_crs` 同步按 trim 判空对齐 `crsWkt.trimmed().isEmpty()`。
+* **R2-5（P2，契约声明/头注释缺口）**：EN-14-F02 在 capacity=0 且 `projected > INT_MAX` 时的 typed 拒绝
+  （清单 EN-14-F02 原文明确授权）与 `device_planner.h` 旧注释 `(unenforced devices always admit)` 字面冲突，
+  且未列入 PR_BODY 契约声明 → 头注释同步 + PR_BODY 补第 5 条契约声明（0 MiB 恒成功不变式核实成立）。
+* **附带精确性修补**：`http_provider.cpp` timeout 64 位换算保留内层 `max(1,…)+1` 再顶夹取，使**所有非溢出输入与旧式
+  逐值恒等**（初版在 `m_timeoutMs == 0` 时由 2 s 变 1 s 的微差被本次审查当场消除）。
+
+**修复前：失败（断言原文）→ 修复后：通过**：
+
+1. 源码契约 pin（`test_c1a_w3`，过滤 `X-EN-05-F02*`）：修复前 **rc=42，2 failed / 7 assertions**——
+   - `tests/test_c1a_w3.cpp:281: FAILED: CHECK_THAT( text, ContainsSubstring( "std::thread runner( [adapter, params, cancelAfterMs, state] {\n" "                ScopedBoundedProbe probeInFlight;" ) )` → 不匹配（`executeBounded` runner 无计数；随后该 pin 加强为全文计数 `probeCounterDecls == 2`，不受注释行格式影响）
+   - `tests/test_c1a_w3.cpp:286: FAILED: CHECK_THAT( text, ContainsSubstring( "static BoundedProbeGate *gate = new BoundedProbeGate();" ) )` → 不匹配（静态可析构 gate）
+   - 专属 `X-UI-07-F04` pin 新增的两条判据对修复前源码静态核对：`git show f81331781c:src/cli/cli_commands.cpp | grep -cF 'if ( probesDrainedForRevoke )'` = **0**、`grep -cF 'round-trip not run'` = **0**（修复前必红）。
+   → 修复后：`test_c1a_w3` 全套 **21/21（100%）通过**。
+2. 行为级判别（`test_c2_w3` 过滤 `EN-05-F02*`）：修复前 **rc=42，1 failed / 47 assertions**——
+   - `tests/test_c2_w3.cpp:195: FAILED: REQUIRE_FALSE( compatHasIssue( preflight, "extent_mismatch" ) )` → **`with expansion: !true`**
+     （`x0=0`、100×16 栅格对 `gtB[1]=30*(1+5e-10)`：`sameScalar` 像素差通过、origin 差 0；运行时 `sameExtent` 尺度 3000 容差 `3e-6 m` > 边界差 `1.5e-6 m` 会**接受**，旧 preflight 尺度 `1` 容差 `1e-9 m` 却**误拒**）。
+   → 修复后：`EN-05-F02` 单用例 53 断言全过、`test_c2_w3` 全套 **7/7（100%）通过**（含南向正控与南向整像素位移反控）。
+
+## 最终 rebase 后复核基线收口（基线 `b2a19931c0`）
+
+内联审查提交（`fix(c1): X-EN-05-F02, X-UI-07-F04, EN-05-F02 review hardening …`）之后，共享 `origin/master`
+引用被并行 worktree 的 `git fetch` 再次推进（中间经历 `13827ca670`），执行 `git fetch origin && git rebase origin/master`
+→ **17 提交重放，0 冲突**，最终基线 `origin/master = b2a19931c0`。上游拉入的 `qgscoordinatetransform.h` 变动触发
+`qgis_core` 级联重编（20 个测试目标总构建步数 1319），以下为该最终基线上完整重建与复跑的权威数字：
+
+固定基线与 HEAD：验证时 `origin/master = b2a19931c042d86b6aac6e828343bce558ad13b1`（短 `b2a19931c0`），
+代码与测试同版分支提交 `4be7877bf5`（其上方仅有 D9 文档提交，证据归档后 HEAD 为文档提交，代码树不变）。
+
+1. **20 目标显式重建（gate 3 + gate 5 + gate 7）**：
+   `cmake --build --preset linux-dev --target <15 个 track 测试目标 + 5 个额外落点目标>` → **退出码 0**
+   （qgis_core 级联 1290/1291 链接步完成；日志 `/tmp/w3-finb2-build.log`）。
+2. **新增/修改测试目标逐一（gate 3，最终基线上）**：
+   - `test_c1_w3`：`ctest -N -R '^test_c1_w3::'` = **2**，`ctest -R … -j1` → **100% tests passed out of 2**（rc=0）；
+   - `test_c1a_w3`：N = **21** → **100% out of 21**（rc=0）；
+   - `test_c1b_w3`：N = **4** → **100% out of 4**（rc=0）；
+   - `test_c2_w3`：N = **7** → **100% out of 7**（rc=0）；
+   - `test_c3_w3`：N = **4** → **100% out of 4**（rc=0）；
+   - 修改的既有目标：`test_cli_batch_manifest`（`ctest -N` = **13**，**100% out of 13**）、`test_schema_validator`
+     （N = 14，100% out of 14）；无前缀目标沿用直跑全绿——`test_provider_http`（66 assertions / 10 cases，rc=0）、
+     `test_harness_error`（58 / 7，rc=0）。PR_BODY 已声明该无前缀约定。
+3. **gate 2（最终基线上）**：`ctest -N -R 'X-|EN-05-|EN-14-'` = **44** ≥ fixed(11)+already-fixed(31) = **42**
+   （44 = 本 track 42 + master 既有 `test_app_swarm_w4_21` 的 `[X-UI-02-F03/F04]` 巧合命中 2 条）；
+   `ctest -R … -j1` → **100% tests passed out of 44**（rc=0）。
+4. **gate 5 —— BASELINE 落点表全部具名目标在最终基线上复跑全绿（基线 0 已红、收尾 0 失败）**：
+   - `test_output_committer` 直跑：131 assertions / 15 cases，rc=0；
+   - `test_preflight`（`ctest -R '^test_preflight::'`，N=11）：100% out of 11，rc=0；
+   - `test_agent_golden_workflow` 直跑：26 assertions / 1 case，rc=0；
+   - `test_fused_chain` 直跑：66 assertions / 4 cases，rc=0；
+   - `test_r14_B_tile_engine` 直跑（morphology 落点）：20695 assertions / 4 cases，rc=0；
+   - `test_cli_commands_json` 直跑：83 assertions / 12 cases，rc=0；
+   - `test_device_planner` 直跑：87 assertions / 11 cases，rc=0；
+   - `test_r15_C_chunk_admission` 直跑：35 assertions / 5 cases，rc=0；
+   - `test_provider_http` 直跑：66 assertions / 10 cases，rc=0；
+   - `test_r14_B_runtime_providers` 直跑（带 `SICNU_SOURCE_DIR`）：18 assertions / 5 cases，rc=0；
+   - `test_detection_nms_10` 直跑：18 assertions / 5 cases，rc=0；
+   - `test_r15_C_detection_decode` 直跑：12 assertions / 5 cases，rc=0。
+5. **gate 4（对固定基线 `b2a19931c0`）**：`git diff --name-only origin/master -- src` 过滤允许目录后 → **空输出**；
+   `git diff --name-only origin/master -- .github` → **空输出**。`git diff --name-only origin/master` 全集 28 个路径
+   （原 26 + `src/operators/runtime/device_planner.h`（头文件契约注释同步，位于 `src/operators/**` 写范围内）
+   + `.planning/.../REVIEW_LOG.md`），全部在写范围内，与空表 `OWNED_BY_OPEN_PR` 零交集。
+6. **gate 1 / 6 / 9（最终态实测）**：PR_BODY 处置表 43 行（fixed 11 / already-fixed 31 / not-reproduced 1，
+   编号集合与 GOAL 三表一致，差集仅清单外 `X-BUILD-01-F06`）；`grep -c run_fast_suite EVIDENCE.md` = **0**；
+   不可判定词计数 = **0**；`REVIEW_LOG.md` 收录 #1、#3 两份子代理审查与 #2 主代理内联审查（三职责齐），
+   gate-8 正则 `grep -cE '\| P0 \||\| P1 \|.*open'` = **0**。
+7. **存在性断言（最终基线上重跑）**：goal-template 两条命令输出均**为空** → 通过。
+8. **local-gate --fast（最终基线上）**：
+`bash scripts/local-gate.sh --fast` 在最终基线 `b2a19931c0` 上运行完成，**总退出码 `rc=1`**，摘要原文：
+`configure PASS · build PASS · ctest PASS · node PASS · translations FAIL · words PASS · github PASS`，
+`failed steps: translations`。其中 ctest 子步在 pin-impact 展开后匹配 323 个测试并 **100% tests passed out of 323**
+（`/tmp/local-gate-2886538-ctest.log`；无 `_NOT_BUILT` 失败）。
+唯一失败的 translations 子步报 `FRESHNESS GATE: FAIL (14 problem(s))`——**在最终基线 `b2a19931c0` 上重做
+pristine-master 对照**：
+* `git archive b2a19931c042d86b6aac6e828343bce558ad13b1` 解包至空目录后运行
+  `python3 scripts/check_translation_freshness.py --repo-root .` → **rc=1，14 条失败**；
+* 同一命令在本 track 工作树直接运行 → **rc=1，14 条失败**；
+* 两边失败 `source` 排序集合比对：`len(master)=14, len(worktree)=14, identical sets: True`（日志
+  `/tmp/w3-master-b2a-trans.log` 与 `/tmp/w3-wt-b2a-trans.log`）。
+→ translations 门禁红在最终基线上仍为 **master 侧既有缺陷**，本 track 零新增 tr()、修复面 `resources/translations/**`
+在写范围之外。除此之外 local-gate 全部门禁子步（含 323 项定向 ctest）100% PASS。
+
+
