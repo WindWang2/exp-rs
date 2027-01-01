@@ -210,3 +210,210 @@ ad507c5c9b fix(ui): stop success messages that fire before the work succeeds
 ## 8. 首次构建树
 
 `.build/linux-dev` 在本 worktree 内从空树 configure（后台进行中，退出码落 EVIDENCE.md）。产物路径 `.build/linux-dev`，全部留在 worktree 内。
+
+
+## 2b. 勘误（R1）：集合 S 以本地合并 diff 为准 —— GitHub files API 在 100 个文件处截断
+
+`gh pr view 3050 --json files` 恰好返回 100 个文件，而 PR 正文自述 144 个受跟踪文件；本地合并 diff
+`git diff --name-only 96a3e27ff^1 6d6d8ddb9` = **157 个文件**（#3050 真实 153 + #3051 的 4）。GitHub 的
+files 字段对大 PR 截断，BASELINE §2 的 104 文件清单不完整——由此漏掉的 `src/processing` 等 53 个文件
+同样是"未经编译即合入"的内容（首轮构建即在其 `raster_calculator.cpp` / `band_math_algorithm.cpp`
+撞出 `slots` 变量名与 Qt `slots` 宏的冲突错误）。**本节清单取代 §2 为权威集合 S**；§2 保留作审计轨迹。
+
+### 真集合 S 目录聚合（157 文件）
+
+| 目录 | 数量 |
+| --- | --- |
+| src/app | 43 |
+| src/operators | 28 |
+| src/processing | 25 |
+| tests | 13 |
+| src/geospatial | 10 |
+| src/data | 7 |
+| docs | 6 |
+| src/agent | 5 |
+| src/analysis | 4 |
+| .agents | 2 |
+| .claude | 2 |
+| data | 2 |
+| scripts | 2 |
+| AGENTS.md | 1 |
+| agent.md | 1 |
+| review | 1 |
+| src/agent_ops | 1 |
+| src/core | 1 |
+| src/experiment | 1 |
+| src/python | 1 |
+| src/teaching | 1 |
+
+### 真集合 S 逐文件清单（修复的唯一意图来源 = 两条 PR 正文）
+
+- `.agents/skills/ocr-review/SKILL.md`
+- `.agents/skills/open-code-review-delegate/SKILL.md`
+- `.claude/skills/ocr-review/SKILL.md`
+- `.claude/skills/open-code-review-delegate/SKILL.md`
+- `AGENTS.md`
+- `agent.md`
+- `data/labs/lab10_hyperspectral_analysis.labspec.json`
+- `data/labs/lab9_sar_processing.labspec.json`
+- `docs/interoperability/product-matrix.md`
+- `docs/superpowers/plans/2026-12-09-ci-gate-trust.md`
+- `docs/superpowers/plans/2026-12-09-expression-validation-fail-open.md`
+- `docs/superpowers/plans/2026-12-09-json-safe-parsing.md`
+- `docs/superpowers/plans/2026-12-09-radiometric-contract-coverage.md`
+- `docs/superpowers/specs/2026-12-09-land-then-harden-roadmap.md`
+- `review/SKILL_MIRROR.md`
+- `scripts/algorithm_meta/validate.py`
+- `scripts/verify_lab_outputs.py`
+- `src/agent/agent_copilot_dock_widget.cpp`
+- `src/agent/agent_copilot_dock_widget.h`
+- `src/agent/harness/context_checkpoint.cpp`
+- `src/agent/harness/scientific_preflight.cpp`
+- `src/agent/runtime/agent_tool_host.cpp`
+- `src/agent_ops/task_center_executor.cpp`
+- `src/analysis/classification/rs_pixel_rasterizer.cpp`
+- `src/analysis/classification/rs_pixel_rasterizer.h`
+- `src/analysis/segmentation/rs_segment_map.cpp`
+- `src/analysis/segmentation/rs_segment_map.h`
+- `src/app/classification/qgsclassificationmainwindow.cpp`
+- `src/app/classification/qgsclassificationmainwindow.h`
+- `src/app/classification/rs_roi_tool_sam_prompt.cpp`
+- `src/app/classification/rs_spectral_curve_widget.cpp`
+- `src/app/diagnostics_bundle.cpp`
+- `src/app/dialogs/product_import_dialog.cpp`
+- `src/app/dialogs/product_import_dialog.h`
+- `src/app/dialogs/temporal_analysis_dialog.cpp`
+- `src/app/dialogs/temporal_analysis_dialog.h`
+- `src/app/editing/rs_sample_erase_tool.cpp`
+- `src/app/editing/rs_sample_erase_tool.h`
+- `src/app/georeferencer/qgsgcplistmodel.cpp`
+- `src/app/georeferencer/rs_template_matcher.cpp`
+- `src/app/main.cpp`
+- `src/app/main_window.cpp`
+- `src/app/main_window.h`
+- `src/app/main_window_connections.cpp`
+- `src/app/main_window_docks.cpp`
+- `src/app/main_window_layers.cpp`
+- `src/app/main_window_menus.cpp`
+- `src/app/main_window_processing.cpp`
+- `src/app/main_window_project.cpp`
+- `src/app/map_tools/swipe_map_tool.cpp`
+- `src/app/map_tools/swipe_map_tool.h`
+- `src/app/obia/rs_obia_main_window.cpp`
+- `src/app/obia/rs_obia_main_window.h`
+- `src/app/obia/rs_segment_select_tool.cpp`
+- `src/app/obia/rs_segment_select_tool.h`
+- `src/app/panels/data_manager_panel.h`
+- `src/app/qgis_app_facade.cpp`
+- `src/app/shell/rs_job_panel.cpp`
+- `src/app/shell/rs_job_panel.h`
+- `src/app/shell/view_link_controller.cpp`
+- `src/app/shell/view_link_controller.h`
+- `src/app/shell/workbench_enum_provider.cpp`
+- `src/app/shell/workflow_session_controller.cpp`
+- `src/app/vertextool/qgslockedfeature.cpp`
+- `src/app/vertextool/qgslockedfeature.h`
+- `src/app/vertextool/qgsvertexeditor.cpp`
+- `src/app/vertextool/qgsvertextool.cpp`
+- `src/app/visualanalytics/va_workbench_panel.cpp`
+- `src/app/widgets/roi_statistics_widget.cpp`
+- `src/app/widgets/roi_statistics_widget.h`
+- `src/core/qobjectuniqueptr.h`
+- `src/data/data_asset.h`
+- `src/data/data_manager.cpp`
+- `src/data/data_manager.h`
+- `src/data/governance/governance_store.cpp`
+- `src/data/governance/governance_store.h`
+- `src/data/governance/workspace_service.cpp`
+- `src/data/providers/virtual_raster_source_provider.cpp`
+- `src/experiment/experiment_store.cpp`
+- `src/geospatial/cog/cog_remote.cpp`
+- `src/geospatial/crs/crs_policy.cpp`
+- `src/geospatial/crs/crs_policy.h`
+- `src/geospatial/fabric/mirror.cpp`
+- `src/geospatial/fabric/object_store.cpp`
+- `src/geospatial/products/product_adapters.cpp`
+- `src/geospatial/products/product_adapters.h`
+- `src/geospatial/products/product_registry.cpp`
+- `src/geospatial/products/product_registry.h`
+- `src/geospatial/remote/range_cache.cpp`
+- `src/operators/opencv/opencv_operator_base.cpp`
+- `src/operators/opencv/opencv_utils.cpp`
+- `src/operators/opencv/opencv_utils.h`
+- `src/operators/rs/rs_change_streaming.cpp`
+- `src/operators/rs/rs_feature_select_operator.cpp`
+- `src/operators/rs/rs_grid_operators.cpp`
+- `src/operators/rs/rs_majority_filter_operator.cpp`
+- `src/operators/rs/rs_mosaic_operator.cpp`
+- `src/operators/rs/rs_raster_spatial_operators.cpp`
+- `src/operators/rs/rs_register_images_operator.cpp`
+- `src/operators/rs/rs_sar_change_operator.cpp`
+- `src/operators/rs/rs_sar_coregister_local_operator.cpp`
+- `src/operators/rs/rs_sar_geocode_operator.cpp`
+- `src/operators/rs/rs_sar_interferogram_operator.cpp`
+- `src/operators/rs/rs_sar_pair_network_operator.cpp`
+- `src/operators/rs/rs_sar_phase_filter_operator.cpp`
+- `src/operators/rs/rs_sar_polsar_decompose_operator.cpp`
+- `src/operators/rs/rs_spectral_index_operator.cpp`
+- `src/operators/rs/rs_spectral_resample_operator.cpp`
+- `src/operators/rs/rs_spectral_similarity_operator.cpp`
+- `src/operators/rs/rs_stack_register_operator.cpp`
+- `src/operators/rs/rs_temporal_region_features_operator.cpp`
+- `src/operators/rs/rs_terrain_flow_operator.cpp`
+- `src/operators/rs/rs_terrain_viewshed_operator.cpp`
+- `src/operators/rs/rs_threshold_raster_operator.cpp`
+- `src/operators/runtime/provenance_verify.cpp`
+- `src/operators/runtime/tensorrt_provider.cpp`
+- `src/operators/runtime/tile_inference_engine.cpp`
+- `src/processing/algorithms/image_enhancement.cpp`
+- `src/processing/algorithms/primitives/dense_linalg.cpp`
+- `src/processing/algorithms/primitives/percentile.h`
+- `src/processing/algorithms/radiometric_calibration.cpp`
+- `src/processing/algorithms/radiometric_qa.cpp`
+- `src/processing/algorithms/sar/sar_metadata.cpp`
+- `src/processing/algorithms/spectral_local_rx.cpp`
+- `src/processing/algorithms/spectral_resampling.cpp`
+- `src/processing/algorithms/temporal/temporal_calendar.cpp`
+- `src/processing/algorithms/temporal/temporal_collection.cpp`
+- `src/processing/algorithms/temporal/temporal_fusion.cpp`
+- `src/processing/algorithms/temporal/temporal_preflight.cpp`
+- `src/processing/framework/output_export.cpp`
+- `src/processing/framework/output_retention.cpp`
+- `src/processing/framework/task_center.cpp`
+- `src/processing/framework/worker_process_io.h`
+- `src/processing/gdal/gdal_dataset_wrapper.cpp`
+- `src/processing/gdal/gdal_multiband_block_stream.cpp`
+- `src/processing/providers/generic_cli/provider.cpp`
+- `src/processing/providers/qgis_algorithms/algorithms/native/native_hillshade.h`
+- `src/processing/providers/qgis_algorithms/algorithms/raster/raster_calculator.cpp`
+- `src/processing/providers/qgis_algorithms/algorithms/raster/raster_merge_bands.cpp`
+- `src/processing/providers/qgis_algorithms/algorithms/raster/raster_ndvi.cpp`
+- `src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp`
+- `src/processing/providers/qgis_algorithms/algorithms/remote_sensing/spectral_index_algorithm.cpp`
+- `src/python/scripts/worker_daemon.py`
+- `src/teaching/lab_step_timeline.cpp`
+- `tests/CMakeLists.txt`
+- `tests/test_cli_commands_json.cpp`
+- `tests/test_contract_rulings_w1_geo.cpp`
+- `tests/test_diagnostics_bundle_redaction.cpp`
+- `tests/test_io_product_registry.cpp`
+- `tests/test_mcp_http_network_posture.cpp`
+- `tests/test_output_crypto.cpp`
+- `tests/test_r14_B_runtime_providers.cpp`
+- `tests/test_r33_t02_wire_admission.cpp`
+- `tests/test_run_history_cross_project.cpp`
+- `tests/test_run_record_export.cpp`
+- `tests/test_teaching_lab_cockpit.cpp`
+- `tests/test_workspace_services.cpp`
+
+### 受影响目标集合（更新）
+
+135 个源/头文件 → **60 个目标**（37 目标的超集，新增 23：rs_processing_algorithms rs_processing_algorithms_sar
+rs_processing_algorithms_temporal rs_processing_framework rs_processing_gdal rs_processing_providers_cli
+rs_processing_providers_qgis sicnu_task_center sicnu_teaching test_cli_commands_json test_contract_rulings_w1_geo
+test_diagnostics_bundle_redaction test_fixture_gdal_dataset_wrapper test_fixture_outputs_framework
+test_io_product_registry test_mcp_http_network_posture test_output_crypto test_processing_swarm_w4_44
+test_r14_B_runtime_providers test_r33_t02_wire_admission test_run_history_cross_project test_run_record_export
+test_teaching_lab_cockpit）。22 个文件无编译记录（新增：`src/processing/algorithms/primitives/percentile.h`、
+`src/processing/framework/worker_process_io.h` 两个无同名 .cpp 的头——待 ninja deps 反查；
+`src/python/scripts/worker_daemon.py` Python 非编译；`tests/CMakeLists.txt` 构建配置非编译）。
