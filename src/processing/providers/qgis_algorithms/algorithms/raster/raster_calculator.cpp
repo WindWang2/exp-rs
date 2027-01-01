@@ -159,7 +159,7 @@ QVariantMap RasterCalculatorAlgorithm::processAlgorithm( const QVariantMap &para
         int globalIndex = 1;
         QString layerName;
     };
-    std::vector<BandSlot> slots;
+    std::vector<BandSlot> bandSlots;
     int bandIndex = 1;
     for ( QgsRasterLayer *rl : rasterLayers )
     {
@@ -169,7 +169,7 @@ QVariantMap RasterCalculatorAlgorithm::processAlgorithm( const QVariantMap &para
             const int globalIdx = bandIndex++;
             if ( filterBands && std::find( required.begin(), required.end(), globalIdx ) == required.end() )
                 continue;
-            slots.push_back( BandSlot{ provider, band, globalIdx, rl->name() } );
+            bandSlots.push_back( BandSlot{ provider, band, globalIdx, rl->name() } );
         }
     }
 
@@ -187,7 +187,7 @@ QVariantMap RasterCalculatorAlgorithm::processAlgorithm( const QVariantMap &para
     };
     auto readSlots = [&]( int col, int row, int bw, int bh, BandMath::BandData &bandData ) -> TileRead {
         const QgsRectangle tileExtent = sceneTileExtent( extent, nCols, nRows, col, row, bw, bh );
-        for ( const BandSlot &slot : slots )
+        for ( const BandSlot &slot : bandSlots )
         {
             if ( feedback->isCanceled() || blockFeedback.isCanceled() )
                 return TileRead{ false, true, {} };

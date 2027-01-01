@@ -23,11 +23,27 @@ Format: every capability claim = local command + exit code. No CI reads anywhere
 
 | Claim | Command | Exit | Result |
 | --- | --- | --- | --- |
-| configure | `cmake --preset linux-dev` (worktree) | pending | (log appended when finished) |
+| configure | `cmake --preset linux-dev` (worktree) | 0 | 2027-01-01 23:47, worktree `.build/linux-dev` |
+| full build attempt (abandoned) | `cmake --build --preset linux-dev` | killed | 600/29218 edges in ~10 min; sibling session's build on the same host (load ≈ 14, 6 cc1plus) + fresh-worktree ccache misses (110079 vs 109795 baseline) → switched to targeted closure per DECISIONS D-12 |
+| targeted closure build | `cmake --build --preset linux-dev --target test_autosave_background test_autosave_store test_recovery_dialog test_session_window_wiring test_contract_rulings_w1_app test_atomic_fs_caller_contract` | 0 | **BUILD_EXIT=0**; `[2929/2929] Linking CXX executable tests/test_autosave_background`; first attempt failed on the two master-broken `slots` TUs (see OUT_OF_SCOPE), renamed, resumed green |
+| ctest -N match counts (WP-A) | `ctest -N -R 'test_autosave_background::'` | 0 | **1** (measurement case) |
+| ctest -N baseline table | `ctest -N -R 'test_session_window_wiring::\|test_contract_rulings_w1_app::\|test_autosave_store::\|test_recovery_dialog::'` | 0 | **22** |
+| WP-A measurement run (PRE-change) | `ctest -R 'test_autosave_background::' -j1` then `-s` capture | 0 | 100% passed (3.08 s); **layers=3 → median 9 ms; layers=40 → median 70 ms** (sync GUI-thread path) |
+| baseline targets run (WP-A) | `ctest -R 'test_session_window_wiring::\|test_contract_rulings_w1_app::\|test_autosave_store::\|test_recovery_dialog::' -j1` | 0 | **22/22 passed** (10.42 s) |
 
 ### Resource log (builds)
 
-(pending first build)
+Resource monitor `/tmp/autosave-build-resource.log` (60 s cadence, load % of 16 cores + build-tree RSS MiB):
+```
+23:50:09 load=657% rss=2232MiB
+23:51:09 load=1083% rss=3022MiB
+23:52:09 load=1358% rss=2504MiB
+23:53:09 load=936% rss=2483MiB
+23:54:09 load=908% rss=3032MiB
+23:57:09 load=1417% rss=3399MiB
+23:59:10 load=1130% rss=4362MiB
+```
+(load includes the sibling session's build; RSS max 4.4 GiB ≪ 70% of 62 GiB; load peak 14.2 < 24 = 1.5× cores → -j2 kept, no -j1 fallback triggered.)
 
 ## First commit
 
@@ -39,4 +55,10 @@ Format: every capability claim = local command + exit code. No CI reads anywhere
 
 ## OUT_OF_SCOPE
 
-(pending — candidates: thread-safe project snapshot design; manual-save/Save-As backgrounding)
+- **P0 (out of scope) — master build blocker fixed minimally**: commit `90181ed25c` ("Land the 2027-01-01 performance, lab, and satellite-format work", inside the GOAL's captured baseline `6d6d8ddb9`) introduced `std::vector<BandSlot> slots;` in TWO processing files. `slots` is a Qt macro (empty when `QT_NO_KEYWORDS` is off, and the `rs_processing_providers_qgis` subtarget does not define it), so both TUs fail to compile on origin/master:
+  - `src/processing/providers/qgis_algorithms/algorithms/raster/raster_calculator.cpp:162` ("error: 没有声明任何东西" at the declaration; cascading errors at :172/:190)
+  - `src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp:148`
+  Fix applied by this track (minimal, mechanical): rename `slots` → `bandSlots` (6 occurrences total). No behavior change. Evidence: `ninja` failure log in the targeted-closure build (exit masked by the tail pipe; `ninja: build stopped: subcommand failed`), re-run green afterwards. The files are outside this track's write scope — recorded here and at the top of PR_BODY per GOAL default 6.
+- Thread-safe project snapshot design (would remove the serialize cost from the GUI thread too — ADR 0226 Follow-ups).
+- Manual-save / Save-As backgrounding.
+- Staging-file sweep after crashes (orphaned `sicnu-autosave-<pid>-*.qgs` in TempLocation left to OS temp hygiene).

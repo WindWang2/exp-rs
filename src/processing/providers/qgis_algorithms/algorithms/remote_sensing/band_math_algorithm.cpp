@@ -145,7 +145,7 @@ QVariantMap BandMathAlgorithm::processAlgorithm( const QVariantMap &parameters,
         int globalIndex = 1;
         QString layerName;
     };
-    std::vector<BandSlot> slots;
+    std::vector<BandSlot> bandSlots;
     QSet<int> loaded;
     int bandIndex = 1;
     for ( QgsRasterLayer *rl : rasterLayers )
@@ -160,7 +160,7 @@ QVariantMap BandMathAlgorithm::processAlgorithm( const QVariantMap &parameters,
                 ++bandIndex;
                 continue;
             }
-            slots.push_back( BandSlot{ provider, band, bandIndex, rl->name() } );
+            bandSlots.push_back( BandSlot{ provider, band, bandIndex, rl->name() } );
             loaded.insert( bandIndex );
             ++bandIndex;
         }
@@ -186,7 +186,7 @@ QVariantMap BandMathAlgorithm::processAlgorithm( const QVariantMap &parameters,
     };
     auto readSlots = [&]( int col, int row, int bw, int bh, BandMath::BandData &bandData ) -> TileRead {
         const QgsRectangle tileExtent = sceneTileExtent( extent, nCols, nRows, col, row, bw, bh );
-        for ( const BandSlot &slot : slots )
+        for ( const BandSlot &slot : bandSlots )
         {
             if ( feedback->isCanceled() || blockFeedback.isCanceled() )
                 return TileRead{ false, true, {} };

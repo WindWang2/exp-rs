@@ -41,3 +41,38 @@ Returns `true` when the autosave was accepted (staged + enqueued, or written syn
 ## D-7 · Thread model
 
 One worker `std::thread` per in-flight job (join in flush/completion), completion delivered via `QMetaObject::invokeMethod(window, lambda, Qt::QueuedConnection)` — no QObject in `AutosaveWriter`, no moc, `std::mutex`/`std::condition_variable` for flush. QDomDocument used ONLY inside the worker on locally-owned instances (reentrant; never touches `QgsProject`/widgets/layers). The backoff machine, notifications, interval clock stay on the UI thread.
+
+## D-8 · Crash-or-valid protocol runs in the worker stage
+
+REVISED from BASELINE §6: the marker read + `invalidateSidecar` move from the UI enqueue path INTO the worker's publish stage (read previous → invalidate → atomic copy → marker LAST), under the publish mutex. Consequences:
+- the no-marker crash window shrinks back to exactly the publish duration (today's sync-write window) instead of serialize+publish;
+- UI-side failures between staging and enqueue NEVER touch the sidecar (today's code also preflight-failed before invalidate — semantics preserved);
+- a UI enqueue that is later abandoned (flush timeout) cannot have pre-invalidated the sidecar — strictly safer.
+The GOAL's mission sentence "写失败时上一份自动保存完好" is preserved (previous copy untouched on copy-publish failure, previous marker restored from bytes re-read in the stage).
+
+## D-9 · Flush lives in `clearAutosaveSidecar`; `closeEvent` untouched
+
+`clearAutosaveSidecar` is the single choke point for save-success/edit-discard/project-switch/close. The flush (≤ 5 s wait → abandon) plus the close-specific synchronous fallback live THERE:
+- fallback condition: flush timed out AND `projectPath == QgsProject::instance()->fileName()` AND the project is still dirty — save/switch/discard call sites naturally skip it (not dirty, or path mismatch), so only the close-with-dirty-project case pays the fallback;
+- the fallback is the new PUBLIC `writeAutosaveSidecarSync()` — the pre-change body preserved so it reproduces TODAY's file bytes exactly (relative sources, no staging) — which also gives the equivalence test its legacy-shape producer;
+- `main_window_misc.cpp` (where `closeEvent` lives) is NOT edited: the GOAL's write scope names `main_window.cpp` for 关闭时的冲洗, and hosting the flush in `clearAutosaveSidecar` (called BY closeEvent) achieves it without touching another file.
+
+## D-10 · Source-pin compliance via an in-body completion lambda
+
+`test_contract_rulings_w1_app` requires the literal `m_autosaveBackoff.onWriteCompleted( budget.elapsed(), kAutosaveBudgetMs )` inside `writeAutosaveSidecar()`'s body. A plain `QElapsedTimer budget` captured by value would measure serialize+publish+EVENT-LOOP-DELIVERY latency (a queued completion delayed by a busy UI would invent a slow write and falsely stretch the ADR 0224 interval). Instead the body defines a local
+`struct AutosaveWriteBudget { qint64 serializeMs; qint64 publishMs; qint64 elapsed() const { return serializeMs + publishMs; } } budget;`
+— `serializeMs` frozen when the staging write returns, `publishMs` taken from the typed result — so the verbatim pin string feeds the machine the HONEST write duration. The sync fallback feeds its own `QElapsedTimer` total (fully synchronous, no delivery lag).
+
+## D-11 · Measurement harness is a permanent A/B test
+
+WP-A registers `test_autosave_background` with the measurement case FIRST (compiles against the old path — `autosaveWriteBusy()` exists as scaffolding) and records trigger-to-return medians (few/many layers, 5 runs, median, printed) as the PRE-change baseline; WP-B re-runs the identical harness for the POST-change numbers. Tier 3 (injected background delay) is only meaningful post-change.
+
+## D-12 · Build topology on the shared host
+
+The GOAL's startup condition ("同批 01 已合入") is satisfied (#3050/#3051 merged), so a full baseline build is NOT required by Phase 0. Observed: a sibling session's build competes for the 16-core host (load ≈ 14, 6 cc1plus), and fresh worktree TUs are ccache misses (main checkout's tree covers an older master). Decision: kill the full build, build the TARGETED closure (`test_autosave_background test_autosave_store test_recovery_dialog test_session_window_wiring test_contract_rulings_w1_app test_atomic_fs_caller_contract`) at the preset's pinned `-j2`; `phase_gates`/`module_registry` are script tests (no compile). The full build is re-attempted at certification time if the gate needs it.
+
+## D-13 · Master build blocker: minimal `slots`-identifier rename (P0, out of scope)
+
+Origin/master (already at the GOAL's captured baseline `6d6d8ddb9`, commit `90181ed25c`) does not compile: two processing TUs use `slots` — a Qt macro expanding to nothing without `QT_NO_KEYWORDS`, which the `rs_processing_providers_qgis` subtarget does not define — as a variable name (`std::vector<BandSlot> slots;`). The GOAL's startup condition assumed 同批 01 had made master buildable; it did not cover this TU, and the track's entire verification duty (build green, targeted tests, `local-gate --fast`) is impossible without a compilable tree.
+
+Options: (a) fix the two files (rename, 6 lines); (b) add `QT_NO_KEYWORDS` to the subtarget (invasive — the tree deliberately uses `emit` as a Qt keyword elsewhere); (c) report and stop (the runbook's step-9 path, but this is NOT one of its enumerated conditions and the fix is trivial). **Taken: (a)** — `slots` → `bandSlots` in `raster_calculator.cpp` + `band_math_algorithm.cpp`, zero behavior change, documented as `P0 (out of scope)` at the top of PR_BODY and in EVIDENCE.md's OUT_OF_SCOPE section per GOAL default 6. The edit is the smallest change that restores master's buildability; a maintainer can revert it independently of this track's content.

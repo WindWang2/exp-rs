@@ -82,7 +82,22 @@ Differences listed per-hunk with a recovery-impact ruling each. Results → this
 
 ## 4. Measurement baseline (Phase 0 step 7)
 
-Method: UI-thread wall time around the autosave trigger (`writeAutosaveSidecar()` trigger→return) measured with `QElapsedTimer` in a Catch2 harness driving the real `QgisDesktopWindow` offscreen (`test_session_window_wiring` fixture discipline); three synthetic project tiers (few layers / many layers / many layers + injected background-write delay); 5 runs each, median. Delay injection seam: `AutosaveWriter::setWriteDelayForTesting()` static test hook (atomic, default zero → zero overhead in production). (Numbers filled in WP-A after first build.)
+Method: UI-thread wall time around the autosave trigger (`writeAutosaveSidecar()` trigger→return) measured with `QElapsedTimer` in a Catch2 harness driving the real `QgisDesktopWindow` offscreen (`test_session_window_wiring` fixture discipline); synthetic project tiers (few layers / many layers / many layers + injected background-write delay); 5 runs each, median. Delay injection seam: `AutosaveWriter::setWriteDelayForTesting()` static test hook (atomic, default zero → zero overhead in production).
+
+### PRE-change baseline (synchronous write, measured 2027-01-02 on the WP-A build; harness `test_autosave_background::measurement`, 5 runs, median trigger→return)
+
+| Tier | Median UI-thread occupancy |
+| --- | --- |
+| 3 memory-vector layers | **9 ms** |
+| 40 memory-vector layers | **70 ms** |
+
+(local tmpfs-backed temp dir; the median scales with layer count — the GOAL's ≤ 1 s many-layer bound is met with two orders of magnitude of margin. Post-change numbers appended below after WP-B.)
+
+### POST-change (staging + background publish)
+
+| Tier | Median trigger→return | Notes |
+| --- | --- | --- |
+| (filled after WP-B) | | the background delay must not appear in these numbers (gate 1) |
 
 ## 5. Test targets table (Phase 0 step 8)
 
