@@ -142,6 +142,10 @@ TEST_CASE( "autosave write path preserves identity and dirty state", "[session_w
   QgsProject::instance()->setDirty( true );
 
   REQUIRE( fx.window.writeAutosaveSidecar() );
+  // ADR 0226: the call ACCEPTS the write — the sidecar publish runs on the
+  // AutosaveWriter worker — so await its completion (bounded) before the
+  // on-disk assertions below.
+  REQUIRE( fx.window.waitForAutosaveWriteMs( 12000 ) );
 
   // The sidecar (copy + sicnu.autosave/1 marker) is published beside it…
   CHECK( AutosaveStore::sidecarExists( projectPath.toStdString() ) );

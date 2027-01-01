@@ -74,6 +74,8 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QSettings>
+#include <QStandardPaths>
+#include <QUuid>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTimer>
@@ -428,6 +430,7 @@ constexpr int kAutosaveIntervalFloorSec = 30;
 constexpr int kAutosaveIntervalCeilingSec = 600;
 constexpr const char *kAutosaveIntervalKey = "preferences/session/autosaveIntervalSec";
 constexpr qint64 kAutosaveBudgetMs = 2000; // GOAL default 4: single save ≤ 2 s.
+constexpr int kAutosaveFlushMs = 5000;     // ADR 0226: close-flush bound for the in-flight publish.
 } // namespace
 
 int sicnu::app::session::desktopAutosaveIntervalSec()
@@ -501,6 +504,16 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
   if ( !project->isDirty() )
     return false;
 
+  // ADR 0226: a publish for this project is already in flight — MERGE, don't
+  // queue: the completion re-drives exactly one more write with the current
+  // state once it lands. Nothing serializes and nothing touches the sidecar
+  // here.
+  if ( m_autosaveWriter.busyForProject( projectPath.toStdString() ) )
+  {
+    m_autosavePendingDirty = true;
+    return true;
+  }
+
   // A project the save guard refuses to serialize must never get a stripped
   // autosave copy (#1747 family). Skip + one notification per state, never a
   // modal box from a timer (GOAL default 2).
@@ -532,16 +545,61 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
     return false;
   }
 
+  // ── ADR 0226: stage the bytes on fast local media ──
+  // QgsProject has no public document-without-file API (writeProject is a
+  // signal; the assembly lives in the private writeProjectFile), so the
+  // staging bytes come from a plain QgsProject::write into the OS temp
+  // location; the AutosaveWriter worker does the slow sidecar publish.
+  const QString stagingDir = QStandardPaths::writableLocation( QStandardPaths::TempLocation );
+  if ( stagingDir.isEmpty() || !QDir( stagingDir ).mkpath( QStringLiteral( "." ) ) )
+  {
+    notifyAutosaveIssue( tr( "Cannot create the autosave directory:\n%1" ).arg( stagingDir ) );
+    return false;
+  }
+  const QString stagingCopy = QDir( stagingDir ).absoluteFilePath(
+    QStringLiteral( "sicnu-autosave-%1-%2.qgs" )
+      .arg( QCoreApplication::applicationPid() )
+      .arg( QUuid::createUuid().toString( QUuid::WithoutBraces ) ) );
+
+  QElapsedTimer stageTimer;
+  stageTimer.start();
+  // The ADR 0224 backoff is fed the write's OWN wall time (serialize +
+  // worker publish); event-loop delivery latency is deliberately excluded —
+  // a queued completion delayed by a busy UI must not invent a slow write
+  // (D-10). `budget` carries both numbers behind an elapsed() accessor so
+  // the UI3-02-F13 source pin keeps its truthful form.
+  struct AutosaveWriteBudget
+  {
+    qint64 serializeMs = 0;
+    qint64 publishMs = 0;
+    qint64 elapsed() const { return serializeMs + publishMs; }
+  } budget;
+
+  // pathResolver() uses the write TARGET as its relative base, so the staged
+  // write forces Absolute path mode (restored right after) — otherwise the
+  // sidecar would carry temp-dir-relative layer sources that recovery cannot
+  // resolve. The worker repairs the Paths/Absolute ENTRY inside the bytes
+  // back to the project's own state; the absolute SOURCES stay (a listed,
+  // recovery-safe difference — ADR 0226).
+  const QString originalAbsoluteEntry =
+    project->readEntry( QStringLiteral( "Paths" ), QStringLiteral( "/Absolute" ) );
+  const bool forceAbsolute =
+    originalAbsoluteEntry.isNull()
+    || originalAbsoluteEntry.compare( QLatin1String( "true" ), Qt::CaseInsensitive ) != 0;
+  if ( forceAbsolute )
+    project->setFilePathStorage( Qgis::FilePathType::Absolute );
+
+  bool jobAccepted = false;
   // The sidecar copy must carry the SICNU data catalog but must NEVER run
   // the full writeProject handlers: onProjectWrite also persists the mission
   // authority and can raise modal dialogs — none of that may fire from a
-  // timer. Detach this window's handler for the sidecar write, embed the
+  // timer. Detach this window's handler for the staged write, embed the
   // serializer through a dedicated temporary handler, then restore.
   // UI3-02-F12: the canWrite() preflight above is advisory — the real
-  // serialization can still fail here. A sidecar written WITHOUT the catalog
+  // serialization can still fail here. A copy written WITHOUT the catalog
   // recovers a project whose datasets/labels are gone, so the failure is
-  // reported to the user after the write (non-modal: this runs from a
-  // timer), not just logged.
+  // reported to the user (non-modal: this runs from a timer), not just
+  // logged.
   bool catalogEmbedded = true;
   QStringList catalogDiagnostics;
   const QMetaObject::Connection sidecarWriteHandler = connect(
@@ -563,117 +621,66 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
 
   const std::string sidecarCopy =
     sicnu::app::session::AutosaveStore::sidecarProjectPathFor( projectPath.toStdString() );
-  // Keep the previous marker in memory so a failed project write can put it
-  // back. Invalidation still happens BEFORE the copy is rewritten: a crash
-  // mid-write must not leave state.json validating a torn project.qgs.
-  const std::string statePath =
-    sicnu::app::session::AutosaveStore::sidecarStatePathFor( projectPath.toStdString() );
-  QByteArray previousMarker;
-  bool hadRecoverableMarker = false;
-  if ( !statePath.empty() )
-  {
-    QFile markerFile( QString::fromStdString( statePath ) );
-    if ( markerFile.exists() )
-    {
-      if ( !markerFile.open( QIODevice::ReadOnly ) )
-      {
-        if ( sidecarWriteHandler )
-          QObject::disconnect( sidecarWriteHandler );
-        QObject::connect( project, &QgsProject::writeProject, this,
-                          &QgisDesktopWindow::onProjectWrite );
-        notifyAutosaveIssue( tr( "Failed to read the autosave marker before rewrite: %1" )
-                               .arg( QString::fromStdString( statePath ) ) );
-        return false;
-      }
-      previousMarker = markerFile.readAll();
-      hadRecoverableMarker = true;
-    }
-  }
-  // The invalidation is part of the crash-or-valid contract: if the old
-  // marker survives (read-only dir, EACCES…), the copy about to be written
-  // in-place could later read as Ok while torn — abort the tick instead
-  // (review #2 F-04).
-  const sicnu::app::session::AutosaveWriteResult invalidated =
-    sicnu::app::session::AutosaveStore::invalidateSidecar( projectPath.toStdString() );
-  if ( !invalidated.ok )
-  {
-    if ( sidecarWriteHandler )
-      QObject::disconnect( sidecarWriteHandler );
-    QObject::connect( project, &QgsProject::writeProject, this,
-                      &QgisDesktopWindow::onProjectWrite );
-    notifyAutosaveIssue( tr( "Failed to invalidate the autosave marker: %1" )
-                           .arg( QString::fromStdString( invalidated.error ) ) );
-    return false;
-  }
+  const QString sidecarCopyQt = QString::fromStdString( sidecarCopy );
 
   // Exception safety (review #2 F-03): the guard is the SINGLE restoration
-  // point — on every exit path (success, write failure, throw) it restores
-  // what QgsProject::write mutated: mFile re-pointed at the target BEFORE
-  // the I/O (#1097), the dirty flag cleared on success (:3301), and the
+  // point — on every exit path (success, staging failure, throw) it restores
+  // what QgsProject::write mutated: mFile re-pointed at the project BEFORE
+  // the I/O (#1097), the dirty flag re-set (the sidecar was NOT saved), the
   // window's writeProject handler swapped back for onProjectWrite (later
-  // real saves keep publishing the mission sidecar; mFile must never keep
-  // pointing INTO the sidecar).
+  // real saves keep publishing the mission sidecar), the project's OWN
+  // Paths/Absolute entry restored (D-2), and an unconsumed staging file
+  // removed.
   struct WriteScopeGuard
   {
     QgisDesktopWindow *window;
     QgsProject *project;
     const QString &projectPath;
     QMetaObject::Connection handler;
+    const QString &stagingCopy;
+    const bool *jobAccepted;
+    const QString &originalAbsoluteEntry;
+    bool entryForced;
     ~WriteScopeGuard()
     {
       project->setFileName( projectPath );
       project->setDirty( true );
+      if ( entryForced )
+      {
+        // Restore the project's own path-mode entry: explicit values stay
+        // explicit, an absent entry goes back to absent (D-2).
+        if ( originalAbsoluteEntry.isNull() )
+          project->removeEntry( QStringLiteral( "Paths" ), QStringLiteral( "/Absolute" ) );
+        else
+          project->setFilePathStorage( Qgis::FilePathType::Relative );
+      }
       if ( handler )
         QObject::disconnect( handler );
       QObject::connect( project, &QgsProject::writeProject, window,
                         &QgisDesktopWindow::onProjectWrite );
+      if ( !*jobAccepted )
+        QFile::remove( stagingCopy );
     }
-  } guard{ this, project, projectPath, sidecarWriteHandler };
+  } guard{ this, project, projectPath, sidecarWriteHandler, stagingCopy,
+           &jobAccepted, originalAbsoluteEntry, forceAbsolute };
 
-  const QString sidecarCopyQt = QString::fromStdString( sidecarCopy );
-  const QFileInfo copyBefore( sidecarCopyQt );
-  const bool copyExisted = copyBefore.exists();
-  const qint64 copySizeBefore = copyExisted ? copyBefore.size() : -1;
-  const QDateTime copyMtimeBefore = copyExisted ? copyBefore.lastModified() : QDateTime();
+  const bool staged = project->write( stagingCopy );
+  budget.serializeMs = stageTimer.elapsed();
 
-  QElapsedTimer budget;
-  budget.start();
-  const bool wrote = project->write( sidecarCopyQt );
-
-  // A failed attempt must move the interval clock and stretch the backoff.
-  // Leaving m_lastAutosaveMs at 0 makes every 15 s poll call write() again.
-  // The project stays dirty (WriteScopeGuard). Do not publish an Ok marker
-  // for a copy this attempt did not commit. (ADR 0226: shared by the
-  // background and sync paths as chargeFailedAutosave.)
-
-  if ( !wrote )
+  if ( !staged )
   {
-    const QFileInfo copyAfter( sidecarCopyQt );
-    const bool copyUnchanged = copyExisted
-                                 ? ( copyAfter.exists() && copyAfter.size() == copySizeBefore
-                                     && copyAfter.lastModified() == copyMtimeBefore )
-                                 : !copyAfter.exists();
-    // Restore the previous marker only when the copy file was not replaced.
-    // A changed or torn project.qgs must stay unrecoverable (no state.json).
-    if ( hadRecoverableMarker && copyUnchanged )
-    {
-      const std::string bytes( previousMarker.constData(),
-                               static_cast<std::size_t>( previousMarker.size() ) );
-      if ( !sicnu::app::session::writeFileSyncAtomic( statePath, bytes ) )
-        notifyAutosaveIssue( tr( "Failed to restore the previous autosave marker after a failed write" ) );
-    }
     chargeFailedAutosave( budget.elapsed() );
     notifyAutosaveIssue( tr( "Failed to write the autosave copy:\n%1" )
-                           .arg( sidecarCopyQt ) );
+                           .arg( stagingCopy ) );
     return false;
   }
 
   if ( !catalogEmbedded )
   {
-    // UI3-02-F12: canWrite() passed but the catalog serializer failed.
-    // invalidateSidecar already ran, and the copy was replaced, so do not
-    // publish (or restore) an Ok marker for a project without datasets and
-    // labels. A torn or catalog-less copy must not read as recoverable.
+    // UI3-02-F12: canWrite() passed but the catalog serializer failed. The
+    // staged file is discarded and no job is enqueued, so nothing invalid —
+    // catalog-less or torn — can ever reach the sidecar (the crash-or-valid
+    // protocol runs entirely inside the worker's publish stage).
     chargeFailedAutosave( budget.elapsed() );
     notifyAutosaveIssue( tr( "The autosave copy was written WITHOUT the SICNU data catalog — "
                              "recovery from it would lose datasets and labels:\n%1" )
@@ -681,42 +688,101 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
     return false;
   }
 
+  sicnu::app::session::AutosavePublishJob job;
+  job.projectPath = projectPath.toStdString();
+  job.stagingCopyPath = stagingCopy.toStdString();
+  // Faithful port: the sync write put an attachments archive beside the
+  // TARGET; the staged write puts it beside the staging file (named after
+  // the staging base) and the worker moves it into the sidecar directory
+  // before the marker publish.
+  const QString stagedAttachments =
+    stagingDir + QStringLiteral( "/%1_attachments.zip" )
+                  .arg( QFileInfo( stagingCopy ).completeBaseName() );
+  if ( QFileInfo::exists( stagedAttachments ) )
+  {
+    job.stagingAttachmentsPath = stagedAttachments.toStdString();
+    job.sidecarAttachmentsPath =
+      ( QFileInfo( sidecarCopyQt ).absolutePath()
+        + QStringLiteral( "/%1_attachments.zip" )
+          .arg( QFileInfo( sidecarCopyQt ).completeBaseName() ) )
+        .toStdString();
+  }
+  job.hasOriginalAbsoluteEntry = !originalAbsoluteEntry.isNull();
+  job.originalAbsoluteEntry = originalAbsoluteEntry.toStdString();
   sicnu::app::session::AutosaveSummary summary;
   summary.savedAtMs = sicnu::app::session::autosaveNowMs();
   summary.sourceProjectPath = projectPath.toStdString();
   summary.summary = tr( "%1 layer(s)" ).arg( project->count() ).toStdString();
-  const sicnu::app::session::AutosaveWriteResult marked =
-    sicnu::app::session::AutosaveStore::writeSidecarState( projectPath.toStdString(), summary );
-  if ( !marked.ok )
+  job.summary = summary;
+
+  auto handleResult =
+    [this, budget, projectPath]( const sicnu::app::session::AutosavePublishJob &,
+                                 const sicnu::app::session::AutosavePublishResult &result ) mutable
   {
-    // The copy was replaced, so the previous marker must stay absent (a
-    // half-published sidecar must not read as Ok). Still back off.
+    budget.publishMs = result.backgroundMs;
+    switch ( result.status )
+    {
+      case sicnu::app::session::AutosavePublishResult::Status::Ok:
+      {
+        if ( budget.elapsed() > kAutosaveBudgetMs )
+          notifyAutosaveIssue( tr( "Autosave took %1 ms (over the 2 s budget)" ).arg( budget.elapsed() ) );
+        // UI3-02-F13 (ADR 0224): the adaptive backoff is fed the write's
+        // own wall time — serialize + background publish — with delivery
+        // latency excluded; slow media stretches the interval exactly as
+        // before, and a changed effective interval is announced.
+        if ( m_autosaveBackoff.onWriteCompleted( budget.elapsed(), kAutosaveBudgetMs ) )
+        {
+          const int configuredSec = sicnu::app::session::desktopAutosaveIntervalSec();
+          const int effectiveSec = m_autosaveBackoff.effectiveIntervalSec( configuredSec );
+          if ( effectiveSec > configuredSec )
+            notifyAutosaveIssue( tr( "Slow autosave writes: the autosave interval is stretched to %1 s (configured %2 s) until writes finish within the budget again" )
+                                   .arg( effectiveSec )
+                                   .arg( configuredSec ) );
+          else
+            notifyAutosaveIssue( tr( "Autosave writes are within budget again: the autosave interval is back to the configured %1 s" )
+                                   .arg( configuredSec ) );
+        }
+        qDebug() << "Autosaved sidecar for" << projectPath;
+        break;
+      }
+      case sicnu::app::session::AutosavePublishResult::Status::CopyFailed:
+      case sicnu::app::session::AutosavePublishResult::Status::MarkerFailed:
+        // The publish stage kept the previous copy + marker intact —
+        // charge the failure like any failed attempt (clock moves, backoff
+        // stretches) and report the typed cause. The typed cause is posted
+        // FIRST so the ADR 0224 stretch lands last: the notification store
+        // collapses same-source writes within 250 ms (latest wins) and the
+        // surviving row then carries the interval change.
+        notifyAutosaveIssue( tr( "Background autosave write failed — the previous autosave copy was kept:\n%1" )
+                               .arg( QString::fromStdString( result.error ) ) );
+        chargeFailedAutosave( budget.elapsed() );
+        break;
+      case sicnu::app::session::AutosavePublishResult::Status::Abandoned:
+        // Superseded by a flush/clear: no notification, no backoff charge.
+        break;
+    }
+    // In-flight merge (ADR 0226): exactly one more write with the current
+    // state — never a queue.
+    if ( m_autosavePendingDirty )
+    {
+      m_autosavePendingDirty = false;
+      writeAutosaveSidecar();
+    }
+  };
+
+  if ( !m_autosaveWriter.start( job, this, handleResult ) )
+  {
+    // Practically unreachable (the entry merge above guards it), but a
+    // start race must not drop the autosave silently.
     chargeFailedAutosave( budget.elapsed() );
-    notifyAutosaveIssue( tr( "Failed to write the autosave marker: %1" )
-                           .arg( QString::fromStdString( marked.error ) ) );
+    notifyAutosaveIssue( tr( "Failed to start the background autosave write" ) );
     return false;
   }
+  jobAccepted = true;
 
   m_lastAutosaveMs = summary.savedAtMs;
   m_autosavePreflightNotified = false;
-  if ( budget.elapsed() > kAutosaveBudgetMs )
-    notifyAutosaveIssue( tr( "Autosave took %1 ms (over the 2 s budget)" ).arg( budget.elapsed() ) );
-  // UI3-02-F13 (ADR 0224): feed the adaptive backoff; notify whenever the
-  // effective interval deviates from the configured one (stretch) or
-  // returns to it (two consecutive in-budget writes).
-  if ( m_autosaveBackoff.onWriteCompleted( budget.elapsed(), kAutosaveBudgetMs ) )
-  {
-    const int configuredSec = sicnu::app::session::desktopAutosaveIntervalSec();
-    const int effectiveSec = m_autosaveBackoff.effectiveIntervalSec( configuredSec );
-    if ( effectiveSec > configuredSec )
-      notifyAutosaveIssue( tr( "Slow autosave writes: the autosave interval is stretched to %1 s (configured %2 s) until writes finish within the budget again" )
-                             .arg( effectiveSec )
-                             .arg( configuredSec ) );
-    else
-      notifyAutosaveIssue( tr( "Autosave writes are within budget again: the autosave interval is back to the configured %1 s" )
-                             .arg( configuredSec ) );
-  }
-  qDebug() << "Autosaved sidecar for" << projectPath;
+  qDebug() << "Autosave staged for" << projectPath;
   return true;
 }
 
@@ -827,6 +893,11 @@ bool QgisDesktopWindow::writeAutosaveSidecarSync()
     } );
   QObject::disconnect( project, &QgsProject::writeProject, this,
                        &QgisDesktopWindow::onProjectWrite );
+
+  // ADR 0226: this fallback writes the sidecar ON the GUI thread — under the
+  // writer's publish mutex, so the abandoned worker's stage (and any future
+  // job) can never interleave with these copy + marker writes.
+  const auto publishLock = m_autosaveWriter.acquirePublishLock();
 
   const std::string sidecarCopy =
     sicnu::app::session::AutosaveStore::sidecarProjectPathFor( projectPath.toStdString() );
@@ -985,15 +1056,39 @@ void QgisDesktopWindow::clearAutosaveSidecar( const QString &projectPath )
 {
   if ( !projectPath.isEmpty() )
   {
+    // ADR 0226: a background publish for THIS project must never land after
+    // the clear. Wait up to kAutosaveFlushMs for it (the close-flush bound);
+    // on timeout the job is abandoned — its publish stage observes that
+    // under the same mutex this clear uses and discards instead of
+    // publishing.
+    if ( m_autosaveWriter.busyForProject( projectPath.toStdString() ) )
+      m_autosaveWriter.waitForIdle( kAutosaveFlushMs );
+    // Close-flush timeout fallback (GOAL default 2): the in-flight write did
+    // not finish within the bound. Only the close-with-dirty-project case
+    // reaches the fallback branch (a real save leaves the project clean; a
+    // switch clears the PREVIOUS path): reproduce the pre-change synchronous
+    // write so the sidecar reflects close-time state — its value shows when
+    // this clear itself fails or the process dies in the teardown window.
+    if ( m_autosaveWriter.busyForProject( projectPath.toStdString() )
+         && projectPath == QgsProject::instance()->fileName() )
+    {
+      writeAutosaveSidecarSync();
+    }
     // UI3-02-F16: a clear that fails leaves a STALE autosave copy behind —
     // the next start would offer it as "recovery" against the project that
     // was just saved. The result used to be dropped on the floor.
-    if ( !sicnu::app::session::AutosaveStore::clearSidecar( projectPath.toStdString() ) )
-      notifyAutosaveIssue( tr( "Failed to clear the autosave copy for %1 — it will be offered again at the next start" )
-                             .arg( projectPath ) );
+    // ADR 0226: under the writer's publish lock, so nothing can publish
+    // after (or interleave with) this clear.
+    {
+      const auto publishLock = m_autosaveWriter.acquirePublishLock();
+      if ( !sicnu::app::session::AutosaveStore::clearSidecar( projectPath.toStdString() ) )
+        notifyAutosaveIssue( tr( "Failed to clear the autosave copy for %1 — it will be offered again at the next start" )
+                               .arg( projectPath ) );
+    }
   }
   m_lastAutosaveMs = 0;
   m_autosavePreflightNotified = false;
+  m_autosavePendingDirty = false;
 }
 
 void QgisDesktopWindow::notifyAutosaveIssue( const QString &detail )

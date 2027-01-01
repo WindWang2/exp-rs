@@ -398,6 +398,13 @@ public:
     /// bytes the pre-background write produced (relative source paths, no
     /// staging), all on the calling thread.
     bool writeAutosaveSidecarSync();
+    /// Drops the sidecar of @p projectPath and resets the cadence state.
+    /// The single choke point for real-save, edit-discard, project switch
+    /// and clean exit. ADR 0226: flushes the in-flight background publish
+    /// for this project first (≤ 5 s; a close on a still-dirty project
+    /// falls back to the synchronous write on timeout), then clears under
+    /// the writer's publish lock so nothing can publish after the clear.
+    void clearAutosaveSidecar( const QString &projectPath );
     /// F-05/F-06 session epoch. Bumped at story boundaries (open / new /
     /// successful Save As). Readers compare a stamp taken when work started.
     quint64 sessionEpoch() const { return m_sessionEpoch; }
@@ -686,12 +693,6 @@ private:
     /// Refreshes the pre-serialized crash-record payload (recent
     /// notifications ≤ 20 + recent tasks ≤ 20) on the session poll tick.
     void updateCrashPayload();
-    /// Drops the sidecar of @p projectPath and resets the cadence state.
-    /// ADR 0226: flushes the in-flight background publish for this project
-    /// first (≤ 5 s; on timeout the close-flush path falls back to the
-    /// synchronous write), then clears under the writer's publish lock so
-    /// nothing can publish after the clear.
-    void clearAutosaveSidecar( const QString &projectPath );
     /// Notification-center warning (source "autosave"), never a modal box.
     void notifyAutosaveIssue( const QString &detail );
     /// Charges a failed autosave attempt against the interval clock and the
