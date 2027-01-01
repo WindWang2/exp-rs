@@ -277,6 +277,40 @@ test_workspace_stress                         TIMEOUT=900 LABELS=FAST via sicnu_
 | R1-11 | 拦截实验工作树预建 | `git worktree add ../exp-rs-gate-probe-572f5a5 --detach 572f5a5897`（分支双检出被 git 拒绝 → detached 方案，记 DECISIONS D-8 附注） | configure + 12 消费者闭包预构建后台进行中 |
 | R1-12 | L3 脚本与单测提交 | commit `ebe40a106d`（含 D-9 形态） | 门禁壳 commit `572f5a5897` 此前已入 |
 
+| R1-13 | **集合 S 勘误**：`gh pr view --json files` 在 100 文件处截断 | `git diff --name-only 96a3e27ff^1 6d6d8ddb9` | 真集合 S = **157 文件**（#3050 真实 153，非 API 的 100）；受影响目标 37 → **60**；BASELINE §2b 为权威 |
+| R1-14 | 首批编译错误（#3050 引入，真集合 S 内） | 主构建日志（/tmp/build-r1b.log 行 1285–1345、1415–1422） | `raster_calculator.cpp:162` 与 `band_math_algorithm.cpp:148`：局部变量 `slots` 被 Qt `slots` 宏擦除 → `std::vector<BandSlot>;` "没有声明任何东西 [-fpermissive]" 级联 3 错误 ×2 TU |
+| R1-15 | 修复 #1：变量重命名 | `slots` → `bandSlots`（两文件各 3 处，行为零变化） | 已 commit（`fix(processing): rename local 'slots' variables…`）；PR 正文意图锚点：#3050 的 import-preflight / labs-grading 管线 |
+
+| R1-16 | 主构建 pass-1 收官（37 目标清单，-k 0） | `cmake --build --preset linux-dev --target <37> -- -j2 -k 0` → exit 1 | 3497/4510 步干净；**仅**已修复的 2 TU 失败（其下游链接中止）；其余集合 S TU（operators 全段、gui、data 段）零错误 |
+| R1-17 | pass-2 启动：修复 + 60 目标全量 | `cmake --build --preset linux-dev --target <60> -- -j2 -k 0` | 运行中（/tmp/build-r1c.log；重编 2 修复 TU + 23 新目标 + 下游链接） |
+
+| R1-18 | **L3 拦截实验 fail-leg 达成** | 探针（detached @ track HEAD）加入编不过的 `tests/test_gate_probe_broken.cpp` + `sicnu_add_test` 注册 → `bash scripts/local-gate.sh --fast`（**无 --targets**） | 派生行含 `test_gate_probe_broken`；`build FAIL`（`this_function_does_not_exist` 未声明，`FAILED: …/test_gate_probe_broken.cpp.o`）；**gate exit=1**（完整摘要 /tmp/gate-probe-fail.log，粘入 Phase 5 小节） |
+| R1-19 | deps 反向映射 bug（自审发现） | 交叉核对：`qobjectuniqueptr.h` 在 deps 日志中存在但 owners==0 | `load_dep_map` 记录了空块集而非 output——键对值空，所有头文件静默降级同名兜底；修复为 `add(output)`（commit `08d5754fd8`） |
+| R1-20 | 修复后权威推导（gate-1 形态） | `python3 scripts/dev/affected_targets.py --since 96a3e27ff^1 --build .build/linux-dev` | **133 目标，零 unresolved，exit 0，4.4 s**；单测 14/14 OK |
+| R1-21 | 133 目标闭包构建 | `cmake --build --preset linux-dev --target <133> -- -j2 -k 0` | 运行中（差量 141 步） |
+| R1-22 | 拦截实验 pass-leg | 移除断点目标后同一命令 | 运行中（期望 exit 0） |
+
+## R3（L2 测试运行与裁决，进行中）
+
+| # | Claim | Command | Exit / Result |
+| --- | --- | --- | --- |
+| R3-1 | 受影响测试目标登记表 | `ctest -N --show-only=json-v1`（主树）→ 按二进制分组 | 32 个受影响测试目标 + pin-impact 契约补入 4 个（test_i18n / test_i18n_migrated_translations / test_processing_swarm_w4_47 / test_processing_w2_r11——我的 slots 修复与 .ts 改动被钉） |
+| R3-2 | L2 pass-1（13 个目标实际运行） | 驱动脚本逐目标 `ctest -N` 计数 + 定向运行（-j1 / offscreen / 每二进制 900s） | 11 通过；2 个真实失败（io_product_registry、mcp_http_network_posture）；21 行空选择 = 与 cmake 再生成撞车（环境假象，pass-2 重跑） |
+| R3-3 | 裁决 1：`test_io_product_registry`（fixed） | 归因：用例为 #3050 新增（API 清单截断漏报的第 12 个测试文件），断言即正文意图（"Import preflight recognizes Sentinel-3, DIMAP, VIIRS…"） | 产品侧一行修复：`Sentinel3Adapter::enumerate` 把 manifest 路径改为包根传给 readSentinel3（名字字段在 manifest 文件名中不存在）；修复后 **11/11 100% passed**（SENTINEL-3A/OLCI/L1） |
+| R3-4 | 裁决 2：`test_mcp_http_network_posture`（fixed，还原） | 归因：三点半分（bf9990b1 通过 3/3 → 96a3e27ff+slots-fix 失败 3/3 → 6d6d8ddb9 失败 3/3）→ #3050 引入；#3050 把 overflowProbe 从内核级 POSIX socket 改写为 QTcpSocket，重新引入该测试注释明示规避的事件序竞态；此改动不在 #3050 正文任何一条意图内 | 还原该文件至 96a3e27ff^1 逐字版本；修复后 **11/11 100% passed**（3 连跑通过） |
+| R3-5 | 裁决 3：`test_processing_swarm_w4_47`（assertion-updated） | `grep -c loadedBands` = 0 @ HEAD；#3050 用 BandSlot 向量替换计数器而未更新 #3023 的源码钉 | 旧 needle `loadedBands`/omit `(void)loadedBands` → 新 needle `loaded.insert( bandIndex )` + `allReferencedPresent` / omit `(void)allReferencedPresent`（同一契约的新家：引用带必须载入且缺失即失败）；修复后 **16/16 100% passed** |
+| R3-6 | 裁决 4：`test_i18n` 完备性用例（fixed，D-7 作废） | `CHECK(unfinished == 0)` 计任何 `type=` 属性（含 vanished）→ D-7 的"保留 vanished"使 oracle 必红（探针实测） | 回到 canonical `-no-obsolete` 流程：3 条死源条目随流程清除；checker PASS（unfinished=0, new=0）；`test_i18n` 3 用例 **100% passed**（正确选择器复跑）；.ts diff 现含 3 处死源删除 + 37 处新增（PR_BODY 如实声明） |
+| R3-7 | **集合 S 第三次勘误**：#3050 实际改动 12 个测试源文件（+255 行），与其正文"没有新增或修改任何测试"矛盾 | `git diff --name-only 96a3e27ff^1 6d6d8ddb9 -- tests/` | tests/CMakeLists.txt + 11 个 .cpp；这批测试自身也是"未经编译/未经运行即合入"的内容 |
+
+## R6（L3 补充证据）
+
+| # | Claim | Command | Exit / Result |
+| --- | --- | --- | --- |
+| R6-1 | 拦截实验 fail-leg（最终形态） | 探针树加 `test_gate_probe_broken`（未声明符号）+ `sicnu_add_test` 注册，无参数 `--fast` | 派生行含该目标（cmake-text 兜底）；build FAIL；**exit=1**；摘要存档 /tmp/gate-probe-fail.log |
+| R6-2 | 拦截实验 pass-leg（构建步） | 移除后同一命令 | build **PASS**（派生 13 目标）；ctest 首跑红于 i18n/W4-47（正是 R3-5/R3-6 两裁决，当时修复未入探针）→ 快进探针后重跑（进行中） |
+| R6-3 | compile_commands 不可读实验 | 改名 → `bash scripts/local-gate.sh --fast --skip configure,ctest,node,translations,words,github` | build **FAIL**（exit 1）+ 原因逐字："compile_commands.json not found at … (build tree configured?)"；还原后派生 exit 0；完整输出 /tmp/gate-cc-unreadable.log |
+| R6-4 | 派生脚本盲区修复 | compile_commands 只见已 configure 源 → 新注册测试目标不可见（#3025/#3050 事故形态） | CMake 文本兜底（sicnu_add_test/discover_tests NAME + add_executable 体），未注册 tests/*.cpp → fail-closed；14 单测全绿 |
+
 ## 轮次表（内循环回填）
 
 | 轮 | 工作包 | 批次/目标 | 结果 | 退出码 | 下一步 |
