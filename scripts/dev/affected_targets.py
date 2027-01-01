@@ -190,7 +190,15 @@ def cmake_stem_map(root: Path) -> dict[str, set[str]]:
 
 
 def load_dep_map(build_dir: Path) -> dict[str, set[str]]:
-    """`ninja -t deps` → dep path (normalized abs) → object-output paths (abs)."""
+    """`ninja -t deps` → dep path (normalized abs) → object-output paths (abs).
+
+    Pure reverse map: every dep line of a block adds THAT block's output to
+    the dep's entry. A review of the first draft caught it recording the
+    (always empty) block-local set instead — a map with the right keys and
+    no values, which silently degraded every header to the same-name-.cpp
+    fallback (found by cross-checking a header known to sit in the deps log
+    against owners==0, R1).
+    """
     ninja = shutil.which("ninja")
     if ninja is None:
         die("ninja not found on PATH — the header reverse-dependency view "
@@ -205,25 +213,24 @@ def load_dep_map(build_dir: Path) -> dict[str, set[str]]:
             f"{out.stderr.strip()[:200]}")
     build_abs = str(build_dir.resolve())
     dep_map: dict[str, set[str]] = {}
-    current: set[str] | None = None
+    current_output: str | None = None
     for line in out.stdout.splitlines():
         block = DEPS_BLOCK_RULE.match(line)
         if block:
             output = block.group(1)
             if not os.path.isabs(output):
                 output = os.path.join(build_abs, output)
-            current = set()
-            dep_map[os.path.normpath(output)] = current
+            current_output = os.path.normpath(output)
             continue
-        if current is None:
+        if current_output is None:
             continue
         dep = line.strip()
         if not dep:
-            current = None
+            current_output = None
             continue
         if not os.path.isabs(dep):
             dep = os.path.join(build_abs, dep)
-        dep_map.setdefault(os.path.normpath(dep), set()).update(current)
+        dep_map.setdefault(os.path.normpath(dep), set()).add(current_output)
     return dep_map
 
 

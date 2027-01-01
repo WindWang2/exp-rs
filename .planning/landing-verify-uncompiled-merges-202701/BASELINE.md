@@ -417,3 +417,167 @@ test_r14_B_runtime_providers test_r33_t02_wire_admission test_run_history_cross_
 test_teaching_lab_cockpit）。22 个文件无编译记录（新增：`src/processing/algorithms/primitives/percentile.h`、
 `src/processing/framework/worker_process_io.h` 两个无同名 .cpp 的头——待 ninja deps 反查；
 `src/python/scripts/worker_daemon.py` Python 非编译；`tests/CMakeLists.txt` 构建配置非编译）。
+
+## 7.7 集合 S → 编译目标逐文件映射（权威版，ninja deps 修复后重新推导）
+
+来源：`python3 scripts/dev/affected_targets.py --since 96a3e27ff^1 --build .build/linux-dev --explain`（退出码 0，133 目标，零 unresolved）。kind: source=直接编译；header=ninja-deps 反查；header-fb=同名 .cpp 兜底；nc=非编译文件。
+
+| 文件 | kind | 编译它的目标（≥1） | 归因 |
+| --- | --- | --- | --- |
+| `.agents/skills/ocr-review/SKILL.md` | nc |  | no-target |
+| `.agents/skills/open-code-review-delegate/SKILL.md` | nc |  | no-target |
+| `.claude/skills/ocr-review/SKILL.md` | nc |  | no-target |
+| `.claude/skills/open-code-review-delegate/SKILL.md` | nc |  | no-target |
+| `AGENTS.md` | nc |  | no-target |
+| `agent.md` | nc |  | no-target |
+| `data/labs/lab10_hyperspectral_analysis.labspec.json` | nc |  | no-target |
+| `data/labs/lab9_sar_processing.labspec.json` | nc |  | no-target |
+| `docs/interoperability/product-matrix.md` | nc |  | no-target |
+| `docs/superpowers/plans/2026-12-09-ci-gate-trust.md` | nc |  | no-target |
+| `docs/superpowers/plans/2026-12-09-expression-validation-fail-open.md` | nc |  | no-target |
+| `docs/superpowers/plans/2026-12-09-json-safe-parsing.md` | nc |  | no-target |
+| `docs/superpowers/plans/2026-12-09-radiometric-contract-coverage.md` | nc |  | no-target |
+| `docs/superpowers/specs/2026-12-09-land-then-harden-roadmap.md` | nc |  | no-target |
+| `review/SKILL_MIRROR.md` | nc |  | no-target |
+| `scripts/algorithm_meta/validate.py` | nc |  | no-target |
+| `scripts/verify_lab_outputs.py` | nc |  | no-target |
+| `src/agent/agent_copilot_dock_widget.cpp` | source | sicnu_agent_ui | compile_commands |
+| `src/agent/agent_copilot_dock_widget.h` | header | rs_app_shell_core sicnu_agent_ui | ninja-deps |
+| `src/agent/harness/context_checkpoint.cpp` | source | sicnu_agent_core | compile_commands |
+| `src/agent/harness/scientific_preflight.cpp` | source | sicnu_agent_core | compile_commands |
+| `src/agent/runtime/agent_tool_host.cpp` | source | sicnu_agent_core | compile_commands |
+| `src/agent_ops/task_center_executor.cpp` | source | sicnu_agent_ops | compile_commands |
+| `src/analysis/classification/rs_pixel_rasterizer.cpp` | source | rs_analysis_classification | compile_commands |
+| `src/analysis/classification/rs_pixel_rasterizer.h` | header | rs_analysis_classification rs_analysis_segmentation rs_app_shell_editing rs_classify_ui test_fixture_editing | ninja-deps |
+| `src/analysis/segmentation/rs_segment_map.cpp` | source | rs_analysis_segmentation | compile_commands |
+| `src/analysis/segmentation/rs_segment_map.h` | header | qgis_app_obia rs_analysis_segmentation rs_app_shell_core rs_operators_classification test_swarm_fix_app | ninja-deps |
+| `src/app/classification/qgsclassificationmainwindow.cpp` | source | rs_classify_ui | compile_commands |
+| `src/app/classification/qgsclassificationmainwindow.h` | header | rs_app_shell_core rs_app_shell_workbench rs_classify_ui | ninja-deps |
+| `src/app/classification/rs_roi_tool_sam_prompt.cpp` | source | rs_classify_roi_tools | compile_commands |
+| `src/app/classification/rs_spectral_curve_widget.cpp` | source | rs_classify_ui | compile_commands |
+| `src/app/diagnostics_bundle.cpp` | source | sicnu_notification_core | compile_commands |
+| `src/app/dialogs/product_import_dialog.cpp` | source | rs_app_shell_dialogs test_fixture_dialog_forms | compile_commands |
+| `src/app/dialogs/product_import_dialog.h` | header | rs_app_shell_core rs_app_shell_dialogs test_fixture_dialog_forms | ninja-deps |
+| `src/app/dialogs/temporal_analysis_dialog.cpp` | source | rs_app_shell_dialogs test_fixture_app_shell | compile_commands |
+| `src/app/dialogs/temporal_analysis_dialog.h` | header | rs_app_shell_core rs_app_shell_dialogs rs_app_shell_widgets test_fixture_app_shell | ninja-deps |
+| `src/app/editing/rs_sample_erase_tool.cpp` | source | rs_app_shell_editing test_fixture_editing | compile_commands |
+| `src/app/editing/rs_sample_erase_tool.h` | header | rs_app_shell_editing test_fixture_editing | ninja-deps |
+| `src/app/georeferencer/qgsgcplistmodel.cpp` | source | rs_georef_core | compile_commands |
+| `src/app/georeferencer/rs_template_matcher.cpp` | source | rs_georef_core | compile_commands |
+| `src/app/main.cpp` | source | sicnu_geo_rs | compile_commands |
+| `src/app/main_window.cpp` | source | rs_app_shell_core | compile_commands |
+| `src/app/main_window.h` | header | rs_app_shell_core rs_app_shell_dialogs rs_app_shell_maptools rs_app_shell_shell rs_app_shell_workbench sicnu_geo_rs | ninja-deps |
+| `src/app/main_window_connections.cpp` | source | rs_app_shell_core | compile_commands |
+| `src/app/main_window_docks.cpp` | source | rs_app_shell_core | compile_commands |
+| `src/app/main_window_layers.cpp` | source | rs_app_shell_core | compile_commands |
+| `src/app/main_window_menus.cpp` | source | rs_app_shell_core | compile_commands |
+| `src/app/main_window_processing.cpp` | source | rs_app_shell_core | compile_commands |
+| `src/app/main_window_project.cpp` | source | rs_app_shell_core | compile_commands |
+| `src/app/map_tools/swipe_map_tool.cpp` | source | rs_app_shell_maptools test_fixture_app_shell | compile_commands |
+| `src/app/map_tools/swipe_map_tool.h` | header | rs_app_shell_core rs_app_shell_maptools rs_app_shell_workbench test_fixture_app_shell | ninja-deps |
+| `src/app/obia/rs_obia_main_window.cpp` | source | qgis_app_obia | compile_commands |
+| `src/app/obia/rs_obia_main_window.h` | header | qgis_app_obia rs_app_shell_core | ninja-deps |
+| `src/app/obia/rs_segment_select_tool.cpp` | source | qgis_app_obia test_swarm_fix_app | compile_commands |
+| `src/app/obia/rs_segment_select_tool.h` | header | qgis_app_obia rs_app_shell_core test_swarm_fix_app | ninja-deps |
+| `src/app/panels/data_manager_panel.h` | header | rs_app_shell_core rs_app_shell_widgets test_fixture_app_shell | ninja-deps |
+| `src/app/qgis_app_facade.cpp` | source | rs_app_shell_core | compile_commands |
+| `src/app/shell/rs_job_panel.cpp` | source | rs_app_shell_shell | compile_commands |
+| `src/app/shell/rs_job_panel.h` | header | rs_app_shell_core rs_app_shell_shell | ninja-deps |
+| `src/app/shell/view_link_controller.cpp` | source | rs_app_shell_shell test_view_link | compile_commands |
+| `src/app/shell/view_link_controller.h` | header | rs_app_shell_core rs_app_shell_shell rs_app_shell_workbench test_view_link | ninja-deps |
+| `src/app/shell/workbench_enum_provider.cpp` | source | rs_app_shell_shell test_fixture_app_shell | compile_commands |
+| `src/app/shell/workflow_session_controller.cpp` | source | rs_app_shell_shell test_fixture_app_shell | compile_commands |
+| `src/app/vertextool/qgslockedfeature.cpp` | source | rs_app_shell_maptools | compile_commands |
+| `src/app/vertextool/qgslockedfeature.h` | header | rs_app_shell_maptools | ninja-deps |
+| `src/app/vertextool/qgsvertexeditor.cpp` | source | rs_app_shell_maptools | compile_commands |
+| `src/app/vertextool/qgsvertextool.cpp` | source | rs_app_shell_maptools | compile_commands |
+| `src/app/visualanalytics/va_workbench_panel.cpp` | source | rs_app_shell_studio | compile_commands |
+| `src/app/widgets/roi_statistics_widget.cpp` | source | rs_app_shell_widgets test_fixture_app_shell | compile_commands |
+| `src/app/widgets/roi_statistics_widget.h` | header | rs_app_shell_widgets test_fixture_app_shell | ninja-deps |
+| `src/core/qobjectuniqueptr.h` | header | rs_app_shell_core rs_app_shell_editing rs_app_shell_maptools rs_classify_ui rs_georef_canvas_tools rs_georef_ui rs_gui_attributetable_forms rs_gui_canvas_maptools rs_gui_core_widgets rs_gui_layertree_browser rs_gui_layout_elevation rs_gui_processing_modeler rs_gui_symbology_styling test_fixture_editing | ninja-deps |
+| `src/data/data_asset.h` | header | qgis_app_obia rs_app_shell_core rs_app_shell_dialogs rs_app_shell_maptools rs_app_shell_shell rs_app_shell_studio rs_app_shell_teaching rs_app_shell_widgets rs_app_shell_workbench rs_classify_ui rs_data_raster_providers rs_data_vector_remote_providers rs_georef_ui rs_operators_classification rs_operators_framework rs_operators_preprocess rs_operators_sar rs_operators_spectral_spatial rs_operators_temporal_change rs_processing_algorithms rs_processing_algorithms_sar rs_processing_algorithms_temporal rs_processing_framework rs_processing_gdal rs_processing_providers_qgis sicnu_agent_core sicnu_agent_ops_ui sicnu_agent_ui sicnu_cli_commands sicnu_cli_core sicnu_cli_io sicnu_data_core sicnu_data_governance sicnu_dataset_core sicnu_dataset_qa sicnu_dataset_store sicnu_exp_debugger_snapshots sicnu_experiment_benchmark sicnu_experiment_bridge sicnu_experiment_capsule sicnu_experiment_core sicnu_experiment_replay sicnu_experiment_store sicnu_experiment_studio_core sicnu_experiment_studio_live sicnu_experiment_studio_projections sicnu_geo_rs sicnu_lab_report sicnu_python_isolated sicnu_qgis_display sicnu_session_map sicnu_study_core sicnu_study_export sicnu_suitability_adapters sicnu_suitability_core sicnu_suitability_criteria sicnu_task_center sicnu_workflow_runtime test_fixture_app_shell test_fixture_dialog test_fixture_dialog_forms test_processing_swarm_w4_44 test_view_link test_workspace_services | ninja-deps |
+| `src/data/data_manager.cpp` | source | sicnu_data_core | compile_commands |
+| `src/data/data_manager.h` | header | rs_app_shell_core rs_app_shell_dialogs rs_app_shell_maptools rs_app_shell_shell rs_app_shell_widgets rs_app_shell_workbench rs_classify_ui rs_data_raster_providers rs_operators_framework rs_operators_temporal_change rs_processing_algorithms_temporal rs_processing_framework sicnu_agent_core sicnu_agent_ui sicnu_cli_commands sicnu_cli_core sicnu_cli_io sicnu_data_core sicnu_data_governance sicnu_geo_rs sicnu_python_isolated sicnu_qgis_display sicnu_task_center sicnu_workflow_runtime test_fixture_app_shell test_fixture_dialog_forms test_view_link test_workspace_services | ninja-deps |
+| `src/data/governance/governance_store.cpp` | source | sicnu_data_governance | compile_commands |
+| `src/data/governance/governance_store.h` | header | rs_app_shell_core rs_app_shell_dialogs rs_app_shell_shell rs_app_shell_widgets rs_app_shell_workbench sicnu_agent_core sicnu_agent_ui sicnu_cli_commands sicnu_cli_io sicnu_data_governance sicnu_geo_rs sicnu_python_isolated sicnu_qgis_display test_fixture_app_shell test_fixture_cli_history test_fixture_run_history test_workspace_services | ninja-deps |
+| `src/data/governance/workspace_service.cpp` | source | sicnu_data_governance | compile_commands |
+| `src/data/providers/virtual_raster_source_provider.cpp` | source | rs_data_raster_providers | compile_commands |
+| `src/experiment/experiment_store.cpp` | source | sicnu_experiment_store | compile_commands |
+| `src/geospatial/cog/cog_remote.cpp` | source | rs_geospatial_raster_io | compile_commands |
+| `src/geospatial/crs/crs_policy.cpp` | source | rs_geospatial_foundation | compile_commands |
+| `src/geospatial/crs/crs_policy.h` | header | rs_data_raster_providers rs_geospatial_cloud_fabric rs_geospatial_foundation rs_geospatial_multidim_doctor rs_geospatial_raster_io rs_geospatial_vector_io rs_operators_io_gdal rs_operators_model_runtime rs_operators_sar rs_operators_spectral_spatial sicnu_cli_core sicnu_experiment_studio_live test_contract_rulings_w1_geo test_io_product_registry | ninja-deps |
+| `src/geospatial/fabric/mirror.cpp` | source | rs_geospatial_cloud_fabric | compile_commands |
+| `src/geospatial/fabric/object_store.cpp` | source | rs_geospatial_cloud_fabric | compile_commands |
+| `src/geospatial/products/product_adapters.cpp` | source | rs_geospatial_raster_io | compile_commands |
+| `src/geospatial/products/product_adapters.h` | header | rs_app_shell_dialogs rs_geospatial_foundation rs_geospatial_raster_io rs_operators_preprocess rs_processing_algorithms sicnu_agent_core sicnu_cli_core sicnu_data_core test_contract_rulings_w1_geo test_fixture_dialog_forms test_io_product_registry | ninja-deps |
+| `src/geospatial/products/product_registry.cpp` | source | rs_geospatial_raster_io | compile_commands |
+| `src/geospatial/products/product_registry.h` | header | rs_app_shell_dialogs rs_geospatial_raster_io rs_operators_preprocess sicnu_agent_core sicnu_cli_core sicnu_data_core test_fixture_dialog_forms test_io_product_registry | ninja-deps |
+| `src/geospatial/remote/range_cache.cpp` | source | rs_geospatial_cloud_fabric | compile_commands |
+| `src/operators/opencv/opencv_operator_base.cpp` | source | rs_operators_model_runtime | compile_commands |
+| `src/operators/opencv/opencv_utils.cpp` | source | rs_operators_model_runtime | compile_commands |
+| `src/operators/opencv/opencv_utils.h` | header | rs_operators_model_runtime | ninja-deps |
+| `src/operators/rs/rs_change_streaming.cpp` | source | rs_operators_temporal_change | compile_commands |
+| `src/operators/rs/rs_feature_select_operator.cpp` | source | rs_operators_spectral_spatial | compile_commands |
+| `src/operators/rs/rs_grid_operators.cpp` | source | rs_operators_spectral_spatial | compile_commands |
+| `src/operators/rs/rs_majority_filter_operator.cpp` | source | rs_operators_classification | compile_commands |
+| `src/operators/rs/rs_mosaic_operator.cpp` | source | rs_operators_preprocess | compile_commands |
+| `src/operators/rs/rs_raster_spatial_operators.cpp` | source | rs_operators_spectral_spatial | compile_commands |
+| `src/operators/rs/rs_register_images_operator.cpp` | source | rs_operators_preprocess | compile_commands |
+| `src/operators/rs/rs_sar_change_operator.cpp` | source | rs_operators_sar | compile_commands |
+| `src/operators/rs/rs_sar_coregister_local_operator.cpp` | source | rs_operators_sar | compile_commands |
+| `src/operators/rs/rs_sar_geocode_operator.cpp` | source | rs_operators_sar | compile_commands |
+| `src/operators/rs/rs_sar_interferogram_operator.cpp` | source | rs_operators_sar | compile_commands |
+| `src/operators/rs/rs_sar_pair_network_operator.cpp` | source | rs_operators_sar | compile_commands |
+| `src/operators/rs/rs_sar_phase_filter_operator.cpp` | source | rs_operators_sar | compile_commands |
+| `src/operators/rs/rs_sar_polsar_decompose_operator.cpp` | source | rs_operators_sar | compile_commands |
+| `src/operators/rs/rs_spectral_index_operator.cpp` | source | rs_operators_spectral_spatial | compile_commands |
+| `src/operators/rs/rs_spectral_resample_operator.cpp` | source | rs_operators_spectral_spatial | compile_commands |
+| `src/operators/rs/rs_spectral_similarity_operator.cpp` | source | rs_operators_spectral_spatial | compile_commands |
+| `src/operators/rs/rs_stack_register_operator.cpp` | source | rs_operators_preprocess | compile_commands |
+| `src/operators/rs/rs_temporal_region_features_operator.cpp` | source | rs_operators_temporal_change | compile_commands |
+| `src/operators/rs/rs_terrain_flow_operator.cpp` | source | rs_operators_spectral_spatial | compile_commands |
+| `src/operators/rs/rs_terrain_viewshed_operator.cpp` | source | rs_operators_spectral_spatial | compile_commands |
+| `src/operators/rs/rs_threshold_raster_operator.cpp` | source | rs_operators_spectral_spatial | compile_commands |
+| `src/operators/runtime/provenance_verify.cpp` | source | rs_operators_model_runtime | compile_commands |
+| `src/operators/runtime/tensorrt_provider.cpp` | source | rs_operators_model_runtime | compile_commands |
+| `src/operators/runtime/tile_inference_engine.cpp` | source | rs_operators_model_runtime | compile_commands |
+| `src/processing/algorithms/image_enhancement.cpp` | source | rs_processing_algorithms | compile_commands |
+| `src/processing/algorithms/primitives/dense_linalg.cpp` | source | rs_processing_algorithms | compile_commands |
+| `src/processing/algorithms/primitives/percentile.h` | header | rs_processing_algorithms | ninja-deps |
+| `src/processing/algorithms/radiometric_calibration.cpp` | source | rs_processing_algorithms | compile_commands |
+| `src/processing/algorithms/radiometric_qa.cpp` | source | rs_processing_algorithms | compile_commands |
+| `src/processing/algorithms/sar/sar_metadata.cpp` | source | rs_processing_algorithms_sar | compile_commands |
+| `src/processing/algorithms/spectral_local_rx.cpp` | source | rs_processing_algorithms | compile_commands |
+| `src/processing/algorithms/spectral_resampling.cpp` | source | rs_processing_algorithms | compile_commands |
+| `src/processing/algorithms/temporal/temporal_calendar.cpp` | source | rs_processing_algorithms_temporal | compile_commands |
+| `src/processing/algorithms/temporal/temporal_collection.cpp` | source | rs_processing_algorithms_temporal test_processing_swarm_w4_44 | compile_commands |
+| `src/processing/algorithms/temporal/temporal_fusion.cpp` | source | rs_processing_algorithms_temporal | compile_commands |
+| `src/processing/algorithms/temporal/temporal_preflight.cpp` | source | rs_processing_algorithms_temporal | compile_commands |
+| `src/processing/framework/output_export.cpp` | source | rs_processing_framework test_fixture_outputs_framework | compile_commands |
+| `src/processing/framework/output_retention.cpp` | source | rs_processing_framework test_fixture_outputs_framework | compile_commands |
+| `src/processing/framework/task_center.cpp` | source | sicnu_task_center | compile_commands |
+| `src/processing/framework/worker_process_io.h` | header | sicnu_task_center | ninja-deps |
+| `src/processing/gdal/gdal_dataset_wrapper.cpp` | source | rs_processing_gdal test_fixture_gdal_dataset_wrapper | compile_commands |
+| `src/processing/gdal/gdal_multiband_block_stream.cpp` | source | rs_processing_gdal | compile_commands |
+| `src/processing/providers/generic_cli/provider.cpp` | source | rs_processing_providers_cli | compile_commands |
+| `src/processing/providers/qgis_algorithms/algorithms/native/native_hillshade.h` | header | rs_processing_providers_qgis | ninja-deps |
+| `src/processing/providers/qgis_algorithms/algorithms/raster/raster_calculator.cpp` | source | rs_processing_providers_qgis | compile_commands |
+| `src/processing/providers/qgis_algorithms/algorithms/raster/raster_merge_bands.cpp` | source | rs_processing_providers_qgis | compile_commands |
+| `src/processing/providers/qgis_algorithms/algorithms/raster/raster_ndvi.cpp` | source | rs_processing_providers_qgis | compile_commands |
+| `src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp` | source | rs_processing_providers_qgis | compile_commands |
+| `src/processing/providers/qgis_algorithms/algorithms/remote_sensing/spectral_index_algorithm.cpp` | source | rs_processing_providers_qgis | compile_commands |
+| `src/python/scripts/worker_daemon.py` | nc |  | no-target |
+| `src/teaching/lab_step_timeline.cpp` | source | sicnu_teaching | compile_commands |
+| `tests/CMakeLists.txt` | nc |  | no-target |
+| `tests/test_cli_commands_json.cpp` | source | test_cli_commands_json | compile_commands |
+| `tests/test_contract_rulings_w1_geo.cpp` | source | test_contract_rulings_w1_geo | compile_commands |
+| `tests/test_diagnostics_bundle_redaction.cpp` | source | test_diagnostics_bundle_redaction | compile_commands |
+| `tests/test_io_product_registry.cpp` | source | test_io_product_registry | compile_commands |
+| `tests/test_mcp_http_network_posture.cpp` | source | test_mcp_http_network_posture | compile_commands |
+| `tests/test_output_crypto.cpp` | source | test_output_crypto | compile_commands |
+| `tests/test_r14_B_runtime_providers.cpp` | source | test_r14_B_runtime_providers | compile_commands |
+| `tests/test_r33_t02_wire_admission.cpp` | source | test_r33_t02_wire_admission | compile_commands |
+| `tests/test_run_history_cross_project.cpp` | source | test_run_history_cross_project | compile_commands |
+| `tests/test_run_record_export.cpp` | source | test_run_record_export | compile_commands |
+| `tests/test_teaching_lab_cockpit.cpp` | source | test_teaching_lab_cockpit | compile_commands |
+| `tests/test_workspace_services.cpp` | source | test_workspace_services | compile_commands |
