@@ -148,7 +148,15 @@ bool QgisDesktopWindow::checkUnsavedChanges()
                         tr("Failed to save project:\n%1").arg(QgsProject::instance()->fileName()) );
                     return false;
                 }
+                // Same as saveProject: a committed project supersedes the
+                // autosave. A failed write leaves the sidecar in place.
+                clearAutosaveSidecar(QgsProject::instance()->fileName());
             }
+        }
+        else
+        {
+            // Discarded project edits must not be offered after a later crash.
+            clearAutosaveSidecar(QgsProject::instance()->fileName());
         }
     }
 

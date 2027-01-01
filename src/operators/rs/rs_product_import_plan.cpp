@@ -623,7 +623,10 @@ Json::Value executeCnProductImport( const ProductImportPlan &plan,
                 }
             }
         }
-        GDALClose( dataset );
+        // A failed flush leaves a partial DN/radiance mix. Treat it like a
+        // RasterIO failure: drop the file and do not stamp radiance.
+        if ( GDALClose( dataset ) != CE_None )
+            transformFailed = true;
         calibrationClosed = true;
         }
         catch ( ... )

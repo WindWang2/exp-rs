@@ -16,4 +16,9 @@ bool isSecretKey(const std::string &key);
 Json::Value redactAndBound(const Json::Value &in, std::size_t maxPayloadChars,
                             bool *anyTruncated = nullptr);
 
+/// Redact one string without truncating or logging it. A whole value that
+/// already looks like a secret becomes "[REDACTED]"; Bearer, sk- and sk_
+/// tokens embedded in longer text are replaced in place.
+std::string redactSecretText(const std::string &text);
+
 } // namespace sicnu::agent_ops

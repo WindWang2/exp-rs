@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <limits>
 #include <condition_variable>
 #include <atomic>
 #include <chrono>
@@ -1426,9 +1427,13 @@ class RangeCacheHandle final : public VSIVirtualHandle
       std::lock_guard<std::mutex> lock( mHandleMutex );
       if ( nSize == 0 || nCount == 0 )
         return 0;
-      const std::size_t totalBytes = nSize * nCount;
       try
       {
+        // size_t multiply wraps; a wrapped count is then a short read that
+        // looks like EOF and still advances the file position. Fail instead.
+        if ( nCount > std::numeric_limits<std::size_t>::max() / nSize )
+          throw GeoError( ErrorCode::InvalidArgument, "vsirangecache: Read size overflow" );
+        const std::size_t totalBytes = nSize * nCount;
         const std::size_t readBytes =
           readThroughCache( static_cast<unsigned char *>( pBuffer ), totalBytes );
         const size_t items = readBytes / nSize;

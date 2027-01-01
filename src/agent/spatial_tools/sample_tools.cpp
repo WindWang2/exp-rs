@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,51 @@ constexpr int kMaxSamplePoints = 64;
 constexpr int kMaxSampleFeatures = 20;
 constexpr int kMaxCompareSamples = 64;
 
+bool isRefusedVirtualDriver( const char *name )
+{
+  return name && ( std::strcmp( name, "VRT" ) == 0 || std::strcmp( name, "OGRVRT" ) == 0 ||
+                   std::strcmp( name, "OGR_VRT" ) == 0 );
+}
+
+/// Identify first so a VRT is never opened: opening it would read the files
+/// it names, including paths outside the workspace.
+GDALDatasetUniquePtr openRefusingVirtual( const char *path, unsigned int flags, bool *refusedVirtual )
+{
+  if ( refusedVirtual )
+    *refusedVirtual = false;
+  GDALAllRegister();
+  if ( GDALDriverH identified = GDALIdentifyDriverEx( path, flags, nullptr, nullptr ) )
+  {
+    if ( isRefusedVirtualDriver( GDALGetDescription( identified ) ) )
+    {
+      if ( refusedVirtual )
+        *refusedVirtual = true;
+      return {};
+    }
+  }
+  std::vector<std::string> names;
+  const int driverCount = GDALGetDriverCount();
+  for ( int i = 0; i < driverCount; ++i )
+  {
+    const char *name = GDALGetDescription( GDALGetDriver( i ) );
+    if ( name && !isRefusedVirtualDriver( name ) )
+      names.emplace_back( name );
+  }
+  std::vector<const char *> allowed;
+  allowed.reserve( names.size() + 1 );
+  for ( const std::string &name : names )
+    allowed.push_back( name.c_str() );
+  allowed.push_back( nullptr );
+  GDALDatasetUniquePtr ds( GDALDataset::Open( path, flags, allowed.data() ) );
+  if ( ds && isRefusedVirtualDriver( ds->GetDriverName() ) )
+  {
+    ds.reset();
+    if ( refusedVirtual )
+      *refusedVirtual = true;
+  }
+  return ds;
+}
+
 SpatialToolResult openRaster( const std::string &path, GDALDatasetUniquePtr &ds )
 {
   if ( path.empty() )
@@ -31,9 +77,13 @@ SpatialToolResult openRaster( const std::string &path, GDALDatasetUniquePtr &ds 
        !QFileInfo::exists( QgsDataSourceResolver::localPath( QString::fromStdString( path ) ) ) )
     return SpatialToolResult::failure( "Raster file not found: " + path, "NOT_FOUND", "io", false );
   // file:// inputs are opened through their local mapping (#1467).
-  ds.reset( GDALDataset::Open(
+  bool refusedVirtual = false;
+  ds = openRefusingVirtual(
     QgsDataSourceResolver::localPath( QString::fromStdString( path ) ).toStdString().c_str(),
-    GDAL_OF_RASTER | GDAL_OF_READONLY ) );
+    GDAL_OF_RASTER | GDAL_OF_READONLY, &refusedVirtual );
+  if ( refusedVirtual )
+    return SpatialToolResult::failure( "VRT datasets are refused for unattended inspect", "VRT_REFUSED",
+                                       "validation", false );
   if ( !ds )
     return SpatialToolResult::failure( "GDAL could not open raster: " + path, "IO_ERROR", "io", false );
   return SpatialToolResult::ok( Json::Value( Json::objectValue ) );
@@ -341,9 +391,13 @@ class SampleFeaturesTool final : public SpatialTool
         return SpatialToolResult::failure( "Vector file not found: " + path, "NOT_FOUND", "io", false );
 
       // file:// inputs are opened through their local mapping (#1467).
-      GDALDatasetUniquePtr ds( GDALDataset::Open(
+      bool refusedVirtual = false;
+      GDALDatasetUniquePtr ds( openRefusingVirtual(
         QgsDataSourceResolver::localPath( QString::fromStdString( path ) ).toStdString().c_str(),
-        GDAL_OF_VECTOR | GDAL_OF_READONLY ) );
+        GDAL_OF_VECTOR | GDAL_OF_READONLY, &refusedVirtual ) );
+      if ( refusedVirtual )
+        return SpatialToolResult::failure( "VRT datasets are refused for unattended inspect", "VRT_REFUSED",
+                                           "validation", false );
       if ( !ds )
         return SpatialToolResult::failure( "GDAL could not open vector: " + path, "IO_ERROR", "io", false );
       OGRLayer *layer = ds->GetLayer( 0 );

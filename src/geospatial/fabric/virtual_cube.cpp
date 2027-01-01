@@ -481,22 +481,25 @@ VirtualCube VirtualCube::build( const std::vector<AssetRecord> &assets, const Vi
     try
     {
       const RasterReader reader = RasterReader::open( fabricCachedPath( entry.record.path ) );
-      native = nativeGridOf( reader.metadata() );
+      const RasterMetadata &probedMetadata = reader.metadata();
+      native = nativeGridOf( probedMetadata );
       entry.readable = true;
-      entry.rasterWidth = reader.metadata().width;
-      entry.rasterHeight = reader.metadata().height;
+      entry.rasterWidth = probedMetadata.width;
+      entry.rasterHeight = probedMetadata.height;
       if ( native.ok )
       {
         entry.hasGrid = true;
-        // RAW geotransform scales (resY negative for north-up): the one
-        // spelling every gt reconstruction shares (probe and offline-index
-        // facts agree — the read path rebuilds geotransforms from these).
-        entry.resX = reader.metadata().geotransform[1];
-        entry.resY = reader.metadata().geotransform[5];
-        entry.assetMinX = native.minX;
-        entry.assetMinY = native.minY;
-        entry.assetMaxX = native.maxX;
-        entry.assetMaxY = native.maxY;
+        // Origin (gt[0], gt[3]) and signed pixel sizes — the same spelling
+        // the offline index records. Geographic extrema are the wrong origin
+        // once y pixel size is positive or x pixel size is negative; replay
+        // rebuilds the geotransform from assetMinX / assetMaxY.
+        const std::array<double, 6> &gt = probedMetadata.geotransform;
+        entry.resX = gt[1];
+        entry.resY = gt[5];
+        entry.assetMinX = gt[0];
+        entry.assetMaxY = gt[3];
+        entry.assetMaxX = gt[0] + static_cast<double>( probedMetadata.width ) * gt[1];
+        entry.assetMinY = gt[3] + static_cast<double>( probedMetadata.height ) * gt[5];
         entry.epsgAuthid = native.authid;
         nativeReady = true;
       }
@@ -526,26 +529,32 @@ VirtualCube VirtualCube::build( const std::vector<AssetRecord> &assets, const Vi
   cube.mGrid.crs.wkt = negotiatedWkt;
   cube.mGrid.scaleX = winnerGrid.resX;
   cube.mGrid.scaleY = winnerGrid.resY;
-  // Coverage = union of PROBED asset extents (declared facts only).
+  // Coverage = union of geographic extents. assetMinX/assetMaxY store the
+  // geotransform origin, so a positive pixel height (south-up) or a negative
+  // pixel width leaves the far corner on the "min" side — take both corners.
   double minX = 0, minY = 0, maxX = 0, maxY = 0;
   bool first = true;
   for ( const VirtualCubeAssetIndexEntry &entry : cube.mAssets )
   {
     if ( !entry.hasGrid )
       continue;
+    const double xLo = std::min( entry.assetMinX, entry.assetMaxX );
+    const double xHi = std::max( entry.assetMinX, entry.assetMaxX );
+    const double yLo = std::min( entry.assetMinY, entry.assetMaxY );
+    const double yHi = std::max( entry.assetMinY, entry.assetMaxY );
     if ( first )
     {
-      minX = entry.assetMinX;
-      minY = entry.assetMinY;
-      maxX = entry.assetMaxX;
-      maxY = entry.assetMaxY;
+      minX = xLo;
+      minY = yLo;
+      maxX = xHi;
+      maxY = yHi;
       first = false;
       continue;
     }
-    minX = std::min( minX, entry.assetMinX );
-    minY = std::min( minY, entry.assetMinY );
-    maxX = std::max( maxX, entry.assetMaxX );
-    maxY = std::max( maxY, entry.assetMaxY );
+    minX = std::min( minX, xLo );
+    minY = std::min( minY, yLo );
+    maxX = std::max( maxX, xHi );
+    maxY = std::max( maxY, yHi );
   }
   cube.mGrid.minX = minX;
   cube.mGrid.minY = minY;

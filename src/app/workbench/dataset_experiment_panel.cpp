@@ -29,6 +29,8 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include <sqlite3.h>
+
 #include <algorithm>
 
 namespace sicnu::app
@@ -39,6 +41,119 @@ namespace
 /// Sample-preview page size — the stores page catalogs by kMaxPageSize; the
 /// sample table uses its own smaller window.
 constexpr qint64 kSamplePageSize = 20;
+
+enum class StoreIdentity
+{
+    Unreadable,
+    Dataset,
+    Experiment,
+    Neither,
+    Both,
+};
+
+struct StoreIdentityProbe
+{
+    StoreIdentity kind = StoreIdentity::Unreadable;
+    QString error;
+};
+
+/// Read-only identity check. DatasetStore::open / ExperimentStore::open
+/// CREATE the meta table when it is missing, so a wrong sqlite must be
+/// refused here before those opens run.
+StoreIdentityProbe probeSqliteStore( const QString &path )
+{
+    StoreIdentityProbe result;
+    sqlite3 *db = nullptr;
+    if ( sqlite3_open_v2( path.toUtf8().constData(), &db, SQLITE_OPEN_READONLY, nullptr )
+             != SQLITE_OK
+         || !db )
+    {
+        result.error = db ? QString::fromUtf8( sqlite3_errmsg( db ) )
+                          : QStringLiteral( "cannot open %1" ).arg( path );
+        if ( db )
+            sqlite3_close_v2( db );
+        return result;
+    }
+
+    bool queryOk = true;
+    auto tableExists = [&]( const char *name ) -> bool {
+        if ( !queryOk )
+            return false;
+        sqlite3_stmt *stmt = nullptr;
+        const char *sql =
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1 LIMIT 1";
+        if ( sqlite3_prepare_v2( db, sql, -1, &stmt, nullptr ) != SQLITE_OK )
+        {
+            queryOk = false;
+            result.error = QString::fromUtf8( sqlite3_errmsg( db ) );
+            return false;
+        }
+        sqlite3_bind_text( stmt, 1, name, -1, SQLITE_STATIC );
+        const int step = sqlite3_step( stmt );
+        sqlite3_finalize( stmt );
+        if ( step == SQLITE_ROW )
+            return true;
+        if ( step == SQLITE_DONE )
+            return false;
+        queryOk = false;
+        result.error = QString::fromUtf8( sqlite3_errmsg( db ) );
+        return false;
+    };
+
+    const bool dataset = tableExists( "ds_meta" );
+    const bool experiment = tableExists( "exp_meta" );
+    sqlite3_close_v2( db );
+    if ( !queryOk )
+        return result;
+    if ( dataset && experiment )
+        result.kind = StoreIdentity::Both;
+    else if ( dataset )
+        result.kind = StoreIdentity::Dataset;
+    else if ( experiment )
+        result.kind = StoreIdentity::Experiment;
+    else
+        result.kind = StoreIdentity::Neither;
+    return result;
+}
+
+/// Empty when @p path may be opened as the requested store. Otherwise a
+/// translated refusal: missing the expected meta table, or clearly the
+/// other store. A file that carries both meta tables is accepted.
+QString storeOpenRefusal( const QString &path, bool wantDataset )
+{
+    const StoreIdentityProbe probe = probeSqliteStore( path );
+    if ( probe.kind == StoreIdentity::Unreadable )
+    {
+        return DatasetExperimentPanel::tr( "Open failed: %1" )
+            .arg( probe.error.isEmpty()
+                      ? DatasetExperimentPanel::tr( "unreadable database" )
+                      : probe.error );
+    }
+    const bool accepted = wantDataset
+                              ? ( probe.kind == StoreIdentity::Dataset
+                                  || probe.kind == StoreIdentity::Both )
+                              : ( probe.kind == StoreIdentity::Experiment
+                                  || probe.kind == StoreIdentity::Both );
+    if ( accepted )
+        return {};
+    if ( wantDataset && probe.kind == StoreIdentity::Experiment )
+    {
+        return DatasetExperimentPanel::tr(
+            "Open failed: this file is an experiment library, not a dataset library" );
+    }
+    if ( !wantDataset && probe.kind == StoreIdentity::Dataset )
+    {
+        return DatasetExperimentPanel::tr(
+            "Open failed: this file is a dataset library, not an experiment library" );
+    }
+    if ( wantDataset )
+    {
+        return DatasetExperimentPanel::tr(
+            "Open failed: not a dataset library (missing ds_meta)" );
+    }
+    return DatasetExperimentPanel::tr(
+        "Open failed: not an experiment library (missing exp_meta)" );
+}
 
 QString statusText( sicnu::dataset::DatasetVersionStatus status )
 {
@@ -319,6 +434,13 @@ bool DatasetExperimentPanel::openDatasetStoreAtPath( const QString &path )
         resetDatasetViews();
         return false;
     }
+    const QString refusal = storeOpenRefusal( path, /*wantDataset=*/true );
+    if ( !refusal.isEmpty() )
+    {
+        m_datasetDbLabel->setText( refusal );
+        resetDatasetViews();
+        return false;
+    }
     QString error;
     if ( !m_datasetStore.open( path, &error ) )
     {
@@ -346,6 +468,13 @@ bool DatasetExperimentPanel::openExperimentStoreAtPath( const QString &path )
     if ( !QFileInfo::exists( path ) )
     {
         m_experimentDbLabel->setText( tr( "File not found: %1" ).arg( path ) );
+        resetExperimentViews();
+        return false;
+    }
+    const QString refusal = storeOpenRefusal( path, /*wantDataset=*/false );
+    if ( !refusal.isEmpty() )
+    {
+        m_experimentDbLabel->setText( refusal );
         resetExperimentViews();
         return false;
     }

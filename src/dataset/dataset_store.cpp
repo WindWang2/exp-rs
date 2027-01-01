@@ -608,8 +608,20 @@ sicnu::data::Result<void> DatasetStore::deleteDataset( const DatasetId &datasetI
         Stmt header( m_impl->db, QStringLiteral( "DELETE FROM datasets WHERE id=?" ) );
         Stmt tags( m_impl->db, QStringLiteral(
             "DELETE FROM version_tags WHERE dataset_id=?" ) );
+        // Drop edges whose endpoints are this dataset or one of its versions
+        // (same transaction as deleteExperiment's experiment_lineage cleanup).
+        // The version subquery must run before those rows are deleted.
+        // Edges that touch neither id are left in place.
+        Stmt lineage( m_impl->db, QStringLiteral(
+            "DELETE FROM dataset_lineage WHERE"
+            " (from_kind='dataset' AND from_id=?)"
+            " OR (to_kind='dataset' AND to_id=?)"
+            " OR (from_kind='dataset_version' AND from_id IN"
+            " (SELECT id FROM dataset_versions WHERE dataset_id=?))"
+            " OR (to_kind='dataset_version' AND to_id IN"
+            " (SELECT id FROM dataset_versions WHERE dataset_id=?))" ) );
         if ( !leakage || !splits || !facets || !quality || !samples || !annotations
-             || !versions || !header || !tags || !qaReports )
+             || !versions || !header || !tags || !qaReports || !lineage )
         {
             m_impl->rollback();
             return Result::failure( storeDiag( QStringLiteral( "dataset.store_write_failed" ),
@@ -626,9 +638,13 @@ sicnu::data::Result<void> DatasetStore::deleteDataset( const DatasetId &datasetI
         header.bind( 1, id );
         tags.bind( 1, id );
         qaReports.bind( 1, id );
-        if ( !leakage.step() || !splits.step() || !facets.step() || !quality.step()
-             || !samples.step() || !annotations.step() || !qaReports.step()
-             || !versions.step() || !header.step() || !tags.step() )
+        lineage.bind( 1, id );
+        lineage.bind( 2, id );
+        lineage.bind( 3, id );
+        lineage.bind( 4, id );
+        if ( !lineage.step() || !leakage.step() || !splits.step() || !facets.step()
+             || !quality.step() || !samples.step() || !annotations.step()
+             || !qaReports.step() || !versions.step() || !header.step() || !tags.step() )
         {
             m_impl->rollback();
             return Result::failure( storeDiag( QStringLiteral( "dataset.store_write_failed" ),

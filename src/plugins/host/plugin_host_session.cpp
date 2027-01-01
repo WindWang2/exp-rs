@@ -320,7 +320,7 @@ bool PluginHostProcessSession::spawnWorkerProcess( PluginDiagnosticLog &diagnost
             ? ::CreateProcessW( nullptr, commandWide.data(), nullptr, nullptr, TRUE,
                                 CREATE_SUSPENDED | CREATE_NO_WINDOW
                                     | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
-                                nullptr, envBlock.data(), &startupInfo.StartupInfo, &processInfo )
+                                envBlock.data(), nullptr, &startupInfo.StartupInfo, &processInfo )
             : FALSE;
     if ( attributesOk )
         ::DeleteProcThreadAttributeList( startupInfo.lpAttributeList );

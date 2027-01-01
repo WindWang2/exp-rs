@@ -103,10 +103,11 @@ class CrashRecord
     static bool updateSessionProject( const std::string &sessionDir,
                                       const std::string &projectPath );
 
-    /// Moves crash-record.json → crash-record-last.json (archive) and drops
-    /// session-live.json. Called after the recovery dialog was shown, so the
-    /// next launch does not re-prompt while the bundle can still pick up the
-    /// archived record. True when no active record remains.
+    /// Moves crash-record.json → crash-record-last.json (archive). Drops
+    /// session-live.json only when it is not the current process's marker
+    /// (a stale crashed-session marker). armSession runs before the recovery
+    /// dialog, so the live file at archive time is normally this process and
+    /// must stay. True when no active crash record remains.
     static bool archiveCrashRecord( const std::string &sessionDir );
 
     /// Builds the compact JSON fragment ({"notifications":[…],"tasks":[…]})

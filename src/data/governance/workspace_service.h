@@ -116,6 +116,12 @@ class WorkspaceService : public QObject
     bool bulkTagAssets( const QStringList &assetIds, const QString &tag, const QString &actor = QStringLiteral( "user" ) );
     /// Records a content verification result (fingerprint + size + mtime).
     bool noteAssetVerified( const QString &assetId, const QString &fingerprint, qint64 sizeBytes, qint64 mtimeMs );
+    /// Writes verification columns only (fingerprint, size, mtime, verified,
+    /// availability). When writeStructure[i] is true, also writes the structure
+    /// columns this pass refreshed (format, crs, band count, sensor, modality).
+    /// Does not write revision, state, or display name. One transaction.
+    Result<void> persistAssetVerifications( const QVector<GovernedAsset> &rows,
+                                            const QVector<bool> &writeStructure );
 
     // --- datasets (Phase D) ------------------------------------------------------
     DatasetId createDataset( const QString &name, DatasetKind kind,

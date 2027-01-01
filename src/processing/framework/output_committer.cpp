@@ -237,7 +237,11 @@ CommitResult OutputCommitter::commitImpl( const AlgorithmOutputRequest &request 
     for ( const PublishPair &pair : publishes )
     {
       const QString backup = pair.to + QStringLiteral( ".old" );
-      QFile::remove( backup );
+      // A crash after renaming stable to .old leaves that backup as the only
+      // good copy. Do not delete it while stable is absent — reconcile
+      // restores it. A stale .old is removable only when stable exists.
+      if ( QFile::exists( pair.to ) )
+        QFile::remove( backup );
       if ( SICNU_FAULT_POINT( "output_committer.publish" ) )
       {
         // Injected publish failure (Verification 7.0 fault matrix, test-only

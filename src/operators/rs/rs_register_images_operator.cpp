@@ -338,6 +338,18 @@ Json::Value RsRegisterImagesOperator::run(const Json::Value& p, RSOperatorContex
                                                  warp))
         throw RSOperatorError(ErrorCode::ComputationError, "Warp failed; no output written");
 
+    // sampleNearest copies the source sample unchanged. readBand1Bounded
+    // rewrote declared NoData to NaN, so nearest would publish NaN while
+    // SetNoDataValue still declares the finite warpNodata sentinel.
+    // Weighted kernels already return that sentinel; make nearest match it.
+    if (warp.method == ::rs::algorithms::ResampleMethod::NearestNeighbor) {
+        const float sentinel = static_cast<float>(warp.noDataValue);
+        for (float& value : outData) {
+            if (!std::isfinite(value))
+                value = sentinel;
+        }
+    }
+
     // EN-11-F08: stage the GeoTIFF. Create() on the final path truncates a
     // previous product, and a flush error used to be ignored after that.
     GDALDriver* driver = GetGDALDriverManager()->GetDriverByName("GTiff");

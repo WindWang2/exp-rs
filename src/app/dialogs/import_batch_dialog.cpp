@@ -35,15 +35,29 @@ QString ImportBatchDialog::journalPath()
 QStringList ImportBatchDialog::pendingPathsFromJournal( const QString &journalPath )
 {
     QStringList pending;
+    // Same cap as the durable sidecar (kDefaultMaxSidecarBytes). A journal
+    // that is not sicnu.import.session/1, or that exceeds the cap, is not a
+    // resume source — never turn those bytes into import paths.
+    constexpr qint64 kMaxJournalBytes = 32ll * 1024ll * 1024ll;
+    const QFileInfo info( journalPath );
+    if ( !info.isFile() || info.size() < 0 || info.size() > kMaxJournalBytes )
+        return pending;
     QFile file( journalPath );
     if ( !file.open( QIODevice::ReadOnly ) )
         return pending;
-    QJsonParseError parseError;
-    const QJsonDocument doc = QJsonDocument::fromJson( file.readAll(), &parseError );
+    const QByteArray bytes = file.read( kMaxJournalBytes + 1 );
     file.close();
+    if ( bytes.size() > kMaxJournalBytes )
+        return pending;
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson( bytes, &parseError );
     if ( parseError.error != QJsonParseError::NoError || !doc.isObject() )
         return pending;
-    const QJsonValue items = doc.object().value( QStringLiteral( "items" ) );
+    const QJsonObject root = doc.object();
+    if ( root.value( QStringLiteral( "schema" ) ).toString()
+         != QStringLiteral( "sicnu.import.session/1" ) )
+        return pending;
+    const QJsonValue items = root.value( QStringLiteral( "items" ) );
     if ( !items.isArray() )
         return pending;
     for ( const auto &value : items.toArray() )

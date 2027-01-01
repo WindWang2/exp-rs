@@ -686,8 +686,27 @@ RsTrainingDataExtraction::establishVectorToRasterTransform(
     // #2114 — OCTNewCoordinateTransformation returning null (no coordinate
     // operation between the declared CRS pair) must refuse, not fall back to
     // raw vector coordinates against the raster grid.
-    OGRCoordinateTransformationH trans =
-      OCTNewCoordinateTransformation( vecSrsClone, rasSrs );
+    // Ballpark is not a silent success (same probe as crs_policy): an exact
+    // operation is tried with PROJ ballpark disallowed; if that refusal
+    // disappears only when ballpark is allowed, the pipeline is approximate.
+    OGRCoordinateTransformationH trans = nullptr;
+    bool exactProbeAttempted = false;
+    CPLErrorReset();
+    if ( OGRCoordinateTransformationOptionsH exactOptions =
+           OCTNewCoordinateTransformationOptions() )
+    {
+      exactProbeAttempted =
+        OCTCoordinateTransformationOptionsSetBallparkAllowed( exactOptions, 0 ) != 0;
+      if ( exactProbeAttempted )
+        trans = OCTNewCoordinateTransformationEx( vecSrsClone, rasSrs, exactOptions );
+      OCTDestroyCoordinateTransformationOptions( exactOptions );
+    }
+    const bool ballparkOnly = exactProbeAttempted && !trans;
+    if ( !trans )
+    {
+      CPLErrorReset();
+      trans = OCTNewCoordinateTransformation( vecSrsClone, rasSrs );
+    }
     if ( !trans )
     {
       OSRDestroySpatialReference( vecSrsClone );
@@ -697,6 +716,18 @@ RsTrainingDataExtraction::establishVectorToRasterTransform(
         "CRS establishment failed: no coordinate operation between the "
         "training vector CRS and the raster CRS; refusing to sample untransformed "
         "training coordinates" );
+      return res;
+    }
+    if ( ballparkOnly )
+    {
+      OCTDestroyCoordinateTransformation( trans );
+      OSRDestroySpatialReference( vecSrsClone );
+      OSRDestroySpatialReference( rasSrs );
+      res.state = CrsEstablishment::Failed;
+      res.errorMessage = QStringLiteral(
+        "CRS establishment failed: the only coordinate operation between the "
+        "training vector CRS and the raster CRS is a PROJ ballpark transform; "
+        "refusing to sample training coordinates through an approximate datum shift" );
       return res;
     }
     res.transform = trans;

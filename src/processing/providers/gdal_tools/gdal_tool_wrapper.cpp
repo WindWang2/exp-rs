@@ -279,15 +279,15 @@ QVariantMap GdalToolWrapper::processAlgorithm(const QVariantMap &parameters,
         throw QgsProcessingException(err);
     }
 
+    // Exit code 0: a truncated diagnostic log is not a tool failure and must
+    // not discard a raster the tool already wrote.
     if ( capturedOutputTruncated )
     {
-        discardStagedDestinations();
-        const QString err = QObject::tr(
-            "GDAL tool output exceeded the 1 MiB bounded diagnostic/stdout buffer; refusing to publish a truncated result" );
+        const QString warning = QObject::tr(
+            "GDAL tool diagnostic log exceeded the 1 MiB buffer and was truncated; keeping the successful output" );
         if ( feedback )
-            feedback->reportError( err );
-        SICNU_LOG_ERROR( SicnuLogTags::GDAL, err );
-        throw QgsProcessingException( err );
+            feedback->pushWarning( warning );
+        SICNU_LOG_WARN( SicnuLogTags::GDAL, warning );
     }
 
     for ( const StagedDestination &staged : stagedDestinations )

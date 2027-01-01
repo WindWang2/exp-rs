@@ -109,9 +109,14 @@ class HttpRuntimeSession final : public IModelRuntime
       if ( !QThread::currentThread()->eventDispatcher() )
       {
         ensureDispatcherThread();
+        if ( !m_dispatcherThread || !m_dispatcherThread->isRunning() || !m_dispatcherContext )
+        {
+          recordFailure( "http inference dispatcher thread failed to start" );
+          throw std::runtime_error( "http inference dispatcher thread failed to start" );
+        }
         std::vector<NamedTensor> marshalled;
         std::exception_ptr failure;
-        QMetaObject::invokeMethod(
+        const bool invoked = QMetaObject::invokeMethod(
           m_dispatcherContext,
           [ & ] {
             try
@@ -124,6 +129,11 @@ class HttpRuntimeSession final : public IModelRuntime
             }
           },
           Qt::BlockingQueuedConnection );
+        if ( !invoked )
+        {
+          recordFailure( "http inference dispatcher thread is not running" );
+          throw std::runtime_error( "http inference dispatcher thread is not running" );
+        }
         if ( failure )
           std::rethrow_exception( failure );
         return marshalled;
@@ -136,10 +146,25 @@ class HttpRuntimeSession final : public IModelRuntime
     /// dropped the last reference.
     ~HttpRuntimeSession() override
     {
-      if ( m_dispatcherThread )
+      if ( !m_dispatcherThread )
+        return;
+      if ( m_dispatcherThread->isRunning() )
       {
+        // Delete the context on the dispatcher thread. finished is emitted
+        // there; DirectConnection keeps the delete off this thread.
+        if ( m_dispatcherContext )
+        {
+          QObject *ctx = m_dispatcherContext;
+          m_dispatcherContext = nullptr;
+          QObject::connect( m_dispatcherThread.get(), &QThread::finished,
+                            m_dispatcherThread.get(), [ ctx ] { delete ctx; },
+                            Qt::DirectConnection );
+        }
         m_dispatcherThread->quit();
         m_dispatcherThread->wait();
+      }
+      else
+      {
         delete m_dispatcherContext;
         m_dispatcherContext = nullptr;
       }
@@ -149,11 +174,16 @@ class HttpRuntimeSession final : public IModelRuntime
     void ensureDispatcherThread()
     {
       std::call_once( m_dispatcherOnce, [ this ] {
-        m_dispatcherThread = std::make_unique<QThread>();
-        m_dispatcherThread->setObjectName( QStringLiteral( "sicnu-http-inference" ) );
-        m_dispatcherThread->start();
+        auto thread = std::make_unique<QThread>();
+        thread->setObjectName( QStringLiteral( "sicnu-http-inference" ) );
+        thread->start();
+        // QThread::start() is void. A failed create leaves isRunning() false;
+        // BlockingQueuedConnection onto that thread would wait forever.
+        if ( !thread->isRunning() )
+          return;
         m_dispatcherContext = new QObject;
-        m_dispatcherContext->moveToThread( m_dispatcherThread.get() );
+        m_dispatcherContext->moveToThread( thread.get() );
+        m_dispatcherThread = std::move( thread );
       } );
     }
 

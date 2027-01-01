@@ -120,6 +120,14 @@ bool writeMatToRaster(const std::string& outputPath,
         return false;
     }
 
+    // Remove the partial output if any write/close below fails (same guard
+    // as writeMatsToRaster). Close the dataset before the delete.
+    struct FileCleanup {
+        std::string path;
+        bool committed = false;
+        ~FileCleanup() { if (!committed) QFile::remove(QString::fromStdString(path)); }
+    } cleanup{ outputPath, false };
+
     GDALRasterBandH band = GDALGetRasterBand(outDs, 1);
     if (!band) {
         if (errorMessage) *errorMessage = "Failed to get output raster band";
@@ -151,14 +159,17 @@ bool writeMatToRaster(const std::string& outputPath,
                               0, 0, w, h,
                               const_cast<float*>(bandMat.ptr<float>()),
                               w, h, GDT_Float32, 0, 0);
-
-    GDALClose(outDs);
-
     if (err != CE_None) {
         if (errorMessage) *errorMessage = CPLGetLastErrorMsg();
+        GDALClose(outDs);
         return false;
     }
 
+    if (GDALClose(outDs) != CE_None) {
+        if (errorMessage) *errorMessage = CPLGetLastErrorMsg();
+        return false;
+    }
+    cleanup.committed = true;
     return true;
 }
 

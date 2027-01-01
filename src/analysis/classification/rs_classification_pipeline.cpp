@@ -806,8 +806,10 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
   }
   const int srcW = srcDs->GetRasterXSize();
   const int srcH = srcDs->GetRasterYSize();
-  double gt[6];
-  srcDs->GetGeoTransform( gt );
+  double gt[6] = {};
+  // Failure still fills the default identity (0,1,0,0,0,1). Publishing that
+  // would mark an unreferenced raster as georeferenced.
+  const bool hasGeoTransform = srcDs->GetGeoTransform( gt ) == CE_None;
   const char *proj = srcDs->GetProjectionRef();
 
   // Optional viewport crop (preview). Full-raster Apply leaves crop off.
@@ -847,8 +849,9 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
   }
 
   // Destination geotransform: shift origin to window top-left pixel.
+  // Absent when the source has none — do not invent an identity transform.
   double outGt[6] = { gt[0], gt[1], gt[2], gt[3], gt[4], gt[5] };
-  if ( crop )
+  if ( crop && hasGeoTransform )
   {
     outGt[0] = gt[0] + x0 * gt[1] + y0 * gt[2];
     outGt[3] = gt[3] + x0 * gt[4] + y0 * gt[5];
@@ -963,7 +966,8 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
                             .arg( config.outputRaster );
     return result;
   }
-  dstDs->SetGeoTransform( outGt );
+  if ( hasGeoTransform )
+    dstDs->SetGeoTransform( outGt );
   if ( proj && *proj )
     dstDs->SetProjection( proj );
 
@@ -1043,7 +1047,8 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
                                 .arg( config.probabilityOutput );
         return result;
       }
-      probDs->SetGeoTransform( outGt );
+      if ( hasGeoTransform )
+        probDs->SetGeoTransform( outGt );
       if ( proj && *proj )
         probDs->SetProjection( proj );
       probDs->GetRasterBand( 1 )->SetNoDataValue( -1.0 );
@@ -1078,7 +1083,8 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
                                 .arg( config.uncertaintyOutput );
         return result;
       }
-      uncDs->SetGeoTransform( outGt );
+      if ( hasGeoTransform )
+        uncDs->SetGeoTransform( outGt );
       if ( proj && *proj )
         uncDs->SetProjection( proj );
       static const char *kUncBandNames[] = {

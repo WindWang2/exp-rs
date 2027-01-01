@@ -24,6 +24,7 @@
 #include <optional>
 #include <future>
 #include <memory>
+#include <mutex>
 
 #include <chrono>
 #include <sstream>
@@ -59,6 +60,39 @@ class PlaneSubmitRejected : public std::runtime_error {
 public:
   using std::runtime_error::runtime_error;
 };
+
+// Shared with the DataManager-thread commit lambda. `cancel` is set by the
+// waiter on timeout; `committing` is set under the same mutex immediately
+// before OutputCommitter::commit so the waiter can tell a not-yet-started
+// publish from one already inside the irreversible call.
+struct OutputCommitGate
+{
+  std::mutex mutex;
+  bool cancel = false;
+  bool committing = false;
+};
+
+sicnu::CommitResult cancelledCommitResult()
+{
+  return sicnu::CommitResult::failure( sicnu::data::Diagnostic{
+    QStringLiteral( "output.commit_cancelled" ),
+    QStringLiteral( "Output commit cancelled before publish" ) } );
+}
+
+// commit() has no abort. On the DataManager thread, drop a publication that
+// landed after the step already decided to fail.
+void undoDataManagerCommit( sicnu::data::DataManager *dataManager,
+                            const sicnu::data::AssetId &id )
+{
+  if ( !dataManager || id.isNull() || !dataManager->asset( id ).has_value() )
+    return;
+  const auto reapRes = dataManager->reap( sicnu::data::ReapRequest{ id } );
+  if ( !reapRes.unloaded )
+  {
+    const auto plan = dataManager->planUnload( id ).confirmedCascade();
+    (void)dataManager->unload( plan );
+  }
+}
 
 std::string jsonValueToArtifactString( const Json::Value &v )
 {
@@ -604,15 +638,53 @@ Json::Value WorkflowRuntime::runStepViaExecutionPlane( const std::string &sessio
       if ( QCoreApplication::instance() && dataManager->thread() != QThread::currentThread() )
       {
         auto promise = std::make_shared<std::promise<sicnu::CommitResult>>();
-        auto cancelled = std::make_shared<std::atomic<bool>>( false );
+        auto gate = std::make_shared<OutputCommitGate>();
         auto future = promise->get_future();
+        // Gate exists before the lambda is queued. A session that is already
+        // cancelled must not publish: arm it now, before invokeMethod.
+        if ( cancelFlagPtr && cancelFlagPtr->load( std::memory_order_acquire ) )
+        {
+          std::lock_guard<std::mutex> lock( gate->mutex );
+          gate->cancel = true;
+        }
         QMetaObject::invokeMethod(
           dataManager,
-          [dataManager, commitReq, promise, cancelled]() {
-            if ( cancelled->load() )
-              return; // the caller already failed closed on its timeout
+          [dataManager, commitReq, promise, gate]() {
+            {
+              std::lock_guard<std::mutex> lock( gate->mutex );
+              if ( gate->cancel )
+              {
+                promise->set_value( cancelledCommitResult() );
+                return;
+              }
+            }
             sicnu::OutputCommitter committer( dataManager );
-            promise->set_value( committer.commit( commitReq ) );
+            {
+              // Re-check immediately before the irreversible publish.
+              std::lock_guard<std::mutex> lock( gate->mutex );
+              if ( gate->cancel )
+              {
+                promise->set_value( cancelledCommitResult() );
+                return;
+              }
+              gate->committing = true;
+            }
+            const sicnu::CommitResult result = committer.commit( commitReq );
+            bool undo = false;
+            {
+              std::lock_guard<std::mutex> lock( gate->mutex );
+              undo = gate->cancel;
+              gate->committing = false;
+              if ( !undo )
+                promise->set_value( result );
+            }
+            if ( !undo )
+              return;
+            // commit() has no abort. A timeout that landed while it ran
+            // must not leave the asset registered.
+            if ( result )
+              undoDataManagerCommit( dataManager, result.value() );
+            promise->set_value( cancelledCommitResult() );
           },
           Qt::QueuedConnection );
         if ( future.wait_for( std::chrono::milliseconds( 10000 ) ) == std::future_status::ready )
@@ -622,9 +694,23 @@ Json::Value WorkflowRuntime::runStepViaExecutionPlane( const std::string &sessio
         }
         else
         {
-          // Review P2: mark the late delivery dead so a starved affinity
-          // thread cannot commit an asset AFTER this step already failed.
-          cancelled->store( true );
+          bool inFlight = false;
+          {
+            std::lock_guard<std::mutex> lock( gate->mutex );
+            gate->cancel = true;
+            inFlight = gate->committing;
+          }
+          // Not started: the lambda observes cancel and does not publish.
+          // Already inside commit(), or already published without seeing
+          // cancel: wait for that call (no abort) and drop the asset before
+          // this step reports failure.
+          if ( inFlight
+               || future.wait_for( std::chrono::milliseconds( 0 ) ) == std::future_status::ready )
+          {
+            const sicnu::CommitResult late = future.get();
+            if ( late )
+              rollbackCommittedAsset( dataManager, late.value().toString().toStdString() );
+          }
         }
       }
       else

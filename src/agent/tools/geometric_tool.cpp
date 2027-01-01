@@ -13,9 +13,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <exception>
 #include <memory>
 #include <numeric>
+#include <string>
 #include <vector>
 
 namespace rs::agent {
@@ -75,6 +77,60 @@ bool readBand1Bounded(GDALDataset* dataset, int& width, int& height, std::vector
     return band->RasterIO(GF_Read, 0, 0, rawW, rawH, buffer.data(), width,
                           height, GDT_Float32, 0, 0)
            == CE_None;
+}
+
+bool isRefusedVirtualDriver(const char *name)
+{
+    return name && (std::strcmp(name, "VRT") == 0 || std::strcmp(name, "OGRVRT") == 0 ||
+                    std::strcmp(name, "OGR_VRT") == 0);
+}
+
+struct DatasetCloser {
+    void operator()(GDALDataset *dataset) const
+    {
+        if (dataset)
+            GDALClose(dataset);
+    }
+};
+
+/// Identify first so a VRT is never opened (opening it would read the files
+/// it names, including paths outside the workspace). The allow-list is a
+/// second gate for drivers Identify does not catch.
+std::unique_ptr<GDALDataset, DatasetCloser> openInspectRaster(const QString &path, bool *refusedVirtual)
+{
+    if (refusedVirtual)
+        *refusedVirtual = false;
+    GDALAllRegister();
+    const QByteArray encoded = path.toUtf8();
+    if (GDALDriverH identified = GDALIdentifyDriverEx(
+            encoded.constData(), GDAL_OF_RASTER | GDAL_OF_READONLY, nullptr, nullptr)) {
+        if (isRefusedVirtualDriver(GDALGetDescription(identified))) {
+            if (refusedVirtual)
+                *refusedVirtual = true;
+            return {};
+        }
+    }
+    std::vector<std::string> names;
+    const int driverCount = GDALGetDriverCount();
+    for (int i = 0; i < driverCount; ++i) {
+        const char *name = GDALGetDescription(GDALGetDriver(i));
+        if (name && !isRefusedVirtualDriver(name))
+            names.emplace_back(name);
+    }
+    std::vector<const char *> allowed;
+    allowed.reserve(names.size() + 1);
+    for (const std::string &name : names)
+        allowed.push_back(name.c_str());
+    allowed.push_back(nullptr);
+    auto *opened = GDALDataset::Open(encoded.constData(), GDAL_OF_RASTER | GDAL_OF_READONLY,
+                                     allowed.empty() ? nullptr : allowed.data());
+    if (opened && isRefusedVirtualDriver(opened->GetDriverName())) {
+        GDALClose(opened);
+        if (refusedVirtual)
+            *refusedVirtual = true;
+        return {};
+    }
+    return std::unique_ptr<GDALDataset, DatasetCloser>(opened);
 }
 
 } // namespace
@@ -373,14 +429,14 @@ QJsonObject GeometricTool::inspectMisalignment(const QString& sourceImagePath,
                         QStringLiteral("Source or reference raster does not exist."), {});
     }
 
-    GDALAllRegister();
-    struct DatasetCloser {
-        void operator()(GDALDataset* dataset) const { if (dataset) GDALClose(dataset); }
-    };
-    std::unique_ptr<GDALDataset, DatasetCloser> src(
-        static_cast<GDALDataset*>(GDALOpen(sourceImagePath.toUtf8().constData(), GA_ReadOnly)));
-    std::unique_ptr<GDALDataset, DatasetCloser> ref(
-        static_cast<GDALDataset*>(GDALOpen(refImagePath.toUtf8().constData(), GA_ReadOnly)));
+    bool srcVirtual = false;
+    bool refVirtual = false;
+    std::unique_ptr<GDALDataset, DatasetCloser> src(openInspectRaster(sourceImagePath, &srcVirtual));
+    std::unique_ptr<GDALDataset, DatasetCloser> ref(openInspectRaster(refImagePath, &refVirtual));
+    if (srcVirtual || refVirtual) {
+        return envelope(false, QStringLiteral("inspect_misalignment"),
+                        QStringLiteral("VRT datasets are refused for unattended inspect."));
+    }
     if (!src || !ref) {
         return envelope(false, QStringLiteral("inspect_misalignment"),
                         QStringLiteral("Failed to open one of the rasters with GDAL."));
@@ -437,18 +493,13 @@ QJsonObject GeometricTool::multimodalRegister(const QString& sourceImagePath,
         return envelope(false, action,
                         QStringLiteral("Source or reference raster does not exist."));
 
-    GDALAllRegister();
-    struct DatasetCloser {
-        void operator()(GDALDataset* dataset) const
-        {
-            if (dataset)
-                GDALClose(dataset);
-        }
-    };
-    std::unique_ptr<GDALDataset, DatasetCloser> src(
-        static_cast<GDALDataset*>(GDALOpen(sourceImagePath.toUtf8().constData(), GA_ReadOnly)));
-    std::unique_ptr<GDALDataset, DatasetCloser> ref(
-        static_cast<GDALDataset*>(GDALOpen(refImagePath.toUtf8().constData(), GA_ReadOnly)));
+    bool srcVirtual = false;
+    bool refVirtual = false;
+    std::unique_ptr<GDALDataset, DatasetCloser> src(openInspectRaster(sourceImagePath, &srcVirtual));
+    std::unique_ptr<GDALDataset, DatasetCloser> ref(openInspectRaster(refImagePath, &refVirtual));
+    if (srcVirtual || refVirtual)
+        return envelope(false, action,
+                        QStringLiteral("VRT datasets are refused for unattended inspect."));
     if (!src || !ref)
         return envelope(false, action,
                         QStringLiteral("Failed to open one of the rasters with GDAL."));
@@ -549,7 +600,7 @@ QJsonObject GeometricTool::multimodalRegister(const QString& sourceImagePath,
             : QStringLiteral("Registration not trustworthy (status %1, reason %2). Treat the "
                              "geometry as unverified.")
                   .arg(sicnu::registration::statusToString(report.status), report.reason);
-    return envelope(true, action, message, data);
+    return envelope(trustworthy, action, message, data);
 }
 
 QJsonObject GeometricTool::selectModel(const QJsonArray& gcpArray, int folds,

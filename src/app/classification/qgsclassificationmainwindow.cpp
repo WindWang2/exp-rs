@@ -2726,6 +2726,49 @@ bool QgsClassificationMainWindow::openSourceRaster( const QString &path )
     return false;
   }
 
+  // Drop the previous image's sample features BEFORE publishing the new
+  // georeference. A failed start/delete/commit must not rebuild those
+  // features against the new GeoTransform, and must not report success.
+  // Sync is suppressed so featureDeleted cannot rebuild mid-clear.
+  if ( m_sampleLayer && m_sampleLayer->featureCount() > 0 )
+  {
+    const bool wasEditable = m_sampleLayer->isEditable();
+    if ( !wasEditable && !m_sampleLayer->startEditing() )
+    {
+      delete layer;
+      SICNU_LOG_ERROR( SicnuLogTags::Classification,
+                       QStringLiteral( "Cannot start editing to clear sample ROIs for %1" ).arg( path ) );
+      if ( statusBar() )
+        statusBar()->showMessage(
+          tr( "Cannot clear sample ROIs from the previous image; the new image was not opened" ),
+          6000 );
+      return false;
+    }
+    QgsFeatureIds allIds;
+    QgsFeatureIterator clearIt = m_sampleLayer->getFeatures( QgsFeatureRequest().setNoAttributes() );
+    QgsFeature clearF;
+    while ( clearIt.nextFeature( clearF ) )
+      allIds.insert( clearF.id() );
+    mSuppressSampleSync = true;
+    const bool deleted = allIds.isEmpty() || m_sampleLayer->deleteFeatures( allIds );
+    const bool committed = deleted && ( wasEditable || m_sampleLayer->commitChanges() );
+    if ( !deleted || !committed )
+    {
+      if ( !wasEditable && m_sampleLayer->isEditable() )
+        m_sampleLayer->rollBack();
+      mSuppressSampleSync = false;
+      delete layer;
+      SICNU_LOG_ERROR( SicnuLogTags::Classification,
+                       QStringLiteral( "Cannot clear sample ROIs for %1" ).arg( path ) );
+      if ( statusBar() )
+        statusBar()->showMessage(
+          tr( "Cannot clear sample ROIs from the previous image; the new image was not opened" ),
+          6000 );
+      return false;
+    }
+    mSuppressSampleSync = false;
+  }
+
   // Publish metadata only after both GDAL and the Qt/QGIS layer accepted the
   // source. Otherwise a failed open used to replace the still-valid old
   // image's path/geotransform and report success.
@@ -2747,26 +2790,10 @@ bool QgsClassificationMainWindow::openSourceRaster( const QString &path )
     // Source under samples: insert at bottom of stack (not top)
     addSessionLayer( layer, /*insertOnTop=*/false );
     ensureSampleLayer();
-    // Clear stale vector ROI features from the previous image before updating
-    // the CRS. setCrs() only mutates the layer CRS tag without reprojecting
-    // feature geometries, so leftover polygons from a different CRS/extent
-    // would be re-rasterized against the new raster's GeoTransform and produce
-    // out-of-bounds pixel indices or wrong ground samples (#407).
-    if ( m_sampleLayer && m_sampleLayer->featureCount() > 0 )
-    {
-      const bool wasEditable = m_sampleLayer->isEditable();
-      if ( !wasEditable )
-        m_sampleLayer->startEditing();
-      QgsFeatureIds allIds;
-      QgsFeatureIterator clearIt = m_sampleLayer->getFeatures( QgsFeatureRequest().setNoAttributes() );
-      QgsFeature clearF;
-      while ( clearIt.nextFeature( clearF ) )
-        allIds.insert( clearF.id() );
-      if ( !allIds.isEmpty() )
-        m_sampleLayer->deleteFeatures( allIds );
-      if ( !wasEditable )
-        m_sampleLayer->commitChanges();
-    }
+    // Samples were cleared before this georeference was published (#407).
+    // setCrs() only mutates the layer CRS tag without reprojecting feature
+    // geometries, so any leftover polygons would be re-rasterized against the
+    // new raster's GeoTransform.
     if ( m_rois )
       m_rois->clear();
     if ( m_sampleLayer && layer->crs().isValid() )
@@ -3147,6 +3174,27 @@ void QgsClassificationMainWindow::applyClassification()
     /*autoLoad=*/false,
     [this, outForLog, algoForLog, accuracyPtr]( const QString &, const Json::Value &payload ) {
       setClassifyBusy( false );
+
+      auto *classLayer = new QgsRasterLayer(
+        outForLog,
+        QFileInfo( outForLog ).baseName() + tr( " (classification)" ),
+        QStringLiteral( "gdal" ) );
+      if ( !classLayer->isValid() )
+      {
+        const QString detail = classLayer->error().message( QgsErrorMessage::Text );
+        delete classLayer;
+        if ( m_workflow )
+          m_workflow->setHasFullClassifyResult( false );
+        const QString message = detail.isEmpty()
+          ? tr( "Classification failed: the result raster is not a valid layer" )
+          : tr( "Classification failed: the result raster is not a valid layer (%1)" ).arg( detail );
+        SICNU_LOG_ERROR( SicnuLogTags::Classification, message );
+        if ( statusBar() )
+          statusBar()->showMessage( message, 6000 );
+        refreshWorkflowUi();
+        return;
+      }
+
       m_lastClassifyPath = outForLog;
       writeClassMetadataSidecar( outForLog );
 
@@ -3173,19 +3221,8 @@ void QgsClassificationMainWindow::applyClassification()
           m_flowchartWidget->setAccuracyInfo( accuracyPtr->overallAccuracy, accuracyPtr->kappa );
       }
 
-      auto *classLayer = new QgsRasterLayer(
-        outForLog,
-        QFileInfo( outForLog ).baseName() + tr( " (classification)" ),
-        QStringLiteral( "gdal" ) );
-      if ( classLayer->isValid() )
-      {
-        replacePreviewLayer( classLayer );
-        addSessionLayer( classLayer, true );
-      }
-      else
-      {
-        delete classLayer;
-      }
+      replacePreviewLayer( classLayer );
+      addSessionLayer( classLayer, true );
       if ( m_workflowBridge )
         m_workflowBridge->setClassifiedOutputArtifact( outForLog.toStdString() );
 

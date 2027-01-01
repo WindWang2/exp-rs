@@ -164,12 +164,12 @@ Json::Value RsApplyMaskOperator::metadata() const {
 
 Json::Value RsApplyMaskOperator::executionEstimate() const {
     // Streaming: full-width x kBlockRows (256) strips. Peak per block is the
-    // float input buffer + float mask window + int32 mask offsets = 12
-    // bytes/pixel; typical 1024x1024 input -> 1024x256 block -> ~3 MiB.
+    // float input buffer + float mask window + int64 mask offsets = 16
+    // bytes/pixel; typical 1024x1024 input -> 1024x256 block -> ~4 MiB.
     Json::Value est(Json::objectValue);
     est["tileWidth"] = 1024;
     est["tileHeight"] = 256;
-    est["estimatedRamBytes"] = 3145728;
+    est["estimatedRamBytes"] = 4194304;
     return est;
 }
 
@@ -412,7 +412,7 @@ Json::Value RsApplyMaskOperator::run(const Json::Value& params,
     // window / clear): computed ONCE per block and shared by every band, so
     // the affine mapping and the same-grid indexing leave the per-pixel hot
     // path (ADR 0105 review remediation).
-    std::vector<int32_t> maskOffsets(static_cast<size_t>(width) * kBlockRows, -1);
+    std::vector<int64_t> maskOffsets(static_cast<size_t>(width) * kBlockRows, -1);
 
     for (int y0 = 0; y0 < height; y0 += kBlockRows) {
         const int blockH = (std::min)(kBlockRows, height - y0);
@@ -450,8 +450,19 @@ Json::Value RsApplyMaskOperator::run(const Json::Value& params,
                 for (int col = 0; col < width; ++col) {
                     const size_t idx = static_cast<size_t>(row) * width + col;
                     if (sameGrid) {
-                        maskOffsets[idx] = static_cast<int32_t>(
-                            (y0 + row - mRow0) * mWindowW + (col - mCol0));
+                        // long is 32-bit on Windows, and the stored index used
+                        // to be narrowed to int32. Either overflow skips the
+                        // mask and still returns success. Keep the offset in
+                        // int64 and fail closed when it is not a maskBuf slot.
+                        const int64_t off =
+                            (static_cast<int64_t>(y0) + row - static_cast<int64_t>(mRow0))
+                                * static_cast<int64_t>(mWindowW)
+                            + (static_cast<int64_t>(col) - static_cast<int64_t>(mCol0));
+                        if (off < 0 || static_cast<uint64_t>(off) >= maskBuf.size()) {
+                            throw RSOperatorError(ErrorCode::ComputationError,
+                                                  "Mask index is outside the mask window");
+                        }
+                        maskOffsets[idx] = off;
                     } else {
                         const MaskCoord m = mapToMask(inGt, maskGt, mask.width(),
                                                       mask.height(), col, y0 + row);
@@ -480,7 +491,7 @@ Json::Value RsApplyMaskOperator::run(const Json::Value& params,
                                           "Failed to read input band " + std::to_string(b));
                 }
                 for (size_t i = 0; i < blockPixels; ++i) {
-                    const int32_t off = maskOffsets[i];
+                    const int64_t off = maskOffsets[i];
                     if (off >= 0 && maskBuf[static_cast<size_t>(off)] > 0.0f) {
                         if (dtype == GDT_Float64)
                             dblBuf[i] = noData;
@@ -505,7 +516,7 @@ Json::Value RsApplyMaskOperator::run(const Json::Value& params,
                                           "Failed to read input band " + std::to_string(b));
                 }
                 for (size_t i = 0; i < blockPixels; ++i) {
-                    const int32_t off = maskOffsets[i];
+                    const int64_t off = maskOffsets[i];
                     if (off >= 0 && maskBuf[static_cast<size_t>(off)] > 0.0f) {
                         inputBuf[i] = static_cast<float>(noData);
                         if (b == 1)

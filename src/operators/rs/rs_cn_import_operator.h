@@ -47,14 +47,23 @@ inline bool writeCnImportMetadata( const QString &outputPath,
         return false;
     }
 
-    GDALSetMetadataItem( dataset, "SICNU_PRODUCT_TYPE", productKindName.toUtf8().constData(), nullptr );
-    GDALSetMetadataItem( dataset, "SICNU_PRODUCT_FAMILY", "cn", nullptr );
+    // Any failed stamp or close is a failed write. Close exactly once, even
+    // when a SetMetadataItem fails, so the GA_Update handle is not leaked.
+    bool stamped = true;
+    const auto setMeta = [&stamped]( GDALMajorObjectH object, const char *key,
+                                    const char *value ) {
+        if ( GDALSetMetadataItem( object, key, value, nullptr ) != CE_None )
+            stamped = false;
+    };
+
+    setMeta( dataset, "SICNU_PRODUCT_TYPE", productKindName.toUtf8().constData() );
+    setMeta( dataset, "SICNU_PRODUCT_FAMILY", "cn" );
     if ( !metadata.sensor.empty() )
-        GDALSetMetadataItem( dataset, "SICNU_SENSOR", metadata.sensor.c_str(), nullptr );
+        setMeta( dataset, "SICNU_SENSOR", metadata.sensor.c_str() );
     if ( !metadata.sensorMode.empty() )
-        GDALSetMetadataItem( dataset, "SICNU_SENSOR_MODE", metadata.sensorMode.c_str(), nullptr );
+        setMeta( dataset, "SICNU_SENSOR_MODE", metadata.sensorMode.c_str() );
     if ( !metadata.orbitId.empty() )
-        GDALSetMetadataItem( dataset, "SICNU_ORBIT_ID", metadata.orbitId.c_str(), nullptr );
+        setMeta( dataset, "SICNU_ORBIT_ID", metadata.orbitId.c_str() );
     // SAR declared semantics (ADR 0159): polarizations and orbit direction
     // are transportable product facts — stamped when declared, absent when
     // not, never defaulted.
@@ -67,27 +76,26 @@ inline bool writeCnImportMetadata( const QString &outputPath,
                 polarizations += QLatin1Char( ',' );
             polarizations += QString::fromStdString( channel );
         }
-        GDALSetMetadataItem( dataset, "SICNU_POLARIZATIONS", polarizations.toUtf8().constData(), nullptr );
+        setMeta( dataset, "SICNU_POLARIZATIONS", polarizations.toUtf8().constData() );
     }
     if ( !metadata.orbitDirection.empty() )
-        GDALSetMetadataItem( dataset, "SICNU_ORBIT_DIRECTION", metadata.orbitDirection.c_str(), nullptr );
+        setMeta( dataset, "SICNU_ORBIT_DIRECTION", metadata.orbitDirection.c_str() );
     if ( metadata.hasSunElevation )
     {
         const QByteArray elevation = QByteArray::number( metadata.sunElevationDeg, 'f', 4 );
-        GDALSetMetadataItem( dataset, "SICNU_SUN_ELEVATION_DEG", elevation.constData(), nullptr );
+        setMeta( dataset, "SICNU_SUN_ELEVATION_DEG", elevation.constData() );
         // Consumer-compat key: rs:radiometric_calibration and the DOS flows
         // read the Landsat-convention "SUN_ELEVATION" (degrees above horizon).
-        GDALSetMetadataItem( dataset, "SUN_ELEVATION", elevation.constData(), nullptr );
+        setMeta( dataset, "SUN_ELEVATION", elevation.constData() );
         if ( !metadata.sunElevationSource.empty() )
-            GDALSetMetadataItem( dataset, "SICNU_SUN_ELEVATION_SOURCE",
-                                 metadata.sunElevationSource.c_str(), nullptr );
+            setMeta( dataset, "SICNU_SUN_ELEVATION_SOURCE",
+                     metadata.sunElevationSource.c_str() );
     }
     if ( bandOrderUnverified )
-        GDALSetMetadataItem( dataset, "SICNU_BAND_ORDER_UNVERIFIED", "true", nullptr );
+        setMeta( dataset, "SICNU_BAND_ORDER_UNVERIFIED", "true" );
     if ( metadata.hasSunAzimuth )
-        GDALSetMetadataItem( dataset, "SICNU_SUN_AZIMUTH_DEG",
-                             QByteArray::number( metadata.sunAzimuthDeg, 'f', 4 ).constData(),
-                             nullptr );
+        setMeta( dataset, "SICNU_SUN_AZIMUTH_DEG",
+                 QByteArray::number( metadata.sunAzimuthDeg, 'f', 4 ).constData() );
 
     for ( const sicnu::geo::BandCalibration &calibration : metadata.bandCalibration )
     {
@@ -107,23 +115,29 @@ inline bool writeCnImportMetadata( const QString &outputPath,
             continue;
         GDALRasterBandH band = GDALGetRasterBand( dataset, bandIndex );
         if ( calibration.hasGain )
-            GDALSetMetadataItem( band,
-                                 QStringLiteral( "SICNU_CALIB_GAIN_%1" )
-                                   .arg( QString::fromStdString( calibration.band ) )
-                                   .toUtf8()
-                                   .constData(),
-                                 QByteArray::number( calibration.gain, 'g', 10 ).constData(),
-                                 nullptr );
+            setMeta( band,
+                     QStringLiteral( "SICNU_CALIB_GAIN_%1" )
+                       .arg( QString::fromStdString( calibration.band ) )
+                       .toUtf8()
+                       .constData(),
+                     QByteArray::number( calibration.gain, 'g', 10 ).constData() );
         if ( calibration.hasBias )
-            GDALSetMetadataItem( band,
-                                 QStringLiteral( "SICNU_CALIB_BIAS_%1" )
-                                   .arg( QString::fromStdString( calibration.band ) )
-                                   .toUtf8()
-                                   .constData(),
-                                 QByteArray::number( calibration.bias, 'g', 10 ).constData(),
-                                 nullptr );
+            setMeta( band,
+                     QStringLiteral( "SICNU_CALIB_BIAS_%1" )
+                       .arg( QString::fromStdString( calibration.band ) )
+                       .toUtf8()
+                       .constData(),
+                     QByteArray::number( calibration.bias, 'g', 10 ).constData() );
     }
-    GDALClose( dataset );
+    if ( GDALClose( dataset ) != CE_None )
+        stamped = false;
+    if ( !stamped )
+    {
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "Failed to write CN import metadata: %1" )
+                               .arg( outputPath );
+        return false;
+    }
 
     // L1 pixels are digital numbers; the state was decided by the parser
     // (only a declared/derived L1 level is stamped) — never labelled here

@@ -124,6 +124,13 @@ std::string dangerousEnvironmentKey( const ExternalProcessRequest &request )
         if ( name.find( '=' ) != std::string::npos
              || name.find( '\0' ) != std::string::npos )
             return name;
+        // A value containing '\0' splits a Windows environment block into an
+        // extra entry (the tail can name LD_PRELOAD). Same E5007 refusal as a
+        // malformed name; POSIX only gains this rejection.
+        const Json::Value &value = request.environment[ name ];
+        if ( value.isString()
+             && value.asString().find( '\0' ) != std::string::npos )
+            return name;
         std::string upper;
         upper.reserve( name.size() );
         for ( const char c : name )

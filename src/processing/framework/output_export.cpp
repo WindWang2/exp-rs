@@ -593,6 +593,11 @@ SplitWriteOutcome writeSplitArtifact( const fs::path &sourcePath, long long sour
             return outcome;
           }
           const std::string digest = sha256HexFile( sicnu::portable::pathToUtf8( partPath ) );
+          if ( digest.empty() )
+          {
+            outcome.error = "cannot hash volume: " + name;
+            return outcome;
+          }
           Json::Value part( Json::objectValue );
           part["index"] = index;
           part["file"] = name;
@@ -1544,6 +1549,15 @@ ExportResult exportOutputsToDirectoryCore( const std::vector<OutputRecord> &reco
                           std::to_string( byteBudget ) );
     }
     entry.sha256 = sha256HexFile( sicnu::portable::pathToUtf8( staging / sicnu::portable::pathFromUtf8( entry.fileName ) ) );
+    if ( entry.sha256.empty() )
+    {
+      entry.ok = false;
+      entry.status = "failed";
+      entry.error = "cannot hash: " + entry.fileName;
+      result.failed++;
+      result.entries.push_back( std::move( entry ) );
+      continue;
+    }
     entry.ok = true;
     entry.status = "ok";
     result.copied++;

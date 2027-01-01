@@ -721,6 +721,26 @@ ExistingRun loadExistingRunLocked( sqlite3 *db, const QString &runId )
     return out;
 }
 
+/// Interrupted → Interrupted is not a transition. The one lawful exception is
+/// attaching (or replacing) `interrupt_note` on a run that is already
+/// Interrupted: every other field must match, so a same-state rewrite of
+/// identity, artifacts, or unrelated metrics stays refused.
+bool isInterruptNoteAttachOnly( const ExperimentRun &existing, const ExperimentRun &incoming )
+{
+    if ( existing.status() != RunStatus::Interrupted
+         || incoming.status() != RunStatus::Interrupted )
+        return false;
+    ExperimentRun existingWithoutNote = existing;
+    ExperimentRun incomingWithoutNote = incoming;
+    QJsonObject existingMetrics = existing.metrics();
+    QJsonObject incomingMetrics = incoming.metrics();
+    existingMetrics.remove( QStringLiteral( "interrupt_note" ) );
+    incomingMetrics.remove( QStringLiteral( "interrupt_note" ) );
+    existingWithoutNote.setMetrics( existingMetrics );
+    incomingWithoutNote.setMetrics( incomingMetrics );
+    return existingWithoutNote == incomingWithoutNote;
+}
+
 /// Writes one run row inside an ALREADY-OPEN transaction (12.0). Shared by
 /// upsertRunImpl and upsertRunsBatch so the batch path validates exactly
 /// like the single path: corrupt-row guard, status transition, identity
@@ -757,7 +777,8 @@ sicnu::data::Result<void> writeRunInTxnLocked( sqlite3 *db, const ExperimentRun 
                                                 .arg( run.runId() ) ) );
     }
     const std::optional<ExperimentRun> &parsed = existing.run;
-    if ( parsed && !isValidRunTransition( parsed->status(), run.status() ) )
+    if ( parsed && !isValidRunTransition( parsed->status(), run.status() )
+         && !isInterruptNoteAttachOnly( *parsed, run ) )
     {
         return ResultT::failure( storeDiag(
             QStringLiteral( "experiment.bad_transition" ),
@@ -2133,6 +2154,15 @@ sicnu::data::Result<void> ExperimentStore::saveMetricRecordsBatch(
                         QStringLiteral( "metrics for run %1 exist with different content" )
                             .arg( record.runId ) ) );
                 }
+            }
+            else if ( existing.stepFailed() )
+            {
+                // A failed probe is not "no row". ON CONFLICT DO NOTHING
+                // would then report success and drop the new metrics.
+                m_impl->rollback();
+                return ResultT::failure( storeDiag(
+                    QStringLiteral( "experiment.store_query_failed" ),
+                    existing.error( m_impl->db ) ) );
             }
         }
         Stmt insert( m_impl->db, QStringLiteral(

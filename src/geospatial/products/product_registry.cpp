@@ -67,6 +67,64 @@ bool isDirectoryLocal( const std::string &path )
   return fs::is_directory( sicnu::portable::pathFromUtf8( path ), ec );
 }
 
+/// FILE_NAME_* values are scene-relative. An absolute path, a ".." segment,
+/// or a VSI/remote spelling must never be joined: exists() follows ".." and
+/// symlinks, and the joined path would be published as an asset.
+bool landsatDeclaredNameEscapesScene( const std::string &fileName )
+{
+  if ( fileName.find( "://" ) != std::string::npos )
+    return true;
+  if ( fileName.size() >= 4 && ( fileName[0] == '/' || fileName[0] == '\\' ) )
+  {
+    const auto fold = []( unsigned char c ) {
+      return static_cast<char>( std::tolower( c ) );
+    };
+    if ( fold( static_cast<unsigned char>( fileName[1] ) ) == 'v' &&
+         fold( static_cast<unsigned char>( fileName[2] ) ) == 's' &&
+         fold( static_cast<unsigned char>( fileName[3] ) ) == 'i' )
+      return true;
+  }
+  if ( sicnu::portable::pathFromUtf8( fileName ).is_absolute() )
+    return true;
+  std::size_t begin = 0;
+  for ( std::size_t i = 0; i <= fileName.size(); ++i )
+  {
+    if ( i == fileName.size() || fileName[i] == '/' || fileName[i] == '\\' )
+    {
+      if ( i - begin == 2 && fileName[begin] == '.' && fileName[begin + 1] == '.' )
+        return true;
+      begin = i + 1;
+    }
+  }
+  return false;
+}
+
+/// True only when the canonical file (symlinks resolved) sits strictly inside
+/// the canonical scene directory. A path we cannot prove is inside is refused.
+bool canonicalPathIsInsideDirectory( const std::string &directory, const std::string &candidate )
+{
+  const std::string sceneText = directory.empty() ? std::string( "." ) : directory;
+  std::error_code sceneError;
+  const fs::path scene =
+    fs::weakly_canonical( sicnu::portable::pathFromUtf8( sceneText ), sceneError );
+  if ( sceneError || scene.empty() )
+    return false;
+  std::error_code candidateError;
+  const fs::path file =
+    fs::weakly_canonical( sicnu::portable::pathFromUtf8( candidate ), candidateError );
+  if ( candidateError || file.empty() )
+    return false;
+  const fs::path relative = file.lexically_relative( scene );
+  if ( relative.empty() || relative == "." || relative.is_absolute() )
+    return false;
+  for ( const fs::path &part : relative )
+  {
+    if ( part == ".." )
+      return false;
+  }
+  return true;
+}
+
 /// Bounded single-level directory listing (product directories are small;
 /// the bound keeps a pathological listing from ballooning the report).
 /// Paths are returned as UTF-8 (the foundation's path encoding contract).
@@ -413,12 +471,18 @@ class LandsatAdapter final : public ProductAdapter
         const std::string fileName = trimText( entry.second );
         if ( fileName.empty() )
           continue;
+        // Hostile MTL paths are refused, not resolved: do not join them and
+        // do not publish the escaped path on the asset list.
+        if ( landsatDeclaredNameEscapesScene( fileName ) )
+          continue;
         const std::string fullPath = joinPath( root, fileName );
         if ( !existsLocal( fullPath ) )
         {
           missing.push_back( fileName );
           continue;
         }
+        if ( !canonicalPathIsInsideDirectory( root, fullPath ) )
+          continue;
         ProductAsset asset = landsatAssetFromName( fullPath, sensorId );
         if ( asset.role == "measurement" || asset.role == "mask" )
         {

@@ -19,6 +19,7 @@
 
 #include <atomic>
 #include <functional>
+#include <memory>
 
 namespace sicnu::app::va
 {
@@ -50,6 +51,12 @@ class VaDataSource : public QObject
     void failed( const QString &message );
 
   private:
+    /// Cross-thread completion gate. Workers hold this shared state, so the
+    /// gate outlives the source; the source pointer is used only while the
+    /// gate proves destruction has not begun (same protocol as VaCursorProbe).
+    struct CompletionState;
+
+    std::shared_ptr<CompletionState> m_completionState;
     std::atomic<quint64> m_generation { 0 };
     std::atomic<bool> m_busy { false };
 };

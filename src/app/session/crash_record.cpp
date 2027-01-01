@@ -270,9 +270,31 @@ bool CrashRecord::archiveCrashRecord( const std::string &sessionDir )
   std::filesystem::rename( sicnu::portable::pathFromUtf8( crashPath ), sicnu::portable::pathFromUtf8( archivePath ), ec );
   if ( ec && std::filesystem::exists( sicnu::portable::pathFromUtf8( crashPath ) ) )
     return false;
+  // main() detects, then armSession() overwrites session-live.json with THIS
+  // process before the recovery dialog archives. Deleting that file disarms
+  // the running session. Only a marker that still belongs to the crashed
+  // process (different pid, or unreadable) is stale.
   {
-    std::error_code liveRmEc;
-    std::filesystem::remove( sicnu::portable::pathFromUtf8( joinPath( sessionDir, kSessionLiveFile ) ), liveRmEc );
+    const std::string livePath = joinPath( sessionDir, kSessionLiveFile );
+    bool dropLive = true;
+    const std::string liveBytes = readFileOrEmpty( livePath );
+    if ( !liveBytes.empty() )
+    {
+      Json::Value live;
+      std::string errors;
+      if ( sicnu::jsonio::parseBounded( liveBytes, live, &errors ) && live.isObject() )
+      {
+        const Json::Value &pid = live[ "pid" ];
+        const bool integralPid = pid.isInt() || pid.isUInt() || pid.isInt64() || pid.isUInt64();
+        if ( integralPid && pid.asInt64() == static_cast<Json::Int64>( ::getpid() ) )
+          dropLive = false;
+      }
+    }
+    if ( dropLive )
+    {
+      std::error_code liveRmEc;
+      std::filesystem::remove( sicnu::portable::pathFromUtf8( livePath ), liveRmEc );
+    }
   }
   return !fileExists( crashPath );
 }
@@ -516,6 +538,10 @@ bool CrashRecord::installSignalHandlers( const std::string &sessionDir,
     return false;
   std::snprintf( g_sessionDir, sizeof( g_sessionDir ), "%s", sessionDir.c_str() );
   std::snprintf( g_buildId, sizeof( g_buildId ), "%s", buildId.c_str() );
+  // Seed an EMPTY valid payload: a crash before the first event-loop refresh
+  // must still produce well-formed JSON (no bare trailing comma). POSIX does
+  // the same; an unseeded buffer is "" and the handler writes `"pid":N,}`.
+  publishLivePayload( buildLivePayload( {}, {} ) );
   ::SetUnhandledExceptionFilter( &sicnuUnhandledExceptionFilter );
   return true;
 }
