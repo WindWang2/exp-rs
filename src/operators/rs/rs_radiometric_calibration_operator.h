@@ -17,6 +17,7 @@ class RsRadiometricCalibrationOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:radiometric_calibration"; }
     std::string displayName() const override { return "Radiometric Calibration"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "radiometric"; }
     std::string description() const override {
         return "Convert DN to radiance, TOA reflectance, or brightness temperature "
