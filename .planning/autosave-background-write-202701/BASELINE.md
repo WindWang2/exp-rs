@@ -93,11 +93,19 @@ Method: UI-thread wall time around the autosave trigger (`writeAutosaveSidecar()
 
 (local tmpfs-backed temp dir; the median scales with layer count — the GOAL's ≤ 1 s many-layer bound is met with two orders of magnitude of margin. Post-change numbers appended below after WP-B.)
 
-### POST-change (staging + background publish)
+### POST-change (staging + background publish) — measured 2027-01-02 on the WP-B/C build, same harness
 
 | Tier | Median trigger→return | Notes |
 | --- | --- | --- |
-| (filled after WP-B) | | the background delay must not appear in these numbers (gate 1) |
+| 3 memory-vector layers | **8 ms** | identical class to the pre-change number — the UI cost does not grow |
+| 40 memory-vector layers | **70 ms** | same |
+| 12 layers + 2 s injected background delay | **31 ms** trigger→return, 48585 zero-ms timer fires | gate 1: the 2 s background delay stays invisible to the UI thread |
+
+### Dynamic equivalence findings (probe + `test_autosave_background::equivalence`, superseding the static table where they differ)
+
+- The staged bytes carry the forced `<properties name="Absolute" type="bool">true</properties>` ✓; the published bytes carry the project's ORIGINAL entry — in practice explicit **`false`**, because `QgsProject::clear()` (constructor path, qgsproject.cpp :1337) writes `Paths/Absolute=false` into EVERY project. The repair therefore reproduces the sync write's entry byte-for-byte for every real project; the absent-entry repair branch remains for genuinely entry-less projects.
+- Serialized .qgs documents begin with `<!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>` — no XML declaration in EITHER shape (pre-existing; `QgsProjectProperty` writers at every level emit tag `properties` with a `name` attribute).
+- The sync-vs-background recovery-read comparison (layer list, names, CRS authid, validity, provider) matches for the same project state.
 
 ## 5. Test targets table (Phase 0 step 8)
 

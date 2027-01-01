@@ -51,7 +51,30 @@ Resource monitor `/tmp/autosave-build-resource.log` (60 s cadence, load % of 16 
 
 ## WP-A / WP-B / WP-C / WP-D evidence sections
 
-(pending)
+### WP-A (commit b8eb966d54)
+
+- Build green (see Build evidence above); measurement run recorded PRE-change medians 9 ms / 70 ms; baseline targets 22/22 passed.
+
+### WP-B/WP-C (commit 6e1bf91042)
+
+| Claim | Command | Exit | Result |
+| --- | --- | --- | --- |
+| incremental rebuild (async path + full tests) | `cmake --build --preset linux-dev --target test_autosave_background test_session_window_wiring test_contract_rulings_w1_app` | 0 | after fixing 2 compile errors (mutable-lambda capture; duplicated decl from the patch insert) + 4 test-compile errors (qualified static, writeEntry marker, QFile ternary, setProjectTitle absent in fork) |
+| `ctest -N -R 'test_autosave_background::'` | 0 | **8** (≥ 8 ✓ gate 1 match) |
+| gate run #1 | `ctest -R 'test_autosave_background::' -j1` | 1 | 4/8 — diagnosed: test-side issues (await-before-trigger; Absolute=false is the per-project norm; 250 ms notification merge window; clear's remove_all empties contents; docs carry no XML declaration) — NO production-code defects |
+| gate run #2 (final) | `ctest -R 'test_autosave_background::' -j1` | 0 | **100% passed out of 8** (36.8 s) — measurement 8/70 ms; responsive 31 ms trigger-to-return + 48585 zero-ms fires under a 2 s delay; equivalence/merge/failure/flush all green |
+| existing targets | `ctest -R 'test_contract_rulings_w1_app::\|test_autosave_store::\|test_recovery_dialog::' -j1` | 0 | 18/18 — **UI3-02-F13 source pins survive the async refactor** |
+| wiring adaptation | `ctest -R 'test_session_window_wiring::' -j1` | 0 | 4/4 (bounded await added per D-4) |
+| build-graph gates | `ctest -R '^phase_gates$\|^module_registry$'` | 0 | **both passed**; phase 8 TU gate updated per its own history-line convention (247→248, shell_core 20→21, autosave-background-write-202701/ADR 0226 noted) |
+| POST-change measurement | `-s "[measurement]"` | 0 | layers=3 → 8 ms; layers=40 → 70 ms; (2 s delay case → 31 ms, 48585 fires) |
+
+### WP-D
+
+| Claim | Command | Exit | Result |
+| --- | --- | --- | --- |
+| lupdate regeneration | `cmake --build --preset linux-dev --target sicnu_i18n_update` | 0 | 24815 sources, **39 new** (2 this track + 37 pre-existing untranslated from the uncompiled batch) |
+| translation fill | script (39 entries) | 0 | filled 39; unfinished remaining **0** |
+| freshness gate | `python3 scripts/check_translation_freshness.py` | 0 | **PASS (unfinished=0, new=0)** |
 
 ## OUT_OF_SCOPE
 

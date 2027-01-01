@@ -33,10 +33,31 @@ Support/SICNU/SICNU GEO RS/session` on macOS.
   writes restore the configured value; every stretch and every return is
   announced through the autosave notification channel. The preference itself
   is never rewritten.
+- Background write (ADR 0226): the UI thread only SERIALIZES the project
+  into a staging file under the OS temp location (fast local media; the
+  staged write forces absolute layer-source paths so recovery can resolve
+  them from the sidecar, while the `Paths/Absolute` entry inside the bytes is
+  repaired back to the project's own state). The slow sidecar publish —
+  atomic copy, then the commit marker LAST — runs on the `AutosaveWriter`
+  worker (后台落盘), so slow disks or network shares no longer freeze the
+  interface. A second save moment during an in-flight publish MERGES: exactly
+  one more write with the current state runs when it lands (never a queue).
+  The backoff machine is fed serialize+publish time, with event-loop
+  delivery latency excluded.
+- Failure and close: a failed background publish keeps the previous copy and
+  restores the previous marker (typed error in the notification channel, and
+  the interval stretches via the ADR 0224 charge path). `clearAutosaveSidecar`
+  — the single choke point for real-save, edit-discard, project switch and
+  clean exit — flushes the in-flight publish of the same project first
+  (bounded at 5 s), then clears under the writer's publish mutex so nothing
+  can publish after the clear. A close that times out falls back to the
+  pre-change SYNCHRONOUS write (`writeAutosaveSidecarSync`, the recovery-
+  byte baseline) before clearing.
 - Condition: the project is dirty AND has an on-disk path AND passes the
   `DataProjectSerializer::canWrite` preflight. Unserializable projects are
   skipped with a single notification-center warning (never a modal box).
-- Single-save budget 2 s; an overrun is reported as a warning.
+- Single-save budget 2 s; an overrun (serialize + publish, delivery latency
+  excluded) is reported as a warning.
 - The write detaches the window's `writeProject` handler and embeds ONLY the
   SICNU data catalog into the copy — the mission authority is not published
   by autosave. After recovery, mission state re-syncs from the project's own
@@ -127,6 +148,8 @@ the session ends.
 | Suite | Covers |
 | --- | --- |
 | `test_autosave_store` | marker contract, torn copy refusal, corrupted retention, atomic publish, clearing |
+| `test_autosave_background` | ADR 0226: UI responsiveness under a delayed background publish, staged-vs-published equivalence and recovery reads, in-flight merge (two save moments → two publishes), failure keeps the previous autosave + stretches backoff, bounded close flush and its synchronous fallback |
+| `test_session_window_wiring` | window-level autosave wiring: identity/dirty preservation across a background sidecar write, real-save clears the sidecar, interval clamps |
 | `test_crash_record` | marker lifecycle, startup triage, bounded payload, payload swap atomicity, torn-record tolerance |
 | `test_safe_mode` | request marker lifecycle, backend-override preservation, corrupted markers, engagement channels |
 | `test_recovery_dialog` | the three choices against real sidecar state, vanished-source save-as path, corrupted-sidecar reporting |
@@ -134,5 +157,5 @@ the session ends.
 | `test_start_page_dialog` | four entries, list projection, pinned-first order, empty hint |
 | `test_shortcut_editor` | modify+persist round trip, conflicts, restore defaults, injection safety |
 
-Run: `QT_QPA_PLATFORM=offscreen ctest -R 'test_autosave_store|test_crash_record|test_safe_mode|test_recovery_dialog|test_recent_projects|test_start_page_dialog|test_shortcut_editor' -j1`
+Run: `QT_QPA_PLATFORM=offscreen ctest -R 'test_autosave_store|test_autosave_background|test_session_window_wiring|test_crash_record|test_safe_mode|test_recovery_dialog|test_recent_projects|test_start_page_dialog|test_shortcut_editor' -j1`
 (in the `linux-dev` build tree; the preset already sets offscreen + `-j1`).

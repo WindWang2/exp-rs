@@ -225,6 +225,27 @@ are tracked as R31-T03 WP17.
 Native desktop verification for narrow windows, 100%/150%/200% scaling and
 dark/light themes is tracked as R31-T03 WP19 and is not claimed here.
 
+## 8. Project autosave and crash recovery
+
+- A project that exists on disk and has unsaved changes keeps an autosave
+  **copy** beside the project file (`<name>.sicnu-autosave/`). The interval
+  defaults to **120 s** and is adjustable on the Session Preferences page
+  (30–600 s, 0 = off).
+- Autosave **never occupies the interface**: the UI thread only serializes
+  the project; the disk write runs on a background thread, so slow disks or
+  network shares no longer freeze the window. A write that exceeds the 2 s
+  budget stretches the autosave interval (up to 8×) with a notification,
+  until two consecutive in-budget writes restore the configured value.
+- A failed background write keeps the previous autosave copy intact and
+  reports a typed error in the notification center. A real save (`Ctrl+S`),
+  Save As, or a confirmed clean exit clears the copy — it only ever
+  describes unsaved state.
+- After a crash, power loss or killed process, the next start shows a
+  **recovery dialog**: recover the autosave copy (unsaved changes return to
+  the canvas), save the copy as a new project (when the source file is
+  gone), discard it, or view the diagnostic record. Recovery never replays
+  work — save again to persist.
+
 ---
 
 *This manual documents the first-party desktop flow. Agent/Copilot sessions,
