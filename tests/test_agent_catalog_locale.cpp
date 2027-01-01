@@ -76,8 +76,9 @@ ConversationCheckpointBinding binding( const QString &revision )
 // This is a Qt-store binding fixture, not an SDK session/entry validation probe.
 QByteArray checkpoint( const ConversationCheckpointBinding &ids )
 {
+  // piVersion must match the runtime's pinned release (see below).
   return QJsonDocument( QJsonObject{
-    { "schema", "sicnu.pi-checkpoint/1" }, { "piVersion", "1.8.0" },
+    { "schema", "sicnu.pi-checkpoint/1" }, { "piVersion", "1.12.0" },
     { "checkpointId", "locale-checkpoint" }, { "completedRunId", "locale-run" },
     { "projectId", ids.projectId }, { "conversationId", ids.conversationId },
     { "sdkReceiptSha256", ids.sdkReceiptSha256 }, { "toolRevision", ids.toolRevision },
