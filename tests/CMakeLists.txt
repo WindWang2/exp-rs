@@ -11173,50 +11173,7 @@ target_compile_definitions(test_python_plugin_manager PRIVATE
 # timeouts. Serialize them so no two Python worker pools run at once.
 sicnu_discover_tests(test_python_plugin_manager RUN_SERIAL TRUE)
 
-# ADR 0224 product-contract rulings: python-layer behavior pins (EN-23-F07
-# typed start outcome; EN-23-F10 embed-python symbol gate registers below).
-qt_add_executable(test_contract_rulings_w1_python
-  test_contract_rulings_w1_python.cpp
-)
-target_link_libraries(test_contract_rulings_w1_python PRIVATE
-  Catch2::Catch2WithMain
-  Qt6::Core
-  Qt6::Gui
-  Qt6::Widgets
-  sicnu_python_isolated
-  sicnu_jobs
-  qgis_core
-  qgis_gui
-  Sicnu::qgis_display
-  sicnu_processing
-  sicnu_operators
-  CURL::libcurl
-  xml2
-  jsoncpp
-  ${PCRE2_16}
-  ${PCRE2_8}
-)
-target_include_directories(test_contract_rulings_w1_python PRIVATE
-  ${CMAKE_SOURCE_DIR}/src
-  ${CMAKE_SOURCE_DIR}/src/core
-  ${CMAKE_SOURCE_DIR}/src/app
-  ${CMAKE_SOURCE_DIR}/src/python
-  ${CMAKE_SOURCE_DIR}/src/python/isolated
-  ${CMAKE_BINARY_DIR}
-)
-target_compile_definitions(test_contract_rulings_w1_python PRIVATE
-  TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
-)
-sicnu_discover_tests(test_contract_rulings_w1_python TEST_PREFIX test_contract_rulings_w1_python:: RUN_SERIAL TRUE)
 
-# EN-23-F10 scripted symbol gate (Linux): the default-build host executable
-# carries no Py_Initialize symbol. Runs against the actually-built binary.
-if(TARGET sicnu_geo_rs AND UNIX AND NOT APPLE)
-  add_test(NAME test_contract_rulings_w1_python::EN-23-F10_python_embed_symbol_gate
-    COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/support/py_embed_symbol_gate.py $<TARGET_FILE:sicnu_geo_rs>)
-  set_property(TEST test_contract_rulings_w1_python::EN-23-F10_python_embed_symbol_gate
-    PROPERTY SKIP_RETURN_CODE 2)
-endif()
 
 target_link_libraries(test_python_plugin_manager PRIVATE
   test_fixture_python_host
@@ -11372,6 +11329,51 @@ target_link_libraries(test_python_script_editor PRIVATE
   test_fixture_dialog
 )
 
+endif()
+
+# ADR 0224 product-contract rulings: python-layer behavior pins (EN-23-F07
+# typed start outcome; EN-23-F10 embed-python symbol gate registers below).
+qt_add_executable(test_contract_rulings_w1_python
+  test_contract_rulings_w1_python.cpp
+)
+target_link_libraries(test_contract_rulings_w1_python PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  sicnu_python_isolated
+  sicnu_jobs
+  qgis_core
+  qgis_gui
+  Sicnu::qgis_display
+  sicnu_processing
+  sicnu_operators
+  CURL::libcurl
+  xml2
+  jsoncpp
+  ${PCRE2_16}
+  ${PCRE2_8}
+)
+target_include_directories(test_contract_rulings_w1_python PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/core
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_SOURCE_DIR}/src/python
+  ${CMAKE_SOURCE_DIR}/src/python/isolated
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_contract_rulings_w1_python PRIVATE
+  TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+)
+sicnu_discover_tests(test_contract_rulings_w1_python TEST_PREFIX test_contract_rulings_w1_python:: RUN_SERIAL TRUE)
+
+# EN-23-F10 scripted symbol gate (Linux): the default-build host executable
+# carries no Py_Initialize symbol. Runs against the actually-built binary.
+if(TARGET sicnu_geo_rs AND UNIX AND NOT APPLE)
+  add_test(NAME test_contract_rulings_w1_python::EN-23-F10_python_embed_symbol_gate
+    COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/support/py_embed_symbol_gate.py $<TARGET_FILE:sicnu_geo_rs>)
+  set_property(TEST test_contract_rulings_w1_python::EN-23-F10_python_embed_symbol_gate
+    PROPERTY SKIP_RETURN_CODE 2)
 endif()
 
 sicnu_add_test(test_llm_streaming_client)

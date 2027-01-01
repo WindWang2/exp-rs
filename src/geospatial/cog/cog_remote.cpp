@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdlib>
 #include <string>
 
@@ -72,32 +73,51 @@ bool sicnuEnvFlagEnabled( const char *name )
   return value == "1" || value == "true" || value == "yes" || value == "on";
 }
 
-// EN-16-P3-10 (ADR 0224): open-phase failures are classified by error code /
-// transport signature. GDAL has no structured network error category on every
-// supported version — CPL/VSI transport failures surface as error TEXT, so
-// the transport signatures that layer actually emits (curl, HTTP status,
-// connection, DNS, TLS, timeout) classify the failure as the typed
-// NetworkError family; everything else stays OpenFailed.
-bool isNetworkClassOpenFailure( const GeoError &error )
+// EN-16-P3-10 (ADR 0224): an OpenFailed from the structural pass is
+// classified by a TYPED re-probe, never by GDAL error text. The open runs
+// inside validateCog's quiet handler (its CPL stream is swallowed and the
+// last-error slot is overwritten by the driver probes that follow), and a
+// "/vsicurl/" open path would make any text matcher read the path scheme as
+// transport evidence. The only trustworthy evidence is asking the origin
+// again: a bounded ranged GET of the head window, large enough that a cut or
+// reset transfer fails instead of yielding its first byte, on the same
+// budgets and policy as the first probe. A typed transport failure or an
+// HTTP error status means the origin could not serve the open → unreachable;
+// a complete answer means the origin is healthy and the failure is
+// structural → fail.
+constexpr std::uintmax_t kOpenReprobeBytes = 64ull * 1024;
+
+bool originUnreachableForOpen( const std::string &url, const CogRemoteOptions &options,
+                               bool blockPrivate, std::string &reason )
 {
-  if ( error.code() == ErrorCode::NetworkError || error.code() == ErrorCode::Timeout )
-    return true;
-  std::string text = error.what();
-  const Json::Value &details = error.details();
-  if ( details.isObject() && details["gdal_error"].isString() )
-    text += std::string( " " ) + details["gdal_error"].asString();
-  // Review F13: prefer specific transport signatures over bare "HTTP" — a
-  // structural failure whose CPL text merely mentions HTTP must not re-badge.
-  for ( const char *needle : { "CURL", "curl", "HTTP response code", "HTTP status",
-                               "connection", "Connection", "timed out", "timeout",
-                               "SSL", "TLS", "certificate", "getaddrinfo",
-                               "Name or service", "connection refused",
-                               "reset by peer" } )
+  RemoteProbeOptions reprobe;
+  reprobe.timeoutSeconds = options.timeoutSeconds;
+  reprobe.connectTimeoutSeconds = options.connectTimeoutSeconds;
+  reprobe.maxRetries = options.maxRetries;
+  reprobe.blockPrivateNetworks = blockPrivate;
+  reprobe.maxProbeBytes = kOpenReprobeBytes;
+  try
   {
-    if ( text.find( needle ) != std::string::npos )
-      return true;
+    const RemoteProbeResult again = probeRemote( url, reprobe );
+    if ( again.reachable && again.httpStatus > 0 && again.httpStatus < 400 )
+      return false;
+    reason = again.httpStatus > 0 ? ( "HTTP " + std::to_string( again.httpStatus ) )
+                                  : std::string( "No response from the origin" );
+    return true;
   }
-  return false;
+  catch ( const GeoError &error )
+  {
+    // The probe's documented transport mappings; anything else (an invalid
+    // input, a policy refusal) cannot be new here — the first probe already
+    // accepted the url under the same options — and propagates unchanged.
+    if ( error.code() == ErrorCode::NetworkError || error.code() == ErrorCode::Timeout
+         || error.code() == ErrorCode::NotFound )
+    {
+      reason = error.what();
+      return true;
+    }
+    throw;
+  }
 }
 } // namespace
 
@@ -227,10 +247,17 @@ CogRemoteReport validateCogRemote( const std::string &url, const CogRemoteOption
     // honest "unreachable" badge (the origin could not be reached), not a
     // structural "fail"; everything else keeps the OpenFailed → "fail"
     // reading.
-    if ( isNetworkClassOpenFailure( error ) )
+    if ( error.code() == ErrorCode::NetworkError || error.code() == ErrorCode::Timeout )
     {
       report.state = "unreachable";
       report.reason = std::string( "the origin could not be reached during the structural open: " ) + error.what();
+      return report;
+    }
+    std::string transportReason;
+    if ( originUnreachableForOpen( url, options, blockPrivate, transportReason ) )
+    {
+      report.state = "unreachable";
+      report.reason = "the origin could not be reached during the structural open: " + transportReason;
       return report;
     }
     report.state = "fail";

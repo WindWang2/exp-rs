@@ -24,12 +24,11 @@
 #include "support/offline_probe.h"
 
 #include <cpl_conv.h>
+#include <cpl_error.h>
+#include <cpl_vsi.h>
+#include <cpl_vsi_virtual.h>
 #include <gdal.h>
 #include <json/json.h>
-
-#include <QDir>
-#include <QFile>
-#include <QTemporaryDir>
 
 #include <array>
 #include <cstdio>
@@ -171,27 +170,49 @@ TEST_CASE( "EN-16-P3-10: an open-phase transport failure reports the "
            "unreachable badge, not fail",
            "[contract_rulings][EN-16-P3-10]" )
 {
-  // ADR 0224 (expand taxonomy): the probe passes, then the structural open
-  // dies on a connection reset — a NETWORK failure classifies as typed
-  // NetworkError and reports "unreachable". Maintaining the status quo
-  // (everything from validateCog flattens to OpenFailed → "fail") fails the
-  // state assertion below.
+  // ADR 0224 (expand taxonomy): the probe passes, then every ranged read of
+  // the structural open is cut short mid-payload — a transport failure the
+  // post-failure typed re-probe reproduces, so the badge reports
+  // "unreachable". Maintaining the status quo (everything from validateCog
+  // flattens to OpenFailed → "fail") fails the state assertion below.
   ScopedEnv cogPrivate( "SICNU_COG_ALLOW_PRIVATE", "1" );
   const std::string dir = scratchDir( "cog_open_reset" );
   const std::string cog = makeCogFile( dir );
-  HttpRangeServer server( fileBytes( cog ), ServerBehavior::Normal );
-  // Request 0 = the reachability probe (normal), every later request (the
-  // structural open's ranged GETs, including GDAL retries) resets mid-body.
-  server.setFaultScript( { ServerBehavior::Normal, ServerBehavior::ResetRanged,
-                           ServerBehavior::ResetRanged, ServerBehavior::ResetRanged,
-                           ServerBehavior::ResetRanged, ServerBehavior::ResetRanged,
-                           ServerBehavior::ResetRanged } );
+  // Base behavior Truncated (announced length, 4 body bytes, connection
+  // closed): the fault is PERSISTENT, so it starves the structural open's
+  // ranged GETs AND the re-probe regardless of how many requests either
+  // makes. Only slot 0 — the 1-byte reachability probe — answers normally.
+  // (The transient ResetRanged fires once; the retry then succeeds and the
+  // origin would be misclassified as healthy.)
+  HttpRangeServer server( fileBytes( cog ), ServerBehavior::Truncated );
+  server.setFaultScript( { ServerBehavior::Normal } );
 
   const CogRemoteReport report = validateCogRemote( server.url() );
   INFO( "state: " << report.state );
   INFO( "reason: " << report.reason );
   CHECK( report.state == "unreachable" );
   CHECK( report.reason.find( "could not be reached during the structural open" ) != std::string::npos );
+}
+
+TEST_CASE( "EN-16-P3-10: a structural open failure on a reachable origin "
+           "stays fail, never unreachable",
+           "[contract_rulings][EN-16-P3-10]" )
+{
+  // The other half of the ruling: only TRANSPORT evidence re-badges. The
+  // open path is /vsicurl/ here too, so a classifier that reads the path
+  // scheme as transport evidence ("vsicurl" contains "curl") mis-badges this
+  // reachable, merely-unopenable origin as unreachable and fails below.
+  ScopedEnv cogPrivate( "SICNU_COG_ALLOW_PRIVATE", "1" );
+  const std::string garbage( 64 * 1024, '\x7f' );
+  const std::vector<unsigned char> payload( garbage.begin(), garbage.end() );
+  HttpRangeServer server( payload, ServerBehavior::Normal );
+
+  const CogRemoteReport report = validateCogRemote( server.url() );
+  INFO( "state: " << report.state );
+  INFO( "reason: " << report.reason );
+  CHECK( report.state == "fail" );
+  CHECK( report.reason.find( "not openable as a dataset" ) != std::string::npos );
+  CHECK( report.reason.find( "could not be reached" ) == std::string::npos );
 }
 
 TEST_CASE( "EN-17-F07: an authority-less WKT keeps the cube valid and mixes "
@@ -248,6 +269,10 @@ TEST_CASE( "EN-17-F08: the descriptor round-trips exactly and the export "
   descriptor.variable = "sst";
   descriptor.dtype = "Float32";
   descriptor.dimensionNames = { "time", "y", "x" };
+  // axes are the parallel per-dimension metadata fromJson validates against.
+  descriptor.axes = { { "time", "TEMPORAL", "seconds since 1970-01-01", 3 },
+                      { "y", "", "", 64 },
+                      { "x", "", "", 64 } };
 
   const Json::Value persisted = descriptor.toJson();
   CHECK( persisted["path"].asString() == descriptor.path );
@@ -269,8 +294,8 @@ TEST_CASE( "EN-18-F04: a handle whose latched size belongs to a superseded "
 {
   // Reading (a) / ADR 0224: Read/Seek_END bounds from a dead generation's
   // size are a typed refusal — the caller reopens. Reading (b) ("keep using
-  // the old size, with a warning") serves the stale bounds and the
-  // REQUIRE_THROWS below fails.
+  // the old size, with a warning") serves the stale bounds and the Seek/Read
+  // refusal checks and the CHECK_THROWS_AS below fail.
   CPLSetConfigOption( "GDAL_PAM_ENABLED", "NO" );
   const std::string dir = scratchDir( "stale_size" );
   const std::vector<unsigned char> payloadV1 = buildBigTiff( dir + "/scene_v1.tif", 1024 );
@@ -283,8 +308,14 @@ TEST_CASE( "EN-18-F04: a handle whose latched size belongs to a superseded "
   InstalledCache guard( config );
   const std::string cachedPath = RemoteRangeCache::cachedPath( server.url() );
 
-  // Latch a v1-generation size on the open reader (the first window read
-  // runs ensureSize against generation 1).
+  // Latch a v1-generation size on a raw VSI handle (the layer where the
+  // typed refusal is defined) and on a public RasterReader (whose open
+  // runs ensureSize against generation 1 as well).
+  VSILFILE *stale = VSIFOpenL( cachedPath.c_str(), "rb" );
+  REQUIRE( stale != nullptr );
+  CPLErrorReset();
+  REQUIRE( stale->Seek( 0, SEEK_END ) == 0 );
+  REQUIRE( stale->Tell() == payloadV1.size() );
   RasterReader reader = RasterReader::open( cachedPath );
   REQUIRE( reader.isOpen() );
   const std::vector<double> v1 = reader.readWindow( { 1 }, { 0, 0, 256, 256 } );
@@ -300,19 +331,25 @@ TEST_CASE( "EN-18-F04: a handle whose latched size belongs to a superseded "
     REQUIRE( fresh.readWindow( { 1 }, { 0, 0, 256, 256 } ).size() == 256ull * 256 );
   }
 
-  // The OLD handle now refuses: its latched size belongs to a superseded
-  // generation (v2 is a different byte length, so the stale bounds would
-  // silently clip or extend reads).
-  bool refusedTyped = false;
-  try
-  {
-    ( void )reader.readWindow( { 1 }, { 0, 0, 256, 256 } );
-  }
-  catch ( const GeoError &error )
-  {
-    refusedTyped = std::string( error.what() ).find( "superseded" ) != std::string::npos;
-  }
-  CHECK( refusedTyped );
+  // VSI layer — Seek_END and Read both REFUSE typed: the latched size
+  // belongs to a superseded generation (v2 is a different byte length, so
+  // stale bounds would silently clip or extend reads). The CPL message is
+  // read synchronously right after the call, before any driver-level
+  // message replaces it in the last-error slot.
+  CPLErrorReset();
+  CHECK( stale->Seek( 0, SEEK_END ) != 0 );
+  CHECK( std::string( CPLGetLastErrorMsg() ).find( "superseded" ) != std::string::npos );
+  CPLErrorReset();
+  unsigned char byte = 0;
+  CHECK( stale->Read( &byte, 1, 1 ) == 0 );
+  CHECK( std::string( CPLGetLastErrorMsg() ).find( "superseded" ) != std::string::npos );
+  stale->Close();
+
+  // Public API: the OLD reader's uncached-window read FAILS (the caller
+  // reopens) — a window GDAL's in-process block cache already holds never
+  // reaches the VSI layer, so a disjoint window forces a real ranged fetch.
+  // Reading (b) ("keep the old size") serves pixels here instead.
+  CHECK_THROWS_AS( reader.readWindow( { 1 }, { 0, 768, 256, 256 } ), GeoError );
 
   // A REOPENED handle serves the new generation byte-correct.
   RasterReader reopened = RasterReader::open( cachedPath );

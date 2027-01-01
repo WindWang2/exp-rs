@@ -22,6 +22,8 @@
 #include <qgsapplication.h>
 #include <qgscoordinatetransformcontext.h>
 #include <qgsmessagelog.h>
+#include <qgsrasterdataprovider.h>
+#include <qgsrasteridentifyresult.h>
 #include <qgsrectangle.h>
 
 #include <qgswmscapabilities.h>
@@ -103,7 +105,7 @@ class OversizedInfoServer
           socket->write( head );
           // Stream the body; the abort surfaces as a broken pipe / write
           // error here, which the fixture treats as the expected end.
-          connect( socket, &QTcpSocket::bytesWritten, socket, [socket, &chunk, announced, this]( qint64 ) {
+          QObject::connect( socket, &QTcpSocket::bytesWritten, socket, [socket, chunk, announced, this]( qint64 ) {
             if ( m_sentForCurrent.load() >= announced )
               return;
             if ( socket->state() == QAbstractSocket::ConnectedState )
@@ -113,7 +115,7 @@ class OversizedInfoServer
             }
           } );
           // Kick off the first chunk once the request actually arrives.
-          QObject::connect( socket, &QTcpSocket::readyRead, socket, [socket, &chunk, this]() {
+          QObject::connect( socket, &QTcpSocket::readyRead, socket, [socket, chunk, this]() {
             if ( !m_kicked )
             {
               m_kicked = true;
@@ -172,8 +174,11 @@ TEST_CASE( "EN-20-F11: an oversized GetFeatureInfo answer is aborted at the "
   // The typed cap refusal is observable through the application message log.
   QStringList logMessages;
   // Context-guarded (review F7): dies with the provider, not a dangling ref.
-  QObject::connect( QgsApplication::messageLog(), &QgsMessageLog::messageReceived,
-                    &provider, [&logMessages]( const QString & message, const QString &, Qgis::MessageLevel ) {
+  // The emit path fires messageReceivedWithFormat, not the deprecated
+  // messageReceived(QString, QString, MessageLevel) overload.
+  QObject::connect( QgsApplication::messageLog(),
+                    &QgsMessageLog::messageReceivedWithFormat,
+                    &provider, [&logMessages]( const QString & message, const QString &, Qgis::MessageLevel, Qgis::StringFormat ) {
                       logMessages.append( message );
                     } );
 
@@ -183,7 +188,7 @@ TEST_CASE( "EN-20-F11: an oversized GetFeatureInfo answer is aborted at the "
   const QgsPointXY point( 0.0, 0.0 );
   const QgsRasterIdentifyResult result =
     provider.identify( point, Qgis::RasterIdentifyFormat::Text );
-  CHECK( !result.isValid() || result.results().isEmpty() || !result.success() );
+  CHECK( ( !result.isValid() || result.results().isEmpty() ) );
 
   // The receive cap stopped the transfer near the budget (4096 slack below
   // the 64 MiB cap), never at the announced 256 MiB.

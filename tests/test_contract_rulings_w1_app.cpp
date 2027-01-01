@@ -20,6 +20,7 @@
 #include <qgsmessagelog.h>
 #include <qgsvectorlayer.h>
 
+#include <QFile>
 #include <QStringList>
 
 #include <memory>
@@ -68,7 +69,8 @@ TEST_CASE( "UI3-02-F06: an untransformable feature is skipped and reported, "
   QgsFeature valid = pointFeature( 120.0, 30.0, 1 );
   QgsFeature unprojectable = pointFeature( 120.0, 95.0, 2 ); // lat > 90: 4326→3857 throws
   QgsFeature valid2 = pointFeature( 121.0, 31.0, 3 );
-  layer->dataProvider()->addFeatures( { valid, unprojectable, valid2 } );
+  QgsFeatureList features { valid, unprojectable, valid2 };
+  layer->dataProvider()->addFeatures( features );
   layer->updateExtents();
   layer->selectAll();
 
@@ -80,8 +82,12 @@ TEST_CASE( "UI3-02-F06: an untransformable feature is skipped and reported, "
   QStringList logMessages;
   // Context-guarded (review F7): the connection dies with the app instance
   // instead of writing through a dangling reference after the case returns.
-  QObject::connect( QgsApplication::messageLog(), &QgsMessageLog::messageReceived,
-                    qApp, [&logMessages]( const QString & message, const QString &, Qgis::MessageLevel ) {
+  // logMessage() emits messageReceivedWithFormat (messageReceived(QString,
+  // QString, MessageLevel) is the deprecated signal the emit path no longer
+  // fires), so the capture listens on the emitted signal.
+  QObject::connect( QgsApplication::messageLog(),
+                    &QgsMessageLog::messageReceivedWithFormat,
+                    qApp, [&logMessages]( const QString & message, const QString &, Qgis::MessageLevel, Qgis::StringFormat ) {
                       logMessages.append( message );
                     } );
 
@@ -154,4 +160,37 @@ TEST_CASE( "UI3-02-F13: the autosave backoff grows with over-budget writes, "
   // And the cycle can repeat.
   CHECK( backoff.onWriteCompleted( 4000, budget ) );
   CHECK( backoff.effectiveIntervalSec( 120 ) == 240 );
+}
+
+TEST_CASE( "UI3-02-F13: the autosave tick and the sidecar write are wired "
+           "to the backoff",
+           "[contract_rulings][UI3-02-F13]" )
+{
+  // The machine above pins the backoff POLICY; this pin makes sure the shell
+  // actually consults it — a correct policy the tick ignores (interval stays
+  // at the configured value) IS reading (a), the post-hoc-notification-only
+  // behavior. Source-level like the vendored-chain pins before it: the
+  // shell's timer path has no offscreen harness.
+  QFile source( QStringLiteral( CMAKE_SOURCE_DIR ) + QStringLiteral( "/src/app/main_window.cpp" ) );
+  REQUIRE( source.open( QIODevice::ReadOnly ) );
+  const QString text = QString::fromUtf8( source.readAll() );
+
+  const int tickStart = text.indexOf( QStringLiteral( "void QgisDesktopWindow::autosaveTick()" ) );
+  REQUIRE( tickStart > 0 );
+  const int writeStart = text.indexOf( QStringLiteral( "bool QgisDesktopWindow::writeAutosaveSidecar()" ) );
+  REQUIRE( writeStart > tickStart );
+  const int writeEnd = text.indexOf( QStringLiteral( "\n}\n" ), writeStart );
+  REQUIRE( writeEnd > writeStart );
+  const QString tickBlock = text.mid( tickStart, writeStart - tickStart );
+  const QString writeBlock = text.mid( writeStart, writeEnd - writeStart );
+
+  // The tick schedules on the EFFECTIVE interval, not the configured one.
+  CHECK( tickBlock.contains( QStringLiteral( "m_autosaveBackoff.effectiveIntervalSec( intervalSec )" ) ) );
+  CHECK( !tickBlock.contains( QStringLiteral( "intervalSec ) * 1000" ) ) );
+
+  // Every completed write feeds the backoff its elapsed time against the
+  // budget, and a changed effective interval is reported.
+  CHECK( writeBlock.contains( QStringLiteral( "m_autosaveBackoff.onWriteCompleted( budget.elapsed(), kAutosaveBudgetMs )" ) ) );
+  CHECK( writeBlock.contains( QStringLiteral( "m_autosaveBackoff.effectiveIntervalSec( configuredSec )" ) ) );
+  CHECK( writeBlock.contains( QStringLiteral( "notifyAutosaveIssue" ) ) );
 }
