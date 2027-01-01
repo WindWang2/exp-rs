@@ -1133,3 +1133,7 @@ r6_dev.cmd
 !.planning/product-contract-rulings-202612/
 .planning/product-contract-rulings-202612/*
 !.planning/product-contract-rulings-202612/*.md
+# teaching workbench track (magic wand map tool + background export) planning notes (markdown only).
+!.planning/teaching-magic-wand-and-background-export-202612/
+.planning/teaching-magic-wand-and-background-export-202612/*
+!.planning/teaching-magic-wand-and-background-export-202612/*.md

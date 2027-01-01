@@ -252,6 +252,14 @@ class ClassificationStudioWidget : public QWidget
     /// QPointer-guarded).
     void runMagicWandAt( const QPoint &seedPixel, double spectralTolerance );
 
+    /// UI3-03-F04: lands a background-grown magic wand region (row-major
+    /// 0/1 mask) as the studio ROI — emits roiExtracted (outer boundary)
+    /// and roiPathExtracted (exact odd-even region) with the currently
+    /// selected palette class. Empty/mismatched masks and rows without a
+    /// selected class are no-ops. Main thread only (the map tool calls it
+    /// from its task-completed callback).
+    void acceptMagicWandRegion( const std::vector<uint8_t> &mask, int width, int height );
+
   signals:
     /// Legacy outer-boundary projection (holes cannot be represented in
     /// QPolygonF). Precise ROI consumers should connect roiPathExtracted.

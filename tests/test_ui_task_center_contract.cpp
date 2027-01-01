@@ -400,7 +400,6 @@ TEST_CASE( "GUI-thread GDAL-open freeze: per-file counts pinned to the audited b
     { QStringLiteral( "src/app/widgets/histogram_widget.cpp" ), 1 },
     { QStringLiteral( "src/app/widgets/roi_statistics_widget.cpp" ), 1 },
     { QStringLiteral( "src/app/widgets/spectral_profile_widget.cpp" ), 3 },
-    { QStringLiteral( "src/app/workbench/classification_studio_widget.cpp" ), 1 },
   };
 
   static const QRegularExpression pattern(

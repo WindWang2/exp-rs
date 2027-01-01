@@ -416,6 +416,11 @@ contract).
 - `test_shortcut_conflicts` scans every command source (menus, command_defs,
   workbench wiring, ribbon, layer-tree menu) for internal duplicates; the
   registry enforces cross-command uniqueness at registration.
+- The magic-wand canvas selection registers as `classification.magic_wand`
+  (UI3-03-F04 productization): one definition, projected by both the
+  Analysis → Classification menu and the View menu's map-tool group; the
+  checkable state reads the canvas's active tool, and re-invoking it toggles
+  the wand off (cancelling any in-flight background growth).
 
 ### 12.3 Availability & reasons (ContextRules 2.0)
 

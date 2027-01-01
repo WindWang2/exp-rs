@@ -28,6 +28,7 @@
 #include "workbench/object_identity.h"
 #include "workbench/selection_context.h"
 #include "workbench/step_explanation_section.h"
+#include "map_tools/rs_magic_wand_tool.h"
 
 #include <QMainWindow>
 #include <QVBoxLayout>
@@ -647,6 +648,47 @@ void QgisDesktopWindow::openClassificationStudio()
     m_classificationStudioWindow->show();
     m_classificationStudioWindow->raise();
     m_classificationStudioWindow->activateWindow();
+}
+
+void QgisDesktopWindow::activateMagicWandTool()
+{
+    if ( !m_mapCanvas )
+        return;
+    // Toggle off when already active (canvas fact, not a selection fact).
+    if ( m_mapCanvas->mapTool() && m_mapCanvas->mapTool()->objectName() == QStringLiteral( "rsMagicWandTool" ) )
+    {
+        m_mapCanvas->setMapTool( m_panTool );
+        statusBar()->showMessage( tr( "Magic wand deactivated" ), 2000 );
+        return;
+    }
+
+    QgsRasterLayer *rasterLayer = qobject_cast<QgsRasterLayer *>( m_mapCanvas->currentLayer() );
+    if ( !rasterLayer )
+    {
+        QMessageBox::information( this, tr( "Magic Wand Selection" ),
+                                  tr( "Select a raster layer first." ) );
+        return;
+    }
+
+    // The classification studio is the ROI receiver: make sure it exists,
+    // shows and is bound to the layer under the cursor.
+    openClassificationStudio();
+    if ( m_classificationStudio )
+        m_classificationStudio->bindInputLayer( rasterLayer );
+
+    // Re-invocation replaces the previous tool (roi-spectrum pattern): unset
+    // from the canvas first, release ownership exactly once, always deferred.
+    if ( m_magicWandTool )
+    {
+        RsMagicWandTool *abandoned = m_magicWandTool.data();
+        m_magicWandTool = nullptr;
+        if ( m_mapCanvas && m_mapCanvas->mapTool() == abandoned )
+            m_mapCanvas->unsetMapTool( abandoned );
+        abandoned->deleteLater();
+    }
+    m_magicWandTool = new RsMagicWandTool( m_mapCanvas, rasterLayer, m_classificationStudio );
+    m_mapCanvas->setMapTool( m_magicWandTool.data() );
+    statusBar()->showMessage( tr( "Magic wand active — click the map to grow a region" ), 3000 );
 }
 
 void QgisDesktopWindow::showIr2PipelineDesigner()

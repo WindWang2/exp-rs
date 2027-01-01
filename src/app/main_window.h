@@ -112,6 +112,7 @@ class QgsFeatureAction;
 class QgsClipboard;
 class QgsAttributeTableDialog;
 class QgsVectorLayer;
+class RsMagicWandTool;
 class SwipeMapTool;
 class TaskPanelHost;
 class WorkflowSessionController;
@@ -465,6 +466,10 @@ public:
     void openComparisonDialog();
     void toggleSwipeTool();
 
+    // Magic wand selection (UI3-03-F04): canvas click → background growth
+    // → classification studio ROI.
+    void activateMagicWandTool();
+
     // Batch processing
     void openBatchProcessingDialog();
 
@@ -755,6 +760,7 @@ private:
     MeasureTool *m_measureDistanceTool = nullptr;
     MeasureTool *m_measureAreaTool = nullptr;
     SwipeMapTool *m_swipeTool = nullptr;
+    QPointer<RsMagicWandTool> m_magicWandTool = nullptr;
 
     // Vector editing map tools
     QgsMapToolSelect *m_selectTool = nullptr;
