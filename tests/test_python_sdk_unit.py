@@ -68,7 +68,14 @@ class PythonSdkTest(unittest.TestCase):
                 calls.append(algo_id)
 
         published = exprs.publish_to_iface(FakeIface())
-        self.assertEqual(published, len(exprs.registered_operators()))
+        # #1799 contract: publish_to_iface only publishes the CALLING module's
+        # operators, not the process-global registry — SDK-internal modules
+        # (exprs.cloud_mask, present whenever numpy is importable) contribute
+        # entries this module never owns. The correct expectation is the count
+        # of operators declared by THIS module.
+        own = sum(1 for decl in exprs.registered_operators().values()
+                  if decl.get("module") == __name__)
+        self.assertEqual(published, own)
         self.assertIn("org.test:calc", calls)
 
     def test_workflow_builder_shape(self):
