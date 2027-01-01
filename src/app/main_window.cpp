@@ -504,11 +504,14 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
   if ( !project->isDirty() )
     return false;
 
-  // ADR 0226: a publish for this project is already in flight — MERGE, don't
-  // queue: the completion re-drives exactly one more write with the current
-  // state once it lands. Nothing serializes and nothing touches the sidecar
-  // here.
-  if ( m_autosaveWriter.busyForProject( projectPath.toStdString() ) )
+  // ADR 0226: a publish is already in flight — MERGE, don't queue: the
+  // completion re-drives exactly one more write with the current state once
+  // it lands. Nothing serializes and nothing touches the sidecar here. This
+  // covers ANY in-flight job, not only this project's (review R2-P2-1):
+  // right after a project switch the still-publishing OLD job would
+  // otherwise make this write start-fail with a misleading error + backoff
+  // stretch; merging re-drives the NEW project as soon as the old job lands.
+  if ( m_autosaveWriter.busy() )
   {
     m_autosavePendingDirty = true;
     return true;
@@ -629,8 +632,13 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
   // the I/O (#1097), the dirty flag re-set (the sidecar was NOT saved), the
   // window's writeProject handler swapped back for onProjectWrite (later
   // real saves keep publishing the mission sidecar), the project's OWN
-  // Paths/Absolute entry restored (D-2), and an unconsumed staging file
-  // removed.
+  // Paths/Absolute entry restored (D-2), an unconsumed staging file removed,
+  // and a staged attachments archive removed with it (review R2-P3-7) so a
+  // REJECTED job cannot orphan it in TempLocation — the ADR follow-up only
+  // covers crash orphans, not ordinary error paths.
+  const QString stagedAttachments =
+    stagingDir + QStringLiteral( "/%1_attachments.zip" )
+                  .arg( QFileInfo( stagingCopy ).completeBaseName() );
   struct WriteScopeGuard
   {
     QgisDesktopWindow *window;
@@ -638,6 +646,7 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
     const QString &projectPath;
     QMetaObject::Connection handler;
     const QString &stagingCopy;
+    const QString &stagingAttachments;
     const bool *jobAccepted;
     const QString &originalAbsoluteEntry;
     bool entryForced;
@@ -659,10 +668,13 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
       QObject::connect( project, &QgsProject::writeProject, window,
                         &QgisDesktopWindow::onProjectWrite );
       if ( !*jobAccepted )
+      {
         QFile::remove( stagingCopy );
+        QFile::remove( stagingAttachments );
+      }
     }
   } guard{ this, project, projectPath, sidecarWriteHandler, stagingCopy,
-           &jobAccepted, originalAbsoluteEntry, forceAbsolute };
+           stagedAttachments, &jobAccepted, originalAbsoluteEntry, forceAbsolute };
 
   const bool staged = project->write( stagingCopy );
   budget.serializeMs = stageTimer.elapsed();
@@ -693,11 +705,8 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
   job.stagingCopyPath = stagingCopy.toStdString();
   // Faithful port: the sync write put an attachments archive beside the
   // TARGET; the staged write puts it beside the staging file (named after
-  // the staging base) and the worker moves it into the sidecar directory
-  // before the marker publish.
-  const QString stagedAttachments =
-    stagingDir + QStringLiteral( "/%1_attachments.zip" )
-                  .arg( QFileInfo( stagingCopy ).completeBaseName() );
+  // the staging base, hoisted above the scope guard) and the worker moves it
+  // into the sidecar directory before the marker publish.
   if ( QFileInfo::exists( stagedAttachments ) )
   {
     job.stagingAttachmentsPath = stagedAttachments.toStdString();
@@ -772,14 +781,19 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
 
   if ( !m_autosaveWriter.start( job, this, handleResult ) )
   {
-    // Practically unreachable (the entry merge above guards it), but a
-    // start race must not drop the autosave silently.
+    // Unreachable from this thread (the entry merge consumes every in-flight
+    // case, and only this GUI thread starts jobs), kept as a typed failure
+    // path: a start race must not drop the autosave silently.
     chargeFailedAutosave( budget.elapsed() );
     notifyAutosaveIssue( tr( "Failed to start the background autosave write" ) );
     return false;
   }
   jobAccepted = true;
 
+  // Clock anchored at staging acceptance, not publish completion (review
+  // R2-P3-10): publish-duration anchoring would need a second timestamp
+  // hop; the effective drift is one publish tail per write — the same stall
+  // class the synchronous write used to cost on every tick.
   m_lastAutosaveMs = summary.savedAtMs;
   m_autosavePreflightNotified = false;
   qDebug() << "Autosave staged for" << projectPath;
@@ -1062,6 +1076,10 @@ void QgisDesktopWindow::clearAutosaveSidecar( const QString &projectPath )
     // under the same mutex this clear uses and discards instead of
     // publishing.
     if ( m_autosaveWriter.busyForProject( projectPath.toStdString() ) )
+      // Return ignored (review R2-P3-10): the second busyForProject() below
+      // disambiguates — idle → straight to the clear; timed out → the
+      // fallback branch runs. Soft bound: the wait can extend by the tail
+      // of a publish already holding the mutex (see autosave_writer.h).
       m_autosaveWriter.waitForIdle( kAutosaveFlushMs );
     // Close-flush timeout fallback (GOAL default 2): the in-flight write did
     // not finish within the bound. Only the close-with-dirty-project case

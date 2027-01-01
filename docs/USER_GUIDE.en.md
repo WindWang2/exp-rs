@@ -232,10 +232,12 @@ dark/light themes is tracked as R31-T03 WP19 and is not claimed here.
   defaults to **120 s** and is adjustable on the Session Preferences page
   (30–600 s, 0 = off).
 - Autosave **never occupies the interface**: the UI thread only serializes
-  the project; the disk write runs on a background thread, so slow disks or
-  network shares no longer freeze the window. A write that exceeds the 2 s
-  budget stretches the autosave interval (up to 8×) with a notification,
-  until two consecutive in-budget writes restore the configured value.
+  the project (plus one fast local staging write); the slow disk
+  publication — including fsync — runs on a background thread, so slow
+  disks or network shares no longer freeze the window. A write that exceeds
+  the 2 s budget stretches the autosave interval (up to 8×) with a
+  notification, until two consecutive in-budget writes restore the
+  configured value.
 - A failed background write keeps the previous autosave copy intact and
   reports a typed error in the notification center. A real save (`Ctrl+S`),
   Save As, or a confirmed clean exit clears the copy — it only ever

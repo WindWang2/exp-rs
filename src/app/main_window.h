@@ -391,7 +391,8 @@ public:
     bool autosaveWriteBusy() const;
     /// Waits up to @p timeoutMs for the in-flight autosave publish; on
     /// timeout the job is abandoned (nothing more publishes). True when idle
-    /// on return.
+    /// on return. SOFT bound: the wait extends by the tail of a publish
+    /// already holding the publish mutex (session/autosave_writer.h).
     bool waitForAutosaveWriteMs( int timeoutMs );
     /// The pre-change SYNCHRONOUS autosave write (ADR 0226): the close-flush
     /// timeout fallback and the equivalence baseline. Reproduces the file

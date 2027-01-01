@@ -36,10 +36,20 @@ vendored `QgsProject` **没有**“文档不落盘”的公开 API：`writeProje
 
 ADR 0226（差异清单全文 + Consequences）；ADR 0224 #12 追加落地指针；`docs/development/session-resilience.md` 自动保存节（后台写/合并/冲洗/失败语义 + 测试表）；`docs/USER_GUIDE.md` 9.7 与 `docs/USER_GUIDE.en.md` §8（自动保存与崩溃恢复）；`master-residuals.md` UI3-02-F13 行补记已落地；zh_CN 翻译（新增字符串经 lupdate 流程后填译）。
 
+> 给维护者的提示：`python scripts/dev/check_adr_ledger.py` 当前报 `index_missing=1` —— 指 ADR **0225** 的索引行缺失，是**既有缺口**（该 ADR 由其自身 track 落地时未登记，origin/master 即如此），非本 PR 引入；本 PR 为 0226 补上了索引行并刷新了索引文字，未触碰 0225 的文件。
+
 ## 范围外发现（OUT_OF_SCOPE）
 
-无 P0。记录在案：线程安全的项目快照设计（进一步降低界面线程成本的唯一路径，ADR 0226「Follow-ups」）；手动保存/另存为的后台化；崩溃后暂存文件清理（OS 临时目录自洁）。
+三份审查在本 track 范围内未发现 P0/P1；文首标注的 **P0** 为范围外发现（master 构建阻断，已最小修复，见文首）。其余范围外事项记录在案：线程安全的项目快照设计（进一步降低界面线程成本的唯一路径，ADR 0226「Follow-ups」）；手动保存/另存为的后台化；崩溃后暂存文件清理（OS 临时目录自洁）。
 
 ## 验证摘要
 
-（认证后补充：构建退出码、各目标 ctest 匹配数与结果、local-gate --fast 退出码、存在性断言输出）
+全部来自本地命令（未使用 CI；证据全文：`.planning/autosave-background-write-202701/EVIDENCE.md`）：
+
+- **构建**：最终树（R2 审查修复后）`cmake --build --preset linux-dev --target test_autosave_background test_session_window_wiring test_contract_rulings_w1_app test_autosave_store test_recovery_dialog test_atomic_fs_caller_contract` → 退出码 **0**（此前认证 @ cc35274464 亦为 0）。
+- **ctest -N 匹配数**（最终树）：`test_autosave_background::` = **8**（≥ 8）；wiring/rulings/store/recovery/atomic-fs 合计 **40**；`^phase_gates$` = **1**、`^module_registry$` = **1**；`UI3-02-F13` = **2**（≥ 1）。
+- **合并运行**（最终树，`-j1`，`QT_QPA_PLATFORM=offscreen`）：同一选择 50 项 → **退出码 0，100% tests passed**（含响应性/等价性/在途合并/失败/冲洗全部用例与既有 pin 用例）。
+- **`bash scripts/local-gate.sh --fast`**（`--targets` 供构建 + `--tests` 限定本 track 测试族）：退出码 **0** —— configure / build / ctest（matched 50）/ node（148 pass, 0 fail, 25 skipped）/ translations / words / github 全 PASS。
+- **存在性断言**（goal-template 两条）：均空输出 → 通过。
+- **范围守卫**：`git diff --name-only origin/master -- .github` 与 `-- src/core` 均无输出；`grep -c run_fast_suite EVIDENCE.md` = 0（未出现）；GOAL 不可判定词 = 0。
+- **三份审查**（REVIEW_LOG.md）：R1 基线审计 0 反驳；R2 对抗审查 **P0=0 P1=0**（P2×2 + P3×9 已全部 fixed 或 justified——7 问审计全绿：工作线程零 GUI 对象、无 clear-后发布、无撕裂窗口、崩溃-或-有效不劣于改动前、源码 pin 逐字成立）；R3 规范审查 P0=P1=0。`grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` = **0**。

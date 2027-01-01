@@ -100,8 +100,10 @@ class AutosaveWriter
 {
   public:
     AutosaveWriter() = default;
-    /// Joins any in-flight worker (nothing publishes after destruction
-    /// begins: the destructor abandons first).
+    /// Joins any in-flight worker: no publish STARTS after destruction
+    /// begins (the destructor abandons first); a stage already running
+    /// finishes under the join — the atomic primitive keeps it valid, never
+    /// torn (review R2-P3-6).
     ~AutosaveWriter();
 
     AutosaveWriter( const AutosaveWriter & ) = delete;
@@ -130,6 +132,10 @@ class AutosaveWriter
     /// the job is marked abandoned: its publish stage observes that under
     /// the publish mutex and discards instead of publishing. True when idle
     /// on return. The queued completion callback still fires either way.
+    /// SOFT bound (review R2-P2-2): wait_for re-acquires the publish mutex
+    /// before returning, so the wait extends by whatever tail of an
+    /// already-running publish stage still holds the mutex — the caller can
+    /// block for timeoutMs + publish duration, never longer.
     bool waitForIdle( int timeoutMs );
 
     /// Lock guarding sidecar publishes AND clears. The close-flush timeout

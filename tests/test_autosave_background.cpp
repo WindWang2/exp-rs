@@ -77,6 +77,15 @@ QApplication *ensureApp()
   return static_cast<QApplication *>( QCoreApplication::instance() );
 }
 
+// A mid-test REQUIRE failure must not leak a nonzero delay hook into the
+// next case (review R2-P3-9): this restores the production default when the
+// case scope ends. Declare it before setting a nonzero delay; on a green run
+// it is a no-op (every case already resets to 0 itself).
+struct AutosaveDelayReset
+{
+  ~AutosaveDelayReset() { sicnu::app::session::AutosaveWriter::setWriteDelayForTesting( 0 ); }
+};
+
 bool writeValidProject( const QString &path )
 {
   QgsProject probe;
@@ -213,6 +222,7 @@ TEST_CASE( "responsive: a 2 s background delay keeps the GUI thread free",
            "[autosave_background][responsive]" )
 {
   ensureApp();
+  AutosaveDelayReset delayReset;
   AutosaveWriter::setWriteDelayForTesting( 2000 );
 
   QTemporaryDir tmp;
@@ -255,6 +265,7 @@ TEST_CASE( "responsive: background delay does not inflate trigger-to-return",
            "[autosave_background][responsive]" )
 {
   ensureApp();
+  AutosaveDelayReset delayReset;
 
   QTemporaryDir tmp;
   REQUIRE( tmp.isValid() );
@@ -298,6 +309,7 @@ TEST_CASE( "equivalence: staged bytes force Absolute, publish repairs the "
            "[autosave_background][equivalence]" )
 {
   ensureApp();
+  AutosaveDelayReset delayReset;
   AutosaveWriter::setWriteDelayForTesting( 0 );
 
   QTemporaryDir tmp;
@@ -396,6 +408,7 @@ TEST_CASE( "merge: two save moments during one publish produce exactly two "
            "[autosave_background][merge]" )
 {
   ensureApp();
+  AutosaveDelayReset delayReset;
   AutosaveWriter::setWriteDelayForTesting( 1500 );
 
   QTemporaryDir tmp;
@@ -542,6 +555,7 @@ TEST_CASE( "flush: an in-flight write within the bound is flushed before the cle
            "[autosave_background][flush]" )
 {
   ensureApp();
+  AutosaveDelayReset delayReset;
   AutosaveWriter::setWriteDelayForTesting( 1200 );
 
   QTemporaryDir tmp;
@@ -574,6 +588,7 @@ TEST_CASE( "flush: a stuck write past the bound falls back to the synchronous "
            "[autosave_background][flush]" )
 {
   ensureApp();
+  AutosaveDelayReset delayReset;
   AutosaveWriter::setWriteDelayForTesting( 9000 );
 
   QTemporaryDir tmp;

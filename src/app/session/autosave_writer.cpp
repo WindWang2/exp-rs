@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <exception>
 
 namespace sicnu::app::session
 {
@@ -148,8 +149,28 @@ AutosavePublishResult runPublishStage( const AutosavePublishJob &job, const QByt
   const std::string copyPath = AutosaveStore::sidecarProjectPathFor( job.projectPath );
   const std::string statePath = AutosaveStore::sidecarStatePathFor( job.projectPath );
 
-  const QByteArray previousMarker = readAllBytes( statePath );
-  const bool hadRecoverableMarker = !previousMarker.isEmpty();
+  // Mirror the sync write's fail-closed marker read (review R2-P3-5): an
+  // EXISTING marker that cannot be read must abort BEFORE the invalidation,
+  // or a read-fail + invalidate-success + copy-fail sequence would degrade a
+  // last-good autosave into an unrecoverable sidecar. A readAllBytes() here
+  // could not distinguish "no marker" from "unreadable marker".
+  QByteArray previousMarker;
+  bool hadRecoverableMarker = false;
+  if ( !statePath.empty() )
+  {
+    QFile markerFile( QString::fromStdString( statePath ) );
+    if ( markerFile.exists() )
+    {
+      if ( !markerFile.open( QIODevice::ReadOnly ) )
+      {
+        result.status = AutosavePublishResult::Status::CopyFailed;
+        result.error = "cannot read the existing autosave marker before rewrite: " + statePath;
+        return result;
+      }
+      previousMarker = markerFile.readAll();
+      hadRecoverableMarker = true;
+    }
+  }
   const AutosaveWriteResult invalidated = AutosaveStore::invalidateSidecar( job.projectPath );
   if ( !invalidated.ok )
   {
@@ -313,19 +334,36 @@ void AutosaveWriter::runJob()
 
   {
     std::unique_lock<std::mutex> lock( m_mutex );
-    if ( m_abandoned )
+    // An exception escaping the thread functor would std::terminate the
+    // process (review R2-P3-8): map any publish-stage failure to the typed
+    // CopyFailed outcome instead — the sidecar then reads with the previous
+    // marker semantics exactly like a reported copy failure.
+    try
     {
-      result.status = AutosavePublishResult::Status::Abandoned;
+      if ( m_abandoned )
+      {
+        result.status = AutosavePublishResult::Status::Abandoned;
+      }
+      else if ( !stageAOk )
+      {
+        result.status = AutosavePublishResult::Status::CopyFailed;
+        result.error = stageAError;
+      }
+      else
+      {
+        publishCount().fetch_add( 1, std::memory_order_relaxed );
+        result = runPublishStage( job, bytes );
+      }
     }
-    else if ( !stageAOk )
+    catch ( const std::exception &e )
     {
       result.status = AutosavePublishResult::Status::CopyFailed;
-      result.error = stageAError;
+      result.error = std::string( "background autosave publish failed: " ) + e.what();
     }
-    else
+    catch ( ... )
     {
-      publishCount().fetch_add( 1, std::memory_order_relaxed );
-      result = runPublishStage( job, bytes );
+      result.status = AutosavePublishResult::Status::CopyFailed;
+      result.error = "background autosave publish failed (unknown exception)";
     }
     removeAllStaging( job );
     result.backgroundMs = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -347,9 +385,13 @@ void AutosaveWriter::runJob()
 void AutosaveWriter::joinFinishedWorker()
 {
   // Only called after m_finished was observed (waitForIdle success) or by
-  // start() before relaunching: the worker has released m_mutex for good.
+  // start() before relaunching, always WITHOUT the lock held: the worker has
+  // released m_mutex for good. join() synchronizes with the thread end; the
+  // flag rewrite happens under the mutex like every other access to these
+  // flags (review R2-P3-3).
   if ( m_thread.joinable() )
     m_thread.join();
+  std::lock_guard<std::mutex> lock( m_mutex );
   m_finished = true;
   m_abandoned = false;
 }

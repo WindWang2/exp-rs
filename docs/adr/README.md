@@ -40,14 +40,16 @@ again; the check is `python scripts/dev/check_adr_ledger.py`.
 
 ## Complete index
 
-Every ADR file under `docs/adr/`, regenerated 2026-12-27 (docs-adr-ledger-truth
-track) through `0221`. Numbering is unique and this index is complete —
-verified by `python scripts/dev/check_adr_ledger.py` (exit 0 = no duplicate
-numbers, no numbered file missing from this section, no broken relative
-links). Earlier number gaps (0011, 0013–0023, 0168–0170, 0173) were never
-issued. **0215 and 0216 are 预留未用 (reserved, never issued)** — declared
-reserved by earlier waves' GOALs and deliberately not backfilled: new ADRs
-take max + 1, never a historical gap number.
+Every ADR file under `docs/adr/`, last swept 2027-01-02 (track
+autosave-background-write-202701; the previous full regeneration 2026-12-27
+reached `0221`). Numbering is unique and this index lists every numbered
+file except the one pre-existing omission `0225-mcp-http-tls-and-push.md`
+(landed by its own track without a row — flagged for the maintainer;
+`python scripts/dev/check_adr_ledger.py` reports `index_missing=1` for it
+as of this sweep). Earlier number gaps (0011, 0013–0023, 0168–0170, 0173)
+were never issued. **0215 and 0216 are 预留未用 (reserved, never issued)**
+— declared reserved by earlier waves' GOALs and deliberately not
+backfilled: new ADRs take max + 1, never a historical gap number.
 
 | ADR | File | Title |
 | --- | --- | --- |
@@ -259,6 +261,7 @@ take max + 1, never a historical gap number.
 | 0222 | [`0222-mcp-http-sessions-and-auth.md`](0222-mcp-http-sessions-and-auth.md) | ADR 0222: MCP Streamable HTTP — multiple sessions and bearer auth (opt-in network exposure) |
 | 0223 | [`0223-mcp-http-scopes-rotation-origins.md`](0223-mcp-http-scopes-rotation-origins.md) | ADR 0223: MCP HTTP — per-token scopes, no-restart rotation, per-client caps, remote Origin allow-list |
 | 0224 | [`0224-product-contract-rulings-2026-12.md`](0224-product-contract-rulings-2026-12.md) | ADR 0224: Product contract rulings — the 13 pending-product-ruling ledger entries resolved with provisional default readings |
+| 0226 | [`0226-autosave-background-write.md`](0226-autosave-background-write.md) | ADR 0226: Autosave background write — serialize on the GUI thread, publish on a worker (lands ADR 0224 ruling #12(c), closes UI3-02-F13) |
 | agent | [`agent-atomic-audit.md`](agent-atomic-audit.md) | ADR 0121 / Agent Atomic Audit: Algorithm Atomicity Audit & Primitive Decomposition |
 
 ## Related survey assets (review/r6, 2026-12-03 census)

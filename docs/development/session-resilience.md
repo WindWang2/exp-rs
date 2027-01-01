@@ -49,7 +49,8 @@ Support/SICNU/SICNU GEO RS/session` on macOS.
   the interval stretches via the ADR 0224 charge path). `clearAutosaveSidecar`
   — the single choke point for real-save, edit-discard, project switch and
   clean exit — flushes the in-flight publish of the same project first
-  (bounded at 5 s), then clears under the writer's publish mutex so nothing
+  (bounded at 5 s, soft: the wait extends by the tail of a publish already
+  holding the mutex), then clears under the writer's publish mutex so nothing
   can publish after the clear. A close that times out falls back to the
   pre-change SYNCHRONOUS write (`writeAutosaveSidecarSync`, the recovery-
   byte baseline) before clearing.

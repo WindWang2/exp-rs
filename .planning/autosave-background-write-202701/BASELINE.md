@@ -82,7 +82,7 @@ Differences listed per-hunk with a recovery-impact ruling each. Results → this
 
 ## 4. Measurement baseline (Phase 0 step 7)
 
-Method: UI-thread wall time around the autosave trigger (`writeAutosaveSidecar()` trigger→return) measured with `QElapsedTimer` in a Catch2 harness driving the real `QgisDesktopWindow` offscreen (`test_session_window_wiring` fixture discipline); synthetic project tiers (few layers / many layers / many layers + injected background-write delay); 5 runs each, median. Delay injection seam: `AutosaveWriter::setWriteDelayForTesting()` static test hook (atomic, default zero → zero overhead in production).
+Method: UI-thread wall time around the autosave trigger (`writeAutosaveSidecar()` trigger→return) measured with `QElapsedTimer` in a Catch2 harness driving the real `QgisDesktopWindow` offscreen (`test_session_window_wiring` fixture discipline); synthetic project tiers — few layers / many layers measured as 5-run medians, the injected-delay tier measured single-shot inside the `responsive` gate case. Delay injection seam: `AutosaveWriter::setWriteDelayForTesting()` static test hook (atomic, default zero → zero overhead in production).
 
 ### PRE-change baseline (synchronous write, measured 2027-01-02 on the WP-A build; harness `test_autosave_background::measurement`, 5 runs, median trigger→return)
 
@@ -103,7 +103,7 @@ Method: UI-thread wall time around the autosave trigger (`writeAutosaveSidecar()
 
 ### Dynamic equivalence findings (probe + `test_autosave_background::equivalence`, superseding the static table where they differ)
 
-- The staged bytes carry the forced `<properties name="Absolute" type="bool">true</properties>` ✓; the published bytes carry the project's ORIGINAL entry — in practice explicit **`false`**, because `QgsProject::clear()` (constructor path, qgsproject.cpp :1337) writes `Paths/Absolute=false` into EVERY project. The repair therefore reproduces the sync write's entry byte-for-byte for every real project; the absent-entry repair branch remains for genuinely entry-less projects.
+- The staged bytes carry the forced `<properties name="Absolute" type="bool">true</properties>` ✓; the published bytes carry the project's ORIGINAL entry — under the default settings explicit **`false`**, because `QgsProject::clear()` (constructor path, qgsproject.cpp :1337) writes `Paths/Absolute=false` whenever the `qgis/defaultProjectPathsRelative` setting keeps its `true` default (audited: nothing in the tree overrides it). The repair therefore reproduces the sync write's entry byte-for-byte for every project under default settings; the absent-entry and explicit-true repair branches cover the remaining settings states.
 - Serialized .qgs documents begin with `<!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>` — no XML declaration in EITHER shape (pre-existing; `QgsProjectProperty` writers at every level emit tag `properties` with a `name` attribute).
 - The sync-vs-background recovery-read comparison (layer list, names, CRS authid, validity, provider) matches for the same project state.
 
