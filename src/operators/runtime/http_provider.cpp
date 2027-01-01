@@ -188,9 +188,9 @@ class HttpRuntimeSession final : public IModelRuntime
       // overflow INT_MAX negative and collapse the budget to ~2 s, the
       // opposite of the declared contract) and clamps at the int ceiling of
       // the transport knob.
-      fetchOptions.timeoutSeconds = static_cast<int>(
-        std::clamp<long long>( ( static_cast<long long>( m_timeoutMs ) + 999 ) / 1000 + 1,
-                               1, std::numeric_limits<int>::max() ) );
+      fetchOptions.timeoutSeconds = static_cast<int>( std::clamp<long long>(
+        std::max<long long>( 1, ( static_cast<long long>( m_timeoutMs ) + 999 ) / 1000 ) + 1,
+        1, std::numeric_limits<int>::max() ) );
       fetchOptions.connectTimeoutSeconds = std::min( 5, fetchOptions.timeoutSeconds );
       fetchOptions.maxRetries = 0; // inference is not an idempotent probe
       fetchOptions.maxResponseBytes = static_cast<std::uintmax_t>( m_maxBodyBytes );

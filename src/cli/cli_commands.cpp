@@ -188,8 +188,11 @@ struct BoundedProbeGate
 
 BoundedProbeGate &boundedProbeGate()
 {
-    static BoundedProbeGate gate;
-    return gate;
+    // Never destroyed: a probe runner still executing after the 30 s drain
+    // timeout can outlive main(), and its ScopedBoundedProbe destructor must
+    // never lock a destroyed mutex/condition_variable.
+    static BoundedProbeGate *gate = new BoundedProbeGate();
+    return *gate;
 }
 
 class ScopedBoundedProbe
@@ -1502,6 +1505,10 @@ int commandPlugin( QStringList args, const CliIO &io )
             };
             auto state = std::make_shared<BoundedRun>();
             std::thread runner( [adapter, params, cancelAfterMs, state] {
+                // X-EN-05-F02 / X-UI-07-F04: adapter->execute is plugin DSO
+                // code for in-process plugins and this thread is detached on
+                // timeout — count it for its whole lifetime too.
+                ScopedBoundedProbe probeInFlight;
                 Json::Value local;
                 const auto cancelDeadline = std::chrono::steady_clock::now()
                                             + std::chrono::milliseconds( cancelAfterMs ? 300 : 0 );
@@ -2060,41 +2067,54 @@ int commandPlugin( QStringList args, const CliIO &io )
                           : "unload skipped: probe runners still execute plugin code "
                             "(X-EN-05-F02/X-UI-07-F04 gate); revocation unverified" ) );
 
-        const bool roundTripOk =
-            registry.setEnabled( pluginId, true ) && registry.load( pluginId );
-        std::string roundTripError;
-        for ( const auto &item : registry.diagnostics().forPlugin( pluginId ) )
-            if ( item.severity == exprs_ns::PluginDiagnosticSeverity::Error )
-                roundTripError = exprs_ns::PluginDiagnostic::codeString( item.code ) + ": "
-                                 + item.message;
-        // Verify the round-trip restored the actual contributions, not just
-        // the record state (P0 review finding).
-        bool roundTripRegistrations = roundTripOk;
-        for ( const exprs_ns::ManifestOperator &op : record.manifest.operators )
+        bool roundTripRegistrations = false;
+        if ( probesDrainedForRevoke )
         {
-            if ( !sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter( op.id ) )
-            {
-                roundTripRegistrations = false;
-                break;
-            }
-        }
-        if ( !roundTripRegistrations )
-        {
-            std::string missing;
+            const bool roundTripOk =
+                registry.setEnabled( pluginId, true ) && registry.load( pluginId );
+            std::string roundTripError;
+            for ( const auto &item : registry.diagnostics().forPlugin( pluginId ) )
+                if ( item.severity == exprs_ns::PluginDiagnosticSeverity::Error )
+                    roundTripError = exprs_ns::PluginDiagnostic::codeString( item.code ) + ": "
+                                     + item.message;
+            // Verify the round-trip restored the actual contributions, not just
+            // the record state (P0 review finding).
+            roundTripRegistrations = roundTripOk;
             for ( const exprs_ns::ManifestOperator &op : record.manifest.operators )
+            {
                 if ( !sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter( op.id ) )
-                    missing += ( missing.empty() ? "" : ", " ) + op.id;
-            addCheck( "PT_ROUNDTRIP", false,
-                      "enable-after-unload did not restore the plugin: " + roundTripError
-                          + " loaded=" + ( registry.isLoaded( pluginId ) ? "true" : "false" )
-                          + ( missing.empty() ? "" : " missingAdapters=[" + missing + "]" ) );
+                {
+                    roundTripRegistrations = false;
+                    break;
+                }
+            }
+            if ( !roundTripRegistrations )
+            {
+                std::string missing;
+                for ( const exprs_ns::ManifestOperator &op : record.manifest.operators )
+                    if ( !sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter( op.id ) )
+                        missing += ( missing.empty() ? "" : ", " ) + op.id;
+                addCheck( "PT_ROUNDTRIP", false,
+                          "enable-after-unload did not restore the plugin: " + roundTripError
+                              + " loaded=" + ( registry.isLoaded( pluginId ) ? "true" : "false" )
+                              + ( missing.empty() ? "" : " missingAdapters=[" + missing + "]" ) );
+            }
+            else
+            {
+                addCheck( "PT_ROUNDTRIP", true,
+                          "enable → load round-trip restored contributions without restart" );
+            }
+            registry.unload( pluginId );
         }
         else
         {
-            addCheck( "PT_ROUNDTRIP", true,
-                      "enable → load round-trip restored contributions without restart" );
+            // X-EN-05-F02 / X-UI-07-F04: PT_REVOKE left the plugin loaded
+            // because probes still execute its code — never run a round-trip
+            // or a final cleanup unload behind the drain gate's back.
+            addCheck( "PT_ROUNDTRIP", false,
+                      "unload was skipped (probe runners still executing plugin "
+                      "code); enable-after-unload round-trip not run" );
         }
-        registry.unload( pluginId );
         registry.setUserDisabledIds( savedDisabled );
 
         // PT_PROCESS_CLEANUP (9.0): for a host-process plugin, the final

@@ -275,6 +275,20 @@ TEST_CASE( "X-EN-05-F02 + X-UI-07-F04: conformance unloads drain the "
     // A skipped restore fails the PT_RESTART check honestly.
     CHECK_THAT( text, ContainsSubstring(
         "restored.find( \"SKIPPED\" ) == std::string::npos" ) );
+    // Inline Review #2 (P1): executeBounded's adapter runner (PT_TIMEOUT /
+    // PT_CANCEL / PT_CONCURRENCY / PT_CRASH) ALSO detaches on timeout and runs
+    // plugin adapter code — it must carry the gate counter too.
+    int probeCounterDecls = 0;
+    for ( std::size_t pos = 0;
+          ( pos = text.find( "ScopedBoundedProbe probeInFlight;", pos ) )
+              != std::string::npos;
+          pos += 1 )
+        ++probeCounterDecls;
+    CHECK( probeCounterDecls == 2 );
+    // A runner still wedged after the 30 s drain can outlive main(): the gate
+    // must never be destroyed out from under its ScopedBoundedProbe dtor.
+    CHECK_THAT( text, ContainsSubstring(
+        "static BoundedProbeGate *gate = new BoundedProbeGate();" ) );
 }
 
 TEST_CASE( "X-EN-05-F10: the batch-grading worker pool survives thread "
@@ -435,4 +449,10 @@ TEST_CASE( "X-UI-07-F04: the revoked unload reports the probe-runner gate "
            != std::string::npos );
     CHECK( text.find( "probesDrainedForRevoke" ) != std::string::npos );
     CHECK( text.find( "revocation unverified" ) != std::string::npos );
+    // Inline Review #2 (P1): the post-round-trip cleanup unload used to run
+    // UNGUARDED — bypassing the skipped unload at PT_REVOKE and dlclose-ing
+    // under the very probes that kept it alive. Both the round-trip and the
+    // final unload must sit inside the probesDrainedForRevoke gate.
+    CHECK( text.find( "if ( probesDrainedForRevoke )\n" ) != std::string::npos );
+    CHECK( text.find( "round-trip not run" ) != std::string::npos );
 }

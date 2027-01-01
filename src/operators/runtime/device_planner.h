@@ -75,8 +75,10 @@ class VramLedger
 
     /// Deterministic admission: reserve @p vramMb on @p deviceIndex against
     /// its capacity. Returns false with @p why when the reservation would
-    /// exceed the capacity (unenforced devices always admit). Reservations
-    /// of 0 MiB always succeed (no accounting noise for unknown estimates).
+    /// exceed the capacity, or (EN-14-F02) push the int ledger total past
+    /// INT_MAX — unenforced devices admit up to that int ledger ceiling.
+    /// Reservations of 0 MiB always succeed (no accounting noise for unknown
+    /// estimates).
     bool tryReserve( int deviceIndex, int vramMb, const std::string &holder, std::string *why = nullptr );
 
     /// Releases a prior reservation. Unknown (device, holder) pairs are a

@@ -464,7 +464,8 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
       // only when both probes recorded their CRS facts (absent facts never
       // fabricate issues).
       if ( first.isMember( "crs" ) && other.isMember( "crs" )
-           && crsA.empty() != crsB.empty() )
+           && ( crsA.find_first_not_of( " \t\r\n" ) == std::string::npos )
+               != ( crsB.find_first_not_of( " \t\r\n" ) == std::string::npos ) )
       {
         addIssue( compatIssues, "missing_crs",
                   "Raster inputs '" + probedRasters.front().first + "' and '"
@@ -539,56 +540,65 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
             else
             {
               // (d) same lattice, whole-pixel shift: pixel correspondence
-              // still requires IDENTICAL footprints (runtime extent
-              // refusal) — mirror the four-corner extent from the recorded
-              // geotransform + the (already equal) dimensions, with the
-              // runtime's relative 1e-9 equality and its overlap verdict.
-              const auto span = []( const double gt[6], int width,
-                                    int height, bool alongX ) {
-                const double base = alongX ? gt[0] : gt[3];
-                double corners[4] = { base };
+              // still requires IDENTICAL footprints — exact mirror of
+              // runtime RasterGrid::extent() + sameExtent() + extentsOverlap()
+              // (src/data/raster_grid_compat.cpp): each side's own four-corner
+              // min/max bounds, tolerance scale over all 8 bounds (relative
+              // 1e-9), and 2-D overlap verdict.
+              const auto extentBounds = []( const Json::Value &info, const double gt[6],
+                                            double &minX, double &maxX,
+                                            double &minY, double &maxY ) {
+                if ( !info.isMember( "width" ) || !info.isMember( "height" ) )
+                  return false;
+                const int w = info["width"].asInt();
+                const int h = info["height"].asInt();
+                if ( w <= 0 || h <= 0 )
+                  return false;
+                const double x0 = gt[0], y0 = gt[3];
+                const double xs[4] = { x0, x0 + w * gt[1], x0 + h * gt[2],
+                                       x0 + w * gt[1] + h * gt[2] };
+                const double ys[4] = { y0, y0 + w * gt[4], y0 + h * gt[5],
+                                       y0 + w * gt[4] + h * gt[5] };
+                minX = maxX = xs[0];
+                minY = maxY = ys[0];
                 for ( int k = 1; k < 4; ++k )
                 {
-                  corners[k] = base
-                    + ( ( k & 1 ) ? width : 0 ) * ( alongX ? gt[1] : gt[4] )
-                    + ( ( k & 2 ) ? height : 0 ) * ( alongX ? gt[2] : gt[5] );
+                  minX = std::min( minX, xs[k] );
+                  maxX = std::max( maxX, xs[k] );
+                  minY = std::min( minY, ys[k] );
+                  maxY = std::max( maxY, ys[k] );
                 }
-                const auto [lo, hi] =
-                  std::minmax( { corners[0], corners[1], corners[2], corners[3] } );
-                return hi - lo;
+                return true;
               };
-              const int width = first["width"].asInt();
-              const int height = first["height"].asInt();
-              const double eaW = span( gtA, width, height, true );
-              const double eaH = span( gtA, width, height, false );
-              const double ebW = span( gtB, width, height, true );
-              const double ebH = span( gtB, width, height, false );
-              const bool eaValid = eaW > 0.0 && eaH > 0.0;
-              const bool ebValid = ebW > 0.0 && ebH > 0.0;
-              const double extentScale = std::max(
-                { std::abs( gtA[0] ), std::abs( gtB[0] ), 1.0 } );
-              const double extentTolerance = 1e-9 * extentScale;
-              const bool sameFootprint =
-                eaValid && ebValid
-                && std::abs( gtA[0] - gtB[0] ) <= extentTolerance
-                && std::abs( gtA[3] - gtB[3] ) <= extentTolerance
-                && std::abs( ( gtA[0] + eaW ) - ( gtB[0] + ebW ) )
-                     <= extentTolerance
-                && std::abs( ( gtA[3] - eaH ) - ( gtB[3] - ebH ) )
-                     <= extentTolerance;
-              if ( eaValid && ebValid && !sameFootprint )
+              double aMinX = 0, aMaxX = 0, aMinY = 0, aMaxY = 0;
+              double bMinX = 0, bMaxX = 0, bMinY = 0, bMaxY = 0;
+              if ( extentBounds( first, gtA, aMinX, aMaxX, aMinY, aMaxY )
+                   && extentBounds( other, gtB, bMinX, bMaxX, bMinY, bMaxY ) )
               {
-                const bool overlaps =
-                  gtB[0] < gtA[0] + eaW && gtA[0] < gtB[0] + ebW;
-                addIssue( compatIssues, "extent_mismatch",
-                          std::string( "Raster inputs '" )
-                            + probedRasters.front().first + "' and '"
-                            + probedRasters[i].first
-                            + "' sit on the same lattice but cover different "
-                              "footprints ("
-                            + ( overlaps ? "overlapping" : "disjoint" )
-                            + "); align both rasters to a common extent "
-                              "before running." );
+                const double extentScale = std::max(
+                  { std::abs( aMinX ), std::abs( aMaxX ), std::abs( bMinX ), std::abs( bMaxX ),
+                    std::abs( aMinY ), std::abs( aMaxY ), std::abs( bMinY ), std::abs( bMaxY ),
+                    1.0 } );
+                const double extentTolerance = 1e-9 * extentScale;
+                const bool sameFootprint =
+                  std::abs( aMinX - bMinX ) <= extentTolerance
+                  && std::abs( aMaxX - bMaxX ) <= extentTolerance
+                  && std::abs( aMinY - bMinY ) <= extentTolerance
+                  && std::abs( aMaxY - bMaxY ) <= extentTolerance;
+                if ( !sameFootprint )
+                {
+                  const bool overlaps =
+                    aMaxX > bMinX && bMaxX > aMinX && aMaxY > bMinY && bMaxY > aMinY;
+                  addIssue( compatIssues, "extent_mismatch",
+                            std::string( "Raster inputs '" )
+                              + probedRasters.front().first + "' and '"
+                              + probedRasters[i].first
+                              + "' sit on the same lattice but cover different "
+                                "footprints ("
+                              + ( overlaps ? "overlapping" : "disjoint" )
+                              + "); align both rasters to a common extent "
+                                "before running." );
+                }
               }
             }
           }

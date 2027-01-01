@@ -68,7 +68,13 @@
 3. EN-05-F03 显式非零 offset 的工作流不再融合（结果与未融合路径一致；此前融合路径
    静默丢参数）。
 4. X-EN-05-F02/X-UI-07-F04 探针仍存活时跳过 unload：PT_RESTART/PT_REVOKE 在此情形
-   如实判负（此前是 crash 风险换绿灯）。
+   如实判负（此前是 crash 风险换绿灯）。终审补全：`executeBounded` 适配器探针一并纳入
+   计数，PT_REVOKE 跳过 unload 时后续 PT_ROUNDTRIP 与收尾 unload 同门跳过（判负/跳过，不再
+   发生绕过门的 dlclose）。
+5. EN-14-F02 未强制容量（capacity=0）设备在累计预留超过 int 账本上限（`projected >
+   INT_MAX`，即 > 2 PiB 或叠加单个近 INT_MAX 估值）时由"恒准入"改为 typed 拒绝
+   （清单 EN-14-F02 明文授权"projected > INT_MAX 直接 typed refusal"；头文件 `tryReserve`
+   注释已同步；`reservedMb ≤ INT_MAX` 不变式保证 0 MiB 预留仍恒成功）。
 
 ## 分条状态（43 行；完整单元格见 `docs/development/master-residuals.md` wave-3 节与
 `.planning/p2p3-inline-c-xcut-and-processing-202612/EVIDENCE.md`）

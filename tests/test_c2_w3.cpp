@@ -85,12 +85,12 @@ AlgorithmDescriptor sameGridDescriptor( const std::string &id )
 /// Float32 16x16 raster with an explicit geotransform; CRS written only when
 /// @p withCrs (the WGS84 WKT the runtime gate accepts).
 void writeRasterGrid( const QString &path, const std::array<double, 6> &gt,
-                      bool withCrs )
+                      bool withCrs, int width = 16, int height = 16 )
 {
     GDALAllRegister();
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     REQUIRE( driver != nullptr );
-    GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), 16, 16, 1,
+    GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), width, height, 1,
                                   GDT_Float32, nullptr );
     REQUIRE( ds != nullptr );
     double mutableGt[6];
@@ -103,9 +103,9 @@ void writeRasterGrid( const QString &path, const std::array<double, 6> &gt,
           ds, "GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\",SPHEROID[\"WGS 84\",6378137,298.257223563]],"
               "PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433]]" ) == CE_None );
     }
-    std::vector<float> band( 16 * 16, 1.0f );
+    std::vector<float> band( static_cast<std::size_t>( width ) * height, 1.0f );
     GDALRasterBandH bandH = GDALGetRasterBand( ds, 1 );
-    REQUIRE( GDALRasterIO( bandH, GF_Write, 0, 0, 16, 16, band.data(), 16, 16,
+    REQUIRE( GDALRasterIO( bandH, GF_Write, 0, 0, width, height, band.data(), width, height,
                            GDT_Float32, 0, 0 ) == CE_None );
     GDALClose( ds );
 }
@@ -175,6 +175,45 @@ TEST_CASE( "EN-05-F02: preflight mirrors the runtime same-grid refusals for "
     params["b"] = same.toStdString();
     preflight = preflightAdapter( adapter, params );
     REQUIRE( preflight["compatibility"]["ok"].asBool() == true );
+
+    // Inline Review #2: extent tolerance scale and bounds must be the
+    // runtime's sameExtent() (max over all 8 min/max bounds), NOT |gt[0]|.
+    // With x0 = 0 the origin magnitude is 0 while maxX is 3000 m; two grids
+    // whose pixel size differs by 5e-10 relative (well inside sameScalar's
+    // 1e-9) have maxX apart by 1.5e-6 m — inside runtime's 3e-6 m tolerance,
+    // far outside the wrong |x0|-scaled 1e-9 m tolerance.
+    const std::array<double, 6> nearOriginGtA = { 0, 30, 0, 4500, 0, -30 };
+    const std::array<double, 6> nearOriginGtB = { 0, 30 * ( 1.0 + 5e-10 ), 0, 4500, 0, -30 };
+    const QString wideA = tmp.path() + "/wide_a.tif";
+    const QString wideB = tmp.path() + "/wide_b.tif";
+    writeRasterGrid( wideA, nearOriginGtA, true, 100, 16 );
+    writeRasterGrid( wideB, nearOriginGtB, true, 100, 16 );
+    params["a"] = wideA.toStdString();
+    params["b"] = wideB.toStdString();
+    preflight = preflightAdapter( adapter, params );
+    REQUIRE_FALSE( compatHasIssue( preflight, "pixel_size_mismatch" ) );
+    REQUIRE_FALSE( compatHasIssue( preflight, "extent_mismatch" ) );
+    REQUIRE( preflight["compatibility"]["ok"].asBool() == true );
+
+    // South-up pair sharing one orientation: same footprint passes, a
+    // whole-pixel y shift flags extent_mismatch (four-bound mirror works
+    // for gt[5] > 0 as well as north-up).
+    const std::array<double, 6> suA = { 500000, 30, 0, 4500000, 0, 30 };
+    const std::array<double, 6> suSame = { 500000, 30, 0, 4500000, 0, 30 };
+    const std::array<double, 6> suShift = { 500000, 30, 0, 4500000 + 2 * 30, 0, 30 };
+    const QString southA = tmp.path() + "/south_a.tif";
+    const QString southSame = tmp.path() + "/south_same.tif";
+    const QString southShift = tmp.path() + "/south_shift.tif";
+    writeRasterGrid( southA, suA, true );
+    writeRasterGrid( southSame, suSame, true );
+    writeRasterGrid( southShift, suShift, true );
+    params["a"] = southA.toStdString();
+    params["b"] = southSame.toStdString();
+    preflight = preflightAdapter( adapter, params );
+    REQUIRE( preflight["compatibility"]["ok"].asBool() == true );
+    params["b"] = southShift.toStdString();
+    preflight = preflightAdapter( adapter, params );
+    REQUIRE( compatHasIssue( preflight, "extent_mismatch" ) );
 }
 
 TEST_CASE( "EN-05-F03: an explicit offset parameter refuses fusion so the "
