@@ -271,7 +271,11 @@ test_workspace_stress                         TIMEOUT=900 LABELS=FAST via sicnu_
 | R1-5 | i18n 37 条翻译落地（L4 前半，提前完成） | lupdate（无 -no-obsolete）+ 37 条 zh_CN 填译 | checker **FRESHNESS GATE: PASS, exit 0**（unfinished=0, new=0）；diff = 167 插入 + 3 行 vanished 属性标注（译文文本逐字保留）；commit `7491ded9c5` |
 | R1-6 | 门禁构建步自举（L3 主体，提前落地） | local-gate.sh 构建步改 DEFAULT_CONSUMERS ∪ 派生，fail-closed | 脚本缺席干跑 → build FAIL + 原因 + gate exit 1 |
 | R1-7 | 门禁自测扩展（L3） | tests/test_local_gate_semantics.sh 新增 6a/6b/6c | **29 passed, 0 failed**（含 8 条新断言） |
-| R1-8 | 基点工作树预建（D-8） | `git worktree add ../exp-rs-landing-base-96a3e27ff --detach bf9990b1` | 已建；configure + 37 目标构建后台进行中 |
+| R1-8 | 基点工作树预建（D-8） | `git worktree add ../exp-rs-landing-base-96a3e27ff --detach bf9990b1` | 已建；configure exit 0，37 目标构建后台进行中 |
+| R1-9 | affected_targets.py 落地（L3 主体） | `python3 -m unittest tests/test_affected_targets.py` | **12 tests OK, exit 0**（hermetic：临时 git 仓 + 假 ninja；补测 untracked 目录展开、deps 兜底显名、union 语义） |
+| R1-10 | 真树冒烟（gate-6 路径） | `python3 scripts/dev/affected_targets.py --build .build/linux-dev --base origin/master` | 输出恰为 12 个 DEFAULT_CONSUMERS，stderr 空，exit 0，耗时 0.5 s |
+| R1-11 | 拦截实验工作树预建 | `git worktree add ../exp-rs-gate-probe-572f5a5 --detach 572f5a5897`（分支双检出被 git 拒绝 → detached 方案，记 DECISIONS D-8 附注） | configure + 12 消费者闭包预构建后台进行中 |
+| R1-12 | L3 脚本与单测提交 | commit `ebe40a106d`（含 D-9 形态） | 门禁壳 commit `572f5a5897` 此前已入 |
 
 ## 轮次表（内循环回填）
 

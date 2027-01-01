@@ -47,6 +47,7 @@ GOAL Autonomy default #1 明示"原样保留"。L3 只改构建步的目标**来
 - **背景**：L2 的 baseline-red 裁决要求在父提交临时工作树上重建同一测试目标并比对失败输出。两个候选基点：`bf9990b1`（#3050 之前）与 `96a3e27ff`（#3051 之前，含 #3050）。
 - **采纳**：先建 `bf9990b1`（detached）并完整构建 37 目标闭包（后台，与主构建并行，各自 -j2 并受资源守卫监控）；如需 #3051 基点（test_workspace_services 的裁决），在同一工作树 `git checkout 96a3e27ff` 后增量重建。把 L2 的潜在关键路径提前消化。
 - **清理**：GOAL 规则——结束后 `git worktree remove`（不带 --force）。
+- **附注**：拦截实验工作树以 `--detach <track HEAD>` 建立而非分支检出——git 拒绝把同一分支检出到两个工作树（首次尝试 `git worktree add ../exp-rs-gate-probe-a1b2c3d zcode/landing-verify-...` 失败，exit 128）。detached 检出同一提交满足"临时工作树"语义。
 
 ## D-9 · 门禁构建步自举的实现形态（L3）
 
