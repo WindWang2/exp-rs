@@ -36,11 +36,12 @@ GOAL Autonomy default #1 明示"原样保留"。L3 只改构建步的目标**来
 ## D-6 · 集合 S 中 docs/ 说明文件（6 个）与 .agents/.claude/AGENTS.md/agent.md/review 等非编译文件
 
 这些文件不进任何编译目标（compile_commands.json 无对应记录）；L1 的"每个文件都被某个目标编译过"对它们天然以"非编译文件"类目满足——在 BASELINE.md 的映射表中单列并标注 not-compiled（文档/清单），不构造人工目标。
-## D-7 · .ts 再生成不使用 `-no-obsolete`（保留 3 条 stale 条目为 `type=vanished`）
+## D-7 · .ts 再生成回到 canonical `-no-obsolete`（作废初版"保留 vanished"的裁决）
 
-- **背景**：仓库既有 `sicnu_i18n_update` 流程带 `-no-obsolete`（会删除 3 条 stale 条目）；Completion gate 7 要求 `git diff origin/master -- resources/translations/sicnu_zh_CN.ts` "只新增条目与译文，不改动既有译文"。
-- **选项**：(a) 带 `-no-obsolete`（走既有流程；diff 含 3 处删除）；(b) 不带（3 条 stale 以 `<translation type="vanished">` 属性保留，diff 除 3 处属性标注外纯新增）。
-- **采纳**：(b)。gate 7 的 diff 纯净性是硬验收；checker 对 stale 条目仅 WARN（从不致命），退出码不受影响；`type="vanished"` 是 lupdate 自身输出（非手写结构），译文文本逐字保留。与既有流程的差异记入 PR_BODY。
+- **初版裁决（已被否决）**：不带 `-no-obsolete`，把 3 条 stale 条目保留为 `<translation type="vanished">`，以使 gate 7 的 diff "纯新增"。
+- **否决机制（L2 实测）**：`test_i18n` 的完备性 oracle `CHECK( unfinished == 0 )` 把**任何** `type=` 属性（含 vanished）计为未完成——保留 vanished 使该 oracle 必红（探针 pass-leg 实测失败）。该 oracle 是仓库的权威稳态声明；checker 注释同样明示 "-no-obsolete will drop them on the next update" 是预期流程。
+- **裁决修正**：回到仓库 canonical `sicnu_i18n_update` 流程（带 `-no-obsolete`）。3 条死源条目（其源字符串已不在代码中）连同其译文随流程清除——"不改动既有译文"指存活字符串的译文，三者不是。checker 仍 PASS（unfinished=0, new=0）；`test_i18n` 3/3 通过。PR_BODY 在 gate 7 处如实声明这 3 处删除及其机制。
+- **附带修正**：L2 首轮对 test_i18n 的选择器（子串 `test_i18n`）实际只命中 migrated-translations 用例而漏跑完备性用例——复跑改用全部用例名选择，两例均已裁决。
 
 ## D-8 · 预建父提交基点工作树（`../exp-rs-landing-base-96a3e27ff`，detached @ `bf9990b1`）
 
