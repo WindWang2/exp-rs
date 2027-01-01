@@ -187,7 +187,23 @@ ad507c5c9b fix(ui): stop success messages that fire before the work succeeds
 - **违规 184 个**（显式 TIMEOUT ≥ 300 且 LABELS ∈ {FAST 默认或显式}）：完整清单见 EVIDENCE.md（BASELINE 不重复粘贴）；分布：TIMEOUT=300 ×151、600 ×17、900 ×7、1100 ×2、1200 ×3、2400 ×1；`set_tests_properties` 块无一涉违规（后缀无 +stp）。
 - 修复：给每条违规登记补 `LABELS SLOW`（显式 `LABELS FAST` 则改值），不改 TIMEOUT 数值、不动其它行。
 
-## 7. 资源触发器可测性
+## 7.5 集合 S → 编译目标映射（R1 初版，来自本 worktree 空构建树 compile_commands.json）
+
+- 直接映射：86 个源文件（.cpp 及同名 .cpp 存在的 .h）→ **37 个目标**（ninja 依赖闭包 4510 步）。
+- 多目标源文件 17 个（app shell 源 + 头，各被一个产品库与一个 test_fixture/test 目标编译）：
+  - `src/app/dialogs/product_import_dialog.{cpp,h}` → rs_app_shell_dialogs + test_fixture_dialog_forms
+  - `src/app/dialogs/temporal_analysis_dialog.{cpp,h}` → rs_app_shell_dialogs + test_fixture_app_shell
+  - `src/app/editing/rs_sample_erase_tool.{cpp,h}` → rs_app_shell_editing + test_fixture_editing
+  - `src/app/map_tools/swipe_map_tool.{cpp,h}` → rs_app_shell_maptools + test_fixture_app_shell
+  - `src/app/obia/rs_segment_select_tool.{cpp,h}` → qgis_app_obia + test_swarm_fix_app
+  - `src/app/panels/data_manager_panel.h` → rs_app_shell_widgets + test_fixture_app_shell
+  - `src/app/shell/view_link_controller.{cpp,h}` → rs_app_shell_shell + test_view_link
+  - `src/app/shell/workbench_enum_provider.cpp`、`src/app/shell/workflow_session_controller.cpp`、`src/app/widgets/roi_statistics_widget.{cpp,h}` → rs_app_shell_shell/widgets + test_fixture_app_shell
+- 37 目标清单：qgis_app_obia rs_analysis_classification rs_analysis_segmentation rs_app_shell_core rs_app_shell_dialogs rs_app_shell_editing rs_app_shell_maptools rs_app_shell_shell rs_app_shell_studio rs_app_shell_widgets rs_classify_roi_tools rs_classify_ui rs_data_raster_providers rs_georef_core rs_geospatial_cloud_fabric rs_geospatial_foundation rs_geospatial_raster_io rs_operators_classification rs_operators_model_runtime rs_operators_preprocess rs_operators_sar rs_operators_spectral_spatial rs_operators_temporal_change sicnu_agent_core sicnu_agent_ops sicnu_agent_ui sicnu_data_core sicnu_data_governance sicnu_experiment_store sicnu_geo_rs sicnu_notification_core test_fixture_app_shell test_fixture_dialog_forms test_fixture_editing test_swarm_fix_app test_view_link test_workspace_services
+- 无编译记录的 18 个文件（not-compiled 类目，D-6）：docs 6、.agents/.claude skills 4、AGENTS.md、agent.md、review/SKILL_MIRROR.md、data/labs 2 个 .labspec.json、scripts/algorithm_meta/validate.py、scripts/verify_lab_outputs.py（Python，非编译）、`src/core/qobjectuniqueptr.h`（头文件且无同名 .cpp——待首轮构建后以 `ninja -t deps` 反查消费者目标并并入）。
+- 头文件反向映射（ninja deps）在首轮构建完成后复核：deps 日志由构建填充，届时并入 `qobjectuniqueptr.h` 的消费者目标，并抽查全部集合 S 头文件的 deps 命中。
+
+## 7.6 资源触发器可测性
 
 本 Linux 宿主：`free` 可用、`/proc/loadavg` 可读 → RSS/load 触发器可测（local-gate.sh 的降级逻辑可执行）；构建期 CPU/RSS 每 60 s 记录（EVIDENCE.md）。
 

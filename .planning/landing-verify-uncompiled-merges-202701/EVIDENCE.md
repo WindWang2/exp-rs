@@ -253,6 +253,26 @@ test_workspace_services                       TIMEOUT=600 LABELS=FAST via sicnu_
 test_workspace_stress                         TIMEOUT=900 LABELS=FAST via sicnu_add_test
 ```
 
+## R0 补充
+
+| # | Claim | Command | Exit / Result |
+| --- | --- | --- | --- |
+| R0-19 | 空构建树 configure 成功 | `cmake --preset linux-dev`（worktree 内） | **CONFIGURE_EXIT=0**；compile_commands.json 7700 条 / 2026 目标 |
+| R0-20 | 首次 commit | `git commit`（.gitignore 白名单 + GOAL/BASELINE/PLAN/DECISIONS/EVIDENCE） | `71af7c6e5b` |
+
+## R1（L1 编译验证与修复，进行中）
+
+| # | Claim | Command | Exit / Result |
+| --- | --- | --- | --- |
+| R1-1 | 集合 S → 目标映射 | python 解析 worktree compile_commands.json | 86 文件 → 37 目标；18 文件无编译记录（docs/skills/json/py + qobjectuniqueptr.h 待 deps 反查）；映射表入 BASELINE §7.5 |
+| R1-2 | 37 目标批构建启动 | `cmake --build --preset linux-dev --target <37> -- -j2 -k 0` | 运行中（/tmp/build-r1b.log；首条错误即修） |
+| R1-3 | ccache 跨 worktree 不共享（环境事实） | `ccache -p`（base_dir 空）+ 20s hits delta | delta=0，全 miss；AGENTS.md 的共享预期在本 host 不成立（D-5） |
+| R1-4 | 资源日志 | /tmp/reslog-r1.txt 每 60s | load 6.7–13.1（<24 阈值）、RSS 16–18%（<70% 阈值），-j2 未降级 |
+| R1-5 | i18n 37 条翻译落地（L4 前半，提前完成） | lupdate（无 -no-obsolete）+ 37 条 zh_CN 填译 | checker **FRESHNESS GATE: PASS, exit 0**（unfinished=0, new=0）；diff = 167 插入 + 3 行 vanished 属性标注（译文文本逐字保留）；commit `7491ded9c5` |
+| R1-6 | 门禁构建步自举（L3 主体，提前落地） | local-gate.sh 构建步改 DEFAULT_CONSUMERS ∪ 派生，fail-closed | 脚本缺席干跑 → build FAIL + 原因 + gate exit 1 |
+| R1-7 | 门禁自测扩展（L3） | tests/test_local_gate_semantics.sh 新增 6a/6b/6c | **29 passed, 0 failed**（含 8 条新断言） |
+| R1-8 | 基点工作树预建（D-8） | `git worktree add ../exp-rs-landing-base-96a3e27ff --detach bf9990b1` | 已建；configure + 37 目标构建后台进行中 |
+
 ## 轮次表（内循环回填）
 
 | 轮 | 工作包 | 批次/目标 | 结果 | 退出码 | 下一步 |

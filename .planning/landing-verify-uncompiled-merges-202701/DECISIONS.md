@@ -27,6 +27,30 @@ Unattended 模式：每个被采纳的决策在此记录（选项 + 采纳理由
 
 GOAL Autonomy default #1 明示"原样保留"。L3 只改构建步的目标**来源**（常量 ∪ 推导），不改其余步骤语义。
 
-## D-5 · 集合 S 中 docs/ 说明文件（6 个）与 .agents/.claude/AGENTS.md/agent.md/review 等非编译文件
+## D-5 · L1 构建策略：`-k 0` 一次 harvest 全部独立编译错误；ccache 全 miss 是既定环境事实
+
+- **背景**：本 host ccache 配置 `base_dir` 为空（`ccache -p` 实测），跨 worktree 的缓存共享不成立（AGENTS.md 的预期与实测相反：20 秒窗口 hits delta=0，全部 miss）。空构建树 + 全 miss + `-j2` + host 负载 12 → 4803 步构建预计数小时。AGENTS.md 未设 base_dir 属环境事实，本 track 不改全局 ccache 配置。
+- **裁决**：(a) 构建加 `-k 0`（keep-going）：一次通过暴露全部独立编译错误，避免逐错重启（每轮 ninja 依赖式续跑，已完成步骤不重做）；逐条修复后重跑直至退出码 0。(b) 接受构建墙钟时长跨多个 90 分钟窗口——同一"批"在 ninja 增量语义下连续，资源日志持续记录。build 进程重启不重做已完成 TU（ccache 本地 miss 但 ninja 记账 .o 已在）。
+- **影响**：EVIDENCE.md 记录每次 build 调用的退出码与错误 harvest 数。
+
+## D-6 · 集合 S 中 docs/ 说明文件（6 个）与 .agents/.claude/AGENTS.md/agent.md/review 等非编译文件
 
 这些文件不进任何编译目标（compile_commands.json 无对应记录）；L1 的"每个文件都被某个目标编译过"对它们天然以"非编译文件"类目满足——在 BASELINE.md 的映射表中单列并标注 not-compiled（文档/清单），不构造人工目标。
+## D-7 · .ts 再生成不使用 `-no-obsolete`（保留 3 条 stale 条目为 `type=vanished`）
+
+- **背景**：仓库既有 `sicnu_i18n_update` 流程带 `-no-obsolete`（会删除 3 条 stale 条目）；Completion gate 7 要求 `git diff origin/master -- resources/translations/sicnu_zh_CN.ts` "只新增条目与译文，不改动既有译文"。
+- **选项**：(a) 带 `-no-obsolete`（走既有流程；diff 含 3 处删除）；(b) 不带（3 条 stale 以 `<translation type="vanished">` 属性保留，diff 除 3 处属性标注外纯新增）。
+- **采纳**：(b)。gate 7 的 diff 纯净性是硬验收；checker 对 stale 条目仅 WARN（从不致命），退出码不受影响；`type="vanished"` 是 lupdate 自身输出（非手写结构），译文文本逐字保留。与既有流程的差异记入 PR_BODY。
+
+## D-8 · 预建父提交基点工作树（`../exp-rs-landing-base-96a3e27ff`，detached @ `bf9990b1`）
+
+- **背景**：L2 的 baseline-red 裁决要求在父提交临时工作树上重建同一测试目标并比对失败输出。两个候选基点：`bf9990b1`（#3050 之前）与 `96a3e27ff`（#3051 之前，含 #3050）。
+- **采纳**：先建 `bf9990b1`（detached）并完整构建 37 目标闭包（后台，与主构建并行，各自 -j2 并受资源守卫监控）；如需 #3051 基点（test_workspace_services 的裁决），在同一工作树 `git checkout 96a3e27ff` 后增量重建。把 L2 的潜在关键路径提前消化。
+- **清理**：GOAL 规则——结束后 `git worktree remove`（不带 --force）。
+
+## D-9 · 门禁构建步自举的实现形态（L3）
+
+- **DEFAULT_CONSUMERS 常量**：保留在 `scripts/local-gate.sh`（原 12 目标清单逐字保留），`affected_targets.py` 从该文件解析常量——单一事实源，两侧不可能漂移（替代双清单同步方案）。
+- **构建步目标来源**：`--targets` 显式覆盖 > 派生（默认消费者 ∪ 推导目标）> 派生失败 → 构建步 FAIL（fail-closed，绝不静默回退）。`--full` 语义不变。
+- **失败透传**：脚本退出码与 stderr 原因逐字进入门禁输出（自测 6c 锁定）。
+
