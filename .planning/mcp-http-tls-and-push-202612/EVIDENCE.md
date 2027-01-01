@@ -145,6 +145,18 @@
 | 失败 1 诊断：`ctest` | — | 78 匹配中 18 失败**全部**是 `*_NOT_BUILT` 占位（`Not Run`，无真实用例失败）；gate 脚本注释明示"fail closed: build them, then rerun"。修复：按占位名单 `cmake --build --preset linux-dev --target <18 目标>` → **BUILD-EXIT=0**（/tmp/tls-notbuilt-build.log，116 步全链接成功） |
 | 失败 2 诊断：`translations` | — | `check_translation_freshness.py` 14 条"new untranslated message"全部位于本 track **未触碰**的文件（GDAL 包装 THRESHOLD/ZFACTOR、QgisDesktopWindow autosave、RoiStatisticsWidget、RsObiaMainWindow、RecoveryDialog）。**在 master 主工作树复核同命令 → 同样 14 条 FAIL**（/tmp 无关，输出直录 EVIDENCE）——master 既有状态，非本 track 引入。佐证：`git diff origin/master -- src \| grep -cE '^\+.*\btr\('` = **0**（本 track 零新增可翻译串）。.ts 再生成/提交不在 Write scope → 按失败纪律以 `--skip translations` 跳过并如实申报（gate 脚本内建 `--skip <step>` 用法），裁决记录见下 |
 
+### local-gate 终跑（gate 8）
+
+| 命令 | 退出码 | 结果摘要 |
+| --- | --- | --- |
+| `bash scripts/local-gate.sh --fast --skip translations`（修复批后终跑） | **0** | 7 步：configure PASS / build PASS / **ctest PASS（matched 239，0 失败）** / node PASS（tests 173 pass 158 fail 0 skipped 15——15 个 skip 为既有 not-executed 前置未满足，gate 脚本明示 reported, not failed）/ translations **SKIP**（`--skip`，申报见上：master 既有 14 条，本 track 零新增 tr() 串）/ words PASS / github PASS。日志 /tmp/tls-localgate-final.log（GATE-EXIT=0） |
+| 存在性断言（runbook 第 6 步两条命令，修复批后复跑） | 0 | 两条输出**均为空**（无 MISSING） |
+| `git diff --name-only origin/master -- src` | 0 | 精确 7 路径：`src/agent/CMakeLists.txt`、`src/agent/mcp_http_{bridge.cpp,bridge.h,limits.h,tls.cpp,tls.h}`、`src/app/main.cpp`（gate 8 ✓） |
+| `git diff --name-only origin/master -- .github` | 0 | 空（gate 8 ✓） |
+| `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` | 1（grep 无匹配之退出码；**输出 0**） | gate 9 ✓（0） |
+| `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | 0 | 输出 **0**（gate 10 ✓） |
+| `git fetch origin && git rebase origin/master` | 0 | "当前分支是最新的"（基点 f4ac91982 未再前进） |
+
 ## OUT_OF_SCOPE（Autonomy default #6 登记；持续追加）
 
 - **OAuth / MCP Resource Server 形态**：仅记录不实现。
