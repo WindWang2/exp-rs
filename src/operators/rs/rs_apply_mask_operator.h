@@ -42,6 +42,10 @@ class RsApplyMaskOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:apply_mask"; }
     std::string displayName() const override { return "Apply Mask"; }
+    // Masked pixels are written the no_data constant and clear pixels are
+    // copied verbatim — no arithmetic, no ordering dependence — so repeated
+    // runs over identical input bytes produce byte-identical output.
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "qa"; }
     std::string description() const override {
         return "Set masked pixels (cloud / shadow / snow) to NoData in every "
