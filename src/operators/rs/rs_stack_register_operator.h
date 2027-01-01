@@ -28,6 +28,7 @@ class RsStackRegisterOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:stack_register"; }
     std::string displayName() const override { return "Stack Registration"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "geometric"; }
     std::string description() const override
     {

@@ -51,6 +51,7 @@ class RsObiaClassifyOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:obia_classify"; }
     std::string displayName() const override { return "OBIA Classification"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "obia"; }
     std::string description() const override {
         return "Classify objects from polygon training or pre-labeled segments.";
