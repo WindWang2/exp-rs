@@ -39,13 +39,22 @@ void requireAll( const std::string &text, std::initializer_list<const char *> ne
 TEST_CASE( "classification wand keeps holes exact and NoData evidence-free [F-S-app-workbench-01-02/03]",
            "[mixed][w4_23][classification]" )
 {
+    // UI3-03-F04: the growth mechanism moved to the Qt-free core
+    // (src/analysis/classification/rs_magic_wand.cpp); the widget keeps the
+    // mask-outline projection and the ROI signals. Behavioral parity of the
+    // core (holes exact, budget truncation, NoData evidence-free) is
+    // additionally pinned per-pixel by test_magic_wand_core.
+    const std::string core = readRepoText( "src/analysis/classification/rs_magic_wand.cpp" );
+    requireAll( core, {
+        "block.valid.assign( pixels, 0 )",
+        "NoData: never seed",
+        "!cache.validAt( params.seedX, params.seedY )",
+        "visited[nIdx] || !cache.validAt( nx, ny )",
+        "region.mask[idx] = 1;",
+    } );
     const std::string cpp = readRepoText( "src/app/workbench/classification_studio_widget.cpp" );
     const std::string h = readRepoText( "src/app/workbench/classification_studio_widget.h" );
     requireAll( cpp, {
-        "valueAndNoData",
-        "plane.valid.assign",
-        "!plane.valid[seedIdx]",
-        "!plane.valid[nIdx]",
         "extractRegionPath",
         "path.addPolygon",
         "Qt::OddEvenFill",

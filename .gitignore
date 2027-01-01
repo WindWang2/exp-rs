@@ -1133,3 +1133,7 @@ r6_dev.cmd
 !.planning/mcp-http-tls-and-push-202612/
 .planning/mcp-http-tls-and-push-202612/*
 !.planning/mcp-http-tls-and-push-202612/*.md
+# teaching workbench track (magic wand map tool + background export) planning notes (markdown only).
+!.planning/teaching-magic-wand-and-background-export-202612/
+.planning/teaching-magic-wand-and-background-export-202612/*
+!.planning/teaching-magic-wand-and-background-export-202612/*.md

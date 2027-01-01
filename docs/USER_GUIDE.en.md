@@ -140,6 +140,21 @@ partial failure leaves the previously published result intact.
 offer open / reveal / copy actions with existence re-checks. This is tracked as
 R31-T03 WP14.
 
+### Magic wand selection (`classification.magic_wand`)
+
+For teaching workflows the magic wand grows a spectrally homogeneous region
+from a single click: activate **Analysis → Classification → Magic Wand
+Selection** (the same `classification.magic_wand` command is also listed under
+the View menu's map tools), then left-click a seed pixel on a raster layer.
+The region growing runs as a Task Center-tracked background job (progress and
+cancel live in the task panel) while the interface stays responsive; when it
+finishes, the exact odd-even region lands in the Classification / Change
+Studio as the selected class's ROI (holes stay holes). A run is bounded by a
+4,000,000-pixel budget — oversized regions return a typed partial result — and
+NoData or off-raster seeds start no growth. Executing the command again or
+switching map tools deactivates the wand and cancels any in-flight growth;
+removing the layer mid-growth cancels the job without writing back.
+
 ## 5. Post-processing and cancellation
 
 Post-processing (sieve, majority, clump) runs through the existing TaskCenter.
@@ -155,6 +170,17 @@ unrelated one (R30 #2054 F2).
 Clump now forwards the task feedback to the backend, so cancellation is
 observed inside the clump stage rather than only after the whole scan has
 finished (R31-T03 WP16).
+
+### Copilot asset export in the background
+
+The copilot's `asset:export` tool no longer occupies the interface thread for
+the whole delivery. The main thread only reads the workspace snapshot and,
+at the end, commits the packaged result; the per-file copying, SHA-256
+digests and the optional zip run on a background worker — the larger the
+delivery, the more noticeable the difference. Cancelling the call keeps the
+destination untouched and leaves no residue in the tool-owned staging
+directory, and successful or failed calls return exactly the same fields and
+error codes as the previous synchronous execution.
 
 ## 6. Help, diagnostics and stable identifiers
 

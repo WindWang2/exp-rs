@@ -52,7 +52,15 @@ using namespace Qt::StringLiterals;
 // #define COORDINATE_TRANSFORM_VERBOSE
 
 QReadWriteLock QgsCoordinateTransform::sCacheLock;
-QMultiHash< QPair< QString, QString >, QgsCoordinateTransform > QgsCoordinateTransform::sTransforms; //same auth_id pairs might have different datum transformations
+// The cache is intentionally leaked (ANTIGRAVITY local deviation): its static
+// destructor ran during process teardown, destroying every cached transform —
+// and each destruction enters freeProj(), which copies the libproj default
+// context. When libproj's own statics die first (order across libraries is not
+// controllable) that copy reads freed memory and segfaults the exiting process
+// — every qgis_core test binary crashed AFTER passing all assertions. Leaking
+// the cache means the OS reclaims it at exit without running destructors.
+QMultiHash< QPair< QString, QString >, QgsCoordinateTransform > &QgsCoordinateTransform::sTransforms =
+  *new QMultiHash< QPair< QString, QString >, QgsCoordinateTransform >(); //same auth_id pairs might have different datum transformations
 bool QgsCoordinateTransform::sDisableCache = false;
 
 std::function< void( const QgsCoordinateReferenceSystem &sourceCrs, const QgsCoordinateReferenceSystem &destinationCrs, const QString &desiredOperation )>
