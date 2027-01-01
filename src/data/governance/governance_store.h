@@ -26,6 +26,7 @@
 #include <QString>
 #include <QVector>
 
+#include <memory>
 #include <optional>
 
 namespace sicnu::workspace
@@ -281,6 +282,28 @@ class GovernanceStore
     /// Removes existing OUTGOING lineage edges of one output (re-derivation
     /// reconciliation, review P2-21: superseded edges must not accumulate).
     Result<void> clearOutgoingLineage( const QString &outputAssetId );
+
+    /// One write transaction around a document restore (UI3-01-F02).
+    /// Write methods called on this thread while it is open join the
+    /// transaction with savepoints; their own commit does not hit disk.
+    /// Destroying the batch without commit() rolls every joined write back,
+    /// so a failed restore cannot leave the document tables empty.
+    class RestoreBatch
+    {
+      public:
+        explicit RestoreBatch( GovernanceStore &store );
+        ~RestoreBatch();
+        RestoreBatch( const RestoreBatch & ) = delete;
+        RestoreBatch &operator=( const RestoreBatch & ) = delete;
+
+        bool began() const;
+        bool commit();
+        void rollback();
+
+      private:
+        struct State;
+        std::unique_ptr<State> m_state;
+    };
 
   private:
     friend class WorkspaceService;
