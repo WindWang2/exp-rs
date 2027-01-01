@@ -649,6 +649,11 @@ void testCornerCasesAndExceptionSafety()
     auto postRollback = pool.acquireBuffer( 16 );
     HARNESS_ASSERT( postRollback != nullptr && postRollback->size() == 16,
                     "pool must still acquire after exception rollback" );
+    // postRollback must not outlive into the churn section: its 64-byte charge
+    // only releases when the shared_ptr dies, and a live handle makes the
+    // settle-at-zero assertion below unreachable by construction.
+    postRollback.reset();
+    HARNESS_ASSERT( pool.allocatedBytes() == 0, "allocatedBytes must release with postRollback" );
 
     // 4. Concurrent trimPool/clearPool while workers acquire and release
     std::atomic<bool> churnRunning{ true };
