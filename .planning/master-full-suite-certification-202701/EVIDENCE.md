@@ -1,0 +1,82 @@
+# EVIDENCE — master-full-suite-certification-202701
+
+政策：每条能力声明 ↔ 本地命令 + 退出码；未执行项显式标注 not-executed。全程未读取任何远端运行结果或 PR 检查状态（禁 `gh run` / `gh pr checks` / `statusCheckRollup`）。
+
+## Phase 0 — 基线审计
+
+| 项 | 命令 | 结果 |
+| --- | --- | --- |
+| fetch | `git fetch origin --prune` | exit 0 |
+| origin/master | `git rev-parse origin/master` | `5dcd616996c4d7d0c1650299bb3af3906618c515` |
+| 基线后提交 | `git log --oneline 6d6d8ddb9..origin/master` | 4 条（#3052、#3053 两条合入） |
+| gh 登录态 | `gh auth status` | exit 0，WindWang2（keyring） |
+| 开放 PR | `gh pr list --state open --limit 50 --json …` | `[]`（0 条）→ OWNED_BY_OPEN_PR = 空 |
+| 01 是否合入 | `git cat-file -e origin/master:scripts/dev/affected_targets.py` | exit ≠ 0 → **未合入** → 构建探针裁决 |
+| worktree | `git worktree add ../exp-rs-master-full-suite-certification-202701 -b zcode/master-full-suite-certification-202701 origin/master` | exit 0，HEAD = 5dcd616996 |
+| 首 commit | `git commit`（.gitignore + GOAL.md） | `570aa6d8bd`，`git status --porcelain` 空 |
+| 白名单自检 | `git check-ignore .planning/master-full-suite-certification-202701/GOAL.md` | exit 1（不忽略）；`probe.tmp` / `secret.log` → exit 0（被忽略）；`git add` 成功（D-2） |
+
+## 构建探针（C1 全量构建）
+
+| 步 | 命令 | 退出码 | 耗时 | 证据 |
+| --- | --- | --- | --- | --- |
+| configure | `cmake --preset linux-dev`（空构建树，工作目录 = worktree） | **0** | 5:09.25（44.59s user / 19% cpu） | `.build/logs/configure.log`（末行 "Generating done (44.6s)"；`.build/logs/configure.exit` = 0） |
+| build | `cmake --build --preset linux-dev`（preset 并行度 2 语义） | **1（失败）** | 37:07.81（4127.89s user / 205% cpu） | `.build/logs/build-probe.log`（12323 个 ninja 步，止于 [1575/12323]） |
+
+**探测证据文件的更正**：`.build/logs/build-probe.exit` 内容为 `BUILD_EXIT=0`——这是我包装命令里 `$?` 链式捕获缺陷（它 echo 的是上一条 `echo >> log` 自身的退出状态）。**以 `.build/logs/build-probe.log` 末行 `BUILD_EXIT=1` + `ninja: build stopped: subcommand failed.` 为准：构建退出码 = 1。**
+
+### 首批错误原文（唯一天败 TU；3 条 error 全部来自同一文件）
+
+```
+FAILED: [code=1] src/processing/CMakeFiles/rs_processing_providers_qgis.dir/providers/qgis_algorithms/algorithms/raster/raster_calculator.cpp.o
+../../src/processing/providers/qgis_algorithms/algorithms/raster/raster_calculator.cpp:162:10: error: 没有声明任何东西 [-fpermissive]
+  162 |     std::vector<BandSlot> slots;
+      |          ^~~~~~~~~~~~~~~~
+../../src/processing/providers/qgis_algorithms/algorithms/raster/raster_calculator.cpp:172:18: error: expected primary-expression before ‘.’ token
+  172 |             slots.push_back( BandSlot{ provider, band, globalIdx, rl->name() } );
+      |                  ^
+../../src/processing/providers/qgis_algorithms/algorithms/raster/raster_calculator.cpp:190:44: error: expected primary-expression before ‘)’ token
+  190 |         for ( const BandSlot &slot : slots )
+```
+
+### 根因与归属（诊断级证据；修复不在本 track 写范围）
+
+- **机制**：`/usr/include/qt6/QtCore/qtmetamacros.h:44`：未定义 `QT_NO_SIGNALS_SLOTS_KEYWORDS` 时 `# define slots Q_SLOTS`，而 `Q_SLOTS` 在非 moc 编译中展开为空 → 局部变量名 `slots` 被宏吞掉：`std::vector<BandSlot> slots;` → `std::vector<BandSlot>;`（"declaration does not declare anything"，中文 locale = "没有声明任何东西"）；172 的 `slots.push_back` → `.push_back`（"expected primary-expression before ‘.’"）；190 的 range-for 冒号后空（"before ‘)’"）。三条报错逐一吻合。
+- **引入提交**：`git log -S "BandSlot" --oneline origin/master -- src/processing/providers/qgis_algorithms/algorithms/raster/raster_calculator.cpp` → **唯一命中 `90181ed25c`**（"Land the 2027-01-01 performance, lab, and satellite-format work."，parent `6cd4f76ba5`）。
+- **合入通道**：`git log --merges --ancestry-path 90181ed25c..origin/master` → `96a3e27ff5 Merge pull request #3050 from WindWang2/track/perf-ui-labs-satellites-20270101`——**#3050，GOAL 文点名的两条"未经编译的合入"之一**（其正文自述 "The session that wrote this did not compile it…"）。
+- **非本 track 自致**：`git status --porcelain` 在构建失败后核查——本树除 planning 文件（未跟踪）与 `.gitignore` 白名单外零改动；构建源 = `origin/master` = `5dcd616996` 的原样检出。
+- **01 批次状态**：`git ls-remote origin zcode/landing-verify-uncompiled-merges-202701` → 无输出（01 尚未 push）；其会话在 `exp-rs-landing-verify-uncompiled-merges-202701/.build/linux-dev` 活跃构建（`pgrep -a cmake` 实证）。该错误属 01 的"两条未经编译合入的落地验证与修复"责任层。
+
+资源监控（60s 采样，`.build/logs/resource-log.csv`，全程 build 行）：**峰值 mem 29.3%（触发线 70%）、峰值 load1 16.08（触发线 24 = 1.5×16）——两触发线均未触发，全程保持 `-j2` 无需降档**。宿主注记：load 上行段主要来自同批 01 会话在另一构建树的并行构建；本树自身 205% cpu ≈ 2 核，符合 `-j2`。
+
+## 发现期健全性
+
+**not-executed**：`ctest -N` 的有效前提是测试注册表生成完毕（构建产物）；构建 exit 1 → 不存在可信的用例总数 / `_NOT_BUILT` / 重名 / 标签分布。部分清单反而误导，不出具。
+
+## FAST_SUITE 认证节
+
+**not-executed**：C2 认证运行被 C1 构建退出码（1）阻断（GOAL 明文：C2 在 C1 退出码 0 之后才开始）。全量快速套件在本 track 中**一次都未运行**（两次限额未消耗）。认证**未完成**。
+
+## 收尾报告（runbook 步骤 9；本 track 终态）
+
+| 项 | 值 |
+| --- | --- |
+| 失败步骤 | Phase 0 步骤 5 构建探针：`cmake --build --preset linux-dev` |
+| 退出码 | configure **0**（5:09.25）；build **1**（37:07.81，止于 [1575/12323]，唯一天败 TU = raster_calculator.cpp.o，3 条 error，根因 = Qt `slots` 宏吞标识符，由 #3050 的 `90181ed25c` 引入） |
+| 认证是否完成 | **否**——认证运行未开始（C2 依赖 C1 = 0）；四个计数不存在；名单 vs 实名核对 not-executed |
+| 已处置 / 未处置失败 | 0 / 0（失败清单为空：无认证运行即无失败清单） |
+| 决策依据 | GOAL 启动条件"未合入时探针裁决：能完整构建才继续，否则停止并报告（不与 01 重复修同一批编译错误）"；本错误归同批 01（#3050 = GOAL 点名的两条未编译合入之一；01 会话在另一构建树活跃、分支尚未 push） |
+| 后续路径 | 等 01 合入修复后重发本 track（GOAL/BASELINE/工具链已就绪：worktree `../exp-rs-master-full-suite-certification-202701` 保留，核验脚本 `.build/logs/tools/verify_fast_suite.py` 已备好，Phase 0 证据可复用） |
+| 未执行项清单 | 发现期健全性（构建未完成）；认证运行；失败处置；复证；认证记录；local-gate；三份审查；push；PR |
+
+## 资源日志（构建期间 60s 采样）
+
+`.build/logs/resource-log.csv`（60s 采样；首次监控因中文 locale `free` 标签不匹配空值作废，行号取值版重启）。峰值：mem 29.3% / load1 16.08，均未触发降档线。
+
+## 资源日志（构建期间 60s 采样）
+
+（待回填）
+
+## OUT_OF_SCOPE
+
+（空——无范围外发现时保持为空）
