@@ -16,6 +16,7 @@ class RsImageEnhancementOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:image_enhancement"; }
     std::string displayName() const override { return "Image Enhancement"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "enhancement"; }
     std::string description() const override {
         return "Contrast stretch, spatial filter, band ratio/IHS, or SAR speckle filter.";

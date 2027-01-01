@@ -22,6 +22,7 @@ class RsContinuumRemovalOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:continuum_removal"; }
     std::string displayName() const override { return "Continuum Removal"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "hyperspectral"; }
     std::string description() const override {
         return "Normalize each pixel's reflectance spectrum to its convex-hull continuum.";

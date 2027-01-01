@@ -46,6 +46,7 @@ class RsPostClassificationChangeOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:post_classification_change"; }
     std::string displayName() const override { return "Post-Classification Change"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "change-detection"; }
     std::string description() const override {
         return "Compare two thematic rasters and report the per-class transition "

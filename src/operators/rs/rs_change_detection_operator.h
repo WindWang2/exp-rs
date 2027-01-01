@@ -34,6 +34,7 @@ class RsChangeDetectionOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:change_detection"; }
     std::string displayName() const override { return "Change Detection"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "temporal"; }
     std::string description() const override {
         return "Detect changes between two co-registered raster images.";

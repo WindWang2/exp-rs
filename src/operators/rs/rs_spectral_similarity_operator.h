@@ -27,6 +27,7 @@ class RsSpectralSimilarityOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:spectral_similarity"; }
     std::string displayName() const override { return "SID-SAM Hybrid Similarity"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Hybrid spectral similarity combining SAM and SID (bounded "

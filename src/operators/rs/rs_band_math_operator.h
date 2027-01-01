@@ -34,6 +34,7 @@ class RsBandMathOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:band_math"; }
     std::string displayName() const override { return "Band Math"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Evaluate an arithmetic expression over raster bands.";

@@ -28,6 +28,7 @@ class RsSpectralBandSelectOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:spectral_band_select"; }
     std::string displayName() const override { return "Spectral Band Select"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Select or exclude raster bands by index or wavelength range; "

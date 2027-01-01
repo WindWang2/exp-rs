@@ -28,6 +28,7 @@ class RsSpectralResampleOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:spectral_resample"; }
     std::string displayName() const override { return "Spectral Resampling"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Resample spectra onto a target wavelength grid by linear interpolation.";
