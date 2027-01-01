@@ -42,7 +42,6 @@ class TestableRasterLayerProperties : public QgsRasterLayerProperties
       : QgsRasterLayerProperties( lyr, canvas, parent ) {}
 
     QStackedWidget *stack() const { return mOptStackedWidget; }
-    void gotoIndex( int index ) { optionsStackedWidget_CurrentChanged( index ); }
 };
 
 //! Value generator: returns the cell value for (x, y); values >= nodataMark
@@ -419,7 +418,6 @@ TEST_CASE( "properties dialog shows an enabled histogram page", "[gui][raster][h
   QWidget *page = props.findChild<QWidget *>( QStringLiteral( "mOptsPage_Histogram" ) );
   REQUIRE( page );
   REQUIRE( page->isEnabled() );
-  REQUIRE( !page->isHidden() );
 
   RsRasterHistogramWidget *histogramWidget = page->findChild<RsRasterHistogramWidget *>();
   REQUIRE( histogramWidget );
@@ -428,19 +426,25 @@ TEST_CASE( "properties dialog shows an enabled histogram page", "[gui][raster][h
   REQUIRE( histogramStack->count() >= 1 );
   REQUIRE( histogramStack->widget( 0 ) == histogramWidget );
 
-  // page switch drives setActive(): compute starts and completes without
-  // touching the GUI thread
+  // page switch drives setActive(): the page becomes visible and the compute
+  // starts and completes without touching the GUI thread. (Pages other than
+  // the current one always report isHidden() == true — that is the stacked
+  // widget's own bookkeeping, not a disabled page.)
   QStackedWidget *stack = props.stack();
   REQUIRE( stack );
   const int pageIndex = stack->indexOf( page );
   REQUIRE( pageIndex >= 0 );
-  props.gotoIndex( pageIndex );
+  // drive the real stacked widget so currentChanged fires and the dialog's
+  // setActive() wiring runs
+  stack->setCurrentIndex( pageIndex );
+  // the dialog itself is never show()n, so judge visibility relative to it
+  REQUIRE( page->isVisibleTo( &props ) );
   REQUIRE( waitForStatistics( histogramWidget ) );
   REQUIRE( histogramWidget->summary().valid );
 
   // leaving and re-entering the page stays safe
-  props.gotoIndex( 0 );
-  props.gotoIndex( pageIndex );
+  stack->setCurrentIndex( 0 );
+  stack->setCurrentIndex( pageIndex );
   REQUIRE( histogramWidget->summary().valid );
 }
 

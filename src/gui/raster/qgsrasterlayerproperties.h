@@ -33,7 +33,7 @@ class QgsRasterLayer;
 class QgsMetadataWidget;
 class QgsRasterRenderer;
 class QgsRasterRendererWidget;
-class QgsRasterHistogramWidget;
+class RsRasterHistogramWidget;
 class QgsRasterLayerTemporalPropertiesWidget;
 class QgsWebView;
 class QgsProviderSourceWidget;
@@ -234,7 +234,7 @@ class GUI_EXPORT QgsRasterLayerProperties : public QgsLayerPropertiesDialog, pri
     qreal mGradientHeight = 0.0;
     qreal mGradientWidth = 0.0;
 
-    QgsRasterHistogramWidget *mHistogramWidget = nullptr;
+    RsRasterHistogramWidget *mHistogramWidget = nullptr;
 
     bool mDisableRenderTypeComboBoxCurrentIndexChanged = false;
 
