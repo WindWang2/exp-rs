@@ -301,8 +301,10 @@ TEST_CASE( "Registering the same source reuses one asset and emits one addition"
   firstRequest.source = memoryRaster( QStringLiteral( "scene-a" ) );
   const auto first = manager->registerSource( firstRequest );
 
+  // ADR 0224 #2 (X-EN-06-F15): a NON-EMPTY auth binding is part of the
+  // identity, so "the same source" keeps the auth-less descriptor. The
+  // auth-split contract itself is pinned by test_contract_rulings_w1_data.
   RegisterRequest repeatedRequest = firstRequest;
-  repeatedRequest.source.authConfigId = QStringLiteral( "different-machine-auth" );
   repeatedRequest.persistence = PersistencePolicy::SessionTemporary;
   const auto repeated = manager->registerSource( repeatedRequest );
 
@@ -312,6 +314,16 @@ TEST_CASE( "Registering the same source reuses one asset and emits one addition"
   CHECK( additions == 1 );
   CHECK( addedId == first.assetId );
   CHECK( manager->assets().size() == 1 );
+
+  // A different non-empty auth binding is a DIFFERENT identity: a second
+  // asset, not a reuse.
+  RegisterRequest otherAuth = firstRequest;
+  otherAuth.source.authConfigId = QStringLiteral( "different-machine-auth" );
+  const auto split = manager->registerSource( otherAuth );
+  CHECK( split.assetId != first.assetId );
+  CHECK_FALSE( split.reusedExisting );
+  CHECK( additions == 2 );
+  CHECK( manager->assets().size() == 2 );
 }
 
 TEST_CASE( "Asset queries filter data kind state and persistence", "[data_manager]" )

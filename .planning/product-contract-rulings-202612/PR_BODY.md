@@ -12,12 +12,12 @@
 | 4 | EN-23-F07 | implemented-as-default | `test_contract_rulings_w1_python::EN-23-F07 a refused spawn reports the typed SpawnFailed outcome and keeps the synchronous bound` | 同步契约保留（kStartWaitMs）；`lastStartOutcome()`/`lastStartError()` 类型化报告每次尝试 |
 | 5 | EN-23-F10 | implemented-as-default | `test_contract_rulings_w1_python::EN-23-F10_python_embed_symbol_gate`（脚本化 ctest，nm 0 命中） | opt-in 嵌入通道保留为显式白名单例外；默认构建宿主可执行文件无 `Py_Initialize` 符号（门禁固化） |
 | 6 | EN-24-F04 | implemented-as-default | `test_contract_rulings_w1_python::EN-24-F04 the plugin execute boundary validates against the declared schema before running the operator` | 声明界（schema minimum/maximum）在插件执行边界先校验；越界类型化拒绝；插件 clamp 保留为纵深 |
-| 7 | EN-16-P3-10 | implemented-as-default | `test_contract_rulings_w1_geo::EN-16-P3-10 an open-phase transport failure reports the unreachable badge, not fail` | open 阶段传输类失败 → 类型化 NetworkError → 徽章 honest 化为 unreachable；其余保持 OpenFailed→fail |
+| 7 | EN-16-P3-10 | implemented-as-default | `test_contract_rulings_w1_geo::EN-16-P3-10 an open-phase transport failure reports the unreachable badge, not fail`（+ 可达源负例 `…a structural open failure on a reachable origin stays fail, never unreachable`） | open 阶段失败按**类型化重探测**分类（64 KiB ranged GET，同预算同策略）：传输类失败/HTTP 错误 → unreachable（reason 命名 open 阶段与类型化原因）；可达源上的结构失败保持 OpenFailed→fail。不读 GDAL 错误文本（`/vsicurl/` 路径名会被误当传输证据） |
 | 8 | EN-17-F07 | implemented-as-default | `test_contract_rulings_w1_geo::EN-17-F07 an authority-less WKT keeps the cube valid and mixes are refused, never guessed` | authority-less WKT 参与协商（语义键），cube 保持 valid 且 CrsInfo 保留 WKT；labeled/unlabeled 混合类型化拒绝 |
 | 9 | EN-17-F08 | implemented-as-default | `test_contract_rulings_w1_geo::EN-17-F08 the descriptor round-trips exactly and the export variant masks only the path` | toJson 往返保真不变；新增 `toExportJson()`（仅 path 换脱敏 display 形态） |
 | 10 | EN-18-F04 | implemented-as-default | `test_contract_rulings_w1_geo::EN-18-F04 a handle whose latched size belongs to a superseded generation fails typed` | latched size 属被取代 generation 的句柄 Read/Seek_END 类型化失败；未锁 size 句柄保留有界 adoption/restart |
 | 11 | UI3-02-F06 | implemented-as-default | `test_contract_rulings_w1_app::UI3-02-F06 an untransformable feature is skipped and reported, the rest pastes` | 不可变换要素跳过（绝不静默写入错误坐标系）；跳过数经 message bar + message log 报告；剪贴板保留完整源集；契约文档 `docs/ui-architecture.md` §14.1 |
-| 12 | UI3-02-F13 | implemented-as-default | `test_contract_rulings_w1_app::UI3-02-F13 the autosave backoff grows with over-budget writes, caps at 8x, and returns after two in-budget writes` | 自适应退避：×2 步进、硬上限 8×配置值且不低于配置值、连续两次预算内回归；每次偏离/回归通知用户；配置键不变 |
+| 12 | UI3-02-F13 | implemented-as-default | `test_contract_rulings_w1_app::UI3-02-F13 the autosave backoff grows with over-budget writes, caps at 8x, and returns after two in-budget writes`（+ 接线源级钉 `…the autosave tick and the sidecar write are wired to the backoff`） | 自适应退避：×2 步进、硬上限 8×配置值且不低于配置值、连续两次预算内回归；tick 按有效间隔调度、每次写回灌退避、每次偏离/回归通知用户；配置键不变 |
 | 13 | cn_products 别名层 | implemented-as-default | `test_contract_rulings_w1_geo::cn_products band aliases: local numbering resolves to official roles, unknown numbers degrade` | 常量别名表（MUX 1–4→B5–B8、WFI 1–4→B13–B16；来源注明、可随官方文档修订）；未知编号降级 unknown note；`isAliasRow` 保证注册表回退 band 清单只含官方行 |
 
 `blocked-by-*` 合计：**0 行**。
@@ -37,7 +37,9 @@
 | 旧断言 | 新断言 | 裁决 |
 | --- | --- | --- |
 | `test_data_manager.cpp` "Source identity excludes authentication binding"：不同 authConfigId 的 `sourceKey()` 相等 | "Source identity splits by auth binding"：不同非空 authConfigId 的 key 不等；无认证身份保持相等 | #2 |
+| `test_data_manager.cpp` "Registering the same source reuses one asset…"：重复请求携带**不同** authConfigId 仍期望复用同一资产 | "同一来源"保持无认证描述符以验证复用；不同非空 auth 绑定 → 第二个资产（不复用） | #2 |
 | `test_data_source_providers.cpp` "different auth bindings still deduplicates"（`secondResult.assetId == firstResult.assetId`） | 不同 auth 绑定为不同资产（不 dedup）；相同 auth 绑定仍 dedup | #2 |
+| `test_cn_product_families11.cpp` MUX 波段表 `table.bands.size() == 4` | 8 行 = 4 官方行 + 4 别名行（`isAliasRow` 计数 4；本地 B1→官方 B5 blue、B4→B8 nir） | #13 |
 | `test_a2_w2.cpp` UI3-02-F06 源级钉：`++failedTransforms;`、"pasting untransformed geometry"、`if ( failedTransforms > 0 )` | `++skippedTransforms;`、"feature skipped"、`featureList.erase( iter )`、message bar + message log 双报告 | #11 |
 
 ## 新增 / 修改的测试目标
@@ -49,7 +51,7 @@
 | `test_contract_rulings_w1_python` | 新增（Catch2 + 脚本化符号门禁 add_test） |
 | `test_contract_rulings_w1_geo` | 新增（Catch2，SKIP_RETURN_CODE 77 离线守卫） |
 | `test_contract_rulings_w1_app` | 新增（Catch2，链接 shell） |
-| `test_data_manager` / `test_data_source_providers` / `test_a2_w2` | 断言翻新（见上表） |
+| `test_data_manager` / `test_data_source_providers` / `test_a2_w2` / `test_cn_product_families11` | 断言翻新（见上表） |
 
 ## 范围外发现（OUT_OF_SCOPE）
 

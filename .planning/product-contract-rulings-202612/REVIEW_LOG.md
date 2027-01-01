@@ -53,3 +53,20 @@ Verdict: four-principles PASS; ADR format PASS; gate items 1/8/11 PASS-now, 9 fi
 | F12 | P3 | DONE — rebase onto the advanced origin/master before the evidence wave |
 
 Four-principles verdict: Think-Before-Coding PASS (D-01..D-15), Simplicity/YAGNI PASS, Surgical PASS (F2/F7 exceptions fixed/recorded), Verification structurally sound pending tests.
+
+## Test-wave findings (inline — main agent, first targeted `ctest -R 'contract_rulings'` run)
+
+Not an independent review: these are the defects the first run exposed, root-caused and fixed by the implementing agent (R7/R8). Recorded so the maintainers see what the pre-test reviews missed.
+
+| id | severity | finding | disposition |
+| --- | --- | --- | --- |
+| T1 | P0 | EN-23-F07 cases SIGABRT: branch carried `Qt::UniqueConnection` on a lambda (merge-base `0e074fe850`); master fixed it in #3035 after the branch forked | FIXED — cherry-pick `5add2caea4` |
+| T2 | P1 | EN-16-P3-10 classifier matched `"curl"` inside the `/vsicurl/` open path — false `unreachable` for any unopenable origin; the case passed by accident | FIXED — typed re-probe (DECISIONS D-16) + reachable-origin negative case |
+| T3 | P1 | Symbol gate + EN-24-F04 failed under ctest only: PATH `python3` under the harness PYTHONHOME pin (TEST_INFRA.md #730) | FIXED — harness-pinned interpreter (DECISIONS D-18) |
+| T4 | P2 | UI3-02-F06 / EN-20-F11 log capture listened on the deprecated 3-arg `messageReceived`; `logMessage()` emits `messageReceivedWithFormat` | FIXED — capture on the emitted signal |
+| T5 | P2 | EN-20-F11 fixture SEGFAULT: lambdas captured a destroyed local (`&chunk`) | FIXED — captured by value |
+| T6 | P2 | EN-18-F04 asserted the "superseded" marker on `what()`; `RasterReader` re-wraps as `IoError` with the GTiff text (last-error slot overwritten) | FIXED — VSI-layer assertions on a raw handle + public-API throw pin |
+| T7 | P3 | EN-17-F08 descriptor lacked the parallel `axes`; EN-16 fixture used the transient `ResetRanged` | FIXED — test-side |
+| T8 | P3 | UI3-02-F13 machine test could not see a shell that ignores the policy | FIXED — wiring source pin (DECISIONS D-17) |
+
+P0/P1 open after dispositions: 0.

@@ -17,7 +17,7 @@
 | R4 r31_t01 身份 | 红 | 绿 | `fixed`（测试侧） | #2883 | — | — |
 | R5 kmeans scale | 红 | 绿 | `fixed`（夹具 + oracle） | #2883 | 生产侧 `attempts` 3→10 | oracle 是数值录制 |
 | R6 benchmark 词表 | 红 | 绿 | `adjudicated-and-fixed` | #2883 | — | **ADR 未落** |
-| R7 cn_fixtures CBERS | 红 | 绿 | `fixed`（oracle 路线） | #2883 | 夹具编号对齐 B5–B8 | 别名层读法未实现 |
+| R7 cn_fixtures CBERS | 红 | 绿 | `fixed`（oracle 路线） | #2883 | 夹具编号对齐 B5–B8 | 已按 ADR 0224 #13 裁决（别名层已实现：`cn_product_metadata` 常量别名表，未知编号降级 unknown） |
 | R8 wms typed refusal | 红 | 绿 | `fixed` | #2883 | — | — |
 
 实测命令（A、B 同式；仅 R4 的正则在 B 加宽为等价的 `'R31-T01\|directed unload'`）：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R '<家族正则>' -j1`。B 时点各家族用例名与 A 逐家族相同。
@@ -266,7 +266,7 @@
 | X-EN-05-F05 | P2 | src/python/isolated/python_ipc_server.cpp:576 | already-fixed | :578-584 注释引用本 id,快照改走互斥；`rg -nF "X-EN-05-F05" src/python/isolated/python_ipc_server.cpp@origin/master → L578`；`git log -S"X-EN-05-F05" origin/master -- src/python/isolated/python_ipc_server.cpp → de17211a81（基线内）` |
 | X-EN-05-F13 | P3 | src/python/isolated/python_plugin_host.cpp:52 | already-fixed | 同 EN-39-F04(call_once 幂等注册)；`rg -nF "X-EN-05-F13" src/python/isolated/python_plugin_host.cpp@origin/master → L53`；`git log -S"X-EN-05-F13" origin/master -- src/python/isolated/python_plugin_host.cpp → 7b61e3d92d（基线内）` |
 | EN-16-P3-1 | P3 | src/geospatial/fabric/mirror.cpp:390-414 | not-reproduced | steal 路径 :428-447 已有 aside 后内容复验 + no-replace 还原;"移走新 lock"被恢复路径闭合；**最小复现尝试**：走读 steal 分支（origin/master mirror.cpp:426-447）：aside 名含 breaking 标识，移走后复验内容，失败按 no-replace 还原——"后来的 waiter 移走新 lock"被 :430 的 aside + 复验闭合；`rg -nF "\.breaking\." src/geospatial/fabric/mirror.cpp@origin/master → L430` |
-| EN-16-P3-10 | P3 | src/geospatial/cog/cog_remote.cpp:190-195 | ruled-adr-0224 | NetworkError 分类需 GDAL 错误类别管线(现 validateCog 一律 OpenFailed+details)。**裁决 (ADR 0224 #7)：扩 taxonomy**——open 阶段传输类失败按 GDAL 错误文本签名归为类型化 NetworkError → 徽章 honest 化为 unreachable；其余保持 OpenFailed→fail。用例 test_contract_rulings_w1_geo（EN-16-P3-10） |
+| EN-16-P3-10 | P3 | src/geospatial/cog/cog_remote.cpp:190-195 | ruled-adr-0224 | NetworkError 分类需 GDAL 错误类别管线(现 validateCog 一律 OpenFailed+details)。**裁决 (ADR 0224 #7)：扩 taxonomy**——open 阶段失败按类型化重探测分类（64 KiB ranged GET，同预算同策略；不读 GDAL 错误文本——`/vsicurl/` 路径名会被误当传输证据）：传输类失败/HTTP 错误 → 徽章 honest 化为 unreachable；可达源上的结构失败保持 OpenFailed→fail。用例 test_contract_rulings_w1_geo（EN-16-P3-10 传输用例 + 可达源负例） |
 | EN-16-P3-11 | P3 | src/geospatial/catalog/asset_query.cpp:343 | fixed | 比较器 bInstant.ok→aInstant.ok;`test_io_catalog_query` "EN-16-P3-11"(改前 unparseable 排最前) |
 | EN-16-P3-12 | P3 | src/geospatial/catalog/asset_query.cpp:145-175 | fixed | 全字段 isString/isBool/isNumeric 守卫→GeoError;`test_io_catalog_query` "EN-16-P3-12" |
 | EN-16-P3-13 | P3 | src/geospatial/convert/raster_convert.cpp:196-205 等 3 处 | fixed | reservedStagedPathFor 前移至 options 分配前;source-contract 钉(3 处顺序断言)；回归用例 `test_runtime_w2_r2` "wave-2 R4 source contracts: conversion and WMS guards stay in place"（test_runtime_w2_r2.cpp:228） |

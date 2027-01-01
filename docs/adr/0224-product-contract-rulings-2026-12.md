@@ -116,16 +116,27 @@ Format per row: 编号 · 取哪种读法 · 依据 · 对外可见的变化 · 
 
 ### 7 · EN-16-P3-10 (open-phase error taxonomy) — expand taxonomy
 
-- **读法**: 扩 taxonomy：按 GDAL 错误类别把网络类失败归为类型化的 NetworkError，其余保持 OpenFailed。
+- **读法**: 扩 taxonomy：open 阶段的传输类失败按**类型化重探测**归为 unreachable，其余保持 OpenFailed。
 - **依据**: "fail" (structurally not a COG) and "unreachable" (could not reach) are
   different badge states with different user actions; an open-phase connection reset
   reporting "fail" lied about the cause. GDAL has no structured network category on every
-  supported version, so the classification reads the transport signatures its CPL/VSI
-  layer actually emits.
+  supported version, and its error TEXT is not evidence: the open runs inside
+  `validateCog`'s quiet handler (the stream is swallowed, the last-error slot is
+  overwritten by the driver probes), and a `/vsicurl/` open path made a text matcher read
+  the path scheme itself as transport (the first test-wave implementation matched
+  `"curl"` inside `"vsicurl"` — a merely-unopenable origin would have been badged
+  unreachable). The only trustworthy evidence is asking the origin again: a bounded
+  64 KiB ranged GET through `probeRemote` on the same budgets and policy as the first
+  probe. Typed transport failure (NetworkError/Timeout/NotFound) or an HTTP error status
+  → unreachable; a complete answer → the origin is healthy and the failure is structural
+  → fail.
 - **对外可见**: `validateCogRemote` reports `unreachable` (reason names the structural
-  open) when the open fails on a transport-class error; structural failures stay `fail`.
+  open and the re-probe's typed cause) when the open fails on a transport-class error;
+  structural failures on a reachable origin stay `fail`. The re-probe costs one bounded
+  request on the open-failure path only.
 - **回退**: 维持现状 = collapse the catch back to a single `fail` mapping. Tests:
-  `test_contract_rulings_w1_geo` (EN-16-P3-10 case).
+  `test_contract_rulings_w1_geo` (EN-16-P3-10 transport case + the reachable-origin
+  negative case).
 
 ### 8 · EN-17-F07 (authority-less WKT) — reading (a)
 
