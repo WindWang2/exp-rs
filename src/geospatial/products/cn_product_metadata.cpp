@@ -1391,6 +1391,35 @@ ProductMetadata parseCbersInpeXml( const std::string &xmlPath, const CnProductId
 // (loaded by sensor_profile.cpp); this projects a profile onto the
 // import-path CnBandRoleTable view.
 
+// cn_products band-alias layer (ADR 0224, needs-domain-ruling closure):
+// product-local band ids → official band ids. SOURCE: the CBERS-4 divergence
+// recorded in docs/development/master-residuals.md (R7 · cn_fixtures CBERS
+// 波段编号) — INPE sidecars number bands 1..N locally while the registry's
+// official inventory is MUX B5–B8 / WFI B13–B16 (PAN10's local "1" already
+// is the official B1). The mapping is positional (local ordinal n ↔ the
+// n-th official band of the sensor) and REVISABLE: it follows the official
+// INPE documentation as recorded here and changes with it — no official
+// numbering form is asserted anywhere else in the codebase. Local ids
+// outside a sensor's alias table stay unresolved (the role degrades to the
+// reported "unknown" note — never guessed).
+struct CnBandAliasRule
+{
+    const char *sensorKey;
+    const char *localId;      ///< normalized local form ("B1" ...)
+    const char *officialId;   ///< registry band id ("B5" ...)
+};
+
+constexpr CnBandAliasRule kCnBandAliasRules[] = {
+    { "cbers4_mux", "B1", "B5" },
+    { "cbers4_mux", "B2", "B6" },
+    { "cbers4_mux", "B3", "B7" },
+    { "cbers4_mux", "B4", "B8" },
+    { "cbers4_wfi", "B1", "B13" },
+    { "cbers4_wfi", "B2", "B14" },
+    { "cbers4_wfi", "B3", "B15" },
+    { "cbers4_wfi", "B4", "B16" },
+};
+
 CnBandRoleTable profileToBandRoleTable( const SensorProfileRecord &profile )
 {
   CnBandRoleTable table;
@@ -1417,6 +1446,36 @@ CnBandRoleTable profileToBandRoleTable( const SensorProfileRecord &profile )
       spec.wavelengthNm = band.wavelengthNm;
     }
     table.bands.push_back( std::move( spec ) );
+  }
+  // Alias resolution (ADR 0224): local ids that map onto an OFFICIAL band of
+  // this sensor resolve to that band's role. A local id without an alias
+  // rule is left alone — the import path reports it as not present in the
+  // band-role table (the "unknown" degradation), never a guess.
+  for ( const CnBandAliasRule &rule : kCnBandAliasRules )
+  {
+    if ( profile.sensorKey != rule.sensorKey )
+      continue;
+    const CnBandSpec *official = nullptr;
+    for ( const CnBandSpec &spec : table.bands )
+    {
+      if ( upperAscii( spec.band ) == upperAscii( rule.officialId ) )
+      {
+        official = &spec;
+        break;
+      }
+    }
+    if ( official == nullptr )
+      continue; // the official band is gone from the registry: no alias
+    CnBandSpec alias;
+    alias.band = rule.localId;
+    alias.isAliasRow = true;
+    alias.role = official->role;
+    alias.roleReason = std::string( "product-local alias for " ) + rule.officialId +
+                       " (" + profile.sensorKey + " local numbering; revisable "
+                       "with the official INPE documentation)";
+    alias.hasWavelength = official->hasWavelength;
+    alias.wavelengthNm = official->wavelengthNm;
+    table.bands.push_back( std::move( alias ) );
   }
   table.hasBandAxis = profile.hasBandAxis;
   table.bandAxisCount = profile.bandAxisCount;

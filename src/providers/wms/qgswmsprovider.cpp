@@ -62,6 +62,7 @@
 #include "qgswmscapabilities.h"
 #include "qgswmsdataitems.h"
 
+#include <QCoreApplication>
 #include <QEventLoop>
 #include <QImage>
 #include <QImageReader>
@@ -3567,6 +3568,34 @@ double QgsWmsProvider::sample( const QgsPointXY &point, int band, bool *ok, cons
   return QgsRasterDataProvider::sample( point, band, ok, boundingBox, width, height, dpi );
 }
 
+// EN-20-F11 (ADR 0224): GetFeatureInfo answers get a fixed receive-stage
+// byte cap (reading (a) for this surface — the last uncapped WMS response
+// body). Mirrors the GetCapabilities receive cap (#2779): the read buffer
+// stops pulling bytes off the socket and the progress handler aborts, so a
+// hostile origin can never buffer more than the cap here.
+constexpr qint64 kMaxFeatureInfoResponseBytes = 64ll * 1024 * 1024;
+
+void enforceFeatureInfoReceiveCap( QNetworkReply *reply )
+{
+  if ( !reply )
+    return;
+  reply->setReadBufferSize( kMaxFeatureInfoResponseBytes );
+  QObject::connect( reply, &QNetworkReply::downloadProgress, reply,
+                    [ reply ]( qint64 bytesReceived, qint64 )
+  {
+    if ( bytesReceived >= kMaxFeatureInfoResponseBytes - 4096 )
+    {
+      QgsMessageLog::logMessage(
+        QCoreApplication::translate( "QgsWmsProvider",
+                                     "GetFeatureInfo request aborted: response exceeded the %1 byte safety cap (URL: %2)" )
+          .arg( kMaxFeatureInfoResponseBytes )
+          .arg( sicnu::urlredaction::redactLocatorForDisplay( reply->url().toString() ) ),
+        QStringLiteral( "WMS" ) );
+      reply->abort();
+    }
+  } );
+}
+
 QgsRasterIdentifyResult QgsWmsProvider::identify( const QgsPointXY &point, Qgis::RasterIdentifyFormat format, const QgsRectangle &boundingBox, int width, int height, int /*dpi*/ )
 {
   QgsDebugMsgLevel( u"format = %1"_s.arg( qgsEnumValueToKey( format ) ), 2 );
@@ -3938,6 +3967,7 @@ QgsRasterIdentifyResult QgsWmsProvider::identify( const QgsPointXY &point, Qgis:
     mSettings.authorization().setAuthorization( request );
     mIdentifyReply = QgsNetworkAccessManager::instance()->get( request );
     connect( mIdentifyReply, &QNetworkReply::finished, this, &QgsWmsProvider::identifyReplyFinished );
+    enforceFeatureInfoReceiveCap( mIdentifyReply );
 
     QEventLoop loop;
     mIdentifyReply->setProperty( "eventLoop", QVariant::fromValue( qobject_cast<QObject *>( &loop ) ) );
@@ -4376,6 +4406,7 @@ void QgsWmsProvider::identifyReplyFinished()
       }
       mIdentifyReply->setProperty( "eventLoop", QVariant::fromValue( qobject_cast<QObject *>( loop ) ) );
       connect( mIdentifyReply, &QNetworkReply::finished, this, &QgsWmsProvider::identifyReplyFinished );
+      enforceFeatureInfoReceiveCap( mIdentifyReply );
       return;
     }
 
@@ -5050,16 +5081,25 @@ void QgsWmsImageDownloadHandler::cacheReplyFinished()
 void QgsWmsImageDownloadHandler::cacheReplyProgress( qint64 bytesReceived, qint64 bytesTotal )
 {
   Q_UNUSED( bytesTotal )
-  // Hard aggregate byte cap (#2845): the full response is buffered and then
-  // handed to QImage::fromData — an unbounded stream balloons memory twice
-  // (raw bytes, then decoded pixels). 256 MiB covers print-resolution
-  // GetMap rasters with headroom; anything beyond is treated as hostile or
-  // broken and aborted before the decode ever happens.
+  // EN-20-F11 (ADR 0224, reading (b) for GetMap): the cap is DERIVED from
+  // the target image — w×h×4 bytes of decoded ARGB32 pixels times a 2×
+  // slack for encoding overhead — so print-resolution GetMap answers are
+  // never refused for being large. The #2845 fixed 256 MiB stays as the
+  // floor (small targets, unknown dims) and as their hostile-stream bound;
+  // abort keeps the #2845 receive-stage semantics.
   constexpr qint64 kMaxImageBytes = 256LL * 1024 * 1024;
-  if ( bytesReceived > kMaxImageBytes )
+  constexpr qint64 kImageBytesSlack = 2;
+  qint64 kLimit = kMaxImageBytes;
+  if ( mCachedImage && !mCachedImage->isNull() )
+  {
+    kLimit = std::max( kLimit,
+                       static_cast< qint64 >( mCachedImage->width() ) *
+                         mCachedImage->height() * 4 * kImageBytesSlack );
+  }
+  if ( bytesReceived > kLimit )
   {
     QgsMessageLog::logMessage( tr( "Map request aborted: response exceeded the %1 byte safety cap (URL: %2)" )
-                               .arg( kMaxImageBytes )
+                               .arg( kLimit )
                                .arg( sicnu::urlredaction::redactLocatorForDisplay( mCacheReply->url().toString() ) ), tr( "WMS" ) );
     mCacheReply->abort();
     return;

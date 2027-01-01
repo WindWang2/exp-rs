@@ -463,11 +463,23 @@ TEST_CASE("cn11: CBERS-4 is parsed in the INPE sidecar generation, schema never 
     REQUIRE(metadata.parseDiagnostics["generation"].asString() == "cbers_inpe_metadata");
     REQUIRE(metadata.parseDiagnostics["root_element"].asString() == "metadata");
 
-    // Registry-backed roles for the MUX camera.
+    // Registry-backed roles for the MUX camera: the 4 OFFICIAL rows first,
+    // then the ADR 0224 #13 alias rows (product-local B1–B4 → official
+    // B5–B8; marked isAliasRow so inventories keep listing official ids only).
     const CnBandRoleTable table = cnBandRoleTable("cbers4_mux");
-    REQUIRE(table.bands.size() == 4);
+    REQUIRE(table.bands.size() == 8);
     REQUIRE(table.bands[0].role == "blue");
     REQUIRE(table.bands[3].role == "nir");
+    std::size_t officialRows = 0;
+    for (const CnBandSpec &spec : table.bands)
+        officialRows += spec.isAliasRow ? 0 : 1;
+    REQUIRE(officialRows == 4);
+    REQUIRE(table.bands[4].band == "B1");
+    REQUIRE(table.bands[4].isAliasRow);
+    REQUIRE(table.bands[4].role == table.bands[0].role); // local B1 → official B5
+    REQUIRE(table.bands[7].band == "B4");
+    REQUIRE(table.bands[7].isAliasRow);
+    REQUIRE(table.bands[7].role == "nir"); // local B4 → official B8
 
     // Unknown CBERS sidecar generation: refused, never guessed.
     const QString badBase = tmp.path() + "/CBERS4_WFI_20230415_0364_075_L2.tiff";

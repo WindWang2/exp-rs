@@ -25712,6 +25712,14 @@ Remove anyway?</source>
         <translation>自动保存耗时 %1 ms（超过 2 s 预算）</translation>
     </message>
     <message>
+        <source>Slow autosave writes: the autosave interval is stretched to %1 s (configured %2 s) until writes finish within the budget again</source>
+        <translation>自动保存写入缓慢：自动保存间隔已拉长至 %1 s（配置为 %2 s），直到写入重新回到预算内</translation>
+    </message>
+    <message>
+        <source>Autosave writes are within budget again: the autosave interval is back to the configured %1 s</source>
+        <translation>自动保存写入已回到预算内：自动保存间隔已恢复为配置的 %1 s</translation>
+    </message>
+    <message>
         <source>Failed to clear the autosave copy for %1 — it will be offered again at the next start</source>
         <translation>无法清除 %1 的自动保存副本——它将在下次启动时再次提供</translation>
     </message>
@@ -36590,6 +36598,10 @@ Choose a different name.</source>
 </context>
 <context>
     <name>QgsClipboard</name>
+    <message>
+        <source>%1 feature(s) could not be projected into the destination CRS and were skipped; the rest were pasted. %2</source>
+        <translation>%1 个要素无法投影到目标 CRS，已跳过；其余要素已粘贴。%2</translation>
+    </message>
     <message>
         <source>Paste features</source>
         <translation>粘贴要素</translation>

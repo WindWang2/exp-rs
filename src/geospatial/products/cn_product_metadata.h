@@ -46,6 +46,12 @@ struct CnBandSpec
     std::string roleReason;    ///< why role is "unknown" ("" when mapped)
     bool hasWavelength = false;
     double wavelengthNm = 0.0; ///< documented centre wavelength when known
+    /// ADR 0224 (cn alias layer): true for the product-local alias rows
+    /// projected on top of the official registry bands. Alias rows resolve
+    /// ROLE lookups for local-numbered sidecars; band-INVENTORY consumers
+    /// (e.g. the registry-fallback band list) must skip them — the official
+    /// rows are the inventory.
+    bool isAliasRow = false;
 };
 
 /// Band-role view of a sensor profile (registry-backed since ADR 0147).
@@ -60,7 +66,8 @@ struct CnBandRoleTable
     std::string source;        ///< provenance note carried by the registry
     std::vector<CnBandSpec> bands;
     bool hasBandAxis = false;              ///< v2 band_axis declared
-    int bandAxisCount = 0;                 ///< == bands.size() when declared
+    int bandAxisCount = 0;                 ///< == OFFICIAL band rows when declared
+                                           ///< (alias rows excluded; ADR 0224)
     std::string bandAxisOrdering;          ///< declared ordering, verbatim
     std::vector<std::string> badBandIds;   ///< flagged/dead band ids
 };

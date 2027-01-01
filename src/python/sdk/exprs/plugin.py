@@ -103,6 +103,40 @@ def registered_operators() -> Dict[str, Dict[str, Any]]:
     return dict(OPERATORS)
 
 
+def validateAgainstDeclaredSchema(
+    schema: Dict[str, Any], params: Dict[str, Any], operator_id: str
+) -> None:
+    """EN-24-F04 (ADR 0224): descriptor-first parameter validation.
+
+    Checks the numeric bounds DECLARED by the operator's schema
+    (``properties.<name>.minimum`` / ``.maximum``) before the operator
+    function runs. A violation raises ``ValueError`` — the host surfaces it
+    as the execution error — instead of silently clamping to the bound.
+    Schema-less operators and undeclared parameter names pass through.
+    """
+    properties = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(properties, dict):
+        return
+    for name, spec in properties.items():
+        if not isinstance(spec, dict) or name not in params:
+            continue
+        value = params[name]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        maximum = spec.get("maximum")
+        if maximum is not None and value > maximum:
+            raise ValueError(
+                "parameter '%s' = %r is outside the declared maximum %r (%s)"
+                % (name, value, maximum, operator_id)
+            )
+        minimum = spec.get("minimum")
+        if minimum is not None and value < minimum:
+            raise ValueError(
+                "parameter '%s' = %r is outside the declared minimum %r (%s)"
+                % (name, value, minimum, operator_id)
+            )
+
+
 def publish_to_iface(iface: Any, group_suffix: str = "", module: Optional[str] = None) -> int:
     """Registers the CALLING plugin module's decorated operators with an
     in-worker iface (#1799: per-plugin scope).
@@ -137,6 +171,16 @@ def publish_to_iface(iface: Any, group_suffix: str = "", module: Optional[str] =
             continue
 
         def execute(params: Dict[str, Any], _decl=declaration) -> Dict[str, Any]:
+            # EN-24-F04 (ADR 0224): the DECLARED descriptor contract wins —
+            # params are validated against the declared schema (numeric bounds)
+            # BEFORE the operator function runs, mirroring the host-side
+            # AlgorithmDescriptor / rs_param_validation rejection semantics
+            # (out-of-range REJECTS, never silently clamps). A plugin
+            # function's own clamps stay as defense-in-depth for in-range
+            # values.
+            validateAgainstDeclaredSchema(
+                _decl.get("schema") or {}, params or {}, _decl["id"]
+            )
             ctx = OperatorContext()
             return _decl["function"](ctx, params or {})
 

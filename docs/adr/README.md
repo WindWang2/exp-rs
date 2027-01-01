@@ -256,6 +256,9 @@ take max + 1, never a historical gap number.
 | 0219 | [`0219-session-resilience.md`](0219-session-resilience.md) | ADR 0219 — Session resilience: autosave, crash records, safe mode, recent projects, shortcut persistence (renumbered from 0213) |
 | 0220 | [`0220-benchmark-label-vocabulary.md`](0220-benchmark-label-vocabulary.md) | ADR 0220: Benchmark coverage vocabulary — the truth side is authoritative |
 | 0221 | [`0221-atomic-journal-graceful-recovery.md`](0221-atomic-journal-graceful-recovery.md) | ADR 0221: Torn atomic_fs journals are discarded gracefully, not failed closed |
+| 0222 | [`0222-mcp-http-sessions-and-auth.md`](0222-mcp-http-sessions-and-auth.md) | ADR 0222: MCP Streamable HTTP — multiple sessions and bearer auth (opt-in network exposure) |
+| 0223 | [`0223-mcp-http-scopes-rotation-origins.md`](0223-mcp-http-scopes-rotation-origins.md) | ADR 0223: MCP HTTP — per-token scopes, no-restart rotation, per-client caps, remote Origin allow-list |
+| 0224 | [`0224-product-contract-rulings-2026-12.md`](0224-product-contract-rulings-2026-12.md) | ADR 0224: Product contract rulings — the 13 pending-product-ruling ledger entries resolved with provisional default readings |
 | agent | [`agent-atomic-audit.md`](agent-atomic-audit.md) | ADR 0121 / Agent Atomic Audit: Algorithm Atomicity Audit & Primitive Decomposition |
 
 ## Related survey assets (review/r6, 2026-12-03 census)

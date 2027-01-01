@@ -132,6 +132,7 @@ bool WorkspaceService::openStore( const QString &dbPath, QString *errorOut )
 
 bool WorkspaceService::saveStoreAs( const QString &dbPath )
 {
+    m_lastSaveFailure.clear();
     const bool live = storeIntegrityOk();
     if ( live && QFileInfo( dbPath ) == QFileInfo( m_storePath ) )
         return true;
@@ -140,11 +141,29 @@ bool WorkspaceService::saveStoreAs( const QString &dbPath )
     // additionally preserves index-only state such as audit and verification.
     WorkspaceService staged;
     bool copied = false;
+    QString copyFailureCause;
     if ( live )
     {
         if ( !hasCachedProjectJson() )
             toProjectJson();
+        // EN-29-F09 (ADR 0224, reading (a)): a store whose section scans
+        // failed mid-save is not a trustworthy serialization source — refuse
+        // instead of snapshotting a partial document, and stop routing
+        // writes to the possibly-corrupt DB.
+        if ( m_lastScanIncomplete )
+        {
+            m_lastSaveFailure = QStringLiteral(
+                "workspace store save refused: a governed-state scan failed "
+                "mid-save (corruption or I/O error); the store was closed to "
+                "stop further writes — rebuild the governance index (re-open "
+                "the project) before the next save" );
+            m_store.close();
+            m_lastIntegrityOkMs = -1;
+            return false;
+        }
         copied = m_store.openSnapshot( dbPath, m_store );
+        if ( !copied )
+            copyFailureCause = QStringLiteral( "read failed mid-copy" );
     }
     else if ( ( hasCachedProjectJson() || !m_v3Seen ) &&
               staged.openStore( QStringLiteral( ":memory:" ) ) )
@@ -160,14 +179,32 @@ bool WorkspaceService::saveStoreAs( const QString &dbPath )
                     restored = false;
         }
         copied = restored && m_store.openSnapshot( dbPath, staged.store() );
+        if ( !copied )
+            copyFailureCause = restored
+                ? QStringLiteral( "read failed mid-copy" )
+                : QStringLiteral( "the cached governed document could not be rehydrated" );
+    }
+    else
+    {
+        // EN-29-F09 (review F4): neither source is available — name that
+        // cause honestly instead of a mid-copy phrasing.
+        copyFailureCause = QStringLiteral( "no live store and no recoverable governed document" );
     }
 
     m_storePath = dbPath;
     m_lastIntegrityOkMs = -1;
     if ( !copied )
     {
-        // B is already saved. Keep its document and the catalog binding,
-        // but never route B's future writes to A or to a partial index.
+        // EN-29-F09 (ADR 0224, reading (a)): a failed snapshot refuses the
+        // save with a typed, actionable error (cause named per path —
+        // review F4) instead of continuing against a store that may be
+        // corrupt. Keep the document and the catalog binding, but never
+        // route B's future writes to A or to a partial index.
+        m_lastSaveFailure = QStringLiteral(
+            "workspace store save refused: the governance store could not "
+            "be snapshotted to %1 (%2); the store was closed to stop "
+            "further writes — rebuild the governance index (re-open the "
+            "project) before the next save" ).arg( dbPath, copyFailureCause );
         m_store.close();
         return false;
     }
@@ -1034,8 +1071,20 @@ QJsonObject WorkspaceService::toProjectJson() const
     QJsonObject root;
     root.insert( QStringLiteral( "schemaVersion" ), 1 );
 
+    // EN-29-F09: stepFailed() is reset at the start of each store read and
+    // raised when THAT read ended on CORRUPT/IOERR/BUSY — checking right
+    // after every section read classifies the document as partial instead
+    // of writing a truncated governed state as complete.
+    m_lastScanIncomplete = false;
+    const auto scanFailedAfter = [ this ]() {
+        if ( m_store.stepFailed() )
+            m_lastScanIncomplete = true;
+    };
+
     QJsonArray datasetArray;
-    for ( const DatasetRecord &ds : m_store.datasets( -1 ) )
+    const QVector<DatasetRecord> datasetRecords = m_store.datasets( -1 );
+    scanFailedAfter();
+    for ( const DatasetRecord &ds : datasetRecords )
     {
         QJsonObject o;
         o.insert( QStringLiteral( "id" ), ds.id.toString() );
@@ -1053,7 +1102,9 @@ QJsonObject WorkspaceService::toProjectJson() const
     root.insert( QStringLiteral( "datasets" ), datasetArray );
 
     QJsonArray resultArray;
-    for ( const ResultRecord &r : m_store.results( -1 ) )
+    const QVector<ResultRecord> resultRecords = m_store.results( -1 );
+    scanFailedAfter();
+    for ( const ResultRecord &r : resultRecords )
     {
         QJsonObject o;
         o.insert( QStringLiteral( "id" ), r.id.toString() );
@@ -1094,7 +1145,9 @@ QJsonObject WorkspaceService::toProjectJson() const
     root.insert( QStringLiteral( "results" ), resultArray );
 
     QJsonArray runArray;
-    for ( const RunRecord &r : m_store.runs( -1 ) )
+    const QVector<RunRecord> runRecords = m_store.runs( -1 );
+    scanFailedAfter();
+    for ( const RunRecord &r : runRecords )
     {
         QJsonObject o;
         o.insert( QStringLiteral( "id" ), r.id );
@@ -1113,7 +1166,9 @@ QJsonObject WorkspaceService::toProjectJson() const
     root.insert( QStringLiteral( "runs" ), runArray );
 
     QJsonArray experimentArray;
-    for ( const ExperimentRecord &e : m_store.experiments( -1 ) )
+    const QVector<ExperimentRecord> experimentRecords = m_store.experiments( -1 );
+    scanFailedAfter();
+    for ( const ExperimentRecord &e : experimentRecords )
     {
         QJsonObject o;
         o.insert( QStringLiteral( "id" ), e.id.toString() );
@@ -1135,7 +1190,9 @@ QJsonObject WorkspaceService::toProjectJson() const
     root.insert( QStringLiteral( "experiments" ), experimentArray );
 
     QJsonArray smartArray;
-    for ( const SmartCollectionRecord &c : m_store.smartCollections() )
+    const QVector<SmartCollectionRecord> smartRecords = m_store.smartCollections();
+    scanFailedAfter();
+    for ( const SmartCollectionRecord &c : smartRecords )
     {
         QJsonObject o;
         o.insert( QStringLiteral( "id" ), c.id.toString() );
@@ -1155,7 +1212,9 @@ QJsonObject WorkspaceService::toProjectJson() const
     root.insert( QStringLiteral( "smartCollections" ), smartArray );
 
     QJsonArray exportArray;
-    for ( const ExportRecord &e : m_store.exports( -1 ) )
+    const QVector<ExportRecord> exportRecords = m_store.exports( -1 );
+    scanFailedAfter();
+    for ( const ExportRecord &e : exportRecords )
     {
         QJsonObject o;
         o.insert( QStringLiteral( "id" ), e.id.toString() );
@@ -1168,7 +1227,9 @@ QJsonObject WorkspaceService::toProjectJson() const
     root.insert( QStringLiteral( "exports" ), exportArray );
 
     QJsonArray tagArray;
-    for ( const GovernanceStore::TagRow &row : m_store.allTags() )
+    const QVector<GovernanceStore::TagRow> tagRows = m_store.allTags();
+    scanFailedAfter();
+    for ( const GovernanceStore::TagRow &row : tagRows )
     {
         QJsonObject o;
         o.insert( QStringLiteral( "entityKind" ), row.entityKind );
@@ -1179,7 +1240,9 @@ QJsonObject WorkspaceService::toProjectJson() const
     root.insert( QStringLiteral( "tags" ), tagArray );
 
     QJsonArray mappingArray;
-    for ( const PathMapping &m : m_store.pathMappings() )
+    const QVector<PathMapping> pathMappingRows = m_store.pathMappings();
+    scanFailedAfter();
+    for ( const PathMapping &m : pathMappingRows )
     {
         QJsonObject o;
         o.insert( QStringLiteral( "kind" ), m.kind );
@@ -1191,8 +1254,13 @@ QJsonObject WorkspaceService::toProjectJson() const
 
     // Downgrade guard (review P0): remember the last serialized document so a
     // later save with the store unavailable can re-persist governed state.
-    m_cachedProjectJson = root;
-    m_hasCachedProjectJson = true;
+    // EN-29-F09: a PARTIAL document (failed section scan) is never promoted
+    // to the cached document — the cache stays last-known-complete.
+    if ( !m_lastScanIncomplete )
+    {
+        m_cachedProjectJson = root;
+        m_hasCachedProjectJson = true;
+    }
     m_v3Seen = true;
     return root;
 }

@@ -51,14 +51,35 @@ class WorkspaceService : public QObject
     bool openStore( const QString &dbPath, QString *errorOut = nullptr );
     /// After a successful project Save As, move the session onto an independent
     /// database. If it cannot be populated, subsequent saves use the saved DOM.
+    /// EN-29-F09 (ADR 0224, reading (a)): a save whose live snapshot cannot be
+    /// completed — an integrity/scan failure on the source store, or a failed
+    /// mid-copy — refuses with a typed error (lastSaveFailure(), carrying the
+    /// rebuild-index recovery hint), closes the store and returns false; it
+    /// never continues writing against a possibly-corrupt store.
     bool saveStoreAs( const QString &dbPath );
     void closeStore();
     bool isStoreOpen() const { return m_store.isOpen(); }
     /// True when the store can be trusted as a serialization source right
     /// now: open, writable, and passing an integrity probe. A corrupt store
     /// must never feed a save — the cached document is used instead
-    /// (issue #746: corrupt-DB-while-open data-loss route).
+    /// (issue #746: corrupt-DB-while-open data-loss route). A store whose
+    /// section scans failed mid-save additionally refuses via the
+    /// EN-29-F09 contract on saveStoreAs.
     bool storeIntegrityOk() const;
+    /// Typed failure of the last saveStoreAs() attempt (empty when the last
+    /// attempt succeeded or none ran). Carries the rebuild-index recovery
+    /// hint (EN-29-F09).
+    QString lastSaveFailure() const { return m_lastSaveFailure; }
+    /// True when the last toProjectJson() serialization read every section
+    /// completely (no store scan ended on CORRUPT/IOERR/BUSY). False means
+    /// the produced document is partial and must not be treated as a
+    /// complete governed state (EN-29-F09). Two documented conservatisms
+    /// (review F6): a transient SQLITE_BUSY inside a scan also classifies
+    /// the save as refused (the store closes — heavy but honest, and the
+    /// recovery hint covers re-opening); and the flag only refreshes on the
+    /// next toProjectJson(), so a stale refusal persists until the document
+    /// is serialized again.
+    bool lastSerializationComplete() const { return !m_lastScanIncomplete; }
     /// Path the store was opened from (empty when never opened). Remembered
     /// even when the open failed or the store is read-only, so the snapshot
     /// and diagnostics paths can locate the DB file.
@@ -213,6 +234,14 @@ class WorkspaceService : public QObject
     /// Epoch ms of the last PASSING integrity probe (-1 = none/stale); lets
     /// storeIntegrityOk throttle the per-save quick_check walk.
     mutable qint64 m_lastIntegrityOkMs = -1;
+    /// EN-29-F09: set when a toProjectJson() section scan failed mid-scan
+    /// (the produced document is partial); cleared on the next complete
+    /// serialization. Drives lastSerializationComplete() and the saveStoreAs
+    /// refusal.
+    mutable bool m_lastScanIncomplete = false;
+    /// EN-29-F09: typed failure text of the last refused save (empty when
+    /// none). Cleared at the start of every saveStoreAs attempt.
+    QString m_lastSaveFailure;
     sicnu::data::DataManager *m_dataManager = nullptr;
     QMetaObject::Connection m_assetAddedConn;
     QMetaObject::Connection m_assetChangedConn;
