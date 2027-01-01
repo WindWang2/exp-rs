@@ -85,3 +85,11 @@ Linux host: RSS via `ps`, load via `uptime` — both measurable; `-j2` cap appli
 | i18n regeneration | `cmake --build --preset linux-dev --target update_translations` | 0 → "Found 24798 source text(s) (48 new and 24750 already existing)"; 29 obsolete removed |
 | zh_CN strings translated | python scan of the `RsRasterHistogramWidget` .ts context | 11/11 translated (波段/桶数/统计项/值/最小值/最大值/均值/标准差/像元数/正在计算直方图…/选择波段后显示直方图。), 0 unfinished left in the context |
 | lifecycle + theme + dialog cases | `ctest -R 'test_raster_histogram_page::' -j1` | 12/12 (folded into WP A/B commits; re-confirmed after every build) |
+
+## Work package D
+
+| Claim | Command | Exit / Result |
+| --- | --- | --- |
+| zh user guide | `grep -c '直方图' docs/USER_GUIDE.md` | 13 (new §3.6 图层属性对话框与直方图页, TOC entry added) |
+| en user guide | `grep -c -i 'histogram' docs/USER_GUIDE.en.md` | 4 (new "Raster layer properties and the histogram page" subsection in §4) |
+| residuals ledger | `grep -n 'VD-07-F03' docs/development/master-residuals.md` | row added (status fixed) |
