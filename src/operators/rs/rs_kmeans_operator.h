@@ -28,6 +28,7 @@ class RsKmeansOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:kmeans_classification"; }
     std::string displayName() const override { return "K-Means Classification"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "classification"; }
     std::string description() const override {
         return "Unsupervised K-Means clustering of multi-band raster pixels.";
