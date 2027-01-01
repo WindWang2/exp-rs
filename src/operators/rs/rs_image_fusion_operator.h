@@ -32,6 +32,7 @@ class RsImageFusionOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:image_fusion"; }
     std::string displayName() const override { return "Image Fusion"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "enhancement"; }
     std::string description() const override {
         return "Fuse panchromatic and multispectral imagery (pan-sharpening).";

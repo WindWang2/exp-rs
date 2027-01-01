@@ -23,6 +23,7 @@ class RsModisImportOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:modis_import"; }
     std::string displayName() const override { return "MODIS Product Import"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "data-formats"; }
     std::string description() const override {
         return "Import a MODIS HDF/GeoTIFF product into a multi-band GeoTIFF "

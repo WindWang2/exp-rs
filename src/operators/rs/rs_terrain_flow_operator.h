@@ -30,6 +30,7 @@ class RsTerrainFlowOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:terrain_flow"; }
     std::string displayName() const override { return "Terrain Flow"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "terrain"; }
     std::string description() const override {
         return "Depression filling (priority-flood), D8 flow directions, and "

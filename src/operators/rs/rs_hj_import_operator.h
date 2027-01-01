@@ -22,6 +22,7 @@ class RsHjImportOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:hj_import"; }
     std::string displayName() const override { return "Huanjing CCD Product Import"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "data-formats"; }
     std::string description() const override {
         return "Import a Huanjing (HJ-1A/1B or HJ-2A/B) CCD L1A product into a "

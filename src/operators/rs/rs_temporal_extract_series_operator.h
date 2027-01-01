@@ -19,6 +19,7 @@ class RsTemporalExtractSeriesOperator : public RSOperator
 public:
   std::string name() const override { return "rs:temporal_extract_series"; }
   std::string displayName() const override { return "Extract Temporal Series"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
   std::string group() const override { return "temporal"; }
   std::string description() const override;
   RSOperatorMemoryPolicy memoryPolicy() const override

@@ -26,6 +26,7 @@ class RsGaofenImportOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:gaofen_import"; }
     std::string displayName() const override { return "Gaofen Product Import"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "data-formats"; }
     std::string description() const override {
         return "Import a Gaofen-1/2/6 or GF-7 L1A product (PMS/WFV, FWD/BWD) into a "

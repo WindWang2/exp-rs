@@ -37,6 +37,7 @@ class RsTerrainAnalysisOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:terrain_analysis"; }
     std::string displayName() const override { return "Terrain Analysis"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "terrain"; }
     std::string description() const override {
         return "Compute slope, aspect, hillshade, roughness, TRI, or TPI from a DEM.";

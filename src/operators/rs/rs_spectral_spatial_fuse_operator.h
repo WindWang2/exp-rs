@@ -26,6 +26,7 @@ class RsSpectralSpatialFuseOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:spectral_spatial_fuse"; }
     std::string displayName() const override { return "Spectral-Spatial Fuse"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Fuse a spectral score raster with its local spatial consistency: "

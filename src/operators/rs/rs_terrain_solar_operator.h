@@ -27,6 +27,7 @@ class RsTerrainSolarOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:terrain_solar"; }
     std::string displayName() const override { return "Terrain Solar"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "terrain"; }
     std::string description() const override {
         return "Terrain shadow duration over a weighted sun track and "

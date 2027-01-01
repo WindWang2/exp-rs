@@ -22,6 +22,7 @@ class RsLandsatImportOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:landsat_import"; }
     std::string displayName() const override { return "Landsat Product Import"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "data-formats"; }
     std::string description() const override {
         return "Import a Landsat scene (MTL + bands) into a multi-band GeoTIFF.";

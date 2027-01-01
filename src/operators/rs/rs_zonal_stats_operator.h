@@ -50,6 +50,7 @@ class RsZonalStatsOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:zonal_stats"; }
     std::string displayName() const override { return "Zonal Statistics"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "raster-vector"; }
     std::string description() const override {
         return "Per-zone raster statistics (count/min/max/mean/stddev/median) for "

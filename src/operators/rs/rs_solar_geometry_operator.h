@@ -19,6 +19,7 @@ class RsSolarGeometryOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:solar_geometry"; }
     std::string displayName() const override { return "Solar Geometry"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "radiometric"; }
     std::string description() const override {
         return "Compute sun elevation/azimuth, solar declination, earth-sun distance and the "

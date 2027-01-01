@@ -37,6 +37,7 @@ class RsTopographicCorrectionOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:topographic_correction"; }
     std::string displayName() const override { return "Topographic Correction"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "optical"; }
     std::string description() const override {
         return "Topographic correction of reflectance over a co-registered DEM "

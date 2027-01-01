@@ -23,6 +23,7 @@ class RsZy3ImportOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:zy3_import"; }
     std::string displayName() const override { return "Ziyuan-3 Product Import"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "data-formats"; }
     std::string description() const override {
         return "Import a Ziyuan-3 L1A product (TLC/NAD/FWD/BWD) into a multi-band GeoTIFF "
