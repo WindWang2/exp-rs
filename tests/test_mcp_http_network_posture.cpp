@@ -30,6 +30,12 @@
 #include <memory>
 #include <vector>
 
+#include <arpa/inet.h>
+#include <cerrno>
+#include <netinet/in.h>
+#include <unistd.h>
+#include <sys/socket.h>
+
 using Catch::Matchers::ContainsSubstring;
 
 namespace
@@ -158,37 +164,42 @@ HttpReply httpRequest( const QHostAddress &addr, quint16 port, const QByteArray 
 /// reply.
 bool overflowProbe( quint16 port, int timeoutMs, QByteArray &reply )
 {
-    // Partial POST that never finishes Content-Length, so the accept-time
-    // overflow path can answer 503 while this connection is still open.
-    // QTcpSocket (not POSIX sockets) so the same bytes are sent on MSVC.
-    QTcpSocket socket;
-    socket.connectToHost( QHostAddress::LocalHost, port );
-    QDeadlineTimer deadline( timeoutMs );
-    while ( !deadline.hasExpired() && socket.state() != QAbstractSocket::ConnectedState
-            && socket.state() != QAbstractSocket::UnconnectedState )
+    const int fd = ::socket( AF_INET, SOCK_STREAM, 0 );
+    if ( fd < 0 )
+        return false;
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons( port );
+    address.sin_addr.s_addr = htonl( INADDR_LOOPBACK );
+    if ( ::connect( fd, reinterpret_cast<const sockaddr *>( &address ), sizeof( address ) ) != 0
+         && errno != EINPROGRESS )
     {
-        socket.waitForConnected( 20 );
-        QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+        ::close( fd );
+        return false;
     }
-    if ( socket.state() != QAbstractSocket::ConnectedState )
-        return false;
-    const QByteArray partialPost =
-        QByteArrayLiteral( "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 99\r\n\r\n{x" );
-    if ( socket.write( partialPost ) < 0 )
-        return false;
-    socket.flush();
+    const char partialPost[] =
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 99\r\n\r\n{x";
+    QDeadlineTimer deadline( timeoutMs );
+    bool sent = false;
     while ( !deadline.hasExpired() )
     {
         QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
-        socket.waitForReadyRead( 0 );
-        if ( socket.bytesAvailable() > 0 )
-            reply += socket.readAll();
-        if ( reply.contains( " 503 " ) )
-            break;
-        if ( socket.state() == QAbstractSocket::UnconnectedState && !reply.isEmpty() )
-            break;
+        if ( !sent && ::send( fd, partialPost, sizeof( partialPost ) - 1, MSG_DONTWAIT ) >= 0 )
+            sent = true;
+        char buffer[2048];
+        const ssize_t received = ::recv( fd, buffer, sizeof( buffer ), MSG_DONTWAIT );
+        if ( received > 0 )
+        {
+            reply.append( buffer, static_cast<int>( received ) );
+            if ( reply.contains( " 503 " ) )
+                break;
+        }
+        else if ( received == 0 && !reply.isEmpty() )
+        {
+            break; // clean FIN with everything read
+        }
     }
-    socket.disconnectFromHost();
+    ::close( fd );
     return !reply.isEmpty();
 }
 
