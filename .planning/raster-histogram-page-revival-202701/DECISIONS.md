@@ -54,6 +54,14 @@ QtConcurrent worker + cancel. Values come from
 per block. NoData cells are excluded by the interface itself (NULL cells skipped,
 `nonNullCount` counts non-NULL only).
 
+**Refinement (first test run, 2027-01-02):** `QgsGdalProvider::bandStatistics`
+(qgsgdalprovider.cpp:3275) hardcodes `elementCount = 0` ("not available via
+gdal") on its GDAL fast path. The 有效像元数 therefore comes from the provider
+histogram's `nonNullCount` (equally provider-derived, GOAL-compliant);
+`stats.elementCount` remains only the fallback when no valid histogram comes
+back. All other statistics (min/max/mean/stdDev) are the provider's
+`bandStatistics` values unchanged.
+
 ## D-6 · Degenerate-range guard
 
 `QgsRasterInterface::histogram` expands [min,max] by 0.1×bin-width and divides by

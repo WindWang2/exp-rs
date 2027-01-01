@@ -2006,6 +2006,10 @@ list(APPEND QGIS_GUI_SRCS antigravity_codeeditor_stubs.cpp)
 # ANTIGRAVITY: strong, ABI-compatible fallback for the one symbol without a
 # real definition; a future real implementation causes a link-time conflict.
 list(APPEND QGIS_GUI_SRCS antigravity_qgsgui_stubs.c)
+# VD-07-F03: QPainter raster histogram page for the raster properties dialog
+# (replaces the stub-backed QgsRasterHistogramWidget in this track)
+list(APPEND QGIS_GUI_SRCS raster/rsrasterhistogramwidget.cpp)
+list(APPEND QGIS_GUI_HDRS raster/rsrasterhistogramwidget.h)
 # LTO causes type-mismatch errors between stubs and MOC-generated implementations.
 # Disable LTO for this one file to avoid conflicts.
 if(ENABLE_LTO)

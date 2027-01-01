@@ -1,0 +1,47 @@
+# feat(gui): 栅格属性对话框的直方图页复活 —— 以 QPainter 实现替换被禁用的 Qwt 版页面
+
+> **未使用 CI，验收全部来自本地命令**：本 track 全程未读取任何远端 workflow 运行、检查结果或队列状态；每一条能力声明都对应 `.planning/raster-histogram-page-revival-202701/EVIDENCE.md` 中的本地命令与退出码。
+>
+> Issue ref: VD-07-F03（#2858 清单核对按已知限制关闭，本 track 落地）。
+
+## 摘要
+
+栅格图层属性对话框的"直方图"页原先被整页禁用（`mHistogramWidget = nullptr` + hide + disable）：唯一实现建在 Qwt 绘图部件上，而本仓库 Qwt 是纯头文件桩（`src/stubs/qwt`，`plotLayout()` 返回 nullptr），真实 `.cpp` 被 `antigravity_remove_checked` 移出编译，桩 TU 提供空实现——创建即"损坏对象"。
+
+本 track 以纯 QPainter 新部件 **`RsRasterHistogramWidget`**（`src/gui/raster/rsrasterhistogramwidget.{h,cpp}`）复活该页：
+
+- 数值来源 = 提供方接口：`bandStatistics`（Min/Max/Mean/StdDev）+ `histogram`（等宽分桶，NoData 像元由接口天然排除），统计表给出最小值、最大值、均值、标准差、像元数；
+- 桶数默认 64，可切 16/32/64/128/256；
+- 计算走 `QtConcurrent` 工作线程（对话框此前无后台统计路径），`QgsRasterBlockFeedback` 分块取消；图层删除（`willBeDeleted` 先于 provider 释放）与对话框销毁都会先取消并 join 工作线程——后台计算期间移除图层/销毁对话框不崩溃、不回写；
+- 绘制只用 palette 角色（无新增设计令牌，明暗主题都跟随 QSS）；
+- 两份定义并存被消除：真实 Qwt 版 `.cpp/.h` 从源清单移除并删除，桩 TU 中该类定义删除，`qgis_gui` 链接产物无任何依赖 Qwt 的符号；
+- `QgsRasterHistogramWidget` 无任何剩余调用方，不保留兼容壳（成员去向表见下）；
+- `qgsrasterhistogramwidgetbase.ui`（`src/ui`，本 track 写范围外、glob 编译）保留，生成头不再被任何 TU 包含。
+
+## `QgsRasterHistogramWidget` 对外成员去向
+
+| 原成员 | 去向 |
+| --- | --- |
+| 构造函数 | 转接 → `RsRasterHistogramWidget`（新实现，属性对话框使用） |
+| `setRendererWidget(name, widget)` | 转接 → 同签名保留（仅存渲染器上下文；不做 min/max 回写） |
+| `setActive(bool)` | 转接 → 同签名（页面进出驱动 compute/cancel） |
+| `refreshHistogram()` | 因无调用方删除（新 `refresh()` 覆盖语义，异步返回 via `statisticsUpdated`） |
+| `computeHistogram(bool)` | 因无调用方删除 |
+| `histoAction(QString, bool)` | 因无调用方删除（交互式拉伸属应用层 `histogram_stretch_widget`，范围外） |
+| `setSelectedBand(int)` | 因无调用方删除（新 `setBand(int)`，对话框未用） |
+| `histoSaveAsImage(...)` | 因无调用方删除 |
+| `apply()` | 因无调用方删除（栅格属性对话框从不调用该页 apply） |
+| 其余 12 个 private slots（mSaveAsImageButton_clicked 等） | 因无调用方删除 |
+
+## 测试目标（本 track 新增）
+
+`tests/test_raster_histogram_page.cpp`（`TEST_PREFIX "test_raster_histogram_page::"`，12 用例）：
+计数和=有效像元数（双波段、含 NoData）、NoData 不计入（NoData 值落在值域内）、统计=提供方=独立 oracle、桶数切换（16/32/128/256）、浮点波段分桶、整型双值波段首末桶、常量波段、属性对话框页面可见可用、图层移除安全、对话框销毁安全、0ms 定时器持续触发、明暗 palette 绘制。
+
+## 门禁与证据
+
+见 `.planning/raster-histogram-page-revival-202701/EVIDENCE.md`（本地 configure/build/ctest/nm 输出与退出码）与 REVIEW_LOG.md（三份独立审查，P0/P1=0）。
+
+## P0 (out of scope)
+
+（无）
