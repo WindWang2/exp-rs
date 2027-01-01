@@ -29,6 +29,7 @@ class RsSpectralUnmixingOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:spectral_unmixing"; }
     std::string displayName() const override { return "Linear Spectral Unmixing"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Estimate per-pixel endmember abundances by linear spectral unmixing.";

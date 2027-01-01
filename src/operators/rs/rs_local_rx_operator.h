@@ -35,6 +35,7 @@ class RsLocalRxOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:local_rx_anomaly"; }
     std::string displayName() const override { return "Local (Dual-Window) RX Anomaly Detection"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Reed-Xiaoli distance to the local background (dual window with "

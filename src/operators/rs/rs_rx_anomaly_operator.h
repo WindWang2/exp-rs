@@ -26,6 +26,7 @@ class RsRxAnomalyOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:rx_anomaly"; }
     std::string displayName() const override { return "RX Anomaly Detection"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Reed-Xiaoli anomaly detection (Mahalanobis distance to scene background).";

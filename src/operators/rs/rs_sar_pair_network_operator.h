@@ -27,6 +27,7 @@ class RsSarPairNetworkOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_pair_network"; }
     std::string displayName() const override { return "InSAR Pair Network"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Build a time/space-baseline-constrained pair network from a "

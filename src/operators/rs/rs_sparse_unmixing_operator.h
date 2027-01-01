@@ -32,6 +32,7 @@ class RsSparseUnmixingOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sparse_unmixing"; }
     std::string displayName() const override { return "Sparse Unmixing (L1 + Non-negative)"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Sparse abundance estimation (L1 + non-negativity, optional "

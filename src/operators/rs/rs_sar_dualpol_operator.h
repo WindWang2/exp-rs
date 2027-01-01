@@ -33,6 +33,7 @@ class RsSarDualPolOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_dualpol_features"; }
     std::string displayName() const override { return "SAR Dual-Pol Features"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Dual-polarization feature rasters (ratio, normalized difference, "

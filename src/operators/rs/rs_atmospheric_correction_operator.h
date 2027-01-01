@@ -38,6 +38,7 @@ class RsAtmosphericCorrectionOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:atmospheric_correction"; }
     std::string displayName() const override { return "Atmospheric Correction"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "radiometric"; }
     std::string description() const override {
         return "Apply atmospheric correction (DOS1/DOS2/QUAC/radiance) to optical imagery.";

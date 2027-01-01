@@ -33,6 +33,7 @@ class RsEndmemberAnalysisOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:endmember_analysis"; }
     std::string displayName() const override { return "Endmember Analysis"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Reduce an endmember set to non-redundant representatives "

@@ -28,6 +28,7 @@ class RsSarNetworkInversionOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_network_inversion"; }
     std::string displayName() const override { return "InSAR Network Inversion"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Solve per-epoch displacement and linear velocity from a "

@@ -52,6 +52,7 @@ class RsSarTemporalStatsOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_temporal_stats"; }
     std::string displayName() const override { return "SAR Temporal Statistics"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Multi-date SAR statistics: linear-domain mean/dispersion, dB "

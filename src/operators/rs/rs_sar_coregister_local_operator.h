@@ -24,6 +24,7 @@ class RsSarCoregisterLocalOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_coregister_local"; }
     std::string displayName() const override { return "SAR Local Coregistration"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Estimate a local offset field between same-grid complex SLC "

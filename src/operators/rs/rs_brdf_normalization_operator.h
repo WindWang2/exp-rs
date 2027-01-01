@@ -18,6 +18,7 @@ class RsBrdfNormalizationOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:brdf_normalization"; }
     std::string displayName() const override { return "BRDF Normalization"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "radiometric"; }
     std::string description() const override {
         return "Normalize optical reflectance from the observed sun/view geometry to a reference "

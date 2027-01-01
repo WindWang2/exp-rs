@@ -21,6 +21,7 @@ class RsSarPhaseFilterOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_phase_filter"; }
     std::string displayName() const override { return "InSAR Phase Filter"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Goldstein-Werner spatial phase filtering of a complex "
