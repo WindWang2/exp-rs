@@ -27,6 +27,7 @@ class RsSamClassifyOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sam_classify"; }
     std::string displayName() const override { return "Spectral Angle Mapper (SAM) Classification"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "classification"; }
     std::string description() const override {
         return "Classify multi-band imagery by spectral angle to reference spectra.";

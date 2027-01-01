@@ -25,6 +25,7 @@ class RsModisGeoreferenceOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:modis_georeference"; }
     std::string displayName() const override { return "MODIS Georeference"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "data-formats"; }
     std::string description() const override {
         return "Assign MODIS sinusoidal tile georeference and optionally reproject "

@@ -20,6 +20,7 @@ class RsQualityMosaicOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:quality_mosaic"; }
     std::string displayName() const override { return "Quality Mosaic"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "composition"; }
     std::string description() const override {
         return "Seam-lined, radiometrically balanced quality mosaic with per-pixel "

@@ -27,6 +27,7 @@ class RsEndmemberExtractionOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:endmember_extraction"; }
     std::string displayName() const override { return "Endmember Extraction (PPI)"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Extract spectral endmembers by Pixel Purity Index.";
