@@ -33,6 +33,7 @@ class RsSarTemporalEventsOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_temporal_events"; }
     std::string displayName() const override { return "SAR Temporal Events"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Per-pixel change-event dating across N co-registered SAR "

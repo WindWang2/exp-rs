@@ -21,6 +21,7 @@ class RsPcaOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:pca"; }
     std::string displayName() const override { return "Principal Component Analysis"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "enhancement"; }
     std::string description() const override {
         return "Compute PCA components of a multi-band raster and write them as a GeoTIFF.";

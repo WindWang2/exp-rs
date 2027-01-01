@@ -44,6 +44,7 @@ class RsSarGeocodeOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_geocode"; }
     std::string displayName() const override { return "SAR Range-Doppler Geocode"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Range-Doppler geocoding of a SAR scene onto a DEM map grid with "

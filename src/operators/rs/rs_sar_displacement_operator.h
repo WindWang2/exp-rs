@@ -24,6 +24,7 @@ class RsSarDisplacementOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_displacement"; }
     std::string displayName() const override { return "InSAR LOS Displacement"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Convert an unwrapped interferometric phase to line-of-sight "

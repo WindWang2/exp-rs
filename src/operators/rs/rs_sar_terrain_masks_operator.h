@@ -35,6 +35,7 @@ class RsSarTerrainMasksOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_terrain_masks"; }
     std::string displayName() const override { return "SAR Terrain Masks"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Local incidence angle and geometric layover/shadow masks from a "

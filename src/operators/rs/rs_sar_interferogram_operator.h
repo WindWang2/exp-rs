@@ -35,6 +35,7 @@ class RsSarInterferogramOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_interferogram"; }
     std::string displayName() const override { return "SAR Interferogram"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Interferogram (s1·conj(s2)) and optional coherence from a "

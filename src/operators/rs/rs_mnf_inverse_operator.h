@@ -37,6 +37,7 @@ class RsMnfInverseOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:mnf_inverse"; }
     std::string displayName() const override { return "Inverse MNF"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Reconstruct band space from MNF components using the transform "

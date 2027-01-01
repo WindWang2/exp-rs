@@ -39,6 +39,7 @@ class RsSupervisedClassificationOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:supervised_classification"; }
     std::string displayName() const override { return "Supervised Classification"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "classification"; }
     std::string description() const override {
         return "Train or apply SVM/NormalBayes classification on multi-band rasters.";

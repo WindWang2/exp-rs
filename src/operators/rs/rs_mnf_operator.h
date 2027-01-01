@@ -27,6 +27,7 @@ class RsMnfOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:mnf"; }
     std::string displayName() const override { return "MNF (Minimum Noise Fraction)"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "spectral"; }
     std::string description() const override {
         return "Minimum Noise Fraction transform for hyperspectral dimensionality reduction.";

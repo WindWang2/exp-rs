@@ -34,6 +34,7 @@ class RsSarPolsarDecomposeOperator : public RSOperator {
 public:
     std::string name() const override { return "rs:sar_polsar_decompose"; }
     std::string displayName() const override { return "PolSAR Decomposition"; }
+    std::string determinismGrade() const override { return "bit-exact"; } // #659 (ADR 0124)
     std::string group() const override { return "sar"; }
     std::string description() const override {
         return "Full-polarimetric decomposition (Pauli, H/A/alpha, "
