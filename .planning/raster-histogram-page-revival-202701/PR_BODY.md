@@ -7,6 +7,8 @@
 > **P0 (out of scope)**: `include_root_policy` 静态门在 origin/master（`5dcd616996`）上已是红的——3 处跨模块私有包含（`src/agent/mcp_http_tls.cpp`→`mcp_http_limits.h`；`src/app/map_tools/rs_magic_wand_tool.cpp`、`src/app/workbench/classification_studio_widget.cpp`→`rs_magic_wand.h`）逐字符存在于 master（`git show origin/master:<file> | grep -c <header>` 各 = 1）。三个文件全部在本 track 只读范围内（属同批 01/02/03/04 track），本 track 未新增任何命中点（`git diff origin/master --name-only` 过滤为空），修复交给属主 track。
 >
 > **P2 (out of scope)**: GDAL 提供方 `QgsRasterHistogram::nonNullCount` 为 `int`、直方图缓存无上限——>2³¹ 有效像元的超大数据源与缓存增长是既有上游限制（qgsrasterhistogram.h:67,75；本 track 的桶数 ≤ 256 与分块读取不放大该问题）。
+>
+> **P2 (out of scope, 门禁现状)**: `local-gate.sh --fast` 的 translations 新鲜度步骤在 master 上已红——tracked .ts 缺 21 条已合入代码的字符串（QgisDesktopWindow 自动保存/安全模式等，属 autosave/session track）。A/B 证据：用 origin/master 自己的 .ts 跑同一检查器得到**完全相同的 21 条**问题；本 track 的 .ts 差异只有"本部件 11 条已翻译新增 + lupdate 既定流程的 -no-obsolete 清理"。其它 track 的字符串不在本 track 写范围内（"仅新增字符串…填译"），不代填；属主 track 再生成后即闭合。`local-gate` 全量运行 exit 1（仅此一步），`--skip translations` 运行 exit 0（其余 configure/build/ctest/node/words/github 全 PASS）——两者输出均在 EVIDENCE.md。
 
 ## 摘要
 

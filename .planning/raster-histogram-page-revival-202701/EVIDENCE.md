@@ -167,3 +167,29 @@ Linux host: RSS via `ps`, load via `uptime` — both measurable; `-j2` cap appli
 | Claim | Command | Exit / Result |
 | --- | --- | --- |
 | review findings addressed | see REVIEW_LOG.md dispositions table | R1/F-1 sync() delete order + Size-less construction skip; F-2/R2 vendored pins rewritten; R3 NaN guard; R8 label; R9 members; R4 note; S3-1/S3-4 PR_BODY; F-3 BASELINE |
+
+## Final certification (after last rebase — HEAD f26f851d3b, tree clean)
+
+| Claim | Command | Exit / Result |
+| --- | --- | --- |
+| final rebase | `git fetch origin && git rebase origin/master` | clean ("已是最新"), origin/master unmoved since baseline read |
+| final build of all track targets | `cmake --build --preset linux-dev --target test_raster_histogram_page test_vendored_swarm_w6b_05 test_mixed_swarm_w5_26 test_vector_layer_properties_lazy test_theme_selector_parity` | **exit 0** (`FINAL_BUILD_EXIT=0`, 18/18 ninja steps) |
+| prior counts (final tree) | `ctest -N -R 'test_raster_histogram_page::'` / `'^phase_gates$'` / `'^module_registry$'` / `'^include_root_policy$'` / `'test_theme_selector_parity'` / `'test_vendored_swarm_w6b_05'` / `'test_mixed_swarm_w5_26'` | 12 / 1 / 1 / 1 / 4 / 18 / 8 |
+| combined run | `ctest -R 'test_raster_histogram_page::\|test_vendored_swarm_w6b_05\|test_mixed_swarm_w5_26\|…\|^phase_gates$\|^module_registry$' -j1` | **100% tests passed out of 44** (65.7 s incl. the 59 s SLOW phase_gates) |
+| dialog-family target (no TEST_PREFIX; matched by case name) | `ctest -R 'defers statistics computation' -j1` | 1/1 **Passed** — `QgsVectorLayerProperties defers statistics computation (#324)` green, identical to its master baseline state |
+| existence assertion 1 | goal-template loop over `.agents/skills/*/SKILL.md` references | no MISSING lines (exit 0) |
+| existence assertion 2 | goal-template loop over `docs/agents|review|.planning` backtick refs | no MISSING lines (exit 0) |
+| gate 8 scope diffs | `git diff --name-only origin/master -- .github` and `-- src/app` | both empty |
+| GOAL gate 10 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | 0 |
+| local gate (full, honest) | `bash scripts/local-gate.sh --fast --targets '<5 targets>' --tests '<7 families>'` | **exit 1 — translations step only**: 21 problems, all `QgisDesktopWindow` (autosave/safe-mode) strings. **A/B evidence this is pre-existing master staleness**: same checker against origin/master's own .ts over this same tree → **identical 21 problems** (`--ts /tmp/master_sicnu_zh_CN.ts`). configure/build/ctest/node/words/github all PASS. |
+| local gate (other steps) | same + `--skip translations` | **exit 0** — summary: configure PASS, build PASS, ctest PASS, node PASS, translations SKIP (operator-explicit, printed), words PASS, github PASS |
+| new/amended target certification (gate 6) | per target: final build exit 0 + `-N` ≥ 1 + run 100% | test_raster_histogram_page 12/12 · test_vendored_swarm_w6b_05 18/18 · test_mixed_swarm_w5_26 8/8 · test_vector_layer_properties_lazy 1/1 · test_theme_selector_parity 4/4 |
+| theme parity prior count (S3-5) | `ctest -N -R 'test_theme_selector_parity'` | 4 |
+| resource rules | `CMAKE_BUILD_PARALLEL_LEVEL=2`/ninja -j2, ctest -j1, offscreen; load peaked 7.5 (< 1.5×16 cores; -j1 trigger never fired); RSS top 3.1 GB (host python, not the build) | per log below |
+
+**Two pre-existing master-red static gates, transparently carried:** `include_root_policy`
+(3 cross-module include sites verbatim at origin/master, files in this track's
+read-only scope) and the `local-gate.sh` translations freshness step (master's
+tracked .ts lacks 21 already-merged strings; A/B-identical problem count).
+Neither is touched by this diff; both are flagged in PR_BODY for their owning
+tracks.

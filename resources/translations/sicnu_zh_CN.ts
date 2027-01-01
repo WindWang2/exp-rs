@@ -1730,10 +1730,6 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>修复任务失败：%1</translation>
     </message>
     <message>
-        <source>Repair task failed: the scheduler rejected the submission</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>%1 dataset(s): %2 completed, %3 cancelled, %4 timed out — %5 error(s), %6 warning(s)</source>
         <translation>%1 个数据集：%2 个完成，%3 个已取消，%4 个超时 — %5 个错误，%6 个警告</translation>
     </message>
@@ -2315,22 +2311,6 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     <message>
         <source>Residual</source>
         <translation>残差</translation>
-    </message>
-    <message>
-        <source>Source image failed to load: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Source image failed to load: %1 — %2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Reference image failed to load: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Reference image failed to load: %1 — %2</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>RMSE: %1 px</source>
@@ -6623,14 +6603,6 @@ Shows placeholders for labels which could not be placed, e.g. due to overlaps wi
         <translation>关于</translation>
     </message>
     <message>
-        <source>Invalid CRS</source>
-        <translation type="unfinished">无效的坐标系(CRS)</translation>
-    </message>
-    <message>
-        <source>The default CRS &quot;%1&quot; is not valid. It was not saved.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Select GDAL Tools Directory</source>
         <translation>选择 GDAL 工具目录</translation>
     </message>
@@ -7229,10 +7201,6 @@ Shows placeholders for labels which could not be placed, e.g. due to overlaps wi
 CN preflight unavailable: %1</source>
         <translation>
 CN 预检不可用: %1</translation>
-    </message>
-    <message>
-        <source>Checking…</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The data manager is unavailable; cannot import.</source>
@@ -9977,10 +9945,6 @@ Install OTB or set the OTB path in Preferences (Tools tab) or SICNU_OTB_PATH.</s
     <message>
         <source>GDAL tool &apos;%1&apos; failed: %2</source>
         <translation>GDAL 工具“%1”失败：%2</translation>
-    </message>
-    <message>
-        <source>GDAL tool diagnostic log exceeded the 1 MiB buffer and was truncated; keeping the successful output</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Tool reported success but staged output file is missing: %1</source>
@@ -22978,10 +22942,6 @@ Last frames:
         <translation>rgb2pct</translation>
     </message>
     <message>
-        <source>Tool file %1 exceeds the %2 byte config cap</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Failed to parse tool %1: %2</source>
         <translation>解析工具 %1 失败：%2</translation>
     </message>
@@ -25696,10 +25656,6 @@ Remove anyway?</source>
         <translation>插件管理器…</translation>
     </message>
     <message>
-        <source>Failed to save project</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Autosave skipped (the project contains unserializable data; no copy is made until it saves cleanly):
 %1</source>
         <translation>自动保存已跳过（工程包含不可序列化的数据，保存前不会生成副本）：
@@ -25712,20 +25668,8 @@ Remove anyway?</source>
 %1</translation>
     </message>
     <message>
-        <source>Failed to read the autosave marker before rewrite: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Failed to invalidate the autosave marker: %1</source>
         <translation>自动保存标记失效失败：%1</translation>
-    </message>
-    <message>
-        <source>Autosave failed: the interval is stretched to %1 s (configured %2 s) until a write finishes within the budget</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Failed to restore the previous autosave marker after a failed write</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Failed to write the autosave copy:
@@ -27130,18 +27074,6 @@ If display / processing references exist, their presentations are removed cascad
         <translation>下次以安全模式重启…</translation>
     </message>
     <message>
-        <source>Safe mode was NOT requested (the request marker could not be written).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Safe Mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Safe mode was NOT requested. The request marker could not be written.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Requested: the next launch runs in safe mode (plugins disabled, Pi backend falls back to Native, remote sources offline)</source>
         <translation>已请求：下次启动将以安全模式运行（插件禁用、Pi 后端回退 Native、远端数据源离线）</translation>
     </message>
@@ -27624,10 +27556,6 @@ This feature only adjusts the map display contrast; it exports no new file.</sou
         <translation>卷帘对比至少需要两个栅格图层</translation>
     </message>
     <message>
-        <source>Swipe requires the current layer to be a raster</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Swipe tool active — move mouse to compare &apos;%1&apos; vs &apos;%2&apos;</source>
         <translation>卷帘工具已激活——移动鼠标对比“%1”与“%2”</translation>
     </message>
@@ -27694,10 +27622,6 @@ This feature only adjusts the map display contrast; it exports no new file.</sou
         <translation>打开失败 — 会话已重置为空项目</translation>
     </message>
     <message>
-        <source>Opened project: %1 — governance store unavailable: workspace state runs in memory-only mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Save Refused</source>
         <translation>拒绝保存</translation>
     </message>
@@ -27730,25 +27654,10 @@ Saving in this state would strip the SICNU data catalog from the project file. R
 （该路径是一个目录）</translation>
     </message>
     <message>
-        <source>Cannot save to:
-%1
-
-The existing mission authority could not be read, so a failed save would destroy it:
-%2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Failed to save project to:
 %1</source>
         <translation>保存项目到以下位置失败：
 %1</translation>
-    </message>
-    <message>
-        <source>
-
-The previous mission sidecar could not be restored:
-%1</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>All supported files (*.tif *.tiff *.img *.jp2 *.png *.jpg *.jpeg *.asc *.dat *.hdr *.bil *.bsq *.bip *.shp *.gpkg *.geojson *.kml *.gml);;Raster files (*.tif *.tiff *.img *.jp2 *.png *.jpg *.jpeg *.asc *.dat *.hdr *.bil *.bsq *.bip);;ENVI raster (*.dat *.hdr *.img *.bil *.bsq *.bip);;Vector files (*.shp *.gpkg *.geojson *.kml *.gml);;All files (*)</source>
@@ -27901,17 +27810,8 @@ The clipboard holds a copy of the selection; the layer still contains the featur
         <translation>已创建新图层：%1</translation>
     </message>
     <message>
-        <source>unknown error</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>New Vector Layer</source>
         <translation>新建矢量图层</translation>
-    </message>
-    <message>
-        <source>The layer file was created, but it could not be loaded:
-%1</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>No editable vector layer — start editing first</source>
@@ -36344,10 +36244,6 @@ ROI 数：%2 · 像元：%3 · 有像元类别：%4</translation>
         <translation>加载栅格图层失败：%1</translation>
     </message>
     <message>
-        <source>Cannot clear sample ROIs from the previous image; the new image was not opened</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Loaded source image: %1 (%2×%3, %4 bands)</source>
         <translation>已加载源影像：%1（%2×%3，%4 个波段）</translation>
     </message>
@@ -36404,14 +36300,6 @@ ROI 数：%2 · 像元：%3 · 有像元类别：%4</translation>
         <translation> (分类)</translation>
     </message>
     <message>
-        <source>Classification failed: the result raster is not a valid layer</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Classification failed: the result raster is not a valid layer (%1)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Classification finished: %1 (%2 ms)</source>
         <translation>分类完成: %1 (%2 ms)</translation>
     </message>
@@ -36430,14 +36318,6 @@ ROI 数：%2 · 像元：%3 · 有像元类别：%4</translation>
     <message>
         <source>The viewport is outside the image extent</source>
         <translation>视口不在影像范围内</translation>
-    </message>
-    <message>
-        <source>Preview failed: the result raster is not a valid layer</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Preview failed: the result raster is not a valid layer (%1)</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Preview finished (%1 ms)</source>
@@ -52648,10 +52528,6 @@ Page setup is available via Layout → Page Properties.</source>
     <message>
         <source>PNG (*.png);;JPEG (*.jpg)</source>
         <translation>PNG (*.png);;JPEG (*.jpg)</translation>
-    </message>
-    <message>
-        <source>No page was exported.</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Failed to export to image: %1</source>
@@ -98196,10 +98072,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>QA✓</translation>
     </message>
     <message>
-        <source>Checking…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Add epoch scenes first.</source>
         <translation>请先添加时相场景。</translation>
     </message>
@@ -102061,26 +101933,6 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>未知错误</translation>
     </message>
     <message>
-        <source>unreadable database</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open failed: this file is an experiment library, not a dataset library</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open failed: this file is a dataset library, not an experiment library</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open failed: not a dataset library (missing ds_meta)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open failed: not an experiment library (missing exp_meta)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
@@ -104412,14 +104264,6 @@ Delete these %1 run(s) from %4?</source>
     <message>
         <source>%1 entities</source>
         <translation>%1 个实体</translation>
-    </message>
-    <message>
-        <source>Checking workspace health…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation type="unfinished">取消</translation>
     </message>
     <message>
         <source>Errors: %1  Warnings: %2  Infos: %3</source>
