@@ -2,26 +2,25 @@
 // studio intelligence panels.
 #include "classification_studio_widget.h"
 
+#include "analysis/classification/rs_magic_wand.h"
+
 #include "qgsrasterlayer.h"
-#include "qgsrasterdataprovider.h"
-#include "qgsrasterblock.h"
 
 #include <QComboBox>
 #include <QHeaderView>
 #include <QImage>
 #include <QLabel>
 #include <QPainter>
+#include <QPainterPath>
 #include <QSlider>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include <QPolygonF>
+
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <map>
-#include <memory>
-#include <new>
-#include <queue>
 #include <vector>
 
 namespace rs::app
@@ -38,72 +37,25 @@ RsRoiMagicWandTool::RsRoiMagicWandTool( QObject *parent )
 
 namespace
 {
-  struct RasterPlane
+  // Thin widget-side bridge to the Qt-free growing core (UI3-03-F04): the
+  // similarity metric, traversal and NoData policy now live in
+  // sicnu::analysis::growMagicWandRegion; this seam only adapts the layer.
+  sicnu::analysis::MagicWandRegion growWandRegion( const QPoint &seedPixel,
+                                                   const QgsRasterLayer *rasterLayer,
+                                                   double spectralTolerance,
+                                                   int maxPixels,
+                                                   int connectivity )
   {
-      int width = 0;
-      int height = 0;
-      std::vector<float> samples; // band-sequential planes
-      std::vector<uint8_t> valid; // per-pixel: no band is NoData/non-finite
-  };
-
-  RasterPlane readLayerPlanes( const QgsRasterLayer *layer )
-  {
-    RasterPlane plane;
-    if ( !layer || !layer->isValid() || !layer->dataProvider() )
-      return plane;
-    plane.width = layer->width();
-    plane.height = layer->height();
-    if ( plane.width <= 0 || plane.height <= 0 )
-      return plane;
-    const int bands = std::max( 1, layer->bandCount() );
-    const QgsRectangle extent = layer->extent();
-    // width*height*bands is done in size_t. A wrapped product resizes a short
-    // buffer and the loops below write off the end; a product that fits the
-    // type but not RAM throws std::bad_alloc out of the GUI thread and
-    // terminates (#1934).
-    const auto productFits = []( size_t a, size_t b, size_t &out ) {
-      if ( b != 0 && a > std::numeric_limits<size_t>::max() / b )
-        return false;
-      out = a * b;
-      return true;
-    };
-    size_t pixels = 0;
-    size_t sampleCount = 0;
-    if ( !productFits( static_cast<size_t>( plane.width ), static_cast<size_t>( plane.height ), pixels )
-         || !productFits( pixels, static_cast<size_t>( bands ), sampleCount ) )
-      return plane;
-    try
-    {
-      plane.samples.resize( sampleCount );
-      plane.valid.assign( pixels, 1 );
-    }
-    catch ( const std::bad_alloc & )
-    {
-      return plane;
-    }
-    // The seam takes a const layer (read-only contract); QGIS's provider
-    // accessor is not const-marked, so the read path const_casts locally.
-    QgsRasterDataProvider *provider = const_cast<QgsRasterLayer *>( layer )->dataProvider();
-    if ( !provider )
-      return plane;
-    for ( int b = 0; b < bands; ++b )
-    {
-      std::unique_ptr<QgsRasterBlock> block( provider->block( b + 1, extent, plane.width, plane.height ) );
-      if ( !block )
-        return RasterPlane{};
-      const size_t offset = static_cast<size_t>( b ) * plane.width * plane.height;
-      for ( int y = 0; y < plane.height; ++y )
-        for ( int x = 0; x < plane.width; ++x )
-        {
-          const size_t pixel = static_cast<size_t>( y ) * plane.width + x;
-          bool isNoData = false;
-          const double value = block->valueAndNoData( y, x, isNoData );
-          plane.samples[offset + pixel] = static_cast<float>( value );
-          if ( isNoData || !std::isfinite( value ) )
-            plane.valid[pixel] = 0;
-        }
-    }
-    return plane;
+    if ( !rasterLayer || !rasterLayer->isValid() )
+      return {};
+    sicnu::analysis::RasterLayerMagicWandSource source( rasterLayer );
+    sicnu::analysis::MagicWandParams params;
+    params.seedX = seedPixel.x();
+    params.seedY = seedPixel.y();
+    params.spectralTolerance = spectralTolerance;
+    params.maxPixels = maxPixels;
+    params.connectivity = connectivity;
+    return sicnu::analysis::growMagicWandRegion( source, params );
   }
 
   // Directed crack edges around the mask union; interior stays on the
@@ -215,85 +167,16 @@ namespace
 
 namespace
 {
-  struct RegionMask
+  QPainterPath wandRegionPath( const std::vector<QPolygonF> &loops )
   {
-      int width = 0;
-      int height = 0;
-      std::vector<uint8_t> mask;
-  };
-
-  RegionMask floodFillMask( const QPoint &seedPixel,
-                            const QgsRasterLayer *rasterLayer,
-                            double spectralTolerance,
-                            int maxPixels,
-                            int connectivity )
-  {
-    RegionMask region;
-    const RasterPlane plane = readLayerPlanes( rasterLayer );
-    if ( plane.samples.empty() || plane.valid.empty() )
-      return region;
-    const int w = plane.width, h = plane.height;
-    const size_t planeSize = static_cast<size_t>( w ) * h;
-    if ( planeSize == 0 || plane.samples.size() % planeSize != 0 )
-      return region;
-    const int bands = std::max( 1, static_cast<int>( plane.samples.size() / planeSize ) );
-    if ( seedPixel.x() < 0 || seedPixel.x() >= w || seedPixel.y() < 0 || seedPixel.y() >= h )
-      return region;
-    if ( maxPixels <= 0 || ( connectivity != 4 && connectivity != 8 ) )
-      return region;
-
-    const size_t seedIdx = static_cast<size_t>( seedPixel.y() ) * w + seedPixel.x();
-    if ( seedIdx >= plane.valid.size() || !plane.valid[seedIdx] )
-      return region; // NoData is evidence-free: never seed or grow through it
-
-    std::vector<float> seed( bands );
-    for ( int b = 0; b < bands; ++b )
-      seed[b] = plane.samples[static_cast<size_t>( b ) * planeSize + seedIdx];
-
-    const double tol2 = spectralTolerance * spectralTolerance;
-    region.width = w;
-    region.height = h;
-    region.mask.assign( planeSize, 0 );
-    std::vector<uint8_t> visited( planeSize, 0 );
-    std::queue<std::pair<int, int>> queue;
-    visited[seedIdx] = 1;
-    queue.push( { seedPixel.x(), seedPixel.y() } );
-    int accepted = 0;
-
-    while ( !queue.empty() && accepted < maxPixels )
-    {
-      const auto [cx, cy] = queue.front();
-      queue.pop();
-      const auto idx = static_cast<size_t>( cy ) * w + cx;
-      region.mask[idx] = 1;
-      ++accepted;
-
-      static constexpr int kDx8[] = { 1, -1, 0, 0, 1, 1, -1, -1 };
-      static constexpr int kDy8[] = { 0, 0, 1, -1, 1, -1, 1, -1 };
-      const int neighbors = ( connectivity == 4 ) ? 4 : 8;
-      for ( int n = 0; n < neighbors; ++n )
-      {
-        const int nx = cx + kDx8[n], ny = cy + kDy8[n];
-        if ( nx < 0 || nx >= w || ny < 0 || ny >= h )
-          continue;
-        const size_t nIdx = static_cast<size_t>( ny ) * w + nx;
-        if ( visited[nIdx] || nIdx >= plane.valid.size() || !plane.valid[nIdx] )
-          continue;
-        double dist2 = 0.0;
-        for ( int b = 0; b < bands; ++b )
-        {
-          const double d = static_cast<double>( plane.samples[static_cast<size_t>( b ) * planeSize + nIdx] ) - seed[b];
-          dist2 += d * d;
-        }
-        dist2 /= bands;
-        if ( dist2 <= tol2 )
-        {
-          visited[nIdx] = 1;
-          queue.push( { nx, ny } );
-        }
-      }
-    }
-    return region;
+    QPainterPath path;
+    for ( const QPolygonF &loop : loops )
+      if ( loop.size() >= 4 )
+        path.addPolygon( loop );
+    // Every boundary loop toggles interior state. Interior rings therefore
+    // remain outside the ROI instead of being flattened into the outer ring.
+    path.setFillRule( Qt::OddEvenFill );
+    return path;
   }
 } // namespace
 
@@ -303,17 +186,10 @@ QPainterPath RsRoiMagicWandTool::extractRegionPath( const QPoint &seedPixel,
                                                     int maxPixels,
                                                     int connectivity )
 {
-  const RegionMask region = floodFillMask( seedPixel, rasterLayer, spectralTolerance,
-                                           maxPixels, connectivity );
+  const sicnu::analysis::MagicWandRegion region =
+    growWandRegion( seedPixel, rasterLayer, spectralTolerance, maxPixels, connectivity );
   const std::vector<QPolygonF> loops = maskOutlines( region.mask, region.width, region.height );
-  QPainterPath path;
-  for ( const QPolygonF &loop : loops )
-    if ( loop.size() >= 4 )
-      path.addPolygon( loop );
-  // Every boundary loop toggles interior state. Interior rings therefore
-  // remain outside the ROI instead of being flattened into the outer ring.
-  path.setFillRule( Qt::OddEvenFill );
-  return path;
+  return wandRegionPath( loops );
 }
 
 QPolygonF RsRoiMagicWandTool::extractRegion( const QPoint &seedPixel,
@@ -323,8 +199,8 @@ QPolygonF RsRoiMagicWandTool::extractRegion( const QPoint &seedPixel,
                                              int connectivity )
 {
   QPolygonF polygon;
-  const RegionMask region = floodFillMask( seedPixel, rasterLayer, spectralTolerance,
-                                           maxPixels, connectivity );
+  const sicnu::analysis::MagicWandRegion region =
+    growWandRegion( seedPixel, rasterLayer, spectralTolerance, maxPixels, connectivity );
   const std::vector<QPolygonF> loops = maskOutlines( region.mask, region.width, region.height );
   if ( !loops.empty() )
     polygon = loops.front();
@@ -889,6 +765,30 @@ void ClassificationStudioWidget::runMagicWandAt( const QPoint &seedPixel, double
   if ( receivers( SIGNAL( roiPathExtracted( int, QPainterPath ) ) ) > 0 )
   {
     const QPainterPath exact = mWand->extractRegionPath( seedPixel, mLayer, spectralTolerance );
+    if ( !exact.isEmpty() )
+      emit roiPathExtracted( mCurrentClassId, exact );
+  }
+}
+
+void ClassificationStudioWidget::acceptMagicWandRegion( const std::vector<uint8_t> &mask,
+                                                        int width, int height )
+{
+  if ( mask.empty() || width <= 0 || height <= 0
+       || mask.size() != static_cast<size_t>( width ) * height )
+    return;
+  if ( !mClassTable || mClassTable->currentRow() < 0 )
+    return;
+  const QTableWidgetItem *idItem = mClassTable->item( mClassTable->currentRow(), 0 );
+  if ( !idItem )
+    return;
+  mCurrentClassId = idItem->text().toInt();
+  const std::vector<QPolygonF> loops = maskOutlines( mask, width, height );
+  if ( loops.empty() )
+    return;
+  emit roiExtracted( mCurrentClassId, loops.front() );
+  if ( receivers( SIGNAL( roiPathExtracted( int, QPainterPath ) ) ) > 0 )
+  {
+    const QPainterPath exact = wandRegionPath( loops );
     if ( !exact.isEmpty() )
       emit roiPathExtracted( mCurrentClassId, exact );
   }

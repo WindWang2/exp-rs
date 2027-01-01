@@ -16283,6 +16283,71 @@ foreach(_d15_g_test test_magic_wand_roi test_feature_scatter test_classification
   sicnu_discover_tests(${_d15_g_test} TIMEOUT 120 TEST_PREFIX "${_d15_g_test}::")
 endforeach()
 
+# UI3-03-F04 productization track: magic-wand growing core (Qt-free) +
+# RsMagicWandTool map tool + asset:export split execution.
+add_executable(test_magic_wand_core test_magic_wand_core.cpp)
+target_link_libraries(test_magic_wand_core PRIVATE
+  Catch2::Catch2WithMain
+  qgis_core
+  qgis_analysis
+  GDAL::GDAL
+)
+target_include_directories(test_magic_wand_core PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_magic_wand_core TIMEOUT 120 TEST_PREFIX "test_magic_wand_core::")
+
+# GuiJobHandle comes from test_fixture_dialog (its qt6_wrap_cpp marks the
+# header SKIP_AUTOMOC directory-wide, so a target that compiles the TU itself
+# must link the fixture for the moc — test_fixture_dialog comment above).
+add_executable(test_magic_wand_map_tool test_magic_wand_map_tool.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/map_tools/rs_magic_wand_tool.cpp
+)
+target_link_libraries(test_magic_wand_map_tool PRIVATE
+  Catch2::Catch2WithMain
+  test_fixture_workbench_shell
+  test_fixture_dialog
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  Qt6::Concurrent
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  GDAL::GDAL
+  sicnu_task_center
+  sicnu_processing
+  sicnu_operators
+)
+target_include_directories(test_magic_wand_map_tool PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_link_jsoncpp(test_magic_wand_map_tool)
+set_target_properties(test_magic_wand_map_tool PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_magic_wand_map_tool TIMEOUT 120 TEST_PREFIX "test_magic_wand_map_tool::")
+
+add_executable(test_asset_export_background test_asset_export_background.cpp)
+target_link_libraries(test_asset_export_background PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Concurrent
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_agent
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+)
+target_include_directories(test_asset_export_background PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_asset_export_background TEST_PREFIX "test_asset_export_background::" TIMEOUT 300)
+
 # ExperimentStudioDock offscreen lifecycle fixture (R3 studio track): the real
 # dock TU is compiled into the test (Package G pattern) and driven headlessly
 # through the public seams — no file dialogs, no display server.
