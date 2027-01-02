@@ -1,6 +1,8 @@
 // tests/test_gdal_null_band.cpp — TDD for GDAL null band handle checks
 #include <catch2/catch_test_macros.hpp>
 
+#include <QTemporaryDir>
+
 #include <gdal.h>
 #include <gdal_priv.h>
 #include <cpl_error.h>
@@ -80,18 +82,22 @@ TEST_CASE("Valid band handle works correctly", "[gdal][nullband]")
 TEST_CASE("Production writeBandWindow rejects an invalid band after a valid write", "[gdal][nullband]")
 {
     // Drive the production wrapper write path rather than re-implementing the
-    // if(band) guard locally. /vsimem is process-local, so the fixed filename
-    // cannot collide across parallel test processes.
+    // if(band) guard locally. create() publishes through staged output
+    // (EN-07-F09, #3050): the staged file is fsynced and renamed on the real
+    // filesystem, so a /vsimem target cannot publish. A private QTemporaryDir
+    // keeps parallel test processes collision-free on a real path.
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
     const std::array<double, 6> gt{0.0, 1.0, 0.0, 0.0, 0.0, -1.0};
     QString error;
 
     GdalDatasetWrapper zeroBand;
-    REQUIRE_FALSE(zeroBand.create(QStringLiteral("/vsimem/nullband-zero.tif"),
+    REQUIRE_FALSE(zeroBand.create(dir.filePath(QStringLiteral("nullband-zero.tif")),
                                   4, 4, 0, GDT_Float32, gt, QString(), &error));
     REQUIRE(error.contains(QStringLiteral("band count"), Qt::CaseInsensitive));
 
     GdalDatasetWrapper writer;
-    REQUIRE(writer.create(QStringLiteral("/vsimem/nullband-one.tif"),
+    REQUIRE(writer.create(dir.filePath(QStringLiteral("nullband-one.tif")),
                           4, 4, 1, GDT_Float32, gt, QString(), &error));
     std::vector<float> data(16, 1.0f);
     REQUIRE(writer.writeBandWindow(1, 0, 0, 4, 4, data.data()));

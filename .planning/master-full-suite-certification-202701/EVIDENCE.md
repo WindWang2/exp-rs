@@ -134,9 +134,28 @@ chunks parsed: 68; problems: 0
 
 **续跑构建结果**：`BUILD_EXIT=0`，[10750/10750] 全部完成，**0 error / 0 FAILED**，耗时 **1:30:36.97**（9607.54s user / 210% cpu）。累计全量构建耗时 = 37:07.81 + 1:30:36.97 = **2:07:44.78（127.7 min ≤ 180 min 包线）**。两次构建合计覆盖全部 12,323 个 ninja 步（首跑 1575 步 + 续跑 10750 步 ≈ 12325，含两 TU 重编）。资源峰值（build2 采样）：mem 峰值见 CSV（≤30%）、load1 ≤ 5 区间（01 会话并行构建已结束）——降档线从未触发，全程 `-j2`。
 
+## R3 簇 A（7 条 SIGSEGV）— 构建产物单字节损坏（closed-as-passing）
+
+**失败（认证运行 #1，7 条，全部 `how=exception` SIGSEGV，全部经 `AgentToolCatalog::searchTools`）**：
+- [chunk 06] `Capability ranking returns bounded candidates with reasons`（test_agent_tools_3:111）
+- [chunk 12] `MCP Server tests`（test_mcp_server:486）
+- [chunk 13] `Every projected meta and data-platform tool is dispatchable`（test_surface_parity:313 "dispatch probe: search_tools"）
+- [chunk 13] `AgentToolCatalog: Search Capabilities`（test_agent_tool_catalog:167）
+- [chunk 13] `Spatial Scientist Benchmark suite`（test_spatial_scientist_benchmark:468）
+- [chunk 28] `Product host excludes localized provider adapters without changing the global catalog`（test_agent_tool_host:350）
+- [chunk 67] `test_a1_w2::AG3-02-F12: search_tools modalities is ANY-of — adding a facet only widens the result`（test_a1_w2:334）
+
+**gdb 栈（rebuild 后树，`gdb -batch -ex run -ex bt` on `test_agent_tools_3 "<case>"`）**：
+`SIGSEGV` in `std::__cxx11::basic_string::_M_data()` ← `_M_is_local()` ← `operator=`（basic_string.h:974）← `AgentTool::operator=`（agent_tool.h:32）← `ScoredTool::operator=`（agent_tool_catalog.cpp:439）← `__move_merge`（stl_algo.h:2620 `*__result = _GLIBCXX_MOVE(*__first2)`）← `searchTools`（agent_tool_catalog.cpp:665 `std::stable_sort`）。
+
+**根因（字节级）**：`__move_merge` line-2620 分支的机器码 `0x7ffff6bf3267: 48 8b 55 f0 | 48 8b 45 c8 | 58 89 d6 | 48 89 c7 | call` —— 应为 `48 89 d6`（`mov %rdx,%rsi`，REX.W 前缀 0x48），实际为 `58 89 d6`（0x58 = `pop %rax`；随后 `mov %edx,%esi` 把 64 位指针截成 32 位）。对照 else 分支（0x7ffff6bf328c-0x7ffff6bf329a）生成正常 `48 89 d6; 48 89 c7`。fault 时寄存器实证：`rdi=0`（目标 string=null）、`rsi=0x5692ddc0` = 合法指针 `0x55555692ddc0` 的低 32 位（`rcx`）。
+**对象文件实证**：`.build/linux-dev/src/agent/CMakeFiles/sicnu_agent_core.dir/tool_catalog/agent_tool_catalog.cpp.o`（10:31 重建产出）含坏模式 `488b55f0488b45c85889d64889c7` ×1、好模式 ×0。
+**复现与排除**：`rm .o; ninja <obj>`（ccache 命中 `bbfb6c3f…` 好条目）→ bad=0 good=1；再 `CCACHE_DISABLE=1 ninja <obj>` 全新编译 → bad=0 good=1（**非 GCC 16.2.1 确定性误编译**）；`ninja -C .build/linux-dev` relink 1203 步；原崩溃用例重跑 → `All tests passed (15 assertions in 1 test case)`。损坏最可能源于构建树/ccache 产物的单字节翻转（非源码、非测试 oracle）。
+**处置：`closed-as-passing`**（构建产物损坏，源码零改动；重编 + relink 后 7 条待定向复跑确认——见下「R3 重跑 37 条」节）。
+
 ## 资源日志（构建期间 60s 采样）
 
-`.build/logs/resource-log.csv`（60s 采样；首次监控因中文 locale `free` 标签不匹配空值作废，行号取值版重启）。峰值：mem 29.3% / load1 16.08，均未触发降档线。续跑构建的采样见 `.build/logs/resource-log-build2.csv`。
+`.build/logs/resource-log.csv`（60s 采样；首次监控因中文 locale `free` 标签不匹配空值作废，行号取值版重启）。峰值：mem 29.3% / load1 16.08，均未触发降档线。续跑构建的采样见 `.build/logs/resource-log-build2.csv`。rebase 后增量重建（26:37.48，exit 0）无监控 CSV（构建短、`-j2`、load 低）。
 
 ## 资源日志（构建期间 60s 采样）
 

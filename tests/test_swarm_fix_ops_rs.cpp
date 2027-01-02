@@ -509,7 +509,14 @@ TEST_CASE( "swarm fix OPS-R1-2: apply_mask fails truthfully on a close-time "
         catch ( const RSOperatorError &error )
         {
             threw = true;
-            REQUIRE( error.code() == ErrorCode::GdalError );
+            // #3050 (EN-07-F09): create() publishes through staged output and
+            // closes the dataset internally (closeDatasetFailClosed), so the
+            // armed close-time flush fault now fires there; apply_mask maps a
+            // create() failure to FileNotWritable. The truthfulness contract is
+            // unchanged: typed error naming the flush failure + no partial
+            // output.
+            REQUIRE( error.code() == ErrorCode::FileNotWritable );
+            REQUIRE( error.message().find( "close-time flush failure" ) != std::string::npos );
         }
         REQUIRE( threw );
         REQUIRE_FALSE( QFile::exists( armedOut ) );
@@ -560,7 +567,12 @@ TEST_CASE( "swarm fix OPS-R1-2: post_classification_change fails truthfully on "
         catch ( const RSOperatorError &error )
         {
             threw = true;
-            REQUIRE( error.code() == ErrorCode::GdalError );
+            // #3050 (EN-07-F09): create() publishes through staged output and
+            // closes the dataset internally, so the armed close-time flush
+            // fault fires there; post_classification_change maps create()
+            // failure to FileNotWritable.
+            REQUIRE( error.code() == ErrorCode::FileNotWritable );
+            REQUIRE( error.message().find( "close-time flush failure" ) != std::string::npos );
         }
         REQUIRE( threw );
         REQUIRE_FALSE( QFile::exists( armedOut ) );

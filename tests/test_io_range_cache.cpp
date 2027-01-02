@@ -593,10 +593,12 @@ TEST_CASE( "concurrent readers of one resource share the origin fetch",
   const std::uint64_t fetchedBytes =
     telemetry["bytes_fetched"].asUInt64() - fetchedBefore;
   INFO( "fetched this test=" << fetchedBytes );
-  // Distinct bytes (window tiles + per-open metadata) ≈ 266 KB observed;
-  // the bound must reject a no-dedup run (~4× ≈ 1.05 MB) while leaving the
-  // dedup run generous headroom.
-  const std::uint64_t windowBlockBytes = 4ull * 64 * 1024; // 256×256 Float32 ≤ 4 blocks
+  // Distinct bytes (window tiles + per-open metadata) ≈ 266 KB observed
+  // before #3050; the short-read extension now stores a full block
+  // (fetchStart+blockSize) so one extra 64 KiB block can ride along
+  // (≈ 323 KB observed). The bound must still reject a no-dedup run
+  // (~4× ≈ 1.3 MB) while leaving the dedup run generous headroom.
+  const std::uint64_t windowBlockBytes = 5ull * 64 * 1024; // 4 window blocks + 1 block-extension
   const std::uint64_t slack = 32ull * 1024; // per-open metadata/IFD round trips
   CHECK( fetchedBytes < windowBlockBytes + slack );
   // The byte bound above is the dedup proof; also count the mechanism

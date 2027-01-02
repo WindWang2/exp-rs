@@ -686,7 +686,9 @@ TEST_CASE( "smoke: lab operator params pass the runtime registry validator",
   // Exact shipped census (lab01..lab11, lab15, lab16 operator+params steps;
   // the canonical labspec sources carry steps without params): a change in
   // this number is a data change and must update this gate consciously.
-  REQUIRE( checked == 19 );
+  // #3050 added params to the lab9 (SAR) and lab10 (hyperspectral) steps:
+  // 19 -> 28.
+  REQUIRE( checked == 28 );
 }
 
 TEST_CASE( "smoke: hostile params are refused with typed reasons",

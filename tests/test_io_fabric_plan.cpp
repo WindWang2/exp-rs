@@ -382,7 +382,14 @@ TEST_CASE( "prefetch pulls REAL origin bytes through the range cache and honors 
   intent.grid.maxX = 64.0;
   intent.grid.maxY = 64.0;
   intent.chunkShape = { 1, 32, 32, 1 };
-  RemoteRangeCache::install( {} );
+  // #3050: a short read now stores the whole containing block
+  // (fetchStart+blockSize). With the default 64 KiB block the ~18 KiB
+  // fixture fits one block and the first metadata open caches the entire
+  // file, leaving nothing for the prefetch budget machinery to pull. A
+  // 4 KiB block keeps the fixture multi-block so origin bytes are real.
+  sicnu::geo::RangeCacheConfig cacheConfig;
+  cacheConfig.blockSize = 4096;
+  RemoteRangeCache::install( cacheConfig );
   struct CacheGuard { ~CacheGuard() { RemoteRangeCache::uninstall(); } } cacheGuard;
   const FabricPlan plan = planFabric( std::move( intent ) );
   REQUIRE( plan.chunkPlan().chunkCountTotal() == 4 );
@@ -394,15 +401,16 @@ TEST_CASE( "prefetch pulls REAL origin bytes through the range cache and honors 
 
   const PrefetchReport warmed = prefetchChunks( plan, options );
   CHECK( warmed.failed == 0 );
-  // The DEFAULT budget (first-chunk estimate × count) is ENGAGED: real
-  // origin bytes exceed the logical estimate (identity head window + GeoTIFF
-  // framing), so the pass may legitimately stop early — every chunk is
-  // warmed, a first-pass hit, or skipped-budget. ACCOUNTED, never silent.
+  // #3050: a short read stores the whole containing block, so the walk no
+  // longer re-fetches prefix blocks; real origin bytes (~12.7 KB after the
+  // metadata block) stay under the default budget (first-chunk estimate ×
+  // count = 16 KB) and every chunk is warmed or a cache hit. ACCOUNTED,
+  // never silent. The budget skip itself is exercised by the starved run.
   CHECK( warmed.warmed + warmed.cacheHits + warmed.skippedBudget == 4 );
   CHECK( warmed.warmed >= 1 );
   CHECK( warmed.bytesPulled > 0 );   // REAL origin bytes, not a local no-op
   CHECK( warmed.bytesPulled < payload.size() * 2 );   // bounded, not a full crawl
-  CHECK( warmed.budgetExhausted );   // the default bound did its job
+  CHECK( warmed.budgetExhausted == false );   // whole-block fetch stays under the default bound
 
   // An explicit generous budget completes the whole plan.
   PrefetchOptions generous;

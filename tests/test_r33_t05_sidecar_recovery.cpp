@@ -90,8 +90,10 @@ TEST_CASE( "An oversized authority sidecar is refused without slurping and the l
 
     // The oversized file is refused BEFORE any read; the good last-known-good
     // still recovers the authority with the full task space intact.
+    // #3053 (ad507c5c9b): recovery requires a supplied (non-null) project
+    // document; a null document does not adopt .last-good.
     MissionRuntimeState state;
-    QDomDocument doc;
+    QDomDocument doc( QStringLiteral( "qgis" ) );
     QString error;
     REQUIRE( loadMissionRuntime( project, doc, state, &error ) );
     REQUIRE( state.authorityLoaded );
@@ -99,6 +101,12 @@ TEST_CASE( "An oversized authority sidecar is refused without slurping and the l
     REQUIRE( state.context.missionId == QStringLiteral( "mission-r33t05" ) );
     REQUIRE( state.timeline.tasks().size() == 1 );
     REQUIRE( state.problems.isEmpty() );
+
+    // #3053 contract pin: a null project document does not adopt .last-good.
+    MissionRuntimeState nullLoad;
+    QString nullErr;
+    CHECK_FALSE( loadMissionRuntime( project, QDomDocument(), nullLoad, &nullErr ) );
+    CHECK_FALSE( nullLoad.recoveredFromLastGood );
 
     // A recovered (non-poisoned) state saves cleanly again: the authority is
     // republished at normal size and the rotation re-binds the same bytes.
@@ -163,9 +171,11 @@ TEST_CASE( "The last-good copy is the exact validated byte set, and recovery pre
 
     // Corrupt the primary; the load recovers from last-good with the SAME
     // mission identity and task space, not an empty project.
+    // #3053 (ad507c5c9b): recovery requires a supplied (non-null) project
+    // document; a null document does not adopt .last-good.
     writeBytes( sidecarPath( project ), QByteArrayLiteral( "{ torn" ) );
     MissionRuntimeState state;
-    QDomDocument doc;
+    QDomDocument doc( QStringLiteral( "qgis" ) );
     QString error;
     REQUIRE( loadMissionRuntime( project, doc, state, &error ) );
     REQUIRE( state.authorityLoaded );
@@ -173,6 +183,12 @@ TEST_CASE( "The last-good copy is the exact validated byte set, and recovery pre
     REQUIRE( state.context.missionId == QStringLiteral( "mission-r33t05" ) );
     REQUIRE( state.timeline.tasks().size() == 1 );
     REQUIRE( state.timeline.tasks().first().id == QStringLiteral( "task-1" ) );
+
+    // #3053 contract pin: a null project document does not adopt .last-good.
+    MissionRuntimeState nullLoad;
+    QString nullErr;
+    CHECK_FALSE( loadMissionRuntime( project, QDomDocument(), nullLoad, &nullErr ) );
+    CHECK_FALSE( nullLoad.recoveredFromLastGood );
 
     // A recovered state saves cleanly again (the authority is republished
     // and a fresh rotation binds the new validated bytes).

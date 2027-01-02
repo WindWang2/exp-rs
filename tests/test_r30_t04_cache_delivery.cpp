@@ -108,6 +108,9 @@ Json::Value runNdviDelivery( const QString &input, const QString &output,
     params["index"] = "NDVI";
     params["nir"] = 1;
     params["red"] = 2;
+    // #3050: the default run mode is Pipeline (no per-tile fsync); the
+    // cache-hit delivery contract requires an explicit resumable run.
+    params["executionMode"] = "resumable";
     sicnu::operators::RSOperatorContext ctx( workDir.toStdString() );
     return runSpectralIndexCore( "NDVI", params, ctx, /*allowIndexOverride=*/false,
                                  "rs:ndvi", opts );

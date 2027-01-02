@@ -614,7 +614,9 @@ TEST_CASE( "Chunked Operator Parity: Pipeline vs Resumable Execution Modes",
 
         params["output"] = pipOut.toStdString();
         params["executionMode"] = "pipeline";
-        params["resumeStateBase"] = pipelineState.toStdString();
+        // #3050: a non-empty resumeStateBase is a resume request and forces
+        // the Resumable mode; a pure pipeline run carries no state base.
+        params.removeMember( "resumeStateBase" );
         RSOperatorContext ctxPip;
         const Json::Value pipelineResult = op->run( params, ctxPip );
 

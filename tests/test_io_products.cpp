@@ -146,7 +146,10 @@ TEST_CASE( "generic rasters take only declared metadata; unknown adapters fail s
   CHECK( sicnu::geo::detectProductKind( "/any/plain.tif" ) == sicnu::geo::ProductKind::GenericRaster );
   // Mission id is the SAFE directory name, not a substring of the path.
   // `/S1/S2A_….SAFE` is Sentinel-2; `S10_….SAFE`, `XS1A_….SAFE`, a bare
-  // manifest.safe, and Sentinel-3 are not Sentinel-1.
+  // manifest.safe, and Sentinel-3 are not Sentinel-1. #3050 added the
+  // Sentinel-3 SAFE family ("Import preflight recognizes additional
+  // published satellite packages"), so S3A_*.SAFE is its own family, not a
+  // generic raster.
   const std::string s2 = "/data/S1/S2A_MSIL2A_20260610T100031_N0400_R122_T33UUU_20260610T120000.SAFE";
   CHECK( sicnu::geo::detectProductKind( s2 ) == sicnu::geo::ProductKind::Sentinel2Safe );
   CHECK( sicnu::geo::detectProductKind( s2 + "/manifest.safe" ) == sicnu::geo::ProductKind::Sentinel2Safe );
@@ -157,7 +160,7 @@ TEST_CASE( "generic rasters take only declared metadata; unknown adapters fail s
   CHECK( sicnu::geo::detectProductKind( "/data/XS1A_NOT_SENTINEL.SAFE" ) ==
          sicnu::geo::ProductKind::GenericRaster );
   CHECK( sicnu::geo::detectProductKind( "/data/S3A_OL_1_EFR_20200101.SAFE/manifest.safe" ) ==
-         sicnu::geo::ProductKind::GenericRaster );
+         sicnu::geo::ProductKind::Sentinel3Safe );
   CHECK( sicnu::geo::detectProductKind( "/data/manifest.safe" ) == sicnu::geo::ProductKind::GenericRaster );
   CHECK( sicnu::geo::productBandRole( sicnu::geo::ProductKind::GenericRaster, "B4" ).empty() );
 

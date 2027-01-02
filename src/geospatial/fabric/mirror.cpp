@@ -613,6 +613,24 @@ void rememberVerifiedChunk( const std::string &path, std::uint64_t size, std::in
   g_verifiedChunks[path] = VerifiedChunkDigest { size, mtime, digest };
 }
 
+/// Sub-second mtime as nanoseconds for the verified-digest cache key. A
+/// seconds-resolution key let a same-size in-place tamper inside the same
+/// mtime second reuse the cached proof and skip the sha256 re-check (2027-01
+/// certification). Windows' _stat64 has second resolution only; the cache
+/// keeps the previous key there.
+std::int64_t fileMtimeNanoseconds( const VSIStatBufL &st )
+{
+#if defined( _WIN32 )
+  return static_cast<std::int64_t>( st.st_mtime ) * 1000000000LL;
+#elif defined( __APPLE__ )
+  return static_cast<std::int64_t>( st.st_mtimespec.tv_sec ) * 1000000000LL +
+         static_cast<std::int64_t>( st.st_mtimespec.tv_nsec );
+#else
+  return static_cast<std::int64_t>( st.st_mtim.tv_sec ) * 1000000000LL +
+         static_cast<std::int64_t>( st.st_mtim.tv_nsec );
+#endif
+}
+
 } // namespace
 
 std::string resolveMirrorHit( const std::string &mirrorDirectory, const std::string &token,
@@ -658,7 +676,7 @@ std::string resolveMirrorHit( const std::string &mirrorDirectory, const std::str
   // prove the payload with sha256 — absence is corrupt there. v1 manifests
   // predate the checksum and stay size-checked only.
   const std::uint64_t fileSize = static_cast<std::uint64_t>( statBuffer.st_size );
-  const std::int64_t fileMtime = static_cast<std::int64_t>( statBuffer.st_mtime );
+  const std::int64_t fileMtime = fileMtimeNanoseconds( statBuffer );
   if ( chunk["bytes"].isUInt64() && chunk["bytes"].asUInt64() != fileSize )
   {
     if ( skippedCorrupt )

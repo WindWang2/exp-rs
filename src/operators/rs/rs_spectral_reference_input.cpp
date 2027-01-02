@@ -583,6 +583,13 @@ Json::Value referenceInputSchemaProps( const char *inlineKey, const char *refKey
 
     Json::Value inlineArr( Json::objectValue );
     inlineArr["type"] = "array";
+    // Nested shape: an array of arrays of band-count floats. Declaring the
+    // items type is load-bearing: without it the registry adapter defaulted
+    // the item type to String and the runtime validator rejected the
+    // documented nested arrays (lab10 rs:sam_classify refs, 2027-01
+    // certification). typeStringToDataType("array") degrades to Any (X-AG-06),
+    // which is the honest constraint for the nesting DataType cannot express.
+    inlineArr["items"]["type"] = "array";
     inlineArr["description"] = inlineDescription;
     props[inlineKey] = inlineArr;
 
