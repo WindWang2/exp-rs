@@ -50,7 +50,13 @@
 ## 复证（C4）
 
 - 定向复证：处置后复跑 37 条选择（`ctest -N -R <regex>` = 37 匹配）→ **34/37 通过**；仅剩 3 条 deferred-3057。
-- 复证全量 #2/2：见下（完成后回填计数）。
+- **复证全量 #2/2**（基点 `579f062b28` + track 提交，独占）：**13,557 total / 13,509 passed / 8 failed / 40 skipped / 0 not run**；0 killed；5452.8 s（90.9 min）；名单 vs 实名核验见 EVIDENCE。8 条失败：
+  - 3 条 deferred-3057（#2/#8/#35）——随后 #3057 合入。
+  - **D8 drift** + **knowledge_drift #2317**（2 条）：#24 schema 修复（`refs` items=array）后的机械派生漂移 → `capability_knowledge_tool gen-meta`（157 sidecars，9 变更）+ `gen-pages`（3 页）再生成（**fixed-derived**）。
+  - **Classification: merge rollback (source contract, #1746)**（1 条）：#3056 新增 `Post-processing failed: … is not a valid layer` 消息使 `indexOf("Post-processing failed:")` 取到新消息处（距 pending merge 1690）；钉精确到失败分支消息 `Post-processing failed: %1`（**fixed-test**；语义契约不变，距离 434 < 600）。
+  - **environment stamping … target-scan finaliser stays last**（1 条）：#3055 的 `test_raster_histogram_page` 注册追加在 finaliser 之后；master 已由 `d9bb0d257b`（mcp-http track out-of-scope）修正 → rebase 后自愈（**closed-as-passing**）。
+  - **r23_e_merge_registration_integrity**（1 条）：复证运行期间 master 前进（#3057 新增 `test_affected_targets`、#3058 新增 `test_mcp_http_headless_execution`）→ base-drift；rebase 后通过（**closed-as-passing**）。
+- 终态 rebase `72375aab77`（#3057 + #3058 合入后）：增量重建 exit 0（23:17.58）；定向复验 41 条选择（37 原失败 + 4 条复证新红；`ctest -N -R` = 41 匹配）→ **41/41 通过（100%，158.99 s）**。本 track 全量快速套件已用满两次（认证 #1 + 复证 #2），按 GOAL 不再做第三次全量。
 
 ## 范围外发现（OUT_OF_SCOPE）
 

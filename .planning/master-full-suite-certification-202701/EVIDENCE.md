@@ -214,3 +214,41 @@ chunks parsed: 68; problems: 0
 
 `ctest -N`（`.build/logs/ctest-N-full3.log` exit 0 + `ctest-N3.json` exit 0）：总数 **13,686**（13,685 + 1 条新增 #3053 契约钉用例）；`_NOT_BUILT` **0**；重名 **0**；标签 FAST 13,530 / SLOW 118 / LONG_RUN 5 / tier=platform 6；快速套件人口 **13,557**。
 复证全量 #2/2：`python3 scripts/dev/run_fast_suite.py --log-root .build/linux-dev/build-logs/fast-suite-cert2`（认证 #1 产物已备份 `fast-suite-cert1`），独占（前后 pgrep 证据：`.build/logs/cert2-pgrep-before.txt` / `cert2-pgrep-after.txt`）。结果待回填。
+
+## FAST_SUITE 复证节（R7/C4 — 复证运行 #2/2）
+
+**运行**：2027-01-02 15:23:53 → 16:54:47（墙钟 90.9 min；脚本 `wall_sec` = 5452.76 s ≤ 150 min 包线）。
+**命令**：`QT_QPA_PLATFORM=offscreen CTEST_PARALLEL_LEVEL=1 python3 scripts/dev/run_fast_suite.py --log-root .build/linux-dev/build-logs/fast-suite-cert2`（认证 #1 产物已备份 `fast-suite-cert1`）。
+**基点**：`origin/master` = `579f062b28` + track 提交（`78bdb9c609` R3 处置 + `ace45d0435` 派生再生成/#4 钉 + 文档提交）；修复后发现期：13,686 用例、`_NOT_BUILT` 0、重名 0、FAST 13,530 / SLOW 118 / LONG_RUN 5 / tier=platform 6（快速人口 13,557）。
+**退出码**：`SUITE_EXIT=1`（8 条失败）。
+**独占**：运行前（`.build/logs/cert2-pgrep-before.txt`，15:23:53）与运行后（`cert2-pgrep-after.txt`，16:54:47）`pgrep ctest/ninja/cmake` 全部无命中（rc=1/1/1）。
+
+| 项 | 值 |
+| --- | --- |
+| 总数 | **13,557** |
+| passed | **13,509** |
+| failed | **8** |
+| skipped | **40** |
+| not run | **0** |
+| killed chunks | 0（68 块） |
+| test_name_coverage | true |
+
+**8 条失败及处置**（详见 PR_BODY 复证节）：
+1. `test_io_product_registry::Sentinel-3 SAFE, DIMAP and VIIRS register as their own families` — deferred-owned-by-3057（#3057 已合入 → rebase 后定向复验）
+2. `test_mcp_http_network_posture::per-origin connection slots…` — deferred-owned-by-3057（同上）
+3. `D8 drift: derived sidecar fields match live descriptors` — #24 schema 修复的派生漂移 → `capability_knowledge_tool gen-meta` 再生成（157 sidecars，9 变更）→ fixed-derived
+4. `Classification: merge rollback keeps class definitions (source contract, #1746)` — #3056 新 invalid-layer 消息致 `indexOf` 取错 → 钉精确到 `Post-processing failed: %1` → fixed-test
+5. `knowledge_drift::knowledge pages document only schema-declared parameters (#2317)` — 同上派生漂移 → `gen-pages` 再生成（3 页）→ fixed-derived
+6. `environment stamping is structural and the target-scan finaliser stays last` — #3055 注册追加在 finaliser 后；master 已由 `d9bb0d257b` 修复 → rebase 后自愈 → closed-as-passing
+7. `test_processing_swarm_w4_47::W4-47…` — deferred-owned-by-3057（同上）
+8. `r23_e_merge_registration_integrity` — 运行期间 master 前进（#3057 新增 `test_affected_targets`、#3058 新增 `test_mcp_http_headless_execution`）→ base-drift → rebase 后通过 → closed-as-passing
+
+**终态 rebase**：复证运行期间 `origin/master` 前进到 `72375aab77`（#3057 合入 08:10Z + #3058 mcp-http track 合入）→ rebase（`.gitignore` 冲突合并两侧白名单）→ 增量重建 exit 0（23:17.58）→ 定向复验（41 条选择 = 37 原失败 + 4 条复证新红；`ctest -N -R <regex>` = **41** 匹配）：结果见下节。
+
+## 终态定向复验（rebase `72375aab77` 后）
+
+命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R "$(cat /tmp/fail41_regex.txt)" -j1 --output-on-failure`（41 条选择 = 37 原失败 + 4 条复证新红；先 `ctest -N -R` = **41** 匹配，无多无漏）。
+结果（`/tmp/ctest41_run.log`）：**100% tests passed out of 41**（158.99 s）。
+- 37 条原失败全部转绿（含 3 条 deferred-3057：#3057 已合入 → product_registry / mcp_http_network_posture / w4_47 修复随 master 落地）。
+- 4 条复证新红全部转绿：D8 drift + knowledge_drift（gen-meta/gen-pages 再生成）；#1746 merge rollback 钉（`Post-processing failed: %1`）；environment stamping（master `d9bb0d257b` 修复随 rebase 落地）。
+- `r23_e_merge_registration_integrity` 转绿（rebase 后树含 #3057/#3058 新注册）。

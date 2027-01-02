@@ -613,3 +613,45 @@ vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp
 | 分层标签漂移 | 187 条登记显式 `TIMEOUT ≥ 300` 却落默认 FAST（SLOW = minutes-scale 的词表被违反） | 历次登记只写 TIMEOUT 未写 LABELS | fixed（`876f565f6d` + `99860ca9e7` + `a32c32865e`） | 184 字面 + 2 helper/参数化（w2_r6、w4 循环 ×23）+ 1 set_tests_properties 别名（platform_tier ×5）补/改 `LABELS SLOW`；行级审计 252 处显式 TIMEOUT≥300 残留 0 |
 
 > 门禁自举（防复发）：`scripts/dev/affected_targets.py`（改动文件 → compile_commands.json file→output→目标名；头文件经 `ninja -t deps` 反查；新注册测试目标经 CMake 文本兜底；派生失败 → 门禁构建步 FAIL，绝不静默回退默认清单——这正是放行 #3050/#3051 的洞）。拦截实验：故意编不过的测试目标在无 `--targets` 时被派生进构建并使门禁 exit 1；`compile_commands.json` 不可读时构建步 FAIL 且带原因。单测 `tests/test_affected_targets.py`（14 例）+ 门禁语义自测扩展（29 例）。本 wave 共 6 行（上表）。复核轮修正：集合 S 经三次勘误定版 157 文件 / 137 目标（GitHub files API 在 100 处截断；真实 diff 含 12 个测试源文件 +255 行——与 #3050 正文"没有新增或修改任何测试"矛盾）。
+
+## 主干认证 2027-01
+
+> track `zcode/master-full-suite-certification-202701`（worktree `../exp-rs-master-full-suite-certification-202701`）。基点 `origin/master` = `5dcd616996`（2027-01-01；GOAL 文基线 `6d6d8ddb9` 后 +4：#3052、#3053）。**未使用 CI，验收全部来自本地命令**（`.planning/master-full-suite-certification-202701/EVIDENCE.md`）。
+
+### 构建与发现期
+
+- 空构建树 `cmake --preset linux-dev` exit 0（5:09）；`cmake --build --preset linux-dev` 探针 exit 1（37:07）：唯一天败 TU `raster_calculator.cpp`（Qt `slots` 宏吞变量名，由 #3050 `90181ed25c` 引入；同批 01 已写同款修复）。按用户「继续」指示在 track 分支逐字复用 01 同款两 TU 修复（`slots`→`bandSlots`，raster_calculator.cpp + band_math_algorithm.cpp）→ 续跑构建 exit 0（1:30:37；累计 127.7 min ≤ 180 min 包线）。#3054 合入后 master 已含同款 rename。
+- 发现期：13,665 用例、`_NOT_BUILT` 0、重名 1 对（`Stage vocabulary is closed` ×2：test_context_checkpoint / test_recipe_validator 缺 `TEST_PREFIX`）→ `fixed-registration` 补前缀 → 重名 0；标签 FAST 13,509 / SLOW 118 / LONG_RUN 5 / tier=platform 6；快速套件人口 13,536（68 块）。
+- rebase 序列：`579f062b28`（#3054/#3055/#3056）→ 复证运行期间 master 前进到 `72375aab77`（#3057 01 track 合入 + #3058 mcp-http track 合入）→ 终态 rebase；每次 rebase 后增量重建 exit 0（26:37 / 23:17）。
+
+### 认证运行 #1（独占，基点 `5dcd616996` + track 提交）
+
+`python3 scripts/dev/run_fast_suite.py`（68 块，`-j1`）：**13,536 total / 13,459 passed / 37 failed / 40 skipped / 0 not run**；0 killed；5735.7 s（95.6 min）；独占（前后 `pgrep ctest/ninja/cmake` 全空）；名单 vs 实名 68 块 **0 错位 / 0 缺失 / 0 泄漏**（独立核验脚本，problems=0）。
+
+37 条失败处置（全文清单：`.planning/master-full-suite-certification-202701/BASELINE.md`；逐条：PR_BODY）：
+
+| 处置 | 条数 | 条目 |
+| --- | --- | --- |
+| closed-as-passing | 9 | 簇 A 7 条 SIGSEGV（`agent_tool_catalog.cpp.o` 构建产物单字节翻转 `48 89 d6`→`58 89 d6`：`mov %rdx,%rsi` 变 `pop %rax`+32 位截断；重编+relink 后 7/7 通过）；#37 base-drift（rebase 后通过）；#13 EN-20-F11（认证时宿主加载超 8 MiB slack；两次定向复跑通过，未复现，源码零改动） |
+| fixed-test | 20 | 簇 B 6 条 mission runtime（#3053 新契约 "empty project XML does not adopt .last-good"：改传非空 doc + 每测试空 doc 钉 + 新增 1 用例）；#1 io_products（#3050 Sentinel-3 识别）；#3 range cache 界 4→5 块（#3050 块整存）；#5 fabric prefetch（夹具 blockSize=4096 + 预算 oracle）；#18 geometric（#3052 `envelope(trustworthy,…)`）；#19 scheduler allowlist（4 文件补入）；#20 chunked parity（#3050 `resumeStateBase` 强制 Resumable）；#25 result_open 钉（#3053 带守卫 lambda）；#26/#27 OPS-R1-2（#3050 staged create → `FileNotWritable`）；#28–31 already_published（#3050 默认 Pipeline → 显式 `executionMode="resumable"`）；#34 spectral curves（#3050/UI3-01-F12 NaN） |
+| fixed-source | 2 | #24 `referenceInputSchemaProps` `refs` schema 补 `"items":{"type":"array"}`（嵌套数组被 registry 校验器拒）；#4 `mirror.cpp` `g_verifiedChunks` 键改纳秒 mtime（同秒同尺寸篡改绕过 sha256 复验） |
+| fixed-fixture | 1 | #12 gdal_null_band `/vsimem`→`QTemporaryDir`（#3050 staged create 不支持 /vsimem） |
+| fixed-derived | 2 | #15/#21 census snapshot 再生成（`contract_inventory --census-out`，197 条，`--census-check` exit 0） |
+| deferred-owned-by-3057 | 3 | #2 test_io_product_registry（Sentinel-3 platform）、#8 test_mcp_http_network_posture、#35 test_processing_swarm_w4_47（均落在 #3057 文件；#3057 随后合入） |
+
+突变检查：10 项（M1–M9b），每条 fixed-test 均有"源码临时回退/突变 → 测试失败 → 还原 → 通过"记录（EVIDENCE「突变检查记录」）。定向复证：处置后 37 条选择（`ctest -N -R` = 37 匹配）→ 34/37 通过（剩 3 条 deferred-3057）。
+
+### 复证全量 #2（独占，基点 `579f062b28` + track 提交）
+
+**13,557 total / 13,509 passed / 8 failed / 40 skipped / 0 not run**；0 killed；5452.8 s（90.9 min）；独占（前后 pgrep 全空）。8 条失败：
+- 3 条 deferred-3057（#2/#8/#35——#3057 随后合入）。
+- `D8 drift: derived sidecar fields match live descriptors` + `knowledge_drift::knowledge pages document only schema-declared parameters (#2317)`（2 条）：#24 schema 修复后的机械派生漂移 → `capability_knowledge_tool gen-meta`（157 sidecars，9 变更）+ `gen-pages`（3 页）再生成（fixed-derived）。
+- `Classification: merge rollback keeps class definitions (source contract, #1746)`：#3056 新增 `Post-processing failed: … is not a valid layer` 消息使 `indexOf("Post-processing failed:")` 取到新消息处（距 pending merge 1690）；钉精确到失败分支消息 `Post-processing failed: %1`（fixed-test；距离 434 < 600）。
+- `environment stamping is structural and the target-scan finaliser stays last`：#3055 的 `test_raster_histogram_page` 注册追加在 finaliser 后；master 已由 `d9bb0d257b`（mcp-http track out-of-scope）修正 → rebase 后自愈（closed-as-passing）。
+- `r23_e_merge_registration_integrity`：复证运行期间 master 前进（#3057 新增 `test_affected_targets`、#3058 新增 `test_mcp_http_headless_execution`）→ base-drift；rebase 后通过（closed-as-passing）。
+
+### 终态（`72375aab77`）与后续起点
+
+终态 rebase `72375aab77` 后增量重建 exit 0（23:17.58）；定向复验 41 条选择（37 原失败 + 4 条复证新红；`ctest -N -R` = 41 匹配）→ **41/41 通过（100%，158.99 s）**。本 track 全量快速套件已用满两次（认证 #1 + 复证 #2），按 GOAL 不再做第三次全量。
+
+**此后各 track 的已知红权威起点**：`origin/master` = `72375aab77` 上，本 track 定向复验的已知红 = 0（41/41 通过）；全量快速套件最近计数基线 = 复证 #2（13,557 / 13,509 passed / 8 failed / 40 skipped / 0 not run，其中 8 条在本 track 内已全部处置/归属）。
