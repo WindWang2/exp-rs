@@ -25364,7 +25364,7 @@ set_tests_properties(test_agent_tool_call_card PROPERTIES
 function(sicnu_add_platform_tier_alias NAME)
   add_test(NAME platform_tier_${NAME} COMMAND ${NAME})
   set_tests_properties(platform_tier_${NAME} PROPERTIES
-    LABELS "FAST;tier=platform"
+    LABELS "SLOW;tier=platform"
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     TIMEOUT 600)
   # Parity with sicnu_discover_tests: sanitizer lanes suppress leak checks on
