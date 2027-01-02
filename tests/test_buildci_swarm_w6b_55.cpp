@@ -82,7 +82,10 @@ TEST_CASE( "project lifecycle stress registration is serial and bounded [F-O-bui
   REQUIRE_FALSE( cmake.isEmpty() );
 
   CHECK( countOccurrences( cmake, QStringLiteral( "sicnu_discover_tests(test_project_lifecycle_stress" ) ) == 1 );
-  CHECK( cmake.contains( QStringLiteral( "sicnu_discover_tests(test_project_lifecycle_stress RUN_SERIAL TRUE TIMEOUT 600)" ) ) );
+  // landing-verify-uncompiled-merges-202701 (needle updated): the 184-label
+  // correction appended LABELS SLOW to every explicit TIMEOUT >= 300
+  // registration — this line's own w6b_55 rule. Serial + bounded unchanged.
+  CHECK( cmake.contains( QStringLiteral( "sicnu_discover_tests(test_project_lifecycle_stress RUN_SERIAL TRUE TIMEOUT 600 LABELS SLOW)" ) ) );
   CHECK_FALSE( cmake.contains( QStringLiteral( "sicnu_discover_tests(test_project_lifecycle_stress)" ) ) );
 }
 

@@ -15,6 +15,11 @@
 #   5. node step accounting: a prerequisite-unmet lifecycle run is reported
 #      as skipped and does NOT fail the step; an asserting lifecycle run does.
 #
+#   6. L3 build-step derivation (landing-verify-uncompiled-merges-202701):
+#      a missing/failing affected_targets derivation FAILS the build step —
+#      never a silent fallback to the consumer list (#3050/#3051 hole);
+#      a succeeding derivation feeds its stdout to cmake --build --target.
+#
 # Exit codes: 0 = all checks passed, 1 = at least one check failed.
 set -u
 
@@ -184,6 +189,57 @@ RC=$?
 check_exit "lifecycle failure fails node step" 0 ne "$RC"
 printf '%s\n' "$OUT" | grep -q "model-runtime-lifecycle: FAIL" \
   && ok "lifecycle failure reported as FAIL" || bad "lifecycle failure not reported as FAIL"
+
+# ═ 6. L3 build-step derivation: fail-closed, wiring, reason passthrough ═══
+# 6a. derivation script MISSING -> build step FAIL with the reason, no
+#     fallback to the default consumer list, gate exit non-zero. (The
+#     sandbox has no scripts/dev/ — exactly the pre-L3 shape that let
+#     uncompiled merges through with the hardcoded list.)
+OUT=$( cd "$SBX" && run_gate scripts/local-gate.sh --fast \
+      --skip configure,ctest,node,translations,words,github 2>&1 )
+RC=$?
+check_exit "derivation missing exits non-zero" 0 ne "$RC"
+printf '%s\n' "$OUT" | grep -q "affected-target derivation failed" \
+  && ok "derivation missing: build step FAIL" || bad "derivation missing: no FAIL line"
+printf '%s\n' "$OUT" | grep -q "affected targets (derived):" \
+  && bad "derivation missing: fell back to a derived list" || ok "derivation missing: no fallback list"
+
+# 6b. succeeding derivation feeds stdout to the build step: the note shows
+#     the derived names and the (sandbox-fatal) cmake call gets them as
+#     --target arguments. cmake itself fails in the sandbox (no configured
+#     tree) — that failure is expected and must NOT look like a derivation
+#     failure.
+mkdir -p "$SBX/scripts/dev"
+cat > "$SBX/scripts/dev/affected_targets.py" <<'PYFIX'
+#!/usr/bin/env python3
+import sys
+print("fake_target_a fake_target_b")
+PYFIX
+OUT=$( cd "$SBX" && run_gate scripts/local-gate.sh --fast \
+      --skip configure,ctest,node,translations,words,github 2>&1 )
+RC=$?
+check_exit "derivation ok path still fails on sandbox cmake" 0 ne "$RC"
+printf '%s\n' "$OUT" | grep -q "affected targets (derived): fake_target_a fake_target_b" \
+  && ok "derivation ok: derived names reach the build step" || bad "derivation ok: names not wired"
+printf '%s\n' "$OUT" | grep -q "affected-target derivation failed" \
+  && bad "derivation ok: misreported as derivation failure" || ok "derivation ok: no false derivation failure"
+
+# 6c. a failing derivation (exit 3 + reason) FAILS the build step and the
+#     reason surfaces verbatim — no silent fallback.
+cat > "$SBX/scripts/dev/affected_targets.py" <<'PYFIX'
+#!/usr/bin/env python3
+import sys
+print("affected-targets: ERROR: compile_commands.json not found (build tree configured?)", file=sys.stderr)
+sys.exit(3)
+PYFIX
+OUT=$( cd "$SBX" && run_gate scripts/local-gate.sh --fast \
+      --skip configure,ctest,node,translations,words,github 2>&1 )
+RC=$?
+check_exit "derivation error exits non-zero" 0 ne "$RC"
+printf '%s\n' "$OUT" | grep -q "affected-target derivation failed (exit 3)" \
+  && ok "derivation error: exit code surfaced" || bad "derivation error: exit code missing"
+printf '%s\n' "$OUT" | grep -q "compile_commands.json not found" \
+  && ok "derivation error: reason passed through" || bad "derivation error: reason missing"
 
 # ═ summary ════════════════════════════════════════════════════════════════
 printf '%s\n' "────────────────────────────────"

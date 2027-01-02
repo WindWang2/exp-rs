@@ -1066,7 +1066,12 @@ class Sentinel3Adapter final : public ProductAdapter
       }
       try
       {
-        result.metadata = readProductMetadata( manifest, ProductKind::Sentinel3Safe );
+        // Metadata derives from the PACKAGE name (S3A_OL_1_EFR…): platform
+        // suffix, instrument token and processing level all live in the
+        // root directory name, so the reader gets the package root — not
+        // the manifest path, whose name (xfdumanifest.xml) carries none of
+        // that (#3050 landing verification: SENTINEL-3A/OLCI/L1 regression).
+        result.metadata = readProductMetadata( root, ProductKind::Sentinel3Safe );
       }
       catch ( const std::exception &error )
       {

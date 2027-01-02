@@ -84,6 +84,38 @@ python3 tests/test_phase_gates.py --list                     # gate names
 Note: `check_module_includes.py` reports header SCC cycles as information only —
 they never affect its exit code (upward leaks and duplicate-compiled sources do).
 
+### affected_targets.py — build-step derivation for `local-gate.sh --fast`
+
+`scripts/dev/affected_targets.py` derives the CMake targets the current
+changes touch, so the gate's build step is `DEFAULT_CONSUMERS (the constant
+in scripts/local-gate.sh) ∪ targets that compile a changed file` instead of
+a hand-written list (the hole that let #3050/#3051 land uncompiled). The
+changed-file view is the same as `check_source_pin_impact.py`'s (status ∪
+diff-vs-merge-base, renames by destination) plus expansion of porcelain's
+collapsed untracked directories. Sources → targets come from the build
+tree's own records: `compile_commands.json` (`file` → `output` → the
+`CMakeFiles/<target>.dir/` segment) for sources, the reverse of
+`ninja -t deps` for headers (headers the deps view cannot resolve fall back
+to the same-named `.cpp` **and are listed on stderr**), and the registration
+text in `tests/**/CMakeLists.txt` for test targets newer than the last
+configure (the #3025/#3050 incident shape). Fail-closed: a missing/unparsable
+`compile_commands.json`, an unknown output shape, a failed `ninja -t deps`,
+a **live** changed source (tests/ or src/) that no configured target compiles
+(the post-configure new-file / rename shape — reconfigure and rerun), or a
+gate script without `DEFAULT_CONSUMERS` is a non-zero exit with the reason on
+stderr — the gate turns that into a build-step FAIL, never a silent fallback.
+Deleted sources are skipped with a trace.
+
+```bash
+python3 scripts/dev/affected_targets.py --build .build/linux-dev --base origin/master
+python3 scripts/dev/affected_targets.py --since <commit> --build .build/linux-dev --explain -
+python3 scripts/dev/affected_targets.py --build .build/linux-dev --json
+```
+
+Unit tests: `python3 -m unittest tests/test_affected_targets.py -v`
+(hermetic — throwaway git fixtures + a fake ninja on PATH; also registered
+as ctest `test_affected_targets`, LABELS SLOW).
+
 Exit codes across the gates: `0` pass, `1` violations, `2` refused. A row
 that is red on a given master is a pre-existing violation, not a driver bug:
 it is inventoried (with owner) in the owning track's

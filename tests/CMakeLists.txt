@@ -2788,7 +2788,7 @@ target_include_directories(test_preferences_outputs PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_preferences_outputs PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_preferences_outputs TEST_PREFIX "test_preferences_outputs::" TIMEOUT 300)
+sicnu_discover_tests(test_preferences_outputs TEST_PREFIX "test_preferences_outputs::" TIMEOUT 300 LABELS SLOW)
 
 target_link_libraries(test_preferences_outputs PRIVATE
   test_fixture_app_shell
@@ -2813,7 +2813,7 @@ target_include_directories(test_results_panel PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_results_panel TEST_PREFIX "test_results_panel::" TIMEOUT 300)
+sicnu_discover_tests(test_results_panel TEST_PREFIX "test_results_panel::" TIMEOUT 300 LABELS SLOW)
 
 # Outputs management phase-3 (GOAL 05 三期 / WP-D): the DownloadCenterTab
 # widget contract — history recording, sicnu.download-history/1 persistence
@@ -2838,7 +2838,7 @@ target_include_directories(test_download_center PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_download_center PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_download_center TEST_PREFIX "test_download_center::" TIMEOUT 300)
+sicnu_discover_tests(test_download_center TEST_PREFIX "test_download_center::" TIMEOUT 300 LABELS SLOW)
 
 # Outputs phase-5 (GOAL 05 五期 / WP-B + WP-C): the restore-point contract —
 # the export core's hook endings (completed / failed / cancelled) recorded as
@@ -2863,7 +2863,7 @@ target_include_directories(test_download_center_restore PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_download_center_restore PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_download_center_restore TEST_PREFIX "test_download_center_restore::" TIMEOUT 300)
+sicnu_discover_tests(test_download_center_restore TEST_PREFIX "test_download_center_restore::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_theme_selector_parity PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -6401,14 +6401,14 @@ sicnu_add_test(test_mlops9_version_dag TIMEOUT 120)
 target_link_libraries(test_mlops9_version_dag PRIVATE Sicnu::dataset SQLite::SQLite3)
 
 # MLOps 9.0 evidence/matrix/replay/promotion over a real ExperimentStore.
-sicnu_add_test(test_mlops9_evidence TEST_PREFIX "test_mlops9_evidence::" TIMEOUT 300)
+sicnu_add_test(test_mlops9_evidence TEST_PREFIX "test_mlops9_evidence::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_mlops9_evidence PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 
 # RS14-06 Experiment Debugger (ADR 0174): normalized run snapshots, step
 # alignment, first-divergence classification over recorded evidence. The
 # debugger lib carries its own deps (Sicnu::experiment/dataset/workflow);
 # SQLite is listed explicitly to match the experiment-suite convention.
-sicnu_add_test(test_experiment_debugger TIMEOUT 300)
+sicnu_add_test(test_experiment_debugger TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_experiment_debugger PRIVATE
   Sicnu::experiment_debugger Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 
@@ -6470,12 +6470,12 @@ target_compile_definitions(test_mlops9_cli_record PRIVATE
   SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
 )
 add_dependencies(test_mlops9_cli_record sicnu_geo_rs_cli)
-sicnu_discover_tests(test_mlops9_cli_record TIMEOUT 300)
+sicnu_discover_tests(test_mlops9_cli_record TIMEOUT 300 LABELS SLOW)
 endif()
 
 
 # D19 Dataset Foundry: role/catalog/feature join/QA report/foundry service.
-sicnu_add_test(test_d19_dataset_foundry TIMEOUT 300)
+sicnu_add_test(test_d19_dataset_foundry TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_d19_dataset_foundry PRIVATE Sicnu::dataset SQLite::SQLite3)
 
 # D19 Scientific Benchmark Definition + headless runner + compare/service.
@@ -6637,12 +6637,12 @@ target_link_libraries(test_data_foundation_scale PRIVATE Sicnu::dataset Sicnu::e
 # 12.0 data-foundation fault Oracle (O3): deterministic mid-transaction
 # failures, corrupt rows and batch-commit faults leave no partial rows or
 # phantom references.
-sicnu_add_test(test_store_fault_injection TIMEOUT 300)
+sicnu_add_test(test_store_fault_injection TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_store_fault_injection PRIVATE Sicnu::dataset Sicnu::experiment SQLite::SQLite3 sicnu_runtime)
 
 # 12.0 GC/retention Oracle (O4): governance graph fixture proves dry-run ==
 # execution and reachability; experiment run prune plan/execute equivalence.
-sicnu_add_test(test_gc_retention_plan TIMEOUT 300)
+sicnu_add_test(test_gc_retention_plan TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_gc_retention_plan PRIVATE Sicnu::data Sicnu::dataset Sicnu::experiment SQLite::SQLite3)
 
 # Foundation 5.0 end-to-end examples (goal §54): optical classification,
@@ -6655,30 +6655,30 @@ target_link_libraries(test_adversarial_m2 PRIVATE Sicnu::experiment Sicnu::datas
 
 # Platform 7.0 dataset/experiment surface: split-manifest + leakage-report
 # persistence, MCP tool projections, honest reproducibility levels.
-sicnu_add_test(test_data_platform_surface TIMEOUT 300)
+sicnu_add_test(test_data_platform_surface TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_data_platform_surface PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 
 # Platform 7.0 library contracts: promotion, fold audit, facets, replay
 # readiness, comparison extensions.
-sicnu_add_test(test_platform7_library TIMEOUT 600 RUN_SERIAL TRUE)
+sicnu_add_test(test_platform7_library TIMEOUT 600 LABELS SLOW RUN_SERIAL TRUE)
 target_link_libraries(test_platform7_library PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 
 # Wave 7 (#2865 companion): product-side pin of the promotion generation_config
 # contract (the committed platform7 fixture predates it; fixture update owned
 # by PR #2869).
-sicnu_add_test(test_dataset_wave7_promotion TIMEOUT 300
+sicnu_add_test(test_dataset_wave7_promotion TIMEOUT 300 LABELS SLOW
   TEST_PREFIX "test_dataset_wave7_promotion::")
 target_link_libraries(test_dataset_wave7_promotion PRIVATE Sicnu::dataset SQLite::SQLite3)
 
 # Platform 8.0 MLOps bridge core: execution→experiment lifecycle recording
 # (truthful states, pins, stale reconciliation). Light target; the workflow
 # adapter E2E lives in test_mlops8_e2e.
-sicnu_add_test(test_mlops8_bridge TIMEOUT 300)
+sicnu_add_test(test_mlops8_bridge TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_mlops8_bridge PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 
 # Platform 8.0 scale probe: reconcile/scan boundedness at 20k stored runs
 # (RUN_SERIAL: it pays 20k single-row transactions by design).
-sicnu_add_test(test_mlops8_scale TIMEOUT 900 RUN_SERIAL TRUE)
+sicnu_add_test(test_mlops8_scale TIMEOUT 900 LABELS SLOW RUN_SERIAL TRUE)
 target_link_libraries(test_mlops8_scale PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 
 # Platform 8.0 MLOps E2E: real tracked pipelines auto-recorded into the
@@ -6704,7 +6704,7 @@ target_include_directories(test_mlops8_e2e PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_mlops8_e2e TIMEOUT 600)
+sicnu_discover_tests(test_mlops8_e2e TIMEOUT 600 LABELS SLOW)
 
 # D5 Lab Report & Lineage: sicnu.labreport.v1 schema/writers plus the desktop
 # lab auto-recorder end-to-end (real tracked pipelines → ExperimentStore →
@@ -6731,12 +6731,12 @@ target_include_directories(test_lab_report PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_lab_report TIMEOUT 600)
+sicnu_discover_tests(test_lab_report TIMEOUT 600 LABELS SLOW)
 
 
 # Phase C fused-chain equivalence (links through sicnu_task_center which
 # carries fused_chain.cpp; needs the standard set only).
-sicnu_add_test(test_fused_chain TIMEOUT 300)
+sicnu_add_test(test_fused_chain TIMEOUT 300 LABELS SLOW)
 
 # Phase F remote COG caching layer (network-free data layer; POSIX sockets
 # provide the fake remote endpoint).
@@ -6779,13 +6779,13 @@ target_link_libraries(test_gpu_plane PRIVATE sicnu_runtime)
 # R33-T04: worker frame typed admission + capacity recovery (WP04/05, #2125)
 add_executable(sicnu_r33_t04_bad_frame_worker fixtures/r33_t04_bad_frame_worker.cpp)
 sicnu_link_jsoncpp(sicnu_r33_t04_bad_frame_worker)
-sicnu_add_test(test_r33_t04_worker_admission TEST_PREFIX "test_r33_t04_worker_admission::" TIMEOUT 300 RUN_SERIAL TRUE)
+sicnu_add_test(test_r33_t04_worker_admission TEST_PREFIX "test_r33_t04_worker_admission::" TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE)
 target_compile_definitions(test_r33_t04_worker_admission PRIVATE
   R33_T04_BAD_FRAME_WORKER="$<TARGET_FILE:sicnu_r33_t04_bad_frame_worker>"
 )
 add_dependencies(test_r33_t04_worker_admission sicnu_r33_t04_bad_frame_worker)
 
-sicnu_add_test(test_worker_host TIMEOUT 300 RUN_SERIAL TRUE)
+sicnu_add_test(test_worker_host TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE)
 target_compile_definitions(test_worker_host PRIVATE
     SICNU_WORKER_EXE="$<TARGET_FILE:sicnu_worker>"
 )
@@ -6794,7 +6794,7 @@ add_dependencies(test_worker_host sicnu_worker)
 # Execution Plane 7.0 fault matrix (retry/routing/admission/cancel/shutdown/
 # stress). RUN_SERIAL: the sticky-shutdown case must run after everything and
 # the routing cases spawn real worker processes.
-sicnu_add_test(test_execution_plane_7 TIMEOUT 1200 RUN_SERIAL TRUE)
+sicnu_add_test(test_execution_plane_7 TIMEOUT 1200 LABELS SLOW RUN_SERIAL TRUE)
 target_compile_definitions(test_execution_plane_7 PRIVATE
     SICNU_WORKER_EXE="$<TARGET_FILE:sicnu_worker>"
 )
@@ -6804,7 +6804,7 @@ add_dependencies(test_execution_plane_7 sicnu_worker)
 # engine queue), worker containment, retry evidence, resume identity, cache
 # identity. RUN_SERIAL: stress cases share the TaskCenter/JobEngine
 # singletons and measure wall-clock scaling.
-sicnu_add_test(test_execution_plane_8 TIMEOUT 1200 RUN_SERIAL TRUE)
+sicnu_add_test(test_execution_plane_8 TIMEOUT 1200 LABELS SLOW RUN_SERIAL TRUE)
 target_link_libraries(test_execution_plane_8 PRIVATE Qt6::Test)
 target_compile_definitions(test_execution_plane_8 PRIVATE
     SICNU_WORKER_EXE="$<TARGET_FILE:sicnu_worker>"
@@ -6816,16 +6816,16 @@ add_dependencies(test_execution_plane_8 sicnu_worker)
 # (#876). RUN_SERIAL: heavy concurrency cases must not share CPU/RSS with
 # other heavy suites (no cross-case singleton sharing — each Catch2 case is
 # its own process via catch_discover_tests).
-sicnu_add_test(test_execution_plane_9 TIMEOUT 2400 RUN_SERIAL TRUE)
+sicnu_add_test(test_execution_plane_9 TIMEOUT 2400 LABELS SLOW RUN_SERIAL TRUE)
 
 # Track 12 TaskCenter runtime — aging fairness, bounded pending queue,
 # cancel watchdog, weight admission, execution telemetry. RUN_SERIAL:
 # shares the TaskCenter/JobEngine singletons and asserts wall-clock
 # ordering (aged promotion) that must not race neighboring suites.
-sicnu_add_test(test_task_center_12 TIMEOUT 300 RUN_SERIAL TRUE)
+sicnu_add_test(test_task_center_12 TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE)
 
 # Phase I persistent workspace catalog.
-sicnu_add_test(test_workspace_catalog TIMEOUT 300)
+sicnu_add_test(test_workspace_catalog TIMEOUT 300 LABELS SLOW)
 if(NOT CMAKE_BUILD_TYPE OR CMAKE_BUILD_TYPE MATCHES "^Debug$")
   # #1361/#1354 review: the 100k perf case separates the product gate
   # (Release/RelWithDebInfo budgets) from Debug instrumentation cost — the
@@ -6837,20 +6837,20 @@ if(NOT CMAKE_BUILD_TYPE OR CMAKE_BUILD_TYPE MATCHES "^Debug$")
 endif()
 
 # Workspace Governance 3.0 — persistent governance store.
-sicnu_add_test(test_governance_store TIMEOUT 300)
-sicnu_add_test(test_secret_locator_store TIMEOUT 300)
+sicnu_add_test(test_governance_store TIMEOUT 300 LABELS SLOW)
+sicnu_add_test(test_secret_locator_store TIMEOUT 300 LABELS SLOW)
 
 # Track 13 R4 governance mirror consistency: reference-family chain walk,
 # planted dangling-reference surfacing, fingerprint lookup convention.
-sicnu_add_test(test_data_governance_consistency TIMEOUT 300)
+sicnu_add_test(test_data_governance_consistency TIMEOUT 300 LABELS SLOW)
 
-sicnu_add_test(test_workspace_services TIMEOUT 600)
+sicnu_add_test(test_workspace_services TIMEOUT 600 LABELS SLOW)
 
 # ADR 0224 product-contract rulings: data-layer behavior pins (EN-29-F09
 # workspace save refusal, X-EN-06-F15 SourceKey auth identity).
-sicnu_add_test(test_contract_rulings_w1_data TIMEOUT 300 TEST_PREFIX test_contract_rulings_w1_data::)
+sicnu_add_test(test_contract_rulings_w1_data TIMEOUT 300 LABELS SLOW TEST_PREFIX test_contract_rulings_w1_data::)
 # Workspace Governance 3.0 — scale contract (SICNU_WS3_STRESS=1 -> 100k).
-sicnu_add_test(test_workspace_stress TIMEOUT 900 RUN_SERIAL TRUE)
+sicnu_add_test(test_workspace_stress TIMEOUT 900 LABELS SLOW RUN_SERIAL TRUE)
 
 # Workbench 5.0 — UI scale certification (Milestone O): the governance model
 # pipeline the workspace browser uses, at 10k rows by default and 100k under
@@ -6883,18 +6883,18 @@ target_compile_definitions(test_ui_scale_benchmark PRIVATE
 if(TARGET Sicnu::session_map)
   target_link_libraries(test_ui_scale_benchmark PRIVATE Sicnu::session_map)
 endif()
-sicnu_discover_tests(test_ui_scale_benchmark TIMEOUT 900 RUN_SERIAL TRUE)
+sicnu_discover_tests(test_ui_scale_benchmark TIMEOUT 900 LABELS SLOW RUN_SERIAL TRUE)
 
 target_link_libraries(test_ui_scale_benchmark PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
 )
-sicnu_add_test(test_governance_tools TIMEOUT 300)
+sicnu_add_test(test_governance_tools TIMEOUT 300 LABELS SLOW)
 
 # Phase M fault injection / chaos matrix (fork + kill semantics; serial).
 # fork()/waitpid()-based crash-injection fixture is POSIX-only.
 if(NOT WIN32)
-sicnu_add_test(test_fault_injection TIMEOUT 300 RUN_SERIAL TRUE)
+sicnu_add_test(test_fault_injection TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE)
 endif()
 # #706: the python-bindings smoke test existed but was registered nowhere —
 # it silently never ran in any lane. Guarded on the bindings target existing.
@@ -10948,7 +10948,7 @@ target_include_directories(test_geospatial_probe_ocr_p1_2776 PRIVATE
 )
 sicnu_discover_tests(test_geospatial_probe_ocr_p1_2776 TEST_PREFIX "test_geospatial_probe_ocr_p1_2776::")
 
-sicnu_add_test(test_governance_ocr_p1_2849 TIMEOUT 300)
+sicnu_add_test(test_governance_ocr_p1_2849 TIMEOUT 300 LABELS SLOW)
 
 # QGIS Display Manager tests — independent QGIS layer instances per Data Asset
 qt_add_executable(test_qgis_display_manager
@@ -11461,7 +11461,7 @@ target_link_libraries(test_llm_streaming_client PRIVATE
 # R4 WP-G: the corpus-driven SSE cases consume jsoncpp (adversarial_corpus.h).
 sicnu_link_jsoncpp(test_llm_streaming_client)
 
-sicnu_add_test(test_pi_process TIMEOUT 1100 TEST_PREFIX "pi_process::")
+sicnu_add_test(test_pi_process TIMEOUT 1100 LABELS SLOW TEST_PREFIX "pi_process::")
 target_link_libraries(test_pi_process PRIVATE Qt6::Concurrent)
 target_compile_definitions(test_pi_process PRIVATE SICNU_PI_RECIPE_DIGEST="${SICNU_PI_RECIPE_DIGEST}")
 
@@ -11474,12 +11474,12 @@ target_link_libraries(test_native_conversation_runtime PRIVATE sicnu_agent sicnu
 # by binary name like the other version-locked gates expect.
 sicnu_add_test(test_native_conversation_runtime_limits TEST_PREFIX "test_native_conversation_runtime_limits::")
 target_link_libraries(test_native_conversation_runtime_limits PRIVATE sicnu_agent sicnu_runtime Qt6::Network)
-sicnu_add_test(test_pi_conversation_runtime TIMEOUT 1100 TEST_PREFIX "pi_conversation::")
+sicnu_add_test(test_pi_conversation_runtime TIMEOUT 1100 LABELS SLOW TEST_PREFIX "pi_conversation::")
 target_link_libraries(test_pi_conversation_runtime PRIVATE sicnu_agent Qt6::Network)
 sicnu_add_test(test_agent_tool_host)
 sicnu_add_test(test_conversation_checkpoint_store TIMEOUT 120 TEST_PREFIX "conversation_store::")
 target_link_libraries(test_agent_tool_host PRIVATE sicnu_agent sicnu_data sicnu_processing GDAL::GDAL)
-sicnu_add_test(test_python_approval_snapshot TIMEOUT 300 TEST_PREFIX "python_approval::")
+sicnu_add_test(test_python_approval_snapshot TIMEOUT 300 LABELS SLOW TEST_PREFIX "python_approval::")
 target_link_libraries(test_python_approval_snapshot PRIVATE sicnu_agent sicnu_operators)
 sicnu_add_test(test_python_output_discard)
 target_link_libraries(test_python_output_discard PRIVATE sicnu_processing sicnu_task_center)
@@ -11767,7 +11767,7 @@ target_link_libraries(test_asset_output_tools PRIVATE
 target_include_directories(test_asset_output_tools PRIVATE
   ${CMAKE_SOURCE_DIR}/src
 )
-sicnu_discover_tests(test_asset_output_tools TEST_PREFIX "test_asset_output_tools::" TIMEOUT 300)
+sicnu_discover_tests(test_asset_output_tools TEST_PREFIX "test_asset_output_tools::" TIMEOUT 300 LABELS SLOW)
 
 # Outputs management track (GOAL 05 / WP-D): `outputs` CLI e2e. The fixture
 # target builds a REAL governed project; cli_outputs drives the actual
@@ -12036,7 +12036,7 @@ target_include_directories(test_project_lifecycle_stress PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 # Heavy churn loop — run serially, never parallel with other heavy suites.
-sicnu_discover_tests(test_project_lifecycle_stress RUN_SERIAL TRUE TIMEOUT 600)
+sicnu_discover_tests(test_project_lifecycle_stress RUN_SERIAL TRUE TIMEOUT 600 LABELS SLOW)
 
 # Data Manager promote tests - temporary -> ProjectPersistent
 qt_add_executable(test_data_manager_promote
@@ -14311,7 +14311,7 @@ target_link_libraries(test_agent_ops_task_center_executor PRIVATE
 target_include_directories(test_agent_ops_task_center_executor PRIVATE ${CMAKE_SOURCE_DIR}/src)
 sicnu_discover_tests(test_agent_ops_task_center_executor
   TEST_PREFIX "test_agent_ops_task_center_executor::"
-  PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE
+  PROPERTIES TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE
 )
 
 # Agent ops driver: per-session bookkeeping + reconcile + seam gate
@@ -14946,7 +14946,7 @@ target_link_libraries(test_fault_registry PRIVATE sicnu_runtime)
 # Portable fault matrix (task B): OutputCommitter / ArtifactObjectPool /
 # WorkflowCheckpointManager failure paths via the fault registry. Runs on
 # Windows/MSVC where the POSIX-only test_fault_injection cannot.
-sicnu_add_test(test_fault_matrix TIMEOUT 300)
+sicnu_add_test(test_fault_matrix TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_fault_matrix PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -15027,7 +15027,7 @@ target_include_directories(test_concurrency_stress PRIVATE
   ${CMAKE_SOURCE_DIR}/src/processing
   ${CMAKE_CURRENT_SOURCE_DIR}
 )
-sicnu_discover_tests(test_concurrency_stress TIMEOUT 600 RUN_SERIAL TRUE)
+sicnu_discover_tests(test_concurrency_stress TIMEOUT 600 LABELS SLOW RUN_SERIAL TRUE)
 
 # Scientific known-answer corpus (task C): analytically derivable fixtures for
 # spectral / change / terrain / radiometric / transition-matrix / temporal
@@ -15088,7 +15088,7 @@ target_include_directories(test_contract_fuzz_data PRIVATE ${CMAKE_CURRENT_SOURC
 
 # Bounded contract fuzz (task D): AgentPlan reader + MapSpec validate/patch.
 # Heavy closure (sicnu_agent) — part of the full-tree lane.
-sicnu_add_test(test_contract_fuzz_agent TIMEOUT 300)
+sicnu_add_test(test_contract_fuzz_agent TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_contract_fuzz_agent PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -15200,7 +15200,7 @@ sicnu_add_header_probes(
 # Platform 8.0: OutputCommitter/DatasetStore/ExperimentStore trace records +
 # truthful injected-commit-failure contracts. Heavy closure (committer pulls
 # the Data Manager; workflow pulls TaskCenter) — same shape as test_fault_matrix.
-sicnu_add_test(test_trace_chain_8 TIMEOUT 300)
+sicnu_add_test(test_trace_chain_8 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_trace_chain_8 PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -15270,7 +15270,7 @@ sicnu_discover_tests(test_contract_fuzz_ipc TIMEOUT 180)
 # Bounded contract fuzz (task D), Verification Platform 8.0: operator schema
 # builders + parameter projection + model manifest validation. Heavy closure
 # (ModelCatalog) — full-tree lane, same shape as test_contract_fuzz_agent.
-sicnu_add_test(test_contract_fuzz_ops TIMEOUT 300)
+sicnu_add_test(test_contract_fuzz_ops TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_contract_fuzz_ops PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -15321,7 +15321,7 @@ target_include_directories(benchmark_scale8 PRIVATE
 # determinism, wrong-answer discrimination vs the committed corpus, reference
 # corpus scoring, and windowed memory-budget behaviour — all through the
 # OutputVerifier::gradeArtifact teaching seam.
-sicnu_add_test(test_lab_grading TIMEOUT 300)
+sicnu_add_test(test_lab_grading TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_lab_grading)
 # CLI/in-process transcript-contract parity oracle: the in-process engine
 # (OutputVerifier::gradeArtifact) is mapped through the teaching admin's ONE
@@ -15330,7 +15330,7 @@ target_link_libraries(test_lab_grading PRIVATE Sicnu::teaching_admin)
 
 # D7 batch grading: streaming engine + CSV export over the gradeArtifact
 # seam; CLI-level contract for --batch (error isolation, BOM, schema).
-sicnu_add_test(test_lab_batch TIMEOUT 300)
+sicnu_add_test(test_lab_batch TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_lab_batch)
 target_link_libraries(test_lab_batch PRIVATE sicnu_lab_batch)
 
@@ -15350,51 +15350,51 @@ set_target_properties(test_lab_data_pack PROPERTIES
   CXX_STANDARD 20
   CXX_STANDARD_REQUIRED ON
 )
-sicnu_discover_tests(test_lab_data_pack TIMEOUT 300)
+sicnu_discover_tests(test_lab_data_pack TIMEOUT 300 LABELS SLOW)
 
 # teaching-lab-platform-11: batch classroom v2 (identity, roster, caps, cancel,
 # deterministic summaries).
-sicnu_add_test(test_lab_batch_v2 TIMEOUT 300)
+sicnu_add_test(test_lab_batch_v2 TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_lab_batch_v2)
 target_link_libraries(test_lab_batch_v2 PRIVATE sicnu_lab_batch)
 
 # classroom-safety 13.0: in-process CSV formula-injection neutralization,
 # typed-unavailable grading (never a fabricated zero) and course-scale
 # invariants. The corpus it replays is generated by scripts/gen_csv_golden.py.
-sicnu_add_test(test_lab_batch_classroom_safety TIMEOUT 300)
+sicnu_add_test(test_lab_batch_classroom_safety TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_lab_batch_classroom_safety)
 target_link_libraries(test_lab_batch_classroom_safety PRIVATE sicnu_lab_batch)
 
 # teaching-lab-platform-11: headless sicnu.labreport.v1 export (`lab --report`)
 # and the recorded grade embedding seam.
-sicnu_add_test(test_lab_report_cli TIMEOUT 300)
+sicnu_add_test(test_lab_report_cli TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_lab_report_cli)
 target_link_libraries(test_lab_report_cli PRIVATE sicnu_lab_report)
 
 # teaching-lab-platform-11: systematic prompt-injection / answer-leak corpus.
-sicnu_add_test(test_harness_lab_injection TIMEOUT 300)
+sicnu_add_test(test_harness_lab_injection TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_harness_lab_injection)
 
 # teaching-lab-platform-11: `lab --self-check` environment diagnostics.
-sicnu_add_test(test_lab_self_check TIMEOUT 300)
+sicnu_add_test(test_lab_self_check TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_lab_self_check)
 target_link_libraries(test_lab_self_check PRIVATE sicnu_lab_self_check)
 
 # teaching-lab-platform-11: grader 2.0 kernel unit tests (independent
 # in-test arithmetic oracle over raw-GDAL-written scenes).
-sicnu_add_test(test_lab_grader_kernels TEST_PREFIX "test_lab_grader_kernels::" TIMEOUT 300)
+sicnu_add_test(test_lab_grader_kernels TEST_PREFIX "test_lab_grader_kernels::" TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_lab_grader_kernels)
 target_link_libraries(test_lab_grader_kernels PRIVATE GDAL::GDAL ZLIB::ZLIB)
 
 # teaching-lab-platform-11: classroom scale (bounded daily gate; the
 # 1000-submission evidence run is opt-in via SICNU_LAB_SCALE_1000=1).
-sicnu_add_test(test_lab_scale TIMEOUT 600)
+sicnu_add_test(test_lab_scale TIMEOUT 600 LABELS SLOW)
 sicnu_link_jsoncpp(test_lab_scale)
 target_link_libraries(test_lab_scale PRIVATE GDAL::GDAL sicnu_lab_batch)
 
 # teaching-lab-platform-11: offline classroom chain (gate + grade + batch +
 # self-check + report) — the zero-network oracle.
-sicnu_add_test(test_lab_offline_e2e TIMEOUT 300)
+sicnu_add_test(test_lab_offline_e2e TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_lab_offline_e2e)
 target_link_libraries(test_lab_offline_e2e PRIVATE
   GDAL::GDAL
@@ -16356,7 +16356,7 @@ sicnu_add_test(test_spatial_block_leakage TIMEOUT 120 TEST_PREFIX "test_spatial_
 sicnu_add_test(test_glcm_texture TIMEOUT 120 TEST_PREFIX "test_glcm_texture::")
 
 # Package C: classifier kernels (KMeans/ISODATA/RF/SVM/NormalBayes).
-sicnu_add_test(test_classifier_engine TIMEOUT 300 TEST_PREFIX "test_classifier_engine::")
+sicnu_add_test(test_classifier_engine TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_classifier_engine::")
 
 # Package D: post-classification morphology.
 sicnu_add_test(test_classification_postprocess TIMEOUT 120 TEST_PREFIX "test_classification_postprocess::")
@@ -16414,7 +16414,7 @@ target_include_directories(test_classification_intelligence_e2e PRIVATE
   ${OpenCV_INCLUDE_DIRS}
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_classification_intelligence_e2e TIMEOUT 300)
+sicnu_discover_tests(test_classification_intelligence_e2e TIMEOUT 300 LABELS SLOW)
 
 # F12: bounded logical-scale evidence (100k samples; invariants only).
 add_executable(test_classification_intelligence_scale test_classification_intelligence_scale.cpp)
@@ -16431,7 +16431,7 @@ target_include_directories(test_classification_intelligence_scale PRIVATE
   ${OpenCV_INCLUDE_DIRS}
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_classification_intelligence_scale TIMEOUT 600 RUN_SERIAL TRUE)
+sicnu_discover_tests(test_classification_intelligence_scale TIMEOUT 600 LABELS SLOW RUN_SERIAL TRUE)
 
 # Packages E/F: pixel change detection + accuracy assessment.
 sicnu_add_test(test_change_detector TIMEOUT 120 TEST_PREFIX "test_change_detector::")
@@ -16532,7 +16532,7 @@ target_link_libraries(test_asset_export_background PRIVATE
 target_include_directories(test_asset_export_background PRIVATE
   ${CMAKE_SOURCE_DIR}/src
 )
-sicnu_discover_tests(test_asset_export_background TEST_PREFIX "test_asset_export_background::" TIMEOUT 300)
+sicnu_discover_tests(test_asset_export_background TEST_PREFIX "test_asset_export_background::" TIMEOUT 300 LABELS SLOW)
 
 # ExperimentStudioDock offscreen lifecycle fixture (R3 studio track): the real
 # dock TU is compiled into the test (Package G pattern) and driven headlessly
@@ -16567,7 +16567,7 @@ target_include_directories(test_experiment_studio_dock PRIVATE
 # dock → studio_live → faultlab/jsoncpp headers
 sicnu_link_jsoncpp(test_experiment_studio_dock)
 set_target_properties(test_experiment_studio_dock PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_experiment_studio_dock TIMEOUT 300 TEST_PREFIX "test_experiment_studio_dock::")
+sicnu_discover_tests(test_experiment_studio_dock TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_experiment_studio_dock::")
 
 target_link_libraries(test_experiment_studio_dock PRIVATE
   test_fixture_experiment_studio
@@ -16604,7 +16604,7 @@ target_include_directories(test_r29_t04_studio_spec_unification PRIVATE
 )
 sicnu_link_jsoncpp(test_r29_t04_studio_spec_unification)
 set_target_properties(test_r29_t04_studio_spec_unification PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r29_t04_studio_spec_unification TIMEOUT 300 TEST_PREFIX "test_r29_t04_studio_spec::")
+sicnu_discover_tests(test_r29_t04_studio_spec_unification TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_r29_t04_studio_spec::")
 
 target_link_libraries(test_r29_t04_studio_spec_unification PRIVATE
   test_fixture_experiment_studio
@@ -16639,7 +16639,7 @@ target_include_directories(test_r29_t04_studio_session_and_import PRIVATE
 )
 sicnu_link_jsoncpp(test_r29_t04_studio_session_and_import)
 set_target_properties(test_r29_t04_studio_session_and_import PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r29_t04_studio_session_and_import TIMEOUT 300 TEST_PREFIX "test_r29_t04_studio_session::")
+sicnu_discover_tests(test_r29_t04_studio_session_and_import TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_r29_t04_studio_session::")
 
 target_link_libraries(test_r29_t04_studio_session_and_import PRIVATE
   test_fixture_experiment_studio
@@ -16733,7 +16733,7 @@ target_compile_definitions(test_r29_t04_completion_ledger_loop PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 set_target_properties(test_r29_t04_completion_ledger_loop PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r29_t04_completion_ledger_loop TIMEOUT 300 TEST_PREFIX "test_r29_t04_ledger::")
+sicnu_discover_tests(test_r29_t04_completion_ledger_loop TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_r29_t04_ledger::")
 
 target_link_libraries(test_r29_t04_completion_ledger_loop PRIVATE
   test_fixture_teaching
@@ -16797,16 +16797,16 @@ target_include_directories(test_d15_classification_change_e2e PRIVATE
 target_compile_definitions(test_d15_classification_change_e2e PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-sicnu_discover_tests(test_d15_classification_change_e2e TIMEOUT 600 TEST_PREFIX "test_d15_classification_change_e2e::")
+sicnu_discover_tests(test_d15_classification_change_e2e TIMEOUT 600 LABELS SLOW TEST_PREFIX "test_d15_classification_change_e2e::")
 
 # Execution Runtime Convergence 11.0 — authority gate, unified chunk contract,
 # crash-safe resume, resource governor, worker lease, per-chunk telemetry,
 # adoption kit, scale/fault matrix (all link the world via sicnu_add_test).
-sicnu_add_test(test_execution_authority_11 TIMEOUT 300)
+sicnu_add_test(test_execution_authority_11 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_execution_authority_11 PRIVATE sicnu_runtime)
 sicnu_add_test(test_chunk_contract_11 TIMEOUT 120)
 target_link_libraries(test_chunk_contract_11 PRIVATE sicnu_runtime)
-sicnu_add_test(test_chunk_resume_11 TIMEOUT 300)
+sicnu_add_test(test_chunk_resume_11 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_chunk_resume_11 PRIVATE sicnu_runtime)
 sicnu_add_test(test_execution_governor_11 TIMEOUT 180)
 target_link_libraries(test_execution_governor_11 PRIVATE sicnu_runtime)
@@ -16814,13 +16814,13 @@ sicnu_add_test(test_worker_lease_11 TIMEOUT 120)
 target_link_libraries(test_worker_lease_11 PRIVATE sicnu_runtime)
 sicnu_add_test(test_execution_telemetry_11 TIMEOUT 180)
 target_link_libraries(test_execution_telemetry_11 PRIVATE sicnu_runtime)
-sicnu_add_test(test_chunk_adoption_11 TIMEOUT 300)
+sicnu_add_test(test_chunk_adoption_11 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_chunk_adoption_11 PRIVATE sicnu_runtime)
-sicnu_add_test(test_execution_scale_fault_11 TIMEOUT 600)
+sicnu_add_test(test_execution_scale_fault_11 TIMEOUT 600 LABELS SLOW)
 target_link_libraries(test_execution_scale_fault_11 PRIVATE sicnu_runtime)
-sicnu_add_test(test_chunked_fabric_e2e TIMEOUT 300)
+sicnu_add_test(test_chunked_fabric_e2e TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_chunked_fabric_e2e PRIVATE sicnu_runtime)
-sicnu_add_test(test_chunked_operators_parity TIMEOUT 300)
+sicnu_add_test(test_chunked_operators_parity TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_chunked_operators_parity PRIVATE sicnu_runtime)
 # R35-T04 (t04-chunk-evidence): Phase A chunk-contract regressions — strict
 # TileSpec admission, overflow-identifiable memory planning, cancel/close
@@ -17033,7 +17033,7 @@ target_include_directories(test_quality_mosaic_operator PRIVATE
 target_compile_definitions(test_quality_mosaic_operator PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-sicnu_discover_tests(test_quality_mosaic_operator TIMEOUT 300 TEST_PREFIX "test_quality_mosaic_operator::")
+sicnu_discover_tests(test_quality_mosaic_operator TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_quality_mosaic_operator::")
 # ─── D13 · Radiometric Spectral Workbench ──────────────────────────────────
 # Radiometric unit FSM (ADR 0158): transition law against the hand-written
 # ADR truth table, preflight exception blocking, custom-property/GDAL
@@ -17690,7 +17690,7 @@ target_include_directories(test_contract_fuzz_paths PRIVATE ${CMAKE_CURRENT_SOUR
 sicnu_add_io_test(test_perf_io_observatory)
 target_include_directories(test_perf_io_observatory PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 
-sicnu_add_test(test_perf_observatory TIMEOUT 900 RUN_SERIAL TRUE)
+sicnu_add_test(test_perf_observatory TIMEOUT 900 LABELS SLOW RUN_SERIAL TRUE)
 target_link_libraries(test_perf_observatory PRIVATE Qt6::Test)
 target_include_directories(test_perf_observatory PRIVATE
   ${CMAKE_SOURCE_DIR}/tests
@@ -17721,7 +17721,7 @@ target_link_libraries(test_perf_observatory PRIVATE
 # documented streaming promises (ADR 0073 / USER_GUIDE temporal window /
 # ADR 0089). RUN_SERIAL keeps the RSS measurements uncontended; the guards pin
 # GDAL_CACHEMAX locally so the block cache is a constant, not a confounder.
-sicnu_add_test(test_perf_operator_observatory TIMEOUT 900 RUN_SERIAL TRUE)
+sicnu_add_test(test_perf_operator_observatory TIMEOUT 900 LABELS SLOW RUN_SERIAL TRUE)
 target_include_directories(test_perf_operator_observatory PRIVATE
   ${CMAKE_SOURCE_DIR}/tests
 )
@@ -17751,13 +17751,13 @@ target_link_libraries(test_data_scale PRIVATE
 target_include_directories(test_data_scale PRIVATE
   ${CMAKE_SOURCE_DIR}/src
 )
-sicnu_discover_tests(test_data_scale TIMEOUT 600 RUN_SERIAL TRUE)
+sicnu_discover_tests(test_data_scale TIMEOUT 600 LABELS SLOW RUN_SERIAL TRUE)
 
 # Platform 13.0: EO Model Runtime 13.0 ensemble execution (this track).
 # All three suites share the model-runtime closure; appended at the tail so
 # parallel tracks' append-only hunks stay conflict-free.
 # ---------------------------------------------------------------------------
-sicnu_add_test(test_ensemble_detection TIMEOUT 300)
+sicnu_add_test(test_ensemble_detection TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_ensemble_detection PRIVATE
     Catch2::Catch2WithMain
     Qt6::Core
@@ -17774,7 +17774,7 @@ target_include_directories(test_ensemble_detection PRIVATE
     ${CMAKE_BINARY_DIR}
 )
 
-sicnu_add_test(test_ensemble_scene TIMEOUT 300)
+sicnu_add_test(test_ensemble_scene TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_ensemble_scene PRIVATE
     Catch2::Catch2WithMain
     Qt6::Core
@@ -17791,7 +17791,7 @@ target_include_directories(test_ensemble_scene PRIVATE
     ${CMAKE_BINARY_DIR}
 )
 
-sicnu_add_test(test_ensemble_parallel TIMEOUT 600 RUN_SERIAL TRUE)
+sicnu_add_test(test_ensemble_parallel TIMEOUT 600 LABELS SLOW RUN_SERIAL TRUE)
 target_link_libraries(test_ensemble_parallel PRIVATE
     Catch2::Catch2WithMain
     Qt6::Core
@@ -17810,7 +17810,7 @@ target_include_directories(test_ensemble_parallel PRIVATE
 
 # R35-T02 WP18: parent cancellation reaches ensemble member session
 # acquisition (blocked in-flight waiter, fixed barriers).
-sicnu_add_test(test_r35_t02_ensemble_acquire_cancel TIMEOUT 300 RUN_SERIAL TRUE)
+sicnu_add_test(test_r35_t02_ensemble_acquire_cancel TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE)
 target_link_libraries(test_r35_t02_ensemble_acquire_cancel PRIVATE
     Catch2::Catch2WithMain
     Qt6::Core
@@ -18909,7 +18909,7 @@ target_link_libraries(test_science_context_concurrency PRIVATE
 target_include_directories(test_science_context_concurrency PRIVATE ${CMAKE_SOURCE_DIR}/src)
 sicnu_discover_tests(test_science_context_concurrency
   TEST_PREFIX "test_science_context_concurrency::"
-  PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE
+  PROPERTIES TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE
 )
 
 # Wave-5 (SP-07-F02 #2313): the broker lock must not span resolver disk IO.
@@ -20013,9 +20013,9 @@ sicnu_add_test(test_runtime_gpu_boundaries_r4 TIMEOUT 120 TEST_PREFIX "test_runt
 target_link_libraries(test_runtime_gpu_boundaries_r4 PRIVATE sicnu_runtime)
 sicnu_add_test(test_runtime_exec_boundaries_r4 TIMEOUT 120 TEST_PREFIX "test_runtime_exec_boundaries_r4::")
 target_link_libraries(test_runtime_exec_boundaries_r4 PRIVATE sicnu_runtime)
-sicnu_add_test(test_runtime_chunk_boundaries_r4 TIMEOUT 300 TEST_PREFIX "test_runtime_chunk_boundaries_r4::")
+sicnu_add_test(test_runtime_chunk_boundaries_r4 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_runtime_chunk_boundaries_r4::")
 target_link_libraries(test_runtime_chunk_boundaries_r4 PRIVATE sicnu_runtime)
-sicnu_add_test(test_runtime_pool_stress_r4 TIMEOUT 300 RUN_SERIAL TRUE TEST_PREFIX "test_runtime_pool_stress_r4::")
+sicnu_add_test(test_runtime_pool_stress_r4 TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE TEST_PREFIX "test_runtime_pool_stress_r4::")
 target_link_libraries(test_runtime_pool_stress_r4 PRIVATE sicnu_runtime)
 sicnu_add_test(test_model_manifest_r4 TIMEOUT 120 TEST_PREFIX "test_model_manifest_r4::")
 target_link_libraries(test_model_manifest_r4 PRIVATE sicnu_operators)
@@ -20252,7 +20252,7 @@ target_compile_definitions(test_parity_async_late_arrival_r4 PRIVATE
 sicnu_link_jsoncpp(test_parity_async_late_arrival_r4)
 # TEST_PREFIX (D15): track-gate selection by binary name — every
   # parity case must be selectable by `ctest -R "parity|..."`.
-  sicnu_discover_tests(test_parity_async_late_arrival_r4 TEST_PREFIX test_parity_async_late_arrival_r4:: TIMEOUT 300)
+  sicnu_discover_tests(test_parity_async_late_arrival_r4 TEST_PREFIX test_parity_async_late_arrival_r4:: TIMEOUT 300 LABELS SLOW)
 
 add_executable(test_parity_selection_authority_r4
   test_parity_selection_authority_r4.cpp
@@ -20280,7 +20280,7 @@ target_compile_definitions(test_parity_selection_authority_r4 PRIVATE
 )
 # TEST_PREFIX (D15): track-gate selection by binary name — every
   # parity case must be selectable by `ctest -R "parity|..."`.
-  sicnu_discover_tests(test_parity_selection_authority_r4 TEST_PREFIX test_parity_selection_authority_r4:: TIMEOUT 300)
+  sicnu_discover_tests(test_parity_selection_authority_r4 TEST_PREFIX test_parity_selection_authority_r4:: TIMEOUT 300 LABELS SLOW)
 
 add_executable(test_parity_state_mirror_r4
   test_parity_state_mirror_r4.cpp
@@ -20316,7 +20316,7 @@ sicnu_link_jsoncpp(test_parity_state_mirror_r4)
 set_target_properties(test_parity_state_mirror_r4 PROPERTIES AUTOMOC ON)
 # TEST_PREFIX (D15): track-gate selection by binary name — every
   # parity case must be selectable by `ctest -R "parity|..."`.
-  sicnu_discover_tests(test_parity_state_mirror_r4 TEST_PREFIX test_parity_state_mirror_r4:: TIMEOUT 300)
+  sicnu_discover_tests(test_parity_state_mirror_r4 TEST_PREFIX test_parity_state_mirror_r4:: TIMEOUT 300 LABELS SLOW)
 
 target_link_libraries(test_parity_state_mirror_r4 PRIVATE
   test_fixture_app_shell
@@ -20351,7 +20351,7 @@ target_compile_definitions(test_parity_restore_failsafe_r4 PRIVATE
 sicnu_link_jsoncpp(test_parity_restore_failsafe_r4)
 # TEST_PREFIX (D15): track-gate selection by binary name — every
   # parity case must be selectable by `ctest -R "parity|..."`.
-  sicnu_discover_tests(test_parity_restore_failsafe_r4 TEST_PREFIX test_parity_restore_failsafe_r4:: TIMEOUT 300)
+  sicnu_discover_tests(test_parity_restore_failsafe_r4 TEST_PREFIX test_parity_restore_failsafe_r4:: TIMEOUT 300 LABELS SLOW)
 
 add_executable(test_parity_stress_r4
   test_parity_stress_r4.cpp
@@ -20382,7 +20382,7 @@ target_compile_definitions(test_parity_stress_r4 PRIVATE
 sicnu_link_jsoncpp(test_parity_stress_r4)
 # TEST_PREFIX (D15): track-gate selection by binary name — every
   # parity case must be selectable by `ctest -R "parity|..."`.
-  sicnu_discover_tests(test_parity_stress_r4 TEST_PREFIX test_parity_stress_r4:: TIMEOUT 300)
+  sicnu_discover_tests(test_parity_stress_r4 TEST_PREFIX test_parity_stress_r4:: TIMEOUT 300 LABELS SLOW)
 
 # Living-documentation gate: PARITY_MAP.md rows must resolve to real oracle
 # tags in the parity suites (WP-G). No Qt needed.
@@ -20572,11 +20572,11 @@ foreach(_r4_test
 endforeach()
 # TEST_PREFIX r4:: lets track gates select the R4 operator-oracle cases
 # with `ctest -R "^r4::"` (D15 selection convention).
-sicnu_discover_tests(test_operator_nodata_semantics TEST_PREFIX r4:: TIMEOUT 300)
-sicnu_discover_tests(test_operator_chain_tolerance TEST_PREFIX r4:: TIMEOUT 300)
-sicnu_discover_tests(test_operator_determinism_digest TEST_PREFIX r4:: TIMEOUT 600)
-sicnu_discover_tests(test_operator_preflight_refusals TEST_PREFIX r4:: TIMEOUT 300)
-sicnu_discover_tests(test_known_answer_corpus_r4 TEST_PREFIX r4:: TIMEOUT 300)
+sicnu_discover_tests(test_operator_nodata_semantics TEST_PREFIX r4:: TIMEOUT 300 LABELS SLOW)
+sicnu_discover_tests(test_operator_chain_tolerance TEST_PREFIX r4:: TIMEOUT 300 LABELS SLOW)
+sicnu_discover_tests(test_operator_determinism_digest TEST_PREFIX r4:: TIMEOUT 600 LABELS SLOW)
+sicnu_discover_tests(test_operator_preflight_refusals TEST_PREFIX r4:: TIMEOUT 300 LABELS SLOW)
+sicnu_discover_tests(test_known_answer_corpus_r4 TEST_PREFIX r4:: TIMEOUT 300 LABELS SLOW)
 
 # ---------------------------------------------------------------------------
 # Track 02 R5 (rs-gdal-fused-correctness): NoData/lifecycle contract oracles
@@ -20600,7 +20600,7 @@ target_compile_definitions(test_r5_nodata_contracts PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 # TEST_PREFIX r5:: lets track gates select these with `ctest -R "^r5::"`.
-sicnu_discover_tests(test_r5_nodata_contracts TEST_PREFIX r5:: TIMEOUT 300)
+sicnu_discover_tests(test_r5_nodata_contracts TEST_PREFIX r5:: TIMEOUT 300 LABELS SLOW)
 
 # Track 17 R4 (WP-D): commands.json schema / entry-floor / EOL gate. Light —
 # Catch2 + Qt6::Core only (QJsonDocument); the registry bidirectional diff
@@ -20715,7 +20715,7 @@ target_compile_definitions(test_runtime_pool_recovery_r5 PRIVATE
 )
 add_dependencies(test_runtime_pool_recovery_r5 sicnu_fake_python_worker)
 set_target_properties(test_runtime_pool_recovery_r5 PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_runtime_pool_recovery_r5 TEST_PREFIX "test_runtime_pool_recovery_r5::" TIMEOUT 300 RUN_SERIAL TRUE)
+sicnu_discover_tests(test_runtime_pool_recovery_r5 TEST_PREFIX "test_runtime_pool_recovery_r5::" TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE)
 endif()
 
 # R5 track 07: publish-fence path identity + detection-guard occupancy.
@@ -21184,7 +21184,7 @@ sicnu_add_teaching_admin_test(test_r15_E_batch_refusal_accounting)
 
 # --- R21-E (zcode-r21-E): verifier evidence + faultlab verifier wiring ---
 # W1 (#1601): the ADR 0172 authority reaches the production grade report.
-sicnu_add_test(test_r21_e_verifier_evidence TIMEOUT 300)
+sicnu_add_test(test_r21_e_verifier_evidence TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_r21_e_verifier_evidence)
 target_link_libraries(test_r21_e_verifier_evidence PRIVATE sicnu_agent)
 
@@ -21201,18 +21201,18 @@ sicnu_discover_tests(test_r21_e_faultlab_verifier)
 # --- end R21-E registrations ---
 
 # R21-E W5 (O-E2): course-scale batch invariants with time/RSS evidence.
-sicnu_add_test(test_r21_e_batch_stress TIMEOUT 600)
+sicnu_add_test(test_r21_e_batch_stress TIMEOUT 600 LABELS SLOW)
 sicnu_link_jsoncpp(test_r21_e_batch_stress)
 target_link_libraries(test_r21_e_batch_stress PRIVATE sicnu_lab_batch)
 
 # R21-E W2 (#1613): the PRODUCTION verifier hook end-to-end through the
 # studio composition layer (rules really run over the faulted artifact).
-sicnu_add_test(test_r21_e_studio_verifier_hook TIMEOUT 300)
+sicnu_add_test(test_r21_e_studio_verifier_hook TIMEOUT 300 LABELS SLOW)
 sicnu_link_jsoncpp(test_r21_e_studio_verifier_hook)
 target_link_libraries(test_r21_e_studio_verifier_hook PRIVATE Sicnu::experiment_studio_live)
 
 # --- R21-B track (append-only block) -----------------------------------------
-sicnu_add_test(test_r21_b_end_to_end TIMEOUT 300)
+sicnu_add_test(test_r21_b_end_to_end TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r21_b_end_to_end PRIVATE
     Sicnu::experiment Sicnu::dataset Sicnu::data SQLite::SQLite3)
 
@@ -21414,7 +21414,7 @@ sicnu_discover_tests(test_r22_teaching_guard_hygiene)
 # atomic publish consistency and dataset provenance closure (#1679/#1700/
 # #1701/#1680/#1702/#1703). Append-only registration block for this track;
 # docs: .planning/r22-data. ──
-sicnu_add_test(test_r22_data_security_consistency TIMEOUT 300)
+sicnu_add_test(test_r22_data_security_consistency TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r22_data_security_consistency PRIVATE
     Sicnu::Geospatial
     Sicnu::dataset
@@ -21468,6 +21468,23 @@ if(UNIX)
     COMMAND bash "${CMAKE_SOURCE_DIR}/tests/test_local_gate_semantics.sh")
   set_tests_properties(test_local_gate_semantics PROPERTIES
     TIMEOUT 600
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    LABELS SLOW)
+endif()
+
+# landing-verify-uncompiled-merges-202701 L3: unit tests for
+# scripts/dev/affected_targets.py (the gate's build-step derivation).
+# Hermetic — throwaway git fixtures + a fake ninja on PATH, no build tree,
+# no network. PYTHONHOME/PYTHONPATH are stripped because the ctest harness
+# pins the managed CPython prefix, which breaks a distro python3 (same
+# reason test_local_gate_semantics strips them inside its gate calls).
+if(UNIX)
+  add_test(NAME test_affected_targets
+    COMMAND env -u PYTHONHOME -u PYTHONPATH python3
+            -m unittest tests/test_affected_targets.py --verbose
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+  set_tests_properties(test_affected_targets PROPERTIES
+    TIMEOUT 300
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     LABELS SLOW)
 endif()
@@ -21611,7 +21628,7 @@ target_include_directories(test_r23_d_ct6_lab_flow PRIVATE
 target_compile_definitions(test_r23_d_ct6_lab_flow PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-sicnu_discover_tests(test_r23_d_ct6_lab_flow TEST_PREFIX test_r23_d_ct6_lab_flow:: TIMEOUT 300)
+sicnu_discover_tests(test_r23_d_ct6_lab_flow TEST_PREFIX test_r23_d_ct6_lab_flow:: TIMEOUT 300 LABELS SLOW)
 # --- end R23-D registration ---
 
 # --- R23-D (r23-d, hardening pair): src/lab fail-closed contracts —
@@ -21735,7 +21752,7 @@ sicnu_discover_tests(test_r24_c_workspace_charts TEST_PREFIX "test_r24_c_workspa
 
 # --- R24-B WP-B6 (P1): detection lane must not feed declared NoData
 # sentinels raw (raster-lane parity: sentinel → NaN → 0). ---
-sicnu_add_test(test_r24_b_detection_nodata TIMEOUT 300 TEST_PREFIX "r24_b_detection_nodata::")
+sicnu_add_test(test_r24_b_detection_nodata TIMEOUT 300 LABELS SLOW TEST_PREFIX "r24_b_detection_nodata::")
 target_link_libraries(test_r24_b_detection_nodata PRIVATE
     Catch2::Catch2WithMain
     Qt6::Core
@@ -21756,7 +21773,7 @@ target_include_directories(test_r24_b_detection_nodata PRIVATE
 # --- R24-B WP-B3 (P1): dataset store draft gates run inside the write
 # transaction (#811 playbook extended to samples/annotations/stage/commit/
 # addSourceAssetsToDraft). Barrier racer over two connections on one file. ---
-sicnu_add_test(test_r24_b_dataset_txn_gate TIMEOUT 300 TEST_PREFIX "r24_b_dataset_txn_gate::")
+sicnu_add_test(test_r24_b_dataset_txn_gate TIMEOUT 300 LABELS SLOW TEST_PREFIX "r24_b_dataset_txn_gate::")
 target_link_libraries(test_r24_b_dataset_txn_gate PRIVATE
     Catch2::Catch2WithMain
     Sicnu::dataset
@@ -21774,7 +21791,7 @@ target_include_directories(test_r24_b_dataset_txn_gate PRIVATE
 # --- R24-B WP-B7/B8 (#1581 residual): direction-preserving lineage slice
 # export + import re-attachment (run-id rewrite, legacy compat, hostile
 # items, dataset-side edges). ---
-sicnu_add_test(test_r24_b_lineage_reattach TIMEOUT 300 TEST_PREFIX "r24_b_lineage_reattach::")
+sicnu_add_test(test_r24_b_lineage_reattach TIMEOUT 300 LABELS SLOW TEST_PREFIX "r24_b_lineage_reattach::")
 target_link_libraries(test_r24_b_lineage_reattach PRIVATE
     Sicnu::experiment
     Sicnu::dataset
@@ -21790,7 +21807,7 @@ target_include_directories(test_r24_b_lineage_reattach PRIVATE
 # --- R24-B WP-B5: eo_preflight honesty (window-without-roles advisory,
 # WAVELENGTH_UNITS normalization) + detection-lane NoData parity is in
 # test_r24_b_detection_nodata. ---
-sicnu_add_test(test_r24_b_eo_preflight TIMEOUT 300 TEST_PREFIX "r24_b_eo_preflight::")
+sicnu_add_test(test_r24_b_eo_preflight TIMEOUT 300 LABELS SLOW TEST_PREFIX "r24_b_eo_preflight::")
 target_link_libraries(test_r24_b_eo_preflight PRIVATE
     Catch2::Catch2WithMain
     Qt6::Core
@@ -21823,7 +21840,7 @@ set_target_properties(test_r24_b_uri_percent PROPERTIES
 
 # --- R24-B WP-B7: publish occupancy (cross-process QLockFile fence),
 # unique stage paths + age-gated sweep, stage cleanup on fence refusal. ---
-sicnu_add_test(test_r24_b_publish_fence TIMEOUT 300 TEST_PREFIX "r24_b_publish_fence::")
+sicnu_add_test(test_r24_b_publish_fence TIMEOUT 300 LABELS SLOW TEST_PREFIX "r24_b_publish_fence::")
 target_link_libraries(test_r24_b_publish_fence PRIVATE
     Catch2::Catch2WithMain
     Qt6::Core
@@ -21837,7 +21854,7 @@ target_include_directories(test_r24_b_publish_fence PRIVATE
 
 # --- R24-B WP-B4: leakage grid bucket-cast guard + open() schema-gate
 # tri-state. ---
-sicnu_add_test(test_r24_b_leakage_bucket TIMEOUT 300 TEST_PREFIX "r24_b_leakage_bucket::")
+sicnu_add_test(test_r24_b_leakage_bucket TIMEOUT 300 LABELS SLOW TEST_PREFIX "r24_b_leakage_bucket::")
 target_link_libraries(test_r24_b_leakage_bucket PRIVATE
     Catch2::Catch2WithMain
     Sicnu::dataset
@@ -21853,7 +21870,7 @@ target_include_directories(test_r24_b_leakage_bucket PRIVATE
 
 # --- R24-B WP-B6 (oracle O-B3): tile-size / feather / re-run invariance
 # oracles for the raster classification lane. ---
-sicnu_add_test(test_r24_b_metamorphic TIMEOUT 600 TEST_PREFIX "r24_b_metamorphic::")
+sicnu_add_test(test_r24_b_metamorphic TIMEOUT 600 LABELS SLOW TEST_PREFIX "r24_b_metamorphic::")
 target_link_libraries(test_r24_b_metamorphic PRIVATE
     Catch2::Catch2WithMain
     Qt6::Core
@@ -22111,7 +22128,7 @@ sicnu_discover_tests(test_r25_b_import_preflight TEST_PREFIX test_r25_b_import_p
 # OpenCV-gated (same condition as src/operators compiles the runtime TUs and
 # the test_model_runtime precedent): the plan/engine headers pull opencv2.
 if(SICNU_HAS_OPENCV AND OpenCV_FOUND AND OpenCV_imgproc_FOUND)
-sicnu_add_test(test_r25_b_inference_plan TIMEOUT 300 TEST_PREFIX "test_r25_b_inference_plan::")
+sicnu_add_test(test_r25_b_inference_plan TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_r25_b_inference_plan::")
 target_link_libraries(test_r25_b_inference_plan PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -22130,7 +22147,7 @@ target_include_directories(test_r25_b_inference_plan PRIVATE
 endif()
 # --- end R25-B inference-plan registration ---
 # --- R25-B feature 3: typed replay deviation entries (schema v2) ------------
-sicnu_add_test(test_r25_b_replay_deviation_v2 TEST_PREFIX "test_r25_b_replay_deviation_v2::" TIMEOUT 300)
+sicnu_add_test(test_r25_b_replay_deviation_v2 TEST_PREFIX "test_r25_b_replay_deviation_v2::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r25_b_replay_deviation_v2 PRIVATE
   Sicnu::experiment
   Sicnu::dataset
@@ -22145,7 +22162,7 @@ target_include_directories(test_r25_b_replay_deviation_v2 PRIVATE
 # quality → experiment record → deviation v2) over production code paths. ---
 # OpenCV-gated (engine headers; same condition as the inference-plan test).
 if(SICNU_HAS_OPENCV AND OpenCV_FOUND AND OpenCV_imgproc_FOUND)
-sicnu_add_test(test_r25_b_end_to_end TEST_PREFIX "test_r25_b_end_to_end::" TIMEOUT 300)
+sicnu_add_test(test_r25_b_end_to_end TEST_PREFIX "test_r25_b_end_to_end::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r25_b_end_to_end PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -22349,7 +22366,7 @@ target_include_directories(test_r25_d_e2e_display_cartography PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_link_jsoncpp(test_r25_d_e2e_display_cartography)
-sicnu_discover_tests(test_r25_d_e2e_display_cartography TEST_PREFIX test_r25_d_e2e_display_cartography:: TIMEOUT 300)
+sicnu_discover_tests(test_r25_d_e2e_display_cartography TEST_PREFIX test_r25_d_e2e_display_cartography:: TIMEOUT 300 LABELS SLOW)
 # R25-D W3: canvas invalidation discipline pin — counts, not wall time.
 add_executable(test_r25_d_canvas_invalidation
   test_r25_d_canvas_invalidation.cpp
@@ -22401,7 +22418,7 @@ target_include_directories(test_r25_c_capability_honesty PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_r25_c_capability_honesty PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r25_c_capability_honesty TEST_PREFIX test_r25_c_capability_honesty:: TIMEOUT 300)
+sicnu_discover_tests(test_r25_c_capability_honesty TEST_PREFIX test_r25_c_capability_honesty:: TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r25_c_capability_honesty PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -22437,7 +22454,7 @@ target_include_directories(test_r25_c_workflow_resume_diagnostics PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_r25_c_workflow_resume_diagnostics PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r25_c_workflow_resume_diagnostics TEST_PREFIX test_r25_c_workflow_resume_diagnostics:: TIMEOUT 300)
+sicnu_discover_tests(test_r25_c_workflow_resume_diagnostics TEST_PREFIX test_r25_c_workflow_resume_diagnostics:: TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r25_c_workflow_resume_diagnostics PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -22588,7 +22605,7 @@ target_include_directories(test_r25_a_perf_baseline PRIVATE
   ${CMAKE_SOURCE_DIR}/tests
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_r25_a_perf_baseline TEST_PREFIX test_r25_a_perf_baseline:: TIMEOUT 900)
+sicnu_discover_tests(test_r25_a_perf_baseline TEST_PREFIX test_r25_a_perf_baseline:: TIMEOUT 900 LABELS SLOW)
 # --- end R25-A perf-baseline registration ---
 
 # ── BEGIN R26-harness: evidence integrity / planner fact gates / family drift ──
@@ -23014,19 +23031,19 @@ sicnu_discover_tests(test_r27_t05_experiment_integrity TEST_PREFIX "test_r27_t05
 sicnu_add_test(test_r27_t02_chunk_graph TIMEOUT 120)
 target_link_libraries(test_r27_t02_chunk_graph PRIVATE sicnu_runtime)
 
-sicnu_add_test(test_r27_t02_resume_lock TIMEOUT 300)
+sicnu_add_test(test_r27_t02_resume_lock TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r27_t02_resume_lock PRIVATE sicnu_runtime)
 
-sicnu_add_test(test_r27_t02_job_engine TIMEOUT 300)
+sicnu_add_test(test_r27_t02_job_engine TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r27_t02_job_engine PRIVATE sicnu_jobs)
 
 # R33-T04: JobEngine deadline scheduling (#2122)
-sicnu_add_test(test_r33_t04_job_deadline TEST_PREFIX "test_r33_t04_job_deadline::" TIMEOUT 300)
+sicnu_add_test(test_r33_t04_job_deadline TEST_PREFIX "test_r33_t04_job_deadline::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r33_t04_job_deadline PRIVATE sicnu_jobs)
 
 # R33-T04: retry identity binding (#2123) — sicnu_add_test's default link set
 # already carries sicnu_task_center/sicnu_workflow_runtime/sicnu_jobs.
-sicnu_add_test(test_r33_t04_retry_identity TEST_PREFIX "test_r33_t04_retry_identity::" TIMEOUT 300)
+sicnu_add_test(test_r33_t04_retry_identity TEST_PREFIX "test_r33_t04_retry_identity::" TIMEOUT 300 LABELS SLOW)
 
 # R33-T04: ScienceContext cache key framing (WP17) — mirrors the
 # test_science_context_broker registration (sdk-test link shape).
@@ -23122,15 +23139,15 @@ sicnu_discover_tests(test_r27_t02_import_session TEST_PREFIX "test_r27_t02_impor
 
 # P3 hardening oracles (WHERE guard / audit retention / CRS no-net / mirror
 # downgrade refusal); same link surface as the io/governance suites.
-sicnu_add_test(test_r27_t02_p3_hardening TIMEOUT 300)
+sicnu_add_test(test_r27_t02_p3_hardening TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r27_t02_p3_hardening PRIVATE SQLite::SQLite3)
 
 # Milestone E: tail-batch exactness + injected journal/cancel recovery.
-sicnu_add_test(test_r27_t02_tail_fault TIMEOUT 300)
+sicnu_add_test(test_r27_t02_tail_fault TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r27_t02_tail_fault PRIVATE sicnu_runtime)
 
 # Real worker processes (SICNU_WORKER_EXE), same harness as test_worker_host.
-sicnu_add_test(test_r27_t02_worker_lease TIMEOUT 300 RUN_SERIAL TRUE)
+sicnu_add_test(test_r27_t02_worker_lease TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE)
 target_compile_definitions(test_r27_t02_worker_lease PRIVATE
     SICNU_WORKER_EXE="$<TARGET_FILE:sicnu_worker>"
 )
@@ -23506,7 +23523,7 @@ target_include_directories(test_swarm_fix_ops_rs PRIVATE
   ${CMAKE_SOURCE_DIR}/tests
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_swarm_fix_ops_rs TIMEOUT 300)
+sicnu_discover_tests(test_swarm_fix_ops_rs TIMEOUT 300 LABELS SLOW)
 
 # operators/runtime+framework+io — OPS-RT series (incl. the P1 ensemble member
 # derived-contract gate). Model runtime suites need the OpenCV providers.
@@ -23529,7 +23546,7 @@ if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
     ${CMAKE_SOURCE_DIR}/tests
     ${CMAKE_BINARY_DIR}
   )
-  sicnu_discover_tests(test_swarm_fix_ops_rt TIMEOUT 300)
+  sicnu_discover_tests(test_swarm_fix_ops_rt TIMEOUT 300 LABELS SLOW)
 endif()
 
 # processing algorithms — PROC-F/A1/A2 series (incl. the P1 hillshade
@@ -23550,7 +23567,7 @@ target_include_directories(test_swarm_fix_processing PRIVATE
   ${CMAKE_SOURCE_DIR}/tests
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_swarm_fix_processing TIMEOUT 300)
+sicnu_discover_tests(test_swarm_fix_processing TIMEOUT 300 LABELS SLOW)
 
 # agent harness — AG-H series (incl. the P1 confirmMapOutput repair loop).
 # Compiles the stdio MCP server + shell job adapter into the suite (own main).
@@ -23590,7 +23607,7 @@ target_compile_definitions(test_swarm_fix_agent_harness PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   SICNU_CARTOGRAPHY_DATA_DIR="${CMAKE_SOURCE_DIR}/data/cartography"
 )
-sicnu_discover_tests(test_swarm_fix_agent_harness TIMEOUT 300)
+sicnu_discover_tests(test_swarm_fix_agent_harness TIMEOUT 300 LABELS SLOW)
 
 target_link_libraries(test_swarm_fix_agent_harness PRIVATE
   test_fixture_app_shell
@@ -23614,7 +23631,7 @@ target_include_directories(test_swarm_fix_agent_cartography PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_swarm_fix_agent_cartography TIMEOUT 300)
+sicnu_discover_tests(test_swarm_fix_agent_cartography TIMEOUT 300 LABELS SLOW)
 
 # geospatial I/O foundation — GEO series (incl. the P1 OGR geometry-type
 # dialect mismatch that made vectorConvert fail for every non-Point/Polygon
@@ -23638,7 +23655,7 @@ target_include_directories(test_swarm_fix_core PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_swarm_fix_core TIMEOUT 300)
+sicnu_discover_tests(test_swarm_fix_core TIMEOUT 300 LABELS SLOW)
 
 # app shell/dialogs/workflow — APP series (incl. the preferences-CRS silent
 # rewrite and the canvas↔runtime desync on Run).
@@ -23679,7 +23696,7 @@ target_include_directories(test_swarm_fix_app PRIVATE
 )
 set_target_properties(test_swarm_fix_app PROPERTIES AUTOMOC ON)
 sicnu_link_jsoncpp(test_swarm_fix_app)
-sicnu_discover_tests(test_swarm_fix_app TIMEOUT 300)
+sicnu_discover_tests(test_swarm_fix_app TIMEOUT 300 LABELS SLOW)
 
 target_link_libraries(test_swarm_fix_app PRIVATE
   test_fixture_app_shell
@@ -23723,12 +23740,12 @@ target_include_directories(test_swarm_fix_experiment PRIVATE
   ${CMAKE_SOURCE_DIR}/src/analysis/classification
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_swarm_fix_experiment TIMEOUT 300)
+sicnu_discover_tests(test_swarm_fix_experiment TIMEOUT 300 LABELS SLOW)
 
 # workflow/cli/contracts — WFC series (incl. the fail-open non-object params
 # and the hardcoded 30-minute pipeline timeout).
 if(NOT WIN32)
-  sicnu_add_test(test_swarm_fix_workflow_cli TIMEOUT 300)
+  sicnu_add_test(test_swarm_fix_workflow_cli TIMEOUT 300 LABELS SLOW)
   target_link_libraries(test_swarm_fix_workflow_cli PRIVATE
     sicnu_workflow
     GDAL::GDAL
@@ -23771,7 +23788,7 @@ target_include_directories(test_swarm_fix_tail PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_swarm_fix_tail PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
-sicnu_discover_tests(test_swarm_fix_tail TEST_PREFIX "test_swarm_fix_tail::" TIMEOUT 300)
+sicnu_discover_tests(test_swarm_fix_tail TEST_PREFIX "test_swarm_fix_tail::" TIMEOUT 300 LABELS SLOW)
 
 # vendored QGIS local modifications — VD series (zip bomb ceiling, stat
 # guards, render-job registry disconnect, settle semantics).
@@ -23790,7 +23807,7 @@ target_include_directories(test_swarm_fix_vendored PRIVATE
   ${CMAKE_SOURCE_DIR}/tests
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_swarm_fix_vendored TIMEOUT 300)
+sicnu_discover_tests(test_swarm_fix_vendored TIMEOUT 300 LABELS SLOW)
 # --- end swarm-review 2026-11-04 registration ---
 
 # ── R28-T04: Qt/QGIS workbench & cartography ─────────────────────────────
@@ -23823,7 +23840,7 @@ target_include_directories(test_r28_t04_cartography_watchdog PRIVATE
 )
 sicnu_link_jsoncpp(test_r28_t04_cartography_watchdog)
 set_target_properties(test_r28_t04_cartography_watchdog PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r28_t04_cartography_watchdog TIMEOUT 300)
+sicnu_discover_tests(test_r28_t04_cartography_watchdog TIMEOUT 300 LABELS SLOW)
 
 add_executable(test_r28_t04_experiment_teardown
   test_r28_t04_experiment_teardown.cpp
@@ -23852,7 +23869,7 @@ target_include_directories(test_r28_t04_experiment_teardown PRIVATE
 )
 sicnu_link_jsoncpp(test_r28_t04_experiment_teardown)
 set_target_properties(test_r28_t04_experiment_teardown PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r28_t04_experiment_teardown TIMEOUT 900 TEST_PREFIX "test_r28_t04_experiment_teardown::")
+sicnu_discover_tests(test_r28_t04_experiment_teardown TIMEOUT 900 LABELS SLOW TEST_PREFIX "test_r28_t04_experiment_teardown::")
 
 target_link_libraries(test_r28_t04_experiment_teardown PRIVATE
   test_fixture_experiment_studio
@@ -23878,7 +23895,7 @@ target_include_directories(test_r28_t04_layout_template_safety PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_r28_t04_layout_template_safety PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r28_t04_layout_template_safety TIMEOUT 300)
+sicnu_discover_tests(test_r28_t04_layout_template_safety TIMEOUT 300 LABELS SLOW)
 
 target_link_libraries(test_r28_t04_layout_template_safety PRIVATE
   test_fixture_app_shell
@@ -23902,7 +23919,7 @@ target_include_directories(test_r28_t04_import_batch PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_r28_t04_import_batch PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r28_t04_import_batch TIMEOUT 300)
+sicnu_discover_tests(test_r28_t04_import_batch TIMEOUT 300 LABELS SLOW)
 
 add_executable(test_r28_t04_workflow_panel_consistency
   test_r28_t04_workflow_panel_consistency.cpp
@@ -23930,7 +23947,7 @@ target_include_directories(test_r28_t04_workflow_panel_consistency PRIVATE
 )
 sicnu_link_jsoncpp(test_r28_t04_workflow_panel_consistency)
 set_target_properties(test_r28_t04_workflow_panel_consistency PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r28_t04_workflow_panel_consistency TIMEOUT 600 TEST_PREFIX "test_r28_t04_workflow_panel::")
+sicnu_discover_tests(test_r28_t04_workflow_panel_consistency TIMEOUT 600 LABELS SLOW TEST_PREFIX "test_r28_t04_workflow_panel::")
 target_link_libraries(test_r28_t04_workflow_panel_consistency PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
@@ -24017,7 +24034,7 @@ target_include_directories(test_r28_t02_import_session_runtime PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_r28_t02_import_session_runtime TEST_PREFIX "test_r28_t02_import_session_runtime::" TIMEOUT 300)
+sicnu_discover_tests(test_r28_t02_import_session_runtime TEST_PREFIX "test_r28_t02_import_session_runtime::" TIMEOUT 300 LABELS SLOW)
 # --- end r28-t02 registration ---
 
 # R28-T02 WP07: geospatial interop facts round trip (NoData/scale/offset/role,
@@ -24033,7 +24050,7 @@ target_include_directories(test_r28_t02_geospatial_interop PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_r28_t02_geospatial_interop TEST_PREFIX "test_r28_t02_geospatial_interop::" TIMEOUT 300)
+sicnu_discover_tests(test_r28_t02_geospatial_interop TEST_PREFIX "test_r28_t02_geospatial_interop::" TIMEOUT 300 LABELS SLOW)
 # --- end r28-t02 registration ---
 
 # R28-T02 WP10: REAL CPU inference closed loop (committed identity ONNX
@@ -24054,7 +24071,7 @@ target_include_directories(test_r28_t02_infer_cpu_loop PRIVATE
 target_compile_definitions(test_r28_t02_infer_cpu_loop PRIVATE
   TESTS_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data"
 )
-sicnu_discover_tests(test_r28_t02_infer_cpu_loop TEST_PREFIX "test_r28_t02_infer_cpu_loop::" TIMEOUT 600)
+sicnu_discover_tests(test_r28_t02_infer_cpu_loop TEST_PREFIX "test_r28_t02_infer_cpu_loop::" TIMEOUT 600 LABELS SLOW)
 # --- end r28-t02 registration ---
 
 # R28-T02 WP12 scenario A: production-shaped closed loop over batch preflight,
@@ -24085,7 +24102,7 @@ sicnu_discover_tests(test_r28_t02_closed_loop TEST_PREFIX "test_r28_t02_closed_l
 # JobEngine — queued/running cancel, watchdog-finalized hang, late cancel
 # after success (RIO-10 at the TaskCenter layer), bounded shutdown with an
 # OBSERVABLE stuck count. Uses the shared TestGate helper (bounded_wait.h).
-sicnu_add_test(test_r28_t02_task_lifecycle_batch TIMEOUT 300)
+sicnu_add_test(test_r28_t02_task_lifecycle_batch TIMEOUT 300 LABELS SLOW)
 # --- end r28-t02 registration ---
 
 # --- r29-t02 registration (append-only) ---
@@ -24094,11 +24111,11 @@ sicnu_add_test(test_r28_t02_task_lifecycle_batch TIMEOUT 300)
 # replaced output demotes to a rebuild; the spectral-index identity stamp
 # (SICNU_SPECTRAL_IDENTITY) and the input size/mtime revision token anchor
 # the claim. Also covers ResumableTileRun R8 (demote keeps committed tiles).
-sicnu_add_test(test_r29_t02_published_claim TEST_PREFIX "test_r29_t02_published_claim::" TIMEOUT 300)
+sicnu_add_test(test_r29_t02_published_claim TEST_PREFIX "test_r29_t02_published_claim::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r29_t02_published_claim PRIVATE sicnu_runtime)
 
 # R33-T04: spectral published-claim full data contract (WP10)
-sicnu_add_test(test_r33_t04_spectral_claim_contract TEST_PREFIX "test_r33_t04_spectral_claim_contract::" TIMEOUT 300)
+sicnu_add_test(test_r33_t04_spectral_claim_contract TEST_PREFIX "test_r33_t04_spectral_claim_contract::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r33_t04_spectral_claim_contract PRIVATE sicnu_runtime)
 target_sources(test_r33_t04_spectral_claim_contract PRIVATE support/http_range_server.cpp)
 if(WIN32)
@@ -24111,7 +24128,7 @@ endif()
 # catalog → same ID untouched; new catalog → fresh registration from the
 # standing file), and the result summary reports its stats COVERAGE instead
 # of fabricating zero counters over an unmeasured artifact.
-sicnu_add_test(test_r30_t04_cache_delivery TEST_PREFIX "test_r30_t04_cache_delivery::" TIMEOUT 300)
+sicnu_add_test(test_r30_t04_cache_delivery TEST_PREFIX "test_r30_t04_cache_delivery::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r30_t04_cache_delivery PRIVATE sicnu_runtime)
 
 # R30-T04 WP03 (D2): waitForTask boundary contracts — worker-originated
@@ -24119,13 +24136,13 @@ target_link_libraries(test_r30_t04_cache_delivery PRIVATE sicnu_runtime)
 # fabricated, timeout expiry on a running task reports "still running",
 # zero/negative timeouts return current state, and an app-thread wait
 # services the host lane to completion.
-sicnu_add_test(test_r30_t04_wait_boundaries TEST_PREFIX "test_r30_t04_wait_boundaries::" TIMEOUT 300)
+sicnu_add_test(test_r30_t04_wait_boundaries TEST_PREFIX "test_r30_t04_wait_boundaries::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r30_t04_wait_boundaries PRIVATE sicnu_runtime)
 
 # R30-T04 WP07 (D4): resume-safety guards — out-of-range checkpoint attempt
 # refused typed (#1955 P2-3), relative run-directory spellings anchor the
 # checkpoint absolutely (#1955 P2-2).
-sicnu_add_test(test_r30_t04_workflow_resume_guards TEST_PREFIX "test_r30_t04_workflow_resume_guards::" TIMEOUT 300)
+sicnu_add_test(test_r30_t04_workflow_resume_guards TEST_PREFIX "test_r30_t04_workflow_resume_guards::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r30_t04_workflow_resume_guards PRIVATE sicnu_runtime Qt6::Test)
 # --- end r30-t04 registration ---
 
@@ -24133,28 +24150,28 @@ target_link_libraries(test_r30_t04_workflow_resume_guards PRIVATE sicnu_runtime 
 # differing explicit target CRS; the provider WARPS rotated/CRS-differing
 # inputs onto the target grid with independent pixel/extent oracles (the
 # pre-WP06 path re-tagged the SRS label and left the input grid layout).
-sicnu_add_test(test_r29_t02_virtual_warp TEST_PREFIX "test_r29_t02_virtual_warp::" TIMEOUT 300)
+sicnu_add_test(test_r29_t02_virtual_warp TEST_PREFIX "test_r29_t02_virtual_warp::" TIMEOUT 300 LABELS SLOW)
 
 # R30-T03 WP02/WP03/WP05: the warp-backed VRT generation contract — a failed
 # final publish keeps the previous generation's dependencies readable;
 # same-second/same-size input replacement is separated by content-proven
 # identity; unchanged inputs reuse the prepared intermediate and one asset
 # with several BandRefs warps once. Base-compilable (RED-capable) surface.
-sicnu_add_test(test_r30_t03_generations TEST_PREFIX "test_r30_t03_generations::" TIMEOUT 300)
+sicnu_add_test(test_r30_t03_generations TEST_PREFIX "test_r30_t03_generations::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r30_t03_generations PRIVATE sicnu_runtime)
 
 # R30-T03 WP06: warp void/grid oracle — union coverage holes read declared
 # NoData, FillValue realizes holes as the declared fill, valid zeros survive,
 # and the preflight warns when a warp has no declared void contract.
-sicnu_add_test(test_r30_t03_warp_oracle TEST_PREFIX "test_r30_t03_warp_oracle::" TIMEOUT 300)
+sicnu_add_test(test_r30_t03_warp_oracle TEST_PREFIX "test_r30_t03_warp_oracle::" TIMEOUT 300 LABELS SLOW)
 
 # R30-T03 WP07: explicit container-member selection through the existing
 # preflight/registration/journal chain (real netCDF fixture).
-sicnu_add_test(test_r30_t03_import_selection TEST_PREFIX "test_r30_t03_import_selection::" TIMEOUT 300)
+sicnu_add_test(test_r30_t03_import_selection TEST_PREFIX "test_r30_t03_import_selection::" TIMEOUT 300 LABELS SLOW)
 
 # R30-T03 WP04: VRT preparation progress/cancel (new ConvertProgress surface —
 # staged progress, typed cancellation, previous generation preserved).
-sicnu_add_test(test_r30_t03_vrt_prepare_control TEST_PREFIX "test_r30_t03_vrt_prepare_control::" TIMEOUT 300)
+sicnu_add_test(test_r30_t03_vrt_prepare_control TEST_PREFIX "test_r30_t03_vrt_prepare_control::" TIMEOUT 300 LABELS SLOW)
 
 # R29-T02 WP11 chains ② and ③: import cancel→restart resume→virtual target
 # grid→recipe reopen; TaskCenter cartography produce with real content and
@@ -24218,7 +24235,7 @@ target_include_directories(test_r28_t03_production_seams PRIVATE
 target_compile_definitions(test_r28_t03_production_seams PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-sicnu_discover_tests(test_r28_t03_production_seams TIMEOUT 600)
+sicnu_discover_tests(test_r28_t03_production_seams TIMEOUT 600 LABELS SLOW)
 # --- end r28-t03 production seams registration ---
 
 # R28-T03 M2 (WP06): verification aggregation fail-closed matrix.
@@ -24466,7 +24483,7 @@ target_include_directories(test_r29_t01_real_multi_infer PRIVATE
 target_compile_definitions(test_r29_t01_real_multi_infer PRIVATE
   TESTS_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data"
 )
-sicnu_discover_tests(test_r29_t01_real_multi_infer TEST_PREFIX "test_r29_t01_real_multi_infer::" TIMEOUT 600)
+sicnu_discover_tests(test_r29_t01_real_multi_infer TEST_PREFIX "test_r29_t01_real_multi_infer::" TIMEOUT 600 LABELS SLOW)
 
 # R30-T02: model inference & session lifecycle — unified execution contracts
 # (plan/run matrix), session identity (provider load contract + digest memo
@@ -24537,7 +24554,7 @@ target_include_directories(test_r30_t02_real_e2e PRIVATE
 target_compile_definitions(test_r30_t02_real_e2e PRIVATE
   TESTS_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data"
 )
-sicnu_discover_tests(test_r30_t02_real_e2e TEST_PREFIX "test_r30_t02_real_e2e::" TIMEOUT 600)
+sicnu_discover_tests(test_r30_t02_real_e2e TEST_PREFIX "test_r30_t02_real_e2e::" TIMEOUT 600 LABELS SLOW)
 
 if(TARGET Qt6::Network)
   add_executable(test_r30_t02_session_identity test_r30_t02_session_identity.cpp)
@@ -24619,7 +24636,7 @@ target_include_directories(test_r30_t07_core PRIVATE
 )
 sicnu_link_jsoncpp(test_r30_t07_core)
 set_target_properties(test_r30_t07_core PROPERTIES AUTOMOC OFF)
-sicnu_discover_tests(test_r30_t07_core TIMEOUT 300 TEST_PREFIX "test_r30_t07_core::")
+sicnu_discover_tests(test_r30_t07_core TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_r30_t07_core::")
 
 # GUI wiring regressions: real dock controls, real stores and real label
 # schemas. Only the two T07-owned UI translation units are compiled in.
@@ -24657,7 +24674,7 @@ target_include_directories(test_r30_t07_gui PRIVATE
 )
 sicnu_link_jsoncpp(test_r30_t07_gui)
 set_target_properties(test_r30_t07_gui PROPERTIES AUTOMOC ON)
-sicnu_discover_tests(test_r30_t07_gui TIMEOUT 300 TEST_PREFIX "test_r30_t07_gui::")
+sicnu_discover_tests(test_r30_t07_gui TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_r30_t07_gui::")
 target_link_libraries(test_r30_t07_gui PRIVATE
   test_fixture_experiment_studio
 )
@@ -24680,8 +24697,8 @@ target_include_directories(test_r31_t01_result_semantics PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_link_jsoncpp(test_r31_t01_result_semantics)
-sicnu_discover_tests(test_r31_t01_result_semantics TIMEOUT 300 TEST_PREFIX "test_r31_t01_result_semantics::")
-sicnu_add_test(test_r31_t01_workflow_resume TEST_PREFIX "test_r31_t01_workflow_resume::" TIMEOUT 300)
+sicnu_discover_tests(test_r31_t01_result_semantics TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_r31_t01_result_semantics::")
+sicnu_add_test(test_r31_t01_workflow_resume TEST_PREFIX "test_r31_t01_workflow_resume::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r31_t01_workflow_resume PRIVATE sicnu_runtime Qt6::Test)
 if(TARGET Qt6::Network)
   add_executable(test_r31_t01_model_identity test_r31_t01_model_identity.cpp)
@@ -24699,11 +24716,11 @@ if(TARGET Qt6::Network)
   )
   sicnu_discover_tests(test_r31_t01_model_identity TEST_PREFIX "test_r31_t01_model_identity::" TIMEOUT 180)
 endif()
-sicnu_add_test(test_r31_t01_vrt_reuse TEST_PREFIX "test_r31_t01_vrt_reuse::" TIMEOUT 300)
+sicnu_add_test(test_r31_t01_vrt_reuse TEST_PREFIX "test_r31_t01_vrt_reuse::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r31_t01_vrt_reuse PRIVATE sicnu_data qgis_core GDAL::GDAL)
-sicnu_add_test(test_r31_t01_vrt_nodata TEST_PREFIX "test_r31_t01_vrt_nodata::" TIMEOUT 300)
+sicnu_add_test(test_r31_t01_vrt_nodata TEST_PREFIX "test_r31_t01_vrt_nodata::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r31_t01_vrt_nodata PRIVATE sicnu_data qgis_core GDAL::GDAL)
-sicnu_add_test(test_r31_t01_sampling_admission TEST_PREFIX "test_r31_t01_sampling_admission::" TIMEOUT 300)
+sicnu_add_test(test_r31_t01_sampling_admission TEST_PREFIX "test_r31_t01_sampling_admission::" TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_r31_t01_sampling_admission PRIVATE qgis_analysis GDAL::GDAL Qt6::Core)
 # R31-T01 WP04: output identity across commit / cache-hit — reconcile
 # convergence for externally-broken records, unchanged-hit stability, kind
@@ -24723,7 +24740,7 @@ target_include_directories(test_r31_t01_output_recovery PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_link_jsoncpp(test_r31_t01_output_recovery)
-sicnu_discover_tests(test_r31_t01_output_recovery TIMEOUT 300 TEST_PREFIX "test_r31_t01_output_recovery::")
+sicnu_discover_tests(test_r31_t01_output_recovery TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_r31_t01_output_recovery::")
 # ── end R31-T01 registration block ──
 
 # ── R30-T06: Qt/QGIS workbench + cartography (F1 group zoom, F2 history parity) ──
@@ -24939,7 +24956,7 @@ set_target_properties(test_r31_t03_desktop_delivery PROPERTIES AUTOMOC ON)
 sicnu_link_jsoncpp(test_r31_t03_desktop_delivery)
 add_dependencies(test_r31_t03_desktop_delivery sicnu_i18n)
 sicnu_discover_tests(test_r31_t03_desktop_delivery
-  TIMEOUT 300 RUN_SERIAL TRUE
+  TIMEOUT 300 LABELS SLOW RUN_SERIAL TRUE
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
   TEST_PREFIX "r31_t03_desktop_delivery::")
 
@@ -25068,7 +25085,7 @@ if(Python_EXECUTABLE)
 endif()
 
 find_program(_r31_t02_host_node NAMES node)
-sicnu_add_test(test_r31_t02_gui TIMEOUT 600 RUN_SERIAL TRUE TEST_PREFIX "r31_t02_gui::")
+sicnu_add_test(test_r31_t02_gui TIMEOUT 600 LABELS SLOW RUN_SERIAL TRUE TEST_PREFIX "r31_t02_gui::")
 target_link_libraries(test_r31_t02_gui PRIVATE GDAL::GDAL Qt6::Network sicnu_ui_language)
 target_compile_definitions(test_r31_t02_gui PRIVATE
   SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
@@ -25089,7 +25106,7 @@ target_link_libraries(test_r32_t05_agent_dock PRIVATE
 )
 
 # pi-p4-p5-acceptance-default: backend default/switchability oracle (D10/D12).
-sicnu_add_test(test_agent_backend_default TIMEOUT 300 TEST_PREFIX "agent_backend::")
+sicnu_add_test(test_agent_backend_default TIMEOUT 300 LABELS SLOW TEST_PREFIX "agent_backend::")
 target_link_libraries(test_agent_backend_default PRIVATE
   sicnu_agent
   sicnu_data
@@ -25347,7 +25364,7 @@ set_tests_properties(test_agent_tool_call_card PROPERTIES
 function(sicnu_add_platform_tier_alias NAME)
   add_test(NAME platform_tier_${NAME} COMMAND ${NAME})
   set_tests_properties(platform_tier_${NAME} PROPERTIES
-    LABELS "FAST;tier=platform"
+    LABELS "SLOW;tier=platform"
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     TIMEOUT 600)
   # Parity with sicnu_discover_tests: sanitizer lanes suppress leak checks on
@@ -25931,7 +25948,7 @@ sicnu_discover_tests(test_app_swarm_w1_12)
 
 # Issue sweep 2026-12-07: data-governance/cache cases (cluster W1-14).
 # Registration mirrors test_governance_store/test_execution_fingerprint.
-sicnu_add_test(test_data_swarm_w1_14 TIMEOUT 300)
+sicnu_add_test(test_data_swarm_w1_14 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_data_swarm_w1_14 PRIVATE
   SQLite::SQLite3
   GDAL::GDAL
@@ -25939,7 +25956,7 @@ target_link_libraries(test_data_swarm_w1_14 PRIVATE
 
 # Issue sweep 2026-12-07: dataset/foundry/leakage/patch cases (cluster W1-15).
 # Registration mirrors test_split_leakage plus SQLite (DatasetStore cases).
-sicnu_add_test(test_data_swarm_w1_15 TIMEOUT 300)
+sicnu_add_test(test_data_swarm_w1_15 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_data_swarm_w1_15 PRIVATE
   Sicnu::dataset
   SQLite::SQLite3
@@ -25948,7 +25965,7 @@ target_link_libraries(test_data_swarm_w1_15 PRIVATE
 
 # Issue sweep 2026-12-07: experiment/explain cases (cluster W1-16).
 # Registration mirrors test_swarm_fix_experiment plus the studio-export lib.
-sicnu_add_test(test_mixed_swarm_w1_16 TIMEOUT 300)
+sicnu_add_test(test_mixed_swarm_w1_16 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_mixed_swarm_w1_16 PRIVATE
   Sicnu::experiment
   Sicnu::experiment_studio
@@ -25957,20 +25974,20 @@ target_link_libraries(test_mixed_swarm_w1_16 PRIVATE
 )
 
 # Issue sweep 2026-12-07: faultlab/geospatial cases (cluster W1-17).
-sicnu_add_test(test_mixed_swarm_w1_17 TIMEOUT 300)
+sicnu_add_test(test_mixed_swarm_w1_17 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_mixed_swarm_w1_17 PRIVATE
   Sicnu::faultlab
   Sicnu::Geospatial
 )
 
 # Issue sweep 2026-12-07: feature-cube sidecar/band-bound cases (cluster W1-32).
-sicnu_add_test(test_processing_swarm_w1_32 TIMEOUT 300)
+sicnu_add_test(test_processing_swarm_w1_32 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_processing_swarm_w1_32 PRIVATE
   GDAL::GDAL
 )
 
 # Issue sweep 2026-12-07: projected-cell-unit conversion case (cluster W1-34).
-sicnu_add_test(test_processing_swarm_w1_34 TIMEOUT 300)
+sicnu_add_test(test_processing_swarm_w1_34 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_processing_swarm_w1_34 PRIVATE
   GDAL::GDAL
 )
@@ -26150,7 +26167,7 @@ foreach(_sicnu_w4_production_test IN ITEMS
     elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_30")
       sicnu_add_science_contract_test(${_sicnu_w4_production_test})
     else()
-      sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300)
+      sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300 LABELS SLOW)
     endif()
   endif()
 endforeach()
@@ -26656,7 +26673,7 @@ target_include_directories(test_results_panel_preview_dnd PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
-sicnu_discover_tests(test_results_panel_preview_dnd TEST_PREFIX "test_results_panel_preview_dnd::" TIMEOUT 300)
+sicnu_discover_tests(test_results_panel_preview_dnd TEST_PREFIX "test_results_panel_preview_dnd::" TIMEOUT 300 LABELS SLOW)
 
 # #2319 wave4: shared result-lattice adoption corpus — the algebra seams
 # (status_lattice delegation, agent_loop aggregate, lab vacuous-grade refusal)
@@ -26874,15 +26891,15 @@ add_test(NAME test_p2p3_scripts_build_w1_wordcount
   COMMAND ${Python_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/test_p2p3_scripts_build_w1_wordcount.py)
 
 # OCR deep-audit P2/P3 wave-2 (swarm-p2p3-wave2-202612) regression lanes.
-sicnu_add_test(test_data_w2_r2 TIMEOUT 300 TEST_PREFIX "test_data_w2_r2::")
+sicnu_add_test(test_data_w2_r2 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_data_w2_r2::")
 target_link_libraries(test_data_w2_r2 PRIVATE SQLite::SQLite3)
-sicnu_add_test(test_runtime_w2_r2 TIMEOUT 300 TEST_PREFIX "test_runtime_w2_r2::")
+sicnu_add_test(test_runtime_w2_r2 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_runtime_w2_r2::")
 target_link_libraries(test_runtime_w2_r2 PRIVATE sicnu_runtime)
 # wave-2 R6: dataset contract guards + raster read budget + source pins.
-sicnu_add_io_test(test_w2_r6 TIMEOUT 300)
+sicnu_add_io_test(test_w2_r6 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_w2_r6 PRIVATE Sicnu::dataset SQLite::SQLite3)
 # wave-2 R7: leakage/split manifest guards + diff probe + corrupt-row naming.
-sicnu_add_test(test_dataset_w2_r7 TIMEOUT 300 TEST_PREFIX "test_dataset_w2_r7::")
+sicnu_add_test(test_dataset_w2_r7 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_dataset_w2_r7::")
 target_link_libraries(test_dataset_w2_r7 PRIVATE Sicnu::dataset SQLite::SQLite3)
 # wave-2 R7: analysis typed guards + source-contract pins.
 add_executable(test_analysis_w2_r7 test_analysis_w2_r7.cpp)
@@ -26907,12 +26924,12 @@ target_compile_definitions(test_analysis_w2_r7 PRIVATE CMAKE_SOURCE_DIR="${CMAKE
 set_target_properties(test_analysis_w2_r7 PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
-sicnu_discover_tests(test_analysis_w2_r7 TIMEOUT 300 TEST_PREFIX "test_analysis_w2_r7::")
+sicnu_discover_tests(test_analysis_w2_r7 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_analysis_w2_r7::")
 # wave-2 R8: benchmark comparability/seed/capsule guards + experiment pins.
-sicnu_add_test(test_experiment_w2_r8 TIMEOUT 300 TEST_PREFIX "test_experiment_w2_r8::")
+sicnu_add_test(test_experiment_w2_r8 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_experiment_w2_r8::")
 target_link_libraries(test_experiment_w2_r8 PRIVATE Sicnu::experiment Sicnu::experiment_capsule Sicnu::dataset SQLite::SQLite3)
 # wave-2 R9: legacy-seed typing + export/import/replay/replay-store pins.
-sicnu_add_test(test_experiment_w2_r9 TIMEOUT 300 TEST_PREFIX "test_experiment_w2_r9::")
+sicnu_add_test(test_experiment_w2_r9 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_experiment_w2_r9::")
 target_link_libraries(test_experiment_w2_r9 PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 # wave-2 R8: analysis numeric/JSON guards + source-contract pins.
 add_executable(test_analysis_w2_r8 test_analysis_w2_r8.cpp)
@@ -26936,7 +26953,7 @@ target_compile_definitions(test_analysis_w2_r8 PRIVATE CMAKE_SOURCE_DIR="${CMAKE
 set_target_properties(test_analysis_w2_r8 PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
-sicnu_discover_tests(test_analysis_w2_r8 TIMEOUT 300 TEST_PREFIX "test_analysis_w2_r8::")
+sicnu_discover_tests(test_analysis_w2_r8 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_analysis_w2_r8::")
 # wave-2 R10: agent/app/core source-contract pins (UI lifecycle, vendored
 # label engine, exit-time waits).
 add_executable(test_app_w2_r10 test_app_w2_r10.cpp)
@@ -27037,7 +27054,7 @@ sicnu_discover_tests(test_digest_wrappers_removed TEST_PREFIX "test_digest_wrapp
 # macro (sicnu_add_test) because the cases drive the tool catalog search and
 # the spatial-tool registry; GDAL + jsoncpp ride separately as in the narrow
 # lane.
-sicnu_add_test(test_a1_w2 TIMEOUT 300 TEST_PREFIX "test_a1_w2::")
+sicnu_add_test(test_a1_w2 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_a1_w2::")
 sicnu_link_jsoncpp(test_a1_w2)
 target_link_libraries(test_a1_w2 PRIVATE GDAL::GDAL)
 target_compile_definitions(test_a1_w2 PRIVATE
@@ -27138,12 +27155,12 @@ target_include_directories(test_c1b_w3 PRIVATE
 target_compile_definitions(test_c1b_w3 PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-sicnu_discover_tests(test_c1b_w3 TEST_PREFIX "test_c1b_w3::" TIMEOUT 300)
+sicnu_discover_tests(test_c1b_w3 TEST_PREFIX "test_c1b_w3::" TIMEOUT 300 LABELS SLOW)
 # --- end goal-01 p2p3-inline-c c1b registration ---
 
 # Goal-01 p2p3-inline-c wave 3 C2 lane: full-stack helper (fused_chain rides
 # sicnu_task_center; preflight + terrain ride sicnu_processing/sicnu_operators).
-sicnu_add_test(test_c2_w3 TEST_PREFIX "test_c2_w3::" TIMEOUT 300)
+sicnu_add_test(test_c2_w3 TEST_PREFIX "test_c2_w3::" TIMEOUT 300 LABELS SLOW)
 # --- end goal-01 p2p3-inline-c c2 registration ---
 
 # Goal-01 p2p3-inline-c wave 3 C3 lane: operators runtime (device planner,
@@ -27167,9 +27184,34 @@ if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
   target_compile_definitions(test_c3_w3 PRIVATE
     CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   )
-  sicnu_discover_tests(test_c3_w3 TEST_PREFIX "test_c3_w3::" TIMEOUT 300)
+  sicnu_discover_tests(test_c3_w3 TEST_PREFIX "test_c3_w3::" TIMEOUT 300 LABELS SLOW)
 endif()
 # --- end goal-01 p2p3-inline-c c3 registration ---
+
+# GOAL 05 (raster-histogram-page-revival-202701, VD-07-F03): QPainter raster
+# histogram page — numeric correctness, lifecycle safety and theme seams.
+# landing-verify-uncompiled-merges-202701 (P0 out-of-scope repair): the
+# registration originally landed AFTER the finaliser sweeps below — a late
+# registration escapes the QML-scan suppression and modal-watchdog injection
+# (#2361 family) and turns test_buildci_swarm_w2b_32 red on master; moved
+# before the sweeps, registration itself unchanged.
+add_executable(test_raster_histogram_page test_raster_histogram_page.cpp)
+target_link_libraries(test_raster_histogram_page PRIVATE
+  Catch2::Catch2
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  Qt6::Concurrent
+  qgis_core
+  qgis_gui
+)
+target_include_directories(test_raster_histogram_page PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/gui
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_raster_histogram_page TEST_PREFIX "test_raster_histogram_page::")
 
 # Finaliser sweeps (#2361 / #2355) — kept after EVERY registration in this file.
 get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
@@ -27205,23 +27247,3 @@ if(TARGET sicnu_test_modal_watchdog)
   endforeach()
 endif()
 
-
-# GOAL 05 (raster-histogram-page-revival-202701, VD-07-F03): QPainter raster
-# histogram page — numeric correctness, lifecycle safety and theme seams.
-add_executable(test_raster_histogram_page test_raster_histogram_page.cpp)
-target_link_libraries(test_raster_histogram_page PRIVATE
-  Catch2::Catch2
-  Qt6::Core
-  Qt6::Gui
-  Qt6::Widgets
-  Qt6::Test
-  Qt6::Concurrent
-  qgis_core
-  qgis_gui
-)
-target_include_directories(test_raster_histogram_page PRIVATE
-  ${CMAKE_SOURCE_DIR}/src
-  ${CMAKE_SOURCE_DIR}/src/gui
-  ${CMAKE_BINARY_DIR}
-)
-sicnu_discover_tests(test_raster_histogram_page TEST_PREFIX "test_raster_histogram_page::")

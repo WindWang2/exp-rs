@@ -30,6 +30,14 @@
 #include <memory>
 #include <vector>
 
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <cerrno>
+#include <netinet/in.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#endif
+
 using Catch::Matchers::ContainsSubstring;
 
 namespace
@@ -152,15 +160,60 @@ HttpReply httpRequest( const QHostAddress &addr, quint16 port, const QByteArray 
     return reply;
 }
 
-/// Raw POSIX probe for the accept-time overflow path (503 + close):
-/// connects, writes a partial POST and pumps the shared event loop until
-/// the server's reply bytes arrive (or timeout). Returns false without a
-/// reply.
+/// Probe for the accept-time overflow path (503 + close): connects, writes
+/// a partial POST and pumps the shared event loop until the server's reply
+/// bytes arrive (or timeout). Returns false without a reply.
+///
+/// POSIX builds use a kernel-level socket on purpose: the server answers
+/// 503 + FIN within the SAME event-loop batch as the accept, which can beat
+/// a QTcpSocket's own connect-completion transition (that path closes the
+/// descriptor and drops the buffered reply — "Invalid socket descriptor").
+/// A kernel-level socket keeps the bytes regardless of event ordering.
+/// Windows builds (MSVC has no POSIX sockets) keep the QTcpSocket form
+/// #3050 introduced so the same bytes are sent on MSVC.
 bool overflowProbe( quint16 port, int timeoutMs, QByteArray &reply )
 {
+#ifndef _WIN32
+    const int fd = ::socket( AF_INET, SOCK_STREAM, 0 );
+    if ( fd < 0 )
+        return false;
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons( port );
+    address.sin_addr.s_addr = htonl( INADDR_LOOPBACK );
+    if ( ::connect( fd, reinterpret_cast<const sockaddr *>( &address ), sizeof( address ) ) != 0
+         && errno != EINPROGRESS )
+    {
+        ::close( fd );
+        return false;
+    }
+    const char partialPost[] =
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 99\r\n\r\n{x";
+    QDeadlineTimer deadline( timeoutMs );
+    bool sent = false;
+    while ( !deadline.hasExpired() )
+    {
+        QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+        if ( !sent && ::send( fd, partialPost, sizeof( partialPost ) - 1, MSG_DONTWAIT ) >= 0 )
+            sent = true;
+        char buffer[2048];
+        const ssize_t received = ::recv( fd, buffer, sizeof( buffer ), MSG_DONTWAIT );
+        if ( received > 0 )
+        {
+            reply.append( buffer, static_cast<int>( received ) );
+            if ( reply.contains( " 503 " ) )
+                break;
+        }
+        else if ( received == 0 && !reply.isEmpty() )
+        {
+            break; // clean FIN with everything read
+        }
+    }
+    ::close( fd );
+    return !reply.isEmpty();
+#else
     // Partial POST that never finishes Content-Length, so the accept-time
     // overflow path can answer 503 while this connection is still open.
-    // QTcpSocket (not POSIX sockets) so the same bytes are sent on MSVC.
     QTcpSocket socket;
     socket.connectToHost( QHostAddress::LocalHost, port );
     QDeadlineTimer deadline( timeoutMs );
@@ -190,6 +243,7 @@ bool overflowProbe( quint16 port, int timeoutMs, QByteArray &reply )
     }
     socket.disconnectFromHost();
     return !reply.isEmpty();
+#endif
 }
 
 /// Sends from the SECOND loopback origin (source bound to 127.0.0.2).
