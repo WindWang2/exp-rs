@@ -282,3 +282,9 @@ LG-EXIT=1
 - （范围外事实，已在主干并行修复）master `5dcd616996` 构建断裂（`slots` 宏）——主干已由 #3054 的 `b8eb966d54` 修复；本 track 的 `e6493cc95b` 在 rebase 时丢弃，PR diff 不携带（DECISIONS D-9）。
 - （主干既有，P2，审查 #2 A-1）`TaskCenter::shutdown()`（task_center.cpp:533 区段）内部调用 `JobEngine::shutdown()` 并丢弃其卡死 worker 计数且置 sticky `m_terminated`，使 `src/app/main.cpp` 与 stdio 退出段随后的 `JobEngine::instance().shutdown() > 0` 卡死守卫恒为假（`"MCP shutdown refused"` 永不打印）。改动它会同时改变 stdio/GUI 退出行为，超出本 track 范围；已在 ADR 0227 Consequences 与 DECISIONS D-12 登记，测试侧改用 `isTerminated()` 与慢取消算子断言真实排空。
 - （范围外既有，审查 ST-1 附记）`r49_http_tls_push.test.mjs` 等既有套件中存在无地址时 `return` 或继承性的 helper 写法——本 track 不改既有测试体（gate 1），仅在本 track 新增的 r50 中杜绝裸 return。
+
+### Phase 7 补记（push 与 PR 实际结果，本地命令输出）
+
+- `git push -u origin zcode/mcp-http-headless-execution-remote-202701`（未使用任何 force 选项）→ **exit 0**：输出 `* [new branch]  zcode/mcp-http-headless-execution-remote-202701 -> zcode/mcp-http-headless-execution-remote-202701`，远端分支跟踪建立。
+- `gh pr create --base master --head zcode/mcp-http-headless-execution-remote-202701 --title "feat(mcp): 远程产物通道端到端 —— 无头 HTTP 会话可执行算法、桥接侧远程端点、推送的真实一腿（ADR 0227）" --body-file .planning/mcp-http-headless-execution-remote-202701/PR_BODY.md` → **exit 0**，输出 PR URL：**https://github.com/WindWang2/exp-rs/pull/3058**。
+- PR **未合入（Do not merge）**；创建后**未读取任何 CI 运行结果或 PR 检查状态**（无 `gh run`、无 `gh pr checks`、无 statusCheckRollup）。本补记以普通非强制 `git push` 落盘。
