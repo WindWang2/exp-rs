@@ -111,8 +111,13 @@ TEST_CASE( "W4-47 atmospheric correction and band math fail before silent corrup
   requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/remote_sensing/atmospheric_correction_algorithm.cpp", "Non-QUAC atmospheric correction processes band 1 only" );
   requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/remote_sensing/atmospheric_correction_algorithm.cpp", "DOS2 transmittance must be in range" );
   requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp", "BandMathBytecode::compile" );
-  requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp", "loadedBands" );
-  requireSourceOmits( "src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp", "(void)loadedBands" );
+  // #3050 landing verification (needle updated): the loadedBands counter
+  // became the BandSlot vector, and this pin's contract — every referenced
+  // band is tracked as loaded, and a missing one fails the run instead of
+  // corrupting silently — now lives in the referenced-present verification.
+  requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp", "loaded.insert( bandIndex )" );
+  requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp", "allReferencedPresent" );
+  requireSourceOmits( "src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp", "(void)allReferencedPresent" );
 }
 
 TEST_CASE( "W4-47 raster preflight refuses unrepresentable inverse divisors", "[processing][w4-47]" )

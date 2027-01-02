@@ -6,7 +6,9 @@
 # linux-dev preset). No CI: every check runs here, every result prints here.
 #
 #   scripts/local-gate.sh --fast          # configured build of the AFFECTED targets
-#                                         # + targeted test families + Node suite
+#                                         # (default consumers ∪ targets derived from
+#                                         # the current changes; --targets overrides) +
+#                                         # targeted test families + Node suite
 #                                         # + translation freshness + indeterminate-word
 #                                         # + .github zero-diff assertions
 #   scripts/local-gate.sh --full          # additionally builds ALL and runs the WHOLE ctest suite
@@ -31,7 +33,9 @@
 # never silently dropped (--strict flips every not-executed into a failure).
 #
 # Budget: --fast is expected to finish within ~20 minutes on the shared dev
-# host (preset parallelism 2, ctest -j1).
+# host (preset parallelism 2, ctest -j1) while the derived target set stays
+# near the default consumers; a track whose changes reach many targets takes
+# proportionally longer (the derivation prints a size hint past 60 targets).
 set -u
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -47,7 +51,7 @@ declare -a SUMMARY_ORDER=()
 declare -A SUMMARY_STATE=()
 
 usage() {
-  sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -124,21 +128,52 @@ else
   if [ "$MODE" = "full" ]; then
     BUILD_ARGS=()
     note "mode --full: building ALL targets"
-  else
-    if [ -z "$TARGETS_OVERRIDE" ]; then
-      # Consumers of every --fast step: the ctest families' binaries, the CLI
-      # binary the python e2e drives and the MCP host the node e2e drives.
-      # The GUI app binary feeds no gate step and costs the whole app shell.
-      # test_cli_history_dispatch must stay in lockstep with DEFAULT_TESTS
-      # below: its `cli_history` regex matches it, and a PRE_TEST discovery
-      # of a never-built binary registers a failing <exe>_NOT_BUILT
-      # placeholder (clean-checkout ctest red, local-gate-green cause #4).
-      TARGETS_OVERRIDE="test_run_history_cross_project test_run_record_export cli_history_export_fixture test_run_history_dialog test_run_rerun test_run_record test_run_record_store cli_history_fixture test_theme_selector_parity sicnu_geo_rs_cli surface_mcp_host test_cli_history_dispatch"
-    fi
+  elif [ -n "$TARGETS_OVERRIDE" ]; then
     BUILD_ARGS=( --target $TARGETS_OVERRIDE )
-    note "affected targets: $TARGETS_OVERRIDE"
+    note "affected targets: $TARGETS_OVERRIDE (--targets override; derivation skipped)"
+  else
+    # L3 bootstrap (landing-verify-uncompiled-merges-202701): the build step
+    # no longer trusts a hand-written list alone. Targets = DEFAULT_CONSUMERS
+    # ∪ targets that compile a changed file, derived from the build tree's
+    # own records (compile_commands.json for sources, ninja -t deps for
+    # headers) by scripts/dev/affected_targets.py — which parses the
+    # constant back out of THIS file, so the two cannot drift apart. This is
+    # the hole that let #3050/#3051 land uncompiled: their new/affected
+    # targets were not in the old hardcoded list, and a track had to
+    # remember --targets by hand. A derivation error FAILS the build step —
+    # it never silently falls back to the consumer list alone.
+    DEFAULT_CONSUMERS="test_run_history_cross_project test_run_record_export cli_history_export_fixture test_run_history_dialog test_run_rerun test_run_record test_run_record_store cli_history_fixture test_theme_selector_parity sicnu_geo_rs_cli surface_mcp_host test_cli_history_dispatch"
+    AT_ERR="/tmp/local-gate-$$-affected-targets.log"
+    AT_RC=0
+    BUILD_TARGETS=""
+    if ! command -v python3 >/dev/null 2>&1; then
+      AT_RC=127
+      echo "affected-targets: ERROR: python3 unavailable on this host — derivation cannot run (pass --targets explicitly to skip derivation)" > "$AT_ERR"
+    else
+      AT_BASE="$(git -C "$REPO_ROOT" merge-base HEAD origin/master 2>/dev/null || true)"
+      if [ -n "$AT_BASE" ]; then
+        BUILD_TARGETS="$(python3 "$REPO_ROOT/scripts/dev/affected_targets.py" --build "$BUILD_DIR" --base "$AT_BASE" 2>"$AT_ERR")" && AT_RC=0 || AT_RC=$?
+      else
+        note "affected-targets: origin/master not resolvable — working-tree changes only"
+        BUILD_TARGETS="$(python3 "$REPO_ROOT/scripts/dev/affected_targets.py" --build "$BUILD_DIR" 2>"$AT_ERR")" && AT_RC=0 || AT_RC=$?
+      fi
+    fi
+    if [ "$AT_RC" -ne 0 ] || [ -z "$BUILD_TARGETS" ]; then
+      fail build
+      note "affected-target derivation failed (exit ${AT_RC:-unknown}) — build step FAIL, no fallback to the default list (fail-closed)"
+      head -10 "$AT_ERR" | sed 's/^/[gate]     /'
+      BUILD_ARGS=()
+      DERIVATION_FAILED=1
+    else
+      grep '^affected-targets:' "$AT_ERR" | head -10 | sed 's/^/[gate]   /'
+      grep -v '^affected-targets:' "$AT_ERR" | head -10 | sed 's/^/[gate]     /'
+      BUILD_ARGS=( --target $BUILD_TARGETS )
+      note "affected targets (derived): $BUILD_TARGETS"
+    fi
   fi
-  echo "[gate] build: cmake --build --preset $PRESET (parallelism $CMAKE_BUILD_PARALLEL_LEVEL)"
+  if [ "${DERIVATION_FAILED:-0}" != "1" ]; then
+    echo "[gate] build: cmake --build --preset $PRESET (parallelism $CMAKE_BUILD_PARALLEL_LEVEL)"
+  fi
   # Resource guard: drop to -j1 when RSS > 70% or load > 1.5x cores; both
   # triggers are measurable on Linux here. On hosts where they are not, -j2
   # runs unconditionally (recorded by the caller track, not silently here).
@@ -154,7 +189,9 @@ else
       JOBS=1; note "resource guard: load > 1.5x cores -> -j1"
     fi
   fi
-  if cmake --build --preset "$PRESET" "${BUILD_ARGS[@]}" -- -j"$JOBS" > /tmp/local-gate-$$-build.log 2>&1; then
+  if [ "${DERIVATION_FAILED:-0}" = "1" ]; then
+    : # build already failed above with the derivation reason; nothing to run
+  elif cmake --build --preset "$PRESET" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} -- -j"$JOBS" > /tmp/local-gate-$$-build.log 2>&1; then
     pass build
   else
     fail build

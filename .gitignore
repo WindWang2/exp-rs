@@ -1160,3 +1160,8 @@ r6_dev.cmd
 !.planning/autosave-background-write-202701/
 .planning/autosave-background-write-202701/*
 !.planning/autosave-background-write-202701/*.md
+
+# landing-verify-uncompiled-merges-202701 track (GOAL 01: #3050/#3051 未经编译合入的落地验证与修复 · 门禁受影响目标自举 · 翻译门禁收口) planning notes (markdown only).
+!.planning/landing-verify-uncompiled-merges-202701/
+.planning/landing-verify-uncompiled-merges-202701/*
+!.planning/landing-verify-uncompiled-merges-202701/*.md
