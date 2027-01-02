@@ -69,9 +69,48 @@ FAILED: [code=1] src/processing/CMakeFiles/rs_processing_providers_qgis.dir/prov
 
 **修复后全量复核**（`.build/logs/ctest-N-full2.log` exit 0 + `.build/logs/ctest-N2.json` exit 0）：总数 **13,665**（不变）；`_NOT_BUILT` **0**；**重名 0**（`uniq -d` 空）；标签分布不变（FAST 13,509 / SLOW 118 / LONG_RUN 5 / tier=platform 6；快速套件人口 13,536）；新前缀名在位（`test_context_checkpoint::` 6 例、`test_recipe_validator::` 9 例）。
 
-## FAST_SUITE 认证节
+## FAST_SUITE 认证节（R2/C2 — 认证运行 #1/2）
 
-**not-executed**：C2 认证运行被 C1 构建退出码（1）阻断（GOAL 明文：C2 在 C1 退出码 0 之后才开始）。全量快速套件在本 track 中**一次都未运行**（两次限额未消耗）。认证**未完成**。
+**运行**：2027-01-02 11:53:36 → 13:29:13（墙钟 95.6 min；脚本 `wall_sec` = 5735.68 s ≤ 150 min 包线）。
+**命令**：`QT_QPA_PLATFORM=offscreen CTEST_PARALLEL_LEVEL=1 python3 scripts/dev/run_fast_suite.py`（默认：分块 200、`-j1 --timeout 600 --output-on-failure`、`-LE SLOW|LONG_RUN|tier=platform`）。
+**基点**：`origin/master` = `5dcd616996` + 本 track 提交（`8ebb93d803` slots 两 TU 修复、`8161440462` TEST_PREFIX 发现期修复、文档提交）；认证运行前工作树干净（`git status --porcelain` 空）。
+**退出码**：`SUITE_EXIT=1`（红套件：37 条失败——这是认证的目的；`.build/logs/fast-suite-cert.exit`）。
+
+### 五计数（summary.json：`.build/linux-dev/build-logs/fast-suite/summary.json`）
+
+| 项 | 值 |
+| --- | --- |
+| 总数 | **13,536** |
+| passed | **13,459** |
+| failed | **37** |
+| skipped | **40** |
+| not run | **0** |
+| killed chunks | 0（68 块全部跑完，chunk 00–67） |
+| test_name_coverage | true |
+| categories（启发式分桶） | product-baseline: 37（兜底桶 = 需人工归因，非产品缺陷确认） |
+
+### 独占运行的证据
+
+- **运行前**（`.build/logs/cert-pgrep-before.txt`，11:53:36）：`pgrep -a ctest` / `pgrep -a ninja` / `pgrep -a cmake` 全部无命中（rc=1/1/1）。
+- **运行后**（`.build/logs/cert-pgrep-after.txt`，13:29:13）：`ctest` 无命中（rc=1）；`ninja`/`cmake` 各 1 命中——经 `/proc/<pid>/cwd` 核实为 **另一 track 的 worktree** `exp-rs-mcp-http-headless-execution-remote-202701/.build/linux-dev`（其 `bash scripts/local-gate.sh --fast`），**不在本构建树**；本树认证运行期间无任何构建/ctest 并发（全程仅 `run_fast_suite.py` 的 ctest 顺序块）。
+- 运行期间未做任何构建、未跑其它 ctest。
+
+### 名单 vs 日志实名（采信前核验）
+
+独立核验脚本 `.build/logs/tools/verify_fast_suite.py`（**不** import 被审脚本解析器；自带锚定 `NN/MM Test #N: name ... status` 解析 + 状态词约束的点号分隔符切分，兼容名字内含 `...` 的用例）对 68 块日志与 meta 逐条比对，结果（`.build/linux-dev/build-logs/fast-suite/verify-report.json`）：
+
+```
+INDEPENDENT COUNTS: total=13536 passed=13459 failed=37 skipped=40 not_run=0 unknown=0
+chunks parsed: 68; problems: 0
+```
+
+- 总数一致：13,536 = meta 名单 = 日志实名 = 独立计数（0 缺失、0 泄漏、0 错位、0 重名）。
+- 每块 passed/failed/skipped/not_run 独立复算与 meta 及 summary.json 逐项相等；`test_name_coverage=true`。
+- 核验注记：首版核验脚本对 chunk 56 的 `WFC-6: the grammar classifies dotless ${...} by case, like the CLI` 误切（名字内 `${...}` 含三点）；被审脚本的解析器因要求点后必须跟状态词而解析正确。核验脚本已改为状态词约束切分并复跑 → problems 0（此为核验脚本缺陷，非运行/数据缺陷）。
+
+### 失败清单
+
+37 条全文见 BASELINE.md「认证运行失败清单（C2）」；逐条处置见 R8 认证记录与 PR_BODY 处置表。
 
 ## 收尾报告（runbook 步骤 9；**已被用户续跑指示取代** —— 见下节「续跑」）
 
