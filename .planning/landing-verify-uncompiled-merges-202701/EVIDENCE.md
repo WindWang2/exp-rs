@@ -463,7 +463,10 @@ $ bash scripts/local-gate.sh --fast      # exit 0
 | P7-10 | .github 零 diff | `git diff --name-only origin/master -- .github` | 空 |
 
 
-### OUT_OF_SCOPE（范围外发现）
+#
+| P7-14 | rebase 后修复所涉测试目标全批复跑 | 22 族批跑（/tmp/postrebase-tests.txt + /tmp/postrebase-tests2.txt） | **全绿**：io_product_registry 11、mcp_http_network_posture 11、w4_47 16、w6b_55 10、test_i18n 6、i18n_migrated 1、workspace_services **28**（含 keep-me）、w2_r11 2、w2_r6 19、geospatial_w4_32 35、affected_targets 1、local_gate_semantics 1、app_w4_21 111、build_wiring_drift 12、buildci_w2b_09/21/22/27/32 4/1/1/1/5、buildcitests_w6b_17 2、mission_surface_parity 8、tests_w3_23 1——0 失败 0 空选择 |
+
+## OUT_OF_SCOPE（范围外发现）
 
 | 项 | 级别 | 事实 | 处置 |
 | --- | --- | --- | --- |
@@ -475,6 +478,9 @@ $ bash scripts/local-gate.sh --fast      # exit 0
 | 轮 | 工作包 | 批次/目标 | 结果 | 退出码 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
 | R0 | Phase 0 | 基线审计 | GOAL/BASELINE/PLAN/DECISIONS/EVIDENCE 落盘；configure 进行中 | — | configure 完成 → L1 目标推导 |
+
+
+| P7-14 | rebase 后修复所涉测试目标全批复跑 | 22 族批跑（/tmp/postrebase-tests.txt + /tmp/postrebase-tests2.txt） | **全绿**：io_product_registry 11、mcp_http_network_posture 11、w4_47 16、w6b_55 10、test_i18n 6、i18n_migrated 1、workspace_services **28**（含 keep-me）、w2_r11 2、w2_r6 19、geospatial_w4_32 35、affected_targets 1、local_gate_semantics 1、app_w4_21 111、build_wiring_drift 12、buildci_w2b_09/21/22/27/32 4/1/1/1/5、buildcitests_w6b_17 2、mission_surface_parity 8、tests_w3_23 1——0 失败 0 空选择 |
 
 ## OUT_OF_SCOPE
 
