@@ -303,6 +303,9 @@ endfunction()
 # project/STAC surface, MCP agent transport, durable-write anchor (19 TU)
 add_library(rs_app_shell_core OBJECT
     main_window.cpp
+    # ADR 0226: background autosave sidecar publisher (worker thread; the
+    # GUI thread stages bytes and reads typed results).
+    session/autosave_writer.cpp
     main_window_menus.cpp
     main_window_docks.cpp
     plugin_shell_ui.cpp

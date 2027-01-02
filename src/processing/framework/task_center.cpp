@@ -3679,9 +3679,12 @@ void TaskCenter::markTaskCompleted( long taskId,
     if ( storeRequest )
         storeExecutionResult( std::move( *storeRequest ) );
 
-    // Phase C: members never dispatch (see submitPipeline). Complete a member
-    // only when its declared output is the artifact the executor wrote — the
-    // tail. A middle step whose file was not produced must not be Completed.
+    // Phase C: members never dispatch (see submitPipeline). The tail is
+    // completed only when its declared path is the chain result and that
+    // file exists. Other members wrote nothing, but once that tail file
+    // exists they must leave Queued — a successful pipeline would otherwise
+    // keep a live slot per middle step. Their result records the fusion and
+    // is not the chain output (fusedMember, no output path of their own).
     QList<long> fusedMembers;
     {
         QMutexLocker locker( &m_mutex );
@@ -3693,23 +3696,74 @@ void TaskCenter::markTaskCompleted( long taskId,
         }
     }
     const QString fusedProducedOutput = outputPathFromResult( resultPayload );
+    struct FusedMemberSnap
+    {
+        long taskId = -1;
+        QString declared;
+        bool open = false;
+    };
+    QList<FusedMemberSnap> fusedSnaps;
     for ( long memberTaskId : fusedMembers )
     {
-        QString declaredOutput;
+        FusedMemberSnap snap;
+        snap.taskId = memberTaskId;
         {
             QMutexLocker locker( &m_mutex );
             const auto it = m_tasks.constFind( memberTaskId );
-            if ( it == m_tasks.constEnd() || isTerminalStatus( it->status ) )
-                continue;
-            declaredOutput = it->outputLayerPath;
-            if ( declaredOutput.isEmpty() )
-                declaredOutput = findOutputPathInParams( it->parameterMap );
+            if ( it != m_tasks.constEnd() && !isTerminalStatus( it->status ) )
+            {
+                snap.open = true;
+                snap.declared = it->outputLayerPath;
+                if ( snap.declared.isEmpty() )
+                    snap.declared = findOutputPathInParams( it->parameterMap );
+            }
         }
-        if ( declaredOutput.isEmpty() || fusedProducedOutput.isEmpty()
-             || declaredOutput != fusedProducedOutput
-             || !QFile::exists( declaredOutput ) )
+        fusedSnaps.append( snap );
+    }
+    bool tailFileReady = false;
+    if ( !fusedProducedOutput.isEmpty() )
+    {
+        for ( const FusedMemberSnap &snap : fusedSnaps )
+        {
+            if ( snap.open && snap.declared == fusedProducedOutput
+                 && QFile::exists( snap.declared ) )
+            {
+                tailFileReady = true;
+                break;
+            }
+        }
+    }
+    if ( tailFileReady )
+    {
+        for ( const FusedMemberSnap &snap : fusedSnaps )
+        {
+            if ( !snap.open || snap.declared == fusedProducedOutput )
+                continue;
+            {
+                QMutexLocker locker( &m_mutex );
+                const auto it = m_tasks.find( snap.taskId );
+                if ( it == m_tasks.end() || isTerminalStatus( it->status ) )
+                    continue;
+                // No raster of its own: do not auto-load, cache, or publish
+                // the tail bytes as this member's output.
+                it->outputLayerPath.clear();
+                it->autoLoadLayer = false;
+                m_taskFingerprints.remove( snap.taskId );
+                m_taskFingerprintParams.remove( snap.taskId );
+                m_taskChainedEdges.remove( snap.taskId );
+                m_taskRegisteredInputStats.remove( snap.taskId );
+            }
+            Json::Value fusedNote( Json::objectValue );
+            fusedNote["fusedIntoTail"] = true;
+            fusedNote["tailPath"] = fusedProducedOutput.toStdString();
+            markTaskCompleted( snap.taskId, QVariantMap(), fusedNote );
+        }
+    }
+    for ( const FusedMemberSnap &snap : fusedSnaps )
+    {
+        if ( !snap.open || !tailFileReady || snap.declared != fusedProducedOutput )
             continue;
-        markTaskCompleted( memberTaskId, results, resultPayload );
+        markTaskCompleted( snap.taskId, results, resultPayload );
     }
 
     flushPendingLaunches();
@@ -5763,12 +5817,32 @@ bool TaskCenter::serveFromExecutionCache( long taskId, const sicnu::data::Execut
         return false;
 
     QString outputPath;
+    bool fusedHeadServe = false;
     {
         QMutexLocker locker( &m_mutex );
         const auto it = m_tasks.constFind( taskId );
         if ( it == m_tasks.constEnd() || isTerminalStatus( it->status ) )
             return false;
         outputPath = it->outputLayerPath;
+        // A fused head's cached artifact is the chain tail. Publishing it
+        // onto the head path H leaves the tail path T unwritten, so the tail
+        // stays Queued and a later step parented on the tail never starts.
+        const auto chainIt = m_fusedChains.constFind( taskId );
+        if ( chainIt != m_fusedChains.constEnd() )
+        {
+            if ( chainIt->memberTaskIds.isEmpty() )
+                return false;
+            const auto tailIt = m_tasks.constFind( chainIt->memberTaskIds.back() );
+            if ( tailIt == m_tasks.constEnd() )
+                return false;
+            QString tailPath = tailIt->outputLayerPath;
+            if ( tailPath.isEmpty() )
+                tailPath = findOutputPathInParams( tailIt->parameterMap );
+            if ( tailPath.isEmpty() )
+                return false;
+            outputPath = tailPath;
+            fusedHeadServe = true;
+        }
     }
     if ( outputPath.isEmpty() )
         return false;
@@ -5894,7 +5968,16 @@ bool TaskCenter::serveFromExecutionCache( long taskId, const sicnu::data::Execut
         restored = QJsonDocument( payloadObject );
     }
 
-    const Json::Value payload = jsonValueFromQJson( QJsonValue( restored.object() ) );
+    Json::Value payload = jsonValueFromQJson( QJsonValue( restored.object() ) );
+    if ( fusedHeadServe )
+    {
+        if ( !payload.isObject() )
+            payload = Json::Value( Json::objectValue );
+        // Chain result is the tail path, not the head's declared path.
+        payload["output"] = outputPath.toStdString();
+        if ( !payload.isMember( "fused" ) )
+            payload["fused"] = true;
+    }
     QVariantMap results{ { QStringLiteral( "output" ), outputPath } };
     markTaskCompleted( taskId, results, payload );
     return true;

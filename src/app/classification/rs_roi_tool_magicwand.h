@@ -43,6 +43,10 @@ class RsRoiToolMagicWand : public RsRoiToolBase
     void setSourceData( const QString &rasterPath ) { mRasterPath = rasterPath; }
     QString sourceData() const { return mRasterPath; }
 
+    /// Drop an in-flight fill. The epoch bump makes landWandResult return
+    /// before roiDrawn; cancel stops the scan at its next checkpoint.
+    void supersedeInFlightFill();
+
     void canvasReleaseEvent( QgsMapMouseEvent *e ) override;
 
   signals:

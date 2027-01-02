@@ -53,6 +53,7 @@ class QPainter;
 #include "app/workbench/mission_context.h"
 #include "app/workbench/mission_runtime_store.h"
 #include "agent/spatial_tools/spatial_tool.h"
+#include "session/autosave_writer.h" // ADR 0226 background sidecar publisher
 class QTextBrowser;
 class LayerTreeMenuProvider;
 class QgsBrowserDockWidget;
@@ -381,7 +382,30 @@ public:
     /// Writes the autosave sidecar for the CURRENT project now (public so a
     /// session can flush on demand; the poll tick calls the same method).
     /// Never modal: failures land in the notification center.
+    /// ADR 0226: returns once the write is ACCEPTED — the sidecar publish
+    /// runs on the AutosaveWriter worker (a busy writer merges instead of
+    /// queueing); use autosaveWriteBusy()/waitForAutosaveWriteMs() to await
+    /// completion.
     bool writeAutosaveSidecar();
+    /// True while a background autosave publish is running (ADR 0226).
+    bool autosaveWriteBusy() const;
+    /// Waits up to @p timeoutMs for the in-flight autosave publish; on
+    /// timeout the job is abandoned (nothing more publishes). True when idle
+    /// on return. SOFT bound: the wait extends by the tail of a publish
+    /// already holding the publish mutex (session/autosave_writer.h).
+    bool waitForAutosaveWriteMs( int timeoutMs );
+    /// The pre-change SYNCHRONOUS autosave write (ADR 0226): the close-flush
+    /// timeout fallback and the equivalence baseline. Reproduces the file
+    /// bytes the pre-background write produced (relative source paths, no
+    /// staging), all on the calling thread.
+    bool writeAutosaveSidecarSync();
+    /// Drops the sidecar of @p projectPath and resets the cadence state.
+    /// The single choke point for real-save, edit-discard, project switch
+    /// and clean exit. ADR 0226: flushes the in-flight background publish
+    /// for this project first (≤ 5 s; a close on a still-dirty project
+    /// falls back to the synchronous write on timeout), then clears under
+    /// the writer's publish lock so nothing can publish after the clear.
+    void clearAutosaveSidecar( const QString &projectPath );
     /// F-05/F-06 session epoch. Bumped at story boundaries (open / new /
     /// successful Save As). Readers compare a stamp taken when work started.
     quint64 sessionEpoch() const { return m_sessionEpoch; }
@@ -670,10 +694,12 @@ private:
     /// Refreshes the pre-serialized crash-record payload (recent
     /// notifications ≤ 20 + recent tasks ≤ 20) on the session poll tick.
     void updateCrashPayload();
-    /// Drops the sidecar of @p projectPath and resets the cadence state.
-    void clearAutosaveSidecar( const QString &projectPath );
     /// Notification-center warning (source "autosave"), never a modal box.
     void notifyAutosaveIssue( const QString &detail );
+    /// Charges a failed autosave attempt against the interval clock and the
+    /// adaptive backoff (ADR 0224: the clock moves, the interval stretches,
+    /// the stretch is announced). Shared by the background and sync paths.
+    void chargeFailedAutosave( qint64 elapsedMs );
 
     bool confirmSaveEdits(QgsVectorLayer *vl);
     bool checkUnsavedChanges();
@@ -890,6 +916,13 @@ private:
     /// Spam guard for the unserializable-project skip notification; reset on
     /// save/open so a state change re-notifies.
     bool m_autosavePreflightNotified = false;
+    /// ADR 0226: background sidecar publisher (worker thread; the GUI thread
+    /// stages bytes and reads typed results — see session/autosave_writer.h).
+    sicnu::app::session::AutosaveWriter m_autosaveWriter;
+    /// Set when a call found the writer busy: exactly one more write with the
+    /// current state runs when the in-flight publish lands (merge, never a
+    /// queue — ADR 0226).
+    bool m_autosavePendingDirty = false;
 
     // Spectral profile display
     SpectralProfileWidget *m_spectralProfile = nullptr;

@@ -1150,3 +1150,7 @@ r6_dev.cmd
 !.planning/raster-histogram-page-revival-202701/
 .planning/raster-histogram-page-revival-202701/*
 !.planning/raster-histogram-page-revival-202701/*.md
+# Autosave background write track (GOAL 03) planning notes (markdown only).
+!.planning/autosave-background-write-202701/
+.planning/autosave-background-write-202701/*
+!.planning/autosave-background-write-202701/*.md

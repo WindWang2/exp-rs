@@ -196,7 +196,7 @@ Format per row: 编号 · 取哪种读法 · 依据 · 对外可见的变化 · 
 
 ### 12 · UI3-02-F13 (autosave cadence) — reading (b), bounded
 
-- **读法**: (b) 自适应退避：写耗时超预算时拉长有效间隔并设上限，偏离用户配置值时通知用户；(c) 后台快照写记为后续 track。
+- **读法**: (b) 自适应退避：写耗时超预算时拉长有效间隔并设上限，偏离用户配置值时通知用户；(c) 后台快照写记为后续 track。(c) 已由 ADR 0226 落地（track autosave-background-write-202701，2027-01）：界面线程只承担序列化，落盘在 `AutosaveWriter` 工作线程完成。
 - **依据**: a >2 s GUI-thread freeze every interval on large projects is a product
   defect the post-hoc notification only documents; stretching the interval trades
   cadence for responsiveness, with a hard cap (≤ 8 × configured, never below it) and a

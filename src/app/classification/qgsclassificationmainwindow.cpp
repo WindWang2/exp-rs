@@ -2747,6 +2747,11 @@ bool QgsClassificationMainWindow::openSourceRaster( const QString &path )
     return false;
   }
 
+  // Before the new image or its sample layer is shown. A queued landing
+  // compares this epoch and returns without emitting roiDrawn.
+  if ( m_toolMagicWand )
+    m_toolMagicWand->supersedeInFlightFill();
+
   // Drop the previous image's sample features BEFORE publishing the new
   // georeference. A failed start/delete/commit must not rebuild those
   // features against the new GeoTransform, and must not report success.
@@ -2798,6 +2803,8 @@ bool QgsClassificationMainWindow::openSourceRaster( const QString &path )
   m_sourceHeight = sourceHeight;
   m_sourceBandCount = sourceBandCount;
   std::copy( sourceGt, sourceGt + 6, m_sourceGt );
+  if ( m_toolMagicWand )
+    m_toolMagicWand->setSourceData( m_sourceRasterPath );
 
   {
     if ( m_sourceLayer )
@@ -2844,8 +2851,6 @@ bool QgsClassificationMainWindow::openSourceRaster( const QString &path )
     m_canvas->setDestinationCrs( layer->crs() );
   }
 
-  if ( m_toolMagicWand )
-    m_toolMagicWand->setSourceData( m_sourceRasterPath );
   if ( m_toolSamPrompt )
   {
     m_toolSamPrompt->setSourceData( m_sourceRasterPath );
@@ -3633,6 +3638,59 @@ long QgsClassificationMainWindow::startPostProcessTask(
         }
       }
       setClassifyBusy( false );
+
+      // A requested output that is not a valid layer is a failure, same as
+      // preview and full classify: do not record the step or say finished.
+      const bool wantRasterLayer = loadToLayers && !doPoly && !outRaster.isEmpty();
+      const bool wantVectorLayer = loadToLayers && doPoly && !outVector.isEmpty();
+      QgsRasterLayer *resultLayer = nullptr;
+      QgsVectorLayer *vectorLayer = nullptr;
+      const auto failInvalid = [&]( const QString &message ) {
+        delete resultLayer;
+        resultLayer = nullptr;
+        delete vectorLayer;
+        vectorLayer = nullptr;
+        if ( polygonizeIntermediate )
+          QFile::remove( outRaster );
+        m_lastMergeOutputPath.clear();
+        if ( m_workflow )
+          m_workflow->setHasPostProcessResult( false );
+        SICNU_LOG_ERROR( SicnuLogTags::Classification, message );
+        if ( statusBar() )
+          statusBar()->showMessage( message, 6000 );
+        refreshWorkflowUi();
+      };
+      if ( wantRasterLayer )
+      {
+        resultLayer = new QgsRasterLayer(
+          outRaster, QFileInfo( outRaster ).baseName() + tr( " (post-processing)" ),
+          QStringLiteral( "gdal" ) );
+        if ( !resultLayer->isValid() )
+        {
+          const QString detail = resultLayer->error().message( QgsErrorMessage::Text );
+          const QString message = detail.isEmpty()
+            ? tr( "Post-processing failed: the result raster is not a valid layer" )
+            : tr( "Post-processing failed: the result raster is not a valid layer (%1)" ).arg( detail );
+          failInvalid( message );
+          return;
+        }
+      }
+      if ( wantVectorLayer )
+      {
+        vectorLayer = new QgsVectorLayer(
+          outVector, QFileInfo( outVector ).baseName() + tr( " (vector)" ),
+          QStringLiteral( "ogr" ) );
+        if ( !vectorLayer->isValid() )
+        {
+          const QString detail = vectorLayer->error().message( QgsErrorMessage::Text );
+          const QString message = detail.isEmpty()
+            ? tr( "Post-processing failed: the result vector is not a valid layer" )
+            : tr( "Post-processing failed: the result vector is not a valid layer (%1)" ).arg( detail );
+          failInvalid( message );
+          return;
+        }
+      }
+
       if ( m_workflow )
         m_workflow->setHasPostProcessResult( true );
       if ( m_flowchartWidget )
@@ -3657,39 +3715,16 @@ long QgsClassificationMainWindow::startPostProcessTask(
         QFile::remove( outRaster );
 
       bool loadedIntoLayers = false;
-      if ( loadToLayers )
+      if ( resultLayer )
       {
-        if ( !doPoly && !outRaster.isEmpty() && QFileInfo::exists( outRaster ) )
-        {
-          auto *resultLayer = new QgsRasterLayer(
-            outRaster, QFileInfo( outRaster ).baseName() + tr( " (post-processing)" ),
-            QStringLiteral( "gdal" ) );
-          if ( resultLayer->isValid() )
-          {
-            replacePreviewLayer( resultLayer );
-            addSessionLayer( resultLayer, true );
-            loadedIntoLayers = true;
-          }
-          else
-          {
-            delete resultLayer;
-          }
-        }
-        if ( doPoly && !outVector.isEmpty() && QFileInfo::exists( outVector ) )
-        {
-          auto *vlayer = new QgsVectorLayer(
-            outVector, QFileInfo( outVector ).baseName() + tr( " (vector)" ),
-            QStringLiteral( "ogr" ) );
-          if ( vlayer->isValid() )
-          {
-            addSessionLayer( vlayer, true );
-            loadedIntoLayers = true;
-          }
-          else
-          {
-            delete vlayer;
-          }
-        }
+        replacePreviewLayer( resultLayer );
+        addSessionLayer( resultLayer, true );
+        loadedIntoLayers = true;
+      }
+      if ( vectorLayer )
+      {
+        addSessionLayer( vectorLayer, true );
+        loadedIntoLayers = true;
       }
 
       const int durationMs = payload.get( "durationMs", 0 ).asInt();

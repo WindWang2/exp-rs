@@ -2319,6 +2319,34 @@ target_include_directories(test_session_window_wiring PRIVATE
 set_target_properties(test_session_window_wiring PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_session_window_wiring TEST_PREFIX "test_session_window_wiring::")
 
+# GOAL 03 (autosave-background-write-202701, ADR 0226): the autosave write
+# must not occupy the UI thread — staging on the GUI thread, atomic publish
+# on the AutosaveWriter worker, plus measurement, equivalence, merge,
+# failure and close-flush gates.
+add_executable(test_autosave_background
+  test_autosave_background.cpp
+)
+target_link_libraries(test_autosave_background PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  exprs_sdk
+  qgis_core
+  qgis_gui
+  sicnu_geo_rs_shell
+  Sicnu::session_core
+)
+target_include_directories(test_autosave_background PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_SOURCE_DIR}/tests
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_autosave_background PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_autosave_background TEST_PREFIX "test_autosave_background::")
+
 # GOAL 02 WP-B — support-bundle assembly + redaction contract (canary keys
 # must die before any byte reaches the staging directory).
 add_executable(test_diagnostics_bundle_redaction
