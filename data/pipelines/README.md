@@ -1,8 +1,22 @@
 # Teaching / Agent Pipeline Examples
 
-JSON pipelines for `sicnu_geo_rs_cli --pipeline <file.json>`.
+JSON pipelines for `sicnu_geo_rs_cli --pipeline <file.json>` and the MCP
+`run_workflow` tool.
 
 Schema: see `data/schemas/pipeline_schema.json`.
+
+Every STEP carries a string `id` (e.g. `"id": "ndvi"`): the workflow
+validator is fail-closed about it — dependencies reference step ids and
+checkpoint restore refuses duplicate blank ids (`workflowDefinitionFromJson`,
+"step: missing 'id'"). The CLI `--pipeline` lane accepts the same documents.
+
+`ndvi_smooth.json` is the documented `run_workflow` sample (ADR 0227) and
+is written to run unchanged on both lanes: its paths are relative to the
+working directory (`SICNU_MCP_WORKSPACE` on the MCP surface), and its second
+step reads the first step's product through the `$ndvi.output` placeholder —
+the engine derives the step dependency from the reference and substitutes
+the produced path at dispatch. Place a 4-band `input.tif` beside it (or edit
+that one path) and run it.
 
 ## Usage
 
