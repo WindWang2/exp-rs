@@ -51,7 +51,7 @@ declare -a SUMMARY_ORDER=()
 declare -A SUMMARY_STATE=()
 
 usage() {
-  sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -165,7 +165,7 @@ else
       BUILD_ARGS=()
       DERIVATION_FAILED=1
     else
-      grep '^affected-targets:' "$AT_ERR" | head -3 | sed 's/^/[gate]   /'
+      grep '^affected-targets:' "$AT_ERR" | head -10 | sed 's/^/[gate]   /'
       grep -v '^affected-targets:' "$AT_ERR" | head -10 | sed 's/^/[gate]     /'
       BUILD_ARGS=( --target $BUILD_TARGETS )
       note "affected targets (derived): $BUILD_TARGETS"

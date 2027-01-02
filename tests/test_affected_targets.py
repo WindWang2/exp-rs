@@ -229,14 +229,19 @@ class AffectedTargetsTests(unittest.TestCase):
             {"file": str(src), "output": str(self.fx.build / "s/CMakeFiles/tgt_e.dir/b.cpp.o"), "command": "c++"}])
         committed = self.fx.root / "src" / "c.cpp"
         committed.write_text("int c;\n")
-        # add ONLY c.cpp: b.cpp must stay a working-tree change for the
-        # status half of the union
+        # c.cpp is configured too (it is a live source; R2-02 makes unknown
+        # live sources fail-closed); b.cpp stays a working-tree change for
+        # the status half of the union
+        self.fx.compile_commands([
+            {"file": str(src), "output": str(self.fx.build / "s/CMakeFiles/tgt_e.dir/b.cpp.o"), "command": "c++"},
+            {"file": str(committed), "output": str(self.fx.build / "s/CMakeFiles/tgt_f.dir/c.cpp.o"), "command": "c++"}])
         subprocess.run(["git", "add", "src/c.cpp"], cwd=self.fx.root, check=True)
         subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", "second"],
                        cwd=self.fx.root, check=True)
         r = self.fx.run(extra_args=("--base", "HEAD~1"))
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("tgt_e", r.stdout.split())
+        self.assertIn("tgt_e", r.stdout.split())  # status half
+        self.assertIn("tgt_f", r.stdout.split())  # diff half
 
     def test_new_unregistered_shape_new_target_maps_from_cmake_text(self):
         # The #3025/#3050 incident shape: a test target registered since the
@@ -271,6 +276,95 @@ class AffectedTargetsTests(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("orphan_test.cpp", r.stderr)
         self.assertIn("compiled by NO target", r.stderr)
+
+    def test_deps_block_with_windows_drive_letter_parses(self):
+        # review #1 P2-2: ninja -t deps prints C:\\...\\x.obj: #deps N on
+        # Windows; the block rule must not truncate at the drive colon.
+        (self.fx.root / "src" / "win.h").write_text("#pragma once\n")
+        self.fx.commit_all()
+        (self.fx.root / "src" / "win.h").write_text("#pragma once\n// change\n")
+        self.fx.compile_commands([
+            {"file": str(self.fx.root / "src/a.cpp"),
+             "output": str(self.fx.build / "src/CMakeFiles/tgt_w.dir/a.cpp.o"),
+             "command": "c++"}])
+        fake = self.fx.fake_ninja(
+            "C:\\b\\CMakeFiles\\tgt_w.dir\\a.cpp.obj: #deps 2, deps mtime 1\n"
+            "    C:\\src\\a.cpp\n"
+            "    C:\\src\\win.h\n\n")
+        r = self.fx.run(env_path=fake)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # the drive-letter block parses (no crash); its targets are not in
+        # compile_commands of this Linux-path fixture, so the same-name
+        # fallback (none) leaves it unresolved-but-reported rather than
+        # silently dropped: the header is listed on stderr.
+        self.assertIn("win.h", r.stderr)
+
+    def test_cmake_stem_map_skips_function_definitions(self):
+        # review #1 P3-1: function(sicnu_add_test NAME) must not register a
+        # phantom NAME -> NAME mapping.
+        self.fx.commit_all()
+        (self.fx.root / "tests").mkdir(exist_ok=True)
+        (self.fx.root / "tests" / "CMakeLists.txt").write_text(
+            "function(sicnu_add_test NAME)\n  add_executable(${NAME} ${NAME}.cpp)\nendfunction()\n")
+        (self.fx.root / "tests" / "NAME.cpp").write_text("int n;\n")
+        self.fx.compile_commands([
+            {"file": str(self.fx.root / "src/a.cpp"),
+             "output": str(self.fx.build / "src/CMakeFiles/libx.dir/a.cpp.o"),
+             "command": "c++"}])
+        r = self.fx.run()
+        # tests/NAME.cpp is compiled by no real target -> fail-closed, not
+        # mapped to a phantom NAME target
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("NAME.cpp", r.stderr)
+
+    def test_live_src_source_unknown_to_stale_compile_commands_fails_closed(self):
+        # review #2 R2-02: a live src/ file absent from a stale
+        # compile_commands.json (new file / rename since configure) must
+        # FAIL the derivation, not vanish.
+        self.fx.commit_all()
+        (self.fx.root / "src" / "brand_new_algo.cpp").write_text("int a;\n")
+        self.fx.compile_commands([
+            {"file": str(self.fx.root / "src/other.cpp"),
+             "output": str(self.fx.build / "src/CMakeFiles/libx.dir/other.cpp.o"),
+             "command": "c++"}])
+        r = self.fx.run()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("brand_new_algo.cpp", r.stderr)
+        self.assertIn("compiled by NO configured target", r.stderr)
+
+    def test_deleted_src_source_is_skipped_not_failed(self):
+        # a deleted .cpp that a stale compile_commands still knows maps to its
+        # old target (harmless); one it never knew is skipped with a trace.
+        self.fx.commit_all()
+        (self.fx.root / "src" / "gone.cpp").write_text("int g;\n")
+        subprocess.run(["git", "add", "-A"], cwd=self.fx.root, check=True)
+        subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", "add"],
+                       cwd=self.fx.root, check=True)
+        (self.fx.root / "src" / "gone.cpp").unlink()
+        self.fx.compile_commands([
+            {"file": str(self.fx.root / "src/other.cpp"),
+             "output": str(self.fx.build / "src/CMakeFiles/libx.dir/other.cpp.o"),
+             "command": "c++"}])
+        r = self.fx.run()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.split(), sorted(DEFAULT_CONSUMERS.split()))
+
+    def test_wrapper_registered_new_test_maps_via_cmake_text(self):
+        # review #2 R2-11d: sicnu_add_io_test(NAME …) and friends take NAME
+        # first and compile NAME.cpp — the stem map must know them.
+        self.fx.commit_all()
+        (self.fx.root / "tests").mkdir(exist_ok=True)
+        (self.fx.root / "tests" / "test_io_brand_new.cpp").write_text("int t;\n")
+        (self.fx.root / "tests" / "CMakeLists.txt").write_text(
+            "sicnu_add_io_test(test_io_brand_new TIMEOUT 120)\n")
+        (self.fx.root / "src" / "a.cpp").write_text("int a;\n")
+        self.fx.compile_commands([
+            {"file": str(self.fx.root / "src/a.cpp"),
+             "output": str(self.fx.build / "src/CMakeFiles/libx.dir/a.cpp.o"),
+             "command": "c++"}])
+        r = self.fx.run()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("test_io_brand_new", r.stdout.split())
 
     def test_large_derivation_prints_hint_but_stays_zero(self):
         src = self.fx.root / "src" / "big.cpp"

@@ -50,7 +50,7 @@ from pathlib import Path
 SOURCE_EXTS = {".cpp", ".cc", ".cxx", ".mm"}
 HEADER_EXTS = {".h", ".hh", ".hpp", ".hxx", ".inl", ".tpp"}
 OUTPUT_TARGET_RULE = re.compile(r"CMakeFiles/([^/]+)\.dir/")
-DEPS_BLOCK_RULE = re.compile(r"^(\S[^\s:]*): #deps \d+")
+DEPS_BLOCK_RULE = re.compile(r"^(.+): #deps \d+")
 DEPS_TIMEOUT_S = 30
 LARGE_TARGET_HINT = 60
 # CMake text parsing (same shapes as check_source_pin_impact.cmake_target_map):
@@ -60,7 +60,7 @@ LARGE_TARGET_HINT = 60
 # registration text itself is the fallback source of truth.
 ADD_EXECUTABLE = re.compile(r"(?:^|[^\w])(?:qt_)?add_executable\s*\(")
 CPP_TOKEN = re.compile(r"[A-Za-z0-9_./+-]+\.cpp\b")
-SICNU_TEST_FN = re.compile(r"(?:^|[^\w])sicnu_(?:add_test|discover_tests)\s*\(")
+SICNU_TEST_FN = re.compile(r"(?:^|[^\w])sicnu_(?:add_[a-z0-9_]*test[a-z0-9_]*|discover_tests)\s*\(")
 
 
 def die(reason: str):
@@ -165,6 +165,8 @@ def cmake_stem_map(root: Path) -> dict[str, set[str]]:
         text = cm.read_text(encoding="utf-8", errors="replace")
         for pattern, name_index in ((SICNU_TEST_FN, 0), (ADD_EXECUTABLE, None)):
             for m in pattern.finditer(text):
+                if text[max(0, m.start() - 9):m.start()].endswith(("function(", "macro(")):
+                    continue  # the helper's own definition, not a registration
                 i, depth = m.end(), 1
                 while i < len(text) and depth:
                     if text[i] == "(":
@@ -228,6 +230,7 @@ def load_dep_map(build_dir: Path) -> dict[str, set[str]]:
         if not dep:
             current_output = None
             continue
+        dep = dep.replace("\\ ", " ")  # ninja escapes spaces in paths
         if not os.path.isabs(dep):
             dep = os.path.join(build_abs, dep)
         dep_map.setdefault(os.path.normpath(dep), set()).add(current_output)
@@ -292,6 +295,7 @@ def main() -> int:
     unresolved: list[str] = []
     unresolved_in_deps: list[str] = []
     unmapped_tests: list[str] = []
+    unmapped_sources: list[str] = []
     for rel in sorted(changed):
         suffix = Path(rel).suffix.lower()
         abs_path = os.path.normpath(str(root / rel))
@@ -310,8 +314,14 @@ def main() -> int:
             elif rel.startswith("tests/"):
                 how = "unmapped(no-compile_commands,no-cmake-registration)"
                 unmapped_tests.append(rel)
+            elif not Path(abs_path).exists():
+                how = "deleted(not-in-compile_commands)"
             else:
-                how = "not-in-compile_commands"
+                # A live source no configured target compiles: the shape of
+                # a post-configure new file / rename (review #2 R2-02). The
+                # gate must not silently pass without building it.
+                how = "unmapped(no-compile_commands)"
+                unmapped_sources.append(rel)
             traces.append({"file": rel, "kind": "source", "how": how,
                            "targets": targets, "origin": note})
         elif suffix in HEADER_EXTS:
@@ -356,12 +366,17 @@ def main() -> int:
     if unresolved:
         print("affected-targets: unresolved headers (no deps entry, no same-name cpp): "
               + ", ".join(unresolved), file=sys.stderr)
-    if unmapped_tests:
-        # A changed test source that no target compiles is the #3025 incident
-        # shape (an unregistered test file) — fail closed, never silently skip.
-        print("affected-targets: ERROR: changed test source(s) compiled by NO target "
-              "(unregistered or never configured): " + ", ".join(unmapped_tests),
-              file=sys.stderr)
+    if unmapped_tests or unmapped_sources:
+        # A changed source that no configured target compiles is the
+        # #3025/#3050 incident shape — fail closed, never silently skip.
+        if unmapped_tests:
+            print("affected-targets: ERROR: changed test source(s) compiled by NO target "
+                  "(unregistered or never configured): " + ", ".join(unmapped_tests),
+                  file=sys.stderr)
+        if unmapped_sources:
+            print("affected-targets: ERROR: changed source(s) compiled by NO configured "
+                  "target (new file / rename since the last configure — reconfigure "
+                  "or register): " + ", ".join(unmapped_sources), file=sys.stderr)
         sys.exit(1)
     if len(ordered) > LARGE_TARGET_HINT:
         print(f"affected-targets: {len(ordered)} targets exceed {LARGE_TARGET_HINT} — "
@@ -385,6 +400,7 @@ def main() -> int:
             "unresolved": unresolved,
             "unresolved_in_deps": unresolved_in_deps,
             "unmapped_tests": unmapped_tests,
+            "unmapped_sources": unmapped_sources,
             "files": traces,
         }, indent=1))
     else:
