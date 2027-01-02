@@ -283,3 +283,8 @@ chunks parsed: 68; problems: 0
 ### 最终树 local-gate 复跑（Phase 6 复核修正后，commit 686359f5dd）
 
 `bash scripts/local-gate.sh --fast` → **GATE_EXIT=0**（`.build/logs/local-gate-fast.exit`；日志 `.build/logs/local-gate-fast.log`；首轮日志备份 `local-gate-fast-1.log`）。摘要：configure PASS · build PASS · ctest PASS（matched 265 test(s)）· node PASS（tests 183 / pass 168 / fail 0 / skipped 15）· translations PASS · words PASS · github PASS；`exit=0 (0 all passed / 1 failures / 2 usage)`。
+
+## Push 与 PR（runbook 步骤 6–7）
+
+- `git push -u origin zcode/master-full-suite-certification-202701`：成功（新分支创建 + 跟踪设置；未读取任何检查状态）。
+- `gh pr create --base master --head zcode/master-full-suite-certification-202701 --title "test: 主干全量认证 2027-01 —— 全量构建、一次全量快速套件与失败的封闭处置" --body-file .planning/master-full-suite-certification-202701/PR_BODY.md` → **PR #3059**（https://github.com/WindWang2/exp-rs/pull/3059）。**未合并；未读取 PR 检查状态。**
