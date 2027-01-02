@@ -62,8 +62,8 @@ FAILED: [code=1] src/processing/CMakeFiles/rs_processing_providers_qgis.dir/prov
 | 快速套件人口（`-LE SLOW\|LONG_RUN\|tier=platform`） | **13,536** |
 
 **处置（C1 发现期缺陷，fixed-registration）**：`tests/CMakeLists.txt` 两处注册行补 `TEST_PREFIX`（#3023 I3 同型；不改 TEST_CASE 源名、不改标签、无脚本按裸名选择——全仓 grep 仅文档引用）：
-- `sicnu_add_test(test_context_checkpoint TEST_PREFIX "test_context_checkpoint::")`（L14089）
-- `sicnu_discover_tests(test_recipe_validator TEST_PREFIX "test_recipe_validator::")`（L14501）
+- `sicnu_add_test(test_context_checkpoint TEST_PREFIX "test_context_checkpoint::")`（L14154；rebase 后行号）
+- `sicnu_discover_tests(test_recipe_validator TEST_PREFIX "test_recipe_validator::")`（L14566；rebase 后行号）
 
 验证：`cmake --preset linux-dev` 重配 exit 0（41.2s）；`ctest -N -R "Stage vocabulary"` → 2 条匹配，新名 `test_context_checkpoint::Stage vocabulary is closed`（#7162）与 `test_recipe_validator::Stage vocabulary is closed`（#7679）；`cmake --build --preset linux-dev` 增量 1813 步 exit 0（重配触发的 custom targets）。
 
@@ -76,7 +76,7 @@ FAILED: [code=1] src/processing/CMakeFiles/rs_processing_providers_qgis.dir/prov
 **基点**：`origin/master` = `5dcd616996` + 本 track 提交（`8ebb93d803` slots 两 TU 修复、`8161440462` TEST_PREFIX 发现期修复、文档提交）；认证运行前工作树干净（`git status --porcelain` 空）。
 **退出码**：`SUITE_EXIT=1`（红套件：37 条失败——这是认证的目的；`.build/logs/fast-suite-cert.exit`）。
 
-### 五计数（summary.json：`.build/linux-dev/build-logs/fast-suite/summary.json`）
+### 五计数（summary.json：`.build/linux-dev/build-logs/fast-suite/summary.json`；复证运行前已备份为 `fast-suite-cert1/`，`diff -rq` 逐字节一致——审查 #1 P3 备注）
 
 | 项 | 值 |
 | --- | --- |
@@ -132,7 +132,7 @@ chunks parsed: 68; problems: 0
 - 续跑构建（ninja 增量续跑，从 [1575/12323] 续）：日志 `.build/logs/build-resume.log`、退出码 `.build/logs/build-resume.exit`（`$?` 捕获已修正为先存 `rc` 再写两处）、资源采样 `.build/logs/resource-log-build2.csv`。
 - 若续跑构建暴露更多编译红（`#3050`/`#3051` 之外）：按 GOAL「登记为新的编译红」+ 用户继续指示，最小修复并逐条披露于 PR_BODY。
 
-**续跑构建结果**：`BUILD_EXIT=0`，[10750/10750] 全部完成，**0 error / 0 FAILED**，耗时 **1:30:36.97**（9607.54s user / 210% cpu）。累计全量构建耗时 = 37:07.81 + 1:30:36.97 = **2:07:44.78（127.7 min ≤ 180 min 包线）**。两次构建合计覆盖全部 12,323 个 ninja 步（首跑 1575 步 + 续跑 10750 步 ≈ 12325，含两 TU 重编）。资源峰值（build2 采样）：mem 峰值见 CSV（≤30%）、load1 ≤ 5 区间（01 会话并行构建已结束）——降档线从未触发，全程 `-j2`。
+**续跑构建结果**：`BUILD_EXIT=0`，[10750/10750] 全部完成，**0 error / 0 FAILED**，耗时 **1:30:36.97**（9607.54s user / 210% cpu）。累计全量构建耗时 = 37:07.81 + 1:30:36.97 = **2:07:44.78（127.7 min ≤ 180 min 包线）**。两次构建合计覆盖全部 12,323 个 ninja 步（首跑 1575 步 + 续跑 10750 步 ≈ 12325，含两 TU 重编）。资源峰值（build2 采样，`.build/logs/resource-log-build2.csv`）：mem 峰值 **31.1%**、load1 峰值 **10.55**——降档线（70% / 24）从未触发，全程 `-j2`。
 
 ## R3 簇 A（7 条 SIGSEGV）— 构建产物单字节损坏（closed-as-passing）
 
@@ -157,9 +157,6 @@ chunks parsed: 68; problems: 0
 
 `.build/logs/resource-log.csv`（60s 采样；首次监控因中文 locale `free` 标签不匹配空值作废，行号取值版重启）。峰值：mem 29.3% / load1 16.08，均未触发降档线。续跑构建的采样见 `.build/logs/resource-log-build2.csv`。rebase 后增量重建（26:37.48，exit 0）无监控 CSV（构建短、`-j2`、load 低）。
 
-## 资源日志（构建期间 60s 采样）
-
-（待回填）
 
 ## OUT_OF_SCOPE
 
@@ -190,10 +187,10 @@ chunks parsed: 68; problems: 0
 | 28,29,30,31 | 4 条 already_published claim 测试（r29_t02 / r33_t04 ×2 / r30_t04） | **fixed-test** | #3050 默认运行模式从 Resumable 降为 Pipeline（"only an explicit resumable mode or a resume base keeps the checkpointed run"）→ 未显式请求 resumable 时无 `.published` 命中。4 条测试 helper/调用显式 `executionMode="resumable"` | 4/4 通过（复跑 2） |
 | 34 | `Spectral curves: band NoData is not folded into class means [F-S-app-classification-02-02]` | **fixed-test** | #3050/UI3-01-F12 契约：无有效样本 band 报 NaN（"no measurement"），非假零。oracle 更新 `std::isnan` | 通过（复跑 2） |
 | 37 | `r23_e_merge_registration_integrity` | **closed-as-passing** | base-drift：#3054/#3055 在 master 新增 `test_autosave_background`/`test_raster_histogram_page`，认证树（5dcd616996）缺失 → 伪红。rebase 后通过 | 通过（复跑 1、2） |
-| 13 | `test_contract_rulings_w1_wms::EN-20-F11: an oversized GetFeatureInfo answer is aborted at the receive-stage cap` | **closed-as-passing** | 认证时（宿主加载其它会话构建）服务器发出 102 MiB > 64 MiB+8 MiB 界；两次定向复跑均通过（60.68s）——负载/时序敏感，未能复现；源码零改动 | 2/2 通过（复跑 1、2） |
+| 13 | `test_contract_rulings_w1_wms::EN-20-F11: an oversized GetFeatureInfo answer is aborted at the receive-stage cap` | **flaky-contained** | 认证时（宿主加载其它会话构建）服务器发出 102 MiB > 64 MiB+8 MiB 界；2 次定向复跑 + 5×隔离 + 5×整二进制（`flaky-contained` 取证：`.build/logs/flaky-en20f11-5x5.txt`，隔离 5/5 通过 60.6–61.2s，整二进制 5/5 通过 18 assertions/2 cases）均通过，未复现；源码零改动（无串行/sleep/超时改动） | 5+5 通过 |
 | 2,8,35 | `test_io_product_registry::Sentinel-3 SAFE, DIMAP and VIIRS register as their own families` / `test_mcp_http_network_posture::per-origin connection slots…` / `test_processing_swarm_w4_47::W4-47…` | **deferred-owned-by-3057** | 均落在开放 PR #3057（`zcode/landing-verify-uncompiled-merges-202701`）文件：`src/geospatial/products/product_registry.cpp`（Sentinel3 platform 修复）、`tests/test_mcp_http_network_posture.cpp`（还原竞态改写）、`tests/test_processing_swarm_w4_47.cpp`（needle 更新） | 仍红（归属 #3057） |
 
-**计数**：closed-as-passing 9（簇 A 7 + #13 + #37）· fixed-test 20（簇 B 6 + #1/#3/#5/#18/#19/#20/#25/#26/#27/#28/#29/#30/#31/#34 = 20）· fixed-source 2（#4、#24）· fixed-fixture 1（#12）· fixed-derived 2（#15/#21）· deferred-owned-by-3057 3（#2/#8/#35）· flaky-contained 0。合计 9+20+2+1+2+3 = 37。**deferred + flaky = 3 ≤ 18.5（37 之半）**；改跳过的条数 = 0。
+**计数**：closed-as-passing 8（簇 A 7 + #37）· flaky-contained 1（#13）· fixed-test 20（簇 B 6 + #1/#3/#5/#18/#19/#20/#25/#26/#27/#28/#29/#30/#31/#34 = 20）· fixed-source 2（#4、#24）· fixed-fixture 1（#12）· fixed-derived 2（#15/#21）· deferred-owned-by-3057 3（#2/#8/#35）。合计 8+1+20+2+1+2+3 = 37。**deferred + flaky = 4 ≤ 18.5（37 之半）**；改跳过的条数 = 0。
 
 ### 突变检查记录（gate 4：源码临时回退/突变 → 测试失败 → 还原 → 通过）
 
@@ -209,11 +206,12 @@ chunks parsed: 68; problems: 0
 | M8 | #20 + #28–31 | `resumable_tile_run.cpp` `writeMarker()` 提前 return | 5/5 失败（0% passed） | 还原 → 5/5 通过 |
 | M9a | #3 | `range_cache.cpp` 两处 dedup tryServe 禁用 | 失败（fetched 991466 超界、dedup_hits=0） | 还原 → 通过 |
 | M9b | #5 | `prefetch.cpp` 预算跳过检查禁用 | 失败（skippedBudget/budgetExhausted） | 还原 → 通过 |
+| M10 | #1746（复证新红 fixed-test） | `qgsclassificationmainwindow.cpp` 在 `m_pendingClassMerge = {};` 与 `Post-processing failed: %1` 之间插入 `setClassDefs( /* M10 mutation */ );` 文本（源码扫描测试运行时读取源文件） | 失败（test_r27_t04_classification_orphan:211 CHECK setClassDefs < 0） | 还原 → Passed |
 
 ## R7 复证准备 — 修复后发现期复核
 
 `ctest -N`（`.build/logs/ctest-N-full3.log` exit 0 + `ctest-N3.json` exit 0）：总数 **13,686**（13,685 + 1 条新增 #3053 契约钉用例）；`_NOT_BUILT` **0**；重名 **0**；标签 FAST 13,530 / SLOW 118 / LONG_RUN 5 / tier=platform 6；快速套件人口 **13,557**。
-复证全量 #2/2：`python3 scripts/dev/run_fast_suite.py --log-root .build/linux-dev/build-logs/fast-suite-cert2`（认证 #1 产物已备份 `fast-suite-cert1`），独占（前后 pgrep 证据：`.build/logs/cert2-pgrep-before.txt` / `cert2-pgrep-after.txt`）。结果待回填。
+复证全量 #2/2：`python3 scripts/dev/run_fast_suite.py --log-root .build/linux-dev/build-logs/fast-suite-cert2`（认证 #1 产物已备份 `fast-suite-cert1`），独占（前后 pgrep 证据：`.build/logs/cert2-pgrep-before.txt` / `cert2-pgrep-after.txt`）。结果见下方「FAST_SUITE 复证节（R7/C4 — 复证运行 #2/2）」与「终态定向复验」节。
 
 ## FAST_SUITE 复证节（R7/C4 — 复证运行 #2/2）
 
@@ -232,6 +230,8 @@ chunks parsed: 68; problems: 0
 | not run | **0** |
 | killed chunks | 0（68 块） |
 | test_name_coverage | true |
+
+**名单 vs 日志实名（cert2 独立核验）**：独立核验脚本 `python3 .build/logs/tools/verify_fast_suite.py .build/linux-dev/build-logs/fast-suite-cert2` → `INDEPENDENT COUNTS: total=13557 passed=13509 failed=8 skipped=40 not_run=0 unknown=0; chunks parsed: 68; problems: 0`（`.build/linux-dev/build-logs/fast-suite-cert2/verify-report.json`）；另由只读子代理 #1 独立复算复核（REVIEW_LOG）。
 
 **8 条失败及处置**（详见 PR_BODY 复证节）：
 1. `test_io_product_registry::Sentinel-3 SAFE, DIMAP and VIIRS register as their own families` — deferred-owned-by-3057（#3057 已合入 → rebase 后定向复验）
@@ -252,3 +252,30 @@ chunks parsed: 68; problems: 0
 - 37 条原失败全部转绿（含 3 条 deferred-3057：#3057 已合入 → product_registry / mcp_http_network_posture / w4_47 修复随 master 落地）。
 - 4 条复证新红全部转绿：D8 drift + knowledge_drift（gen-meta/gen-pages 再生成）；#1746 merge rollback 钉（`Post-processing failed: %1`）；environment stamping（master `d9bb0d257b` 修复随 rebase 落地）。
 - `r23_e_merge_registration_integrity` 转绿（rebase 后树含 #3057/#3058 新注册）。
+
+### 突变检查命令与输出摘要（M1–M9b）
+
+| 项 | 突变操作（临时） | 重建 | 突变运行输出（失败） | 还原结果 |
+| --- | --- | --- | --- | --- |
+| M1 | `sed` 去掉 `xmlSupplied &&`（mission_runtime_store.cpp:196，回退 #3053） | ninja test_mission_runtime_store test_mission_runtime_persistence test_r33_t05_sidecar_recovery | store 2+2+5 failed；persist 2+2 failed；sidecar 2 failed（7 条全失败） | git checkout + ninja → ctest -R 7/7 passed |
+| M2 | main_window_docks.cpp jobPanel connect lambda→成员指针 | ninja test_r25_d_result_open_link | 1 failed（12/11 assertions） | restore → All tests passed (13 assertions) |
+| M3 | allowlist 删 `src/app/session/autosave_writer.cpp` | ninja test_execution_authority_11 | NEW scheduler-forming construct …；1 failed | restore → All tests passed (4 assertions) |
+| M4 | FileNotWritable→GdalError（apply_mask + post_classification_change） | ninja test_swarm_fix_ops_rs | 3000 != 2002（×2） | restore → All tests passed (19 assertions) |
+| M5 | geometric_tool `envelope(trustworthy,…)`→`envelope(true,…)` | ninja test_geometric_agent_tools | test_geometric_agent_tools:350 FAILED | restore → All tests passed (6 assertions) |
+| M6 | qgsclassificationmainwindow NaN 分支→0.0 | ninja test_app_swarm_w1_09 | CHECK std::isnan FAILED | restore → Passed |
+| M7 | product_adapters.cpp detectProductKind Sentinel-3 分支 `false &&` | ninja test_io_products | 33 == 5（期望 Sentinel3Safe 失败） | restore → Passed |
+| M8 | resumable_tile_run.cpp `writeMarker()` 提前 return | ninja 4 测试目标 | 5/5 failed（0% passed） | restore → 5/5 passed |
+| M9a | range_cache.cpp 两处 dedup tryServe `false &&` | ninja test_io_range_cache | fetched 991466 超界、dedup_hits=0 → Failed | restore → Passed |
+| M9b | prefetch.cpp 预算跳过检查 `false &&` | ninja test_io_fabric_plan | skippedBudget/budgetExhausted FAILED | restore → Passed |
+| M10 | qgsclassificationmainwindow.cpp 在 pending merge 清除与 `Post-processing failed: %1` 之间插入 `setClassDefs( /* M10 mutation */ );` 文本 | 无需重建（源码扫描测试运行时读源文件） | test_r27_t04_classification_orphan:211 FAILED（setClassDefs 检查） | restore → Passed |
+
+## 门禁与存在性断言（runbook 步骤 5）
+
+- **存在性断言**（`docs/agents/goal-template.md` 两条命令，输入含本 GOAL.md）：两条命令输出均为空（exit 0）→ PASS。
+- **`bash scripts/local-gate.sh --fast`**：**GATE_EXIT=0**（`.build/logs/local-gate-fast.exit`；日志 `.build/logs/local-gate-fast.log`）。摘要：
+  - configure PASS · build PASS · ctest PASS（matched 265 test(s)）· node PASS（tests 183 / pass 168 / fail 0 / skipped 15）· translations PASS · words PASS · github PASS
+  - `exit=0 (0 all passed / 1 failures / 2 usage)`
+
+## 关键原始日志归档（.build/logs/archive/）
+
+`ctest37_N.log` / `ctest37_run.log`（定向复跑 1：23/37）· `ctest37_run2.log`（定向复跑 2：34/37）· `ctest41_N.log` / `ctest41_run.log`（终态 41/41）· `m1..m9b_*_build.log` / `m8_result.txt`（突变检查）· `gdb_disasm.txt` / `gdb_bytes.txt`（簇 A gdb 栈与字节）。本目录位于 `.build/`（gitignored，本地留存）。

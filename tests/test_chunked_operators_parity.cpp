@@ -624,6 +624,13 @@ TEST_CASE( "Chunked Operator Parity: Pipeline vs Resumable Execution Modes",
         CHECK_FALSE( QFile::exists( pipelineState + ".published" ) );
         CHECK_FALSE( resumableResult["already_published"].asBool() );
         CHECK_FALSE( pipelineResult["already_published"].asBool() );
+        // A second pipeline run must still recompute: pipeline mode never
+        // claims a published cache hit (no marker exists for it). This keeps
+        // the oracle live after #3050 made a pure pipeline run carry no
+        // resume state base.
+        const Json::Value pipelineAgain = op->run( params, ctxPip );
+        CHECK_FALSE( pipelineAgain["already_published"].asBool() );
+        CHECK( pipelineAgain["tiles_computed"].asUInt64() > 0 );
 
         const auto report = sicnu::testing::compareRastersBitExact(
             resOut.toStdString(), pipOut.toStdString() );

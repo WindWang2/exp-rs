@@ -9,7 +9,7 @@
 - 起点：`origin/master` = `5dcd616996`（GOAL 文基线 `6d6d8ddb9` 后 +4 提交：#3052、#3053）；同批 01 未合入 → 按 GOAL 启动条件做构建探针。
 - 构建探针：`cmake --preset linux-dev` exit 0（5:09）；`cmake --build --preset linux-dev` exit **1**（37:07，唯一天败 TU `raster_calculator.cpp`：Qt `slots` 宏吞变量名 `slots`，由 #3050 的 `90181ed25c` 引入）。
 - 用户指示「继续」（D-6）：在 track 分支逐字复用 01 分支同款两 TU 修复（`slots`→`bandSlots`，raster_calculator.cpp + band_math_algorithm.cpp；`DIFF_IDENTICAL_TO_01`）→ 续跑构建 exit **0**（1:30:37；累计 127.7 min ≤ 180 min 包线）。
-- 发现期（C1）：13,665 用例；`_NOT_BUILT` = 0；重名 1 对（`Stage vocabulary is closed` ×2，历史 quirk）→ `fixed-registration` 补 `TEST_PREFIX`（`tests/CMakeLists.txt` L14089/L14501）→ 复核重名 0；标签 FAST 13,509 / SLOW 118 / LONG_RUN 5 / tier=platform 6；快速套件人口 13,536（68 块）。
+- 发现期（C1）：13,665 用例；`_NOT_BUILT` = 0；重名 1 对（`Stage vocabulary is closed` ×2，历史 quirk）→ `fixed-registration` 补 `TEST_PREFIX`（`tests/CMakeLists.txt` L14154/L14566（rebase 后行号；原 L14089/L14501））→ 复核重名 0；标签 FAST 13,509 / SLOW 118 / LONG_RUN 5 / tier=platform 6；快速套件人口 13,536（68 块）。
 - rebase：`origin/master` 前进到 `579f062b28`（#3054 autosave / #3055 raster-histogram / #3056 deep-review-fixes；#3054 已含 slots 修复 → track 的 slots 提交被自动丢弃）→ rebase（`.gitignore` 冲突合并两侧白名单）→ 增量重建 exit 0（26:37）→ 发现期 13,685 用例（#3054/#3055 新增测试）→ 修复后 13,686（新增 1 条 #3053 契约钉用例）。
 
 ## 认证运行 #1/2（FAST_SUITE 认证节，独占）
@@ -41,10 +41,10 @@
 | 28,29,30,31 | 4 条 already_published claim 测试（r29_t02 / r33_t04 ×2 / r30_t04） | fixed-test | #3050 默认模式 Resumable→Pipeline；测试显式 `executionMode="resumable"` |
 | 34 | `Spectral curves: band NoData is not folded into class means [F-S-app-classification-02-02]` | fixed-test | #3050/UI3-01-F12 契约：无有效样本 band → NaN；oracle 更新 `std::isnan` |
 | 37 | `r23_e_merge_registration_integrity` | closed-as-passing | base-drift：#3054/#3055 新增测试在认证树缺失；rebase 后通过 |
-| 13 | `test_contract_rulings_w1_wms::EN-20-F11…` | closed-as-passing | 认证时（宿主加载）超 8 MiB slack；两次定向复跑均通过（60.68s）；未复现，源码零改动 |
+| 13 | `test_contract_rulings_w1_wms::EN-20-F11…` | flaky-contained | 认证时（宿主加载）超 8 MiB slack；隔离 5/5 + 整二进制 5/5 均通过（`.build/logs/flaky-en20f11-5x5.txt`）；源码零改动（无串行/sleep/超时改动） |
 | 2,8,35 | `test_io_product_registry::Sentinel-3 SAFE…` / `test_mcp_http_network_posture::per-origin connection slots…` / `test_processing_swarm_w4_47::W4-47…` | **deferred-owned-by-3057** | 均落在开放 PR #3057 文件（`src/geospatial/products/product_registry.cpp` / `tests/test_mcp_http_network_posture.cpp` / `tests/test_processing_swarm_w4_47.cpp`） |
 
-**计数**：closed-as-passing 9 · fixed-test 20 · fixed-source 2 · fixed-fixture 1 · fixed-derived 2 · deferred-owned-by-3057 3 · flaky-contained 0 = 37。deferred+flaky = 3 ≤ 18.5；改跳过 = 0。
+**计数**：closed-as-passing 8 · flaky-contained 1（#13）· fixed-test 20 · fixed-source 2 · fixed-fixture 1 · fixed-derived 2 · deferred-owned-by-3057 3 = 37。deferred+flaky = 4 ≤ 18.5；改跳过 = 0。
 **突变检查**（gate 4）：M1–M9b 共 10 项（每条 fixed-test 均有"源码临时回退/突变 → 测试失败 → 还原 → 通过"记录），见 EVIDENCE「突变检查记录」。
 
 ## 复证（C4）
@@ -57,6 +57,20 @@
   - **environment stamping … target-scan finaliser stays last**（1 条）：#3055 的 `test_raster_histogram_page` 注册追加在 finaliser 之后；master 已由 `d9bb0d257b`（mcp-http track out-of-scope）修正 → rebase 后自愈（**closed-as-passing**）。
   - **r23_e_merge_registration_integrity**（1 条）：复证运行期间 master 前进（#3057 新增 `test_affected_targets`、#3058 新增 `test_mcp_http_headless_execution`）→ base-drift；rebase 后通过（**closed-as-passing**）。
 - 终态 rebase `72375aab77`（#3057 + #3058 合入后）：增量重建 exit 0（23:17.58）；定向复验 41 条选择（37 原失败 + 4 条复证新红；`ctest -N -R` = 41 匹配）→ **41/41 通过（100%，158.99 s）**。本 track 全量快速套件已用满两次（认证 #1 + 复证 #2），按 GOAL 不再做第三次全量。
+
+
+### fixed-source 四栏（现象 / 根因 / 修改 / 证据）
+
+- **#24 teaching_cockpit_smoke（registry 校验器拒嵌套数组）**
+  - 现象：`teaching_cockpit_smoke: smoke: lab operator params pass the runtime registry validator` 报 `参数 refs[0] 被拒绝: Array item at 'refs[0]' has an invalid type.（期望 String，实际 array）`（lab10 `rs:sam_classify` 新 params）。
+  - 根因：`referenceInputSchemaProps` 的 inline `refs` schema 只有 `"type":"array"` 无 `items` → `atomic_algorithm_adapter` 默认 `itemType=DataType::String` → `schema_validator` 拒绝嵌套数组。
+  - 修改：`src/operators/rs/rs_spectral_reference_input.cpp` 补 `"items":{"type":"array"}`（X-AG-06 `typeStringToDataType("array")→Any`，诚实降级）；连带的派生再生成：`capability_knowledge_tool gen-meta`（9 sidecars）+ `gen-pages`（3 页）；`checked` 普查 19→28（#3050 给 lab9/lab10 加 params）。
+  - 证据：定向复跑通过；复证全量后 D8 drift / knowledge_drift 由再生成转绿（终态 41/41）。
+- **#4 test_io_fabric_replay_11（同秒篡改绕过 sha256 复验）**
+  - 现象：`CHECK( !tampered.hit )` 失败——同尺寸原地篡改的 chunk 被当作命中（`skippedCorrupt` 无 sha256）。
+  - 根因：#3050 的 `g_verifiedChunks` sha256 证明缓存以秒级 `st_mtime` + size 为键 → 同秒内同尺寸原地修改命中缓存、跳过 sha256 复验。
+  - 修改：`src/geospatial/fabric/mirror.cpp` 新增 `fileMtimeNanoseconds()`（POSIX `st_mtim` 纳秒 / macOS `st_mtimespec` / Windows 秒级保持），缓存键改用纳秒 mtime。
+  - 证据：定向复跑通过；复证全量通过；终态 41/41。
 
 ## 范围外发现（OUT_OF_SCOPE）
 

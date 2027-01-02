@@ -626,13 +626,14 @@ vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp
 
 ### 认证运行 #1（独占，基点 `5dcd616996` + track 提交）
 
-`python3 scripts/dev/run_fast_suite.py`（68 块，`-j1`）：**13,536 total / 13,459 passed / 37 failed / 40 skipped / 0 not run**；0 killed；5735.7 s（95.6 min）；独占（前后 `pgrep ctest/ninja/cmake` 全空）；名单 vs 实名 68 块 **0 错位 / 0 缺失 / 0 泄漏**（独立核验脚本，problems=0）。
+`python3 scripts/dev/run_fast_suite.py`（68 块，`-j1`）：**13,536 total / 13,459 passed / 37 failed / 40 skipped / 0 not run**；0 killed；5735.7 s（95.6 min）；独占（运行前 `pgrep ctest/ninja/cmake` 全空；运行后 ctest 空，ninja/cmake 命中经 `/proc/<pid>/cwd` 核实属另一 track worktree、不在本树）；名单 vs 实名 68 块 **0 错位 / 0 缺失 / 0 泄漏**（独立核验脚本，problems=0）。
 
 37 条失败处置（全文清单：`.planning/master-full-suite-certification-202701/BASELINE.md`；逐条：PR_BODY）：
 
 | 处置 | 条数 | 条目 |
 | --- | --- | --- |
-| closed-as-passing | 9 | 簇 A 7 条 SIGSEGV（`agent_tool_catalog.cpp.o` 构建产物单字节翻转 `48 89 d6`→`58 89 d6`：`mov %rdx,%rsi` 变 `pop %rax`+32 位截断；重编+relink 后 7/7 通过）；#37 base-drift（rebase 后通过）；#13 EN-20-F11（认证时宿主加载超 8 MiB slack；两次定向复跑通过，未复现，源码零改动） |
+| closed-as-passing | 8 | 簇 A 7 条 SIGSEGV（`agent_tool_catalog.cpp.o` 构建产物单字节翻转 `48 89 d6`→`58 89 d6`：`mov %rdx,%rsi` 变 `pop %rax`+32 位截断；重编+relink 后 7/7 通过）；#37 base-drift（rebase 后通过） |
+| flaky-contained | 1 | #13 EN-20-F11（认证时宿主加载超 8 MiB slack；隔离 5/5 + 整二进制 5/5 通过，`.build/logs/flaky-en20f11-5x5.txt`；源码零改动） |
 | fixed-test | 20 | 簇 B 6 条 mission runtime（#3053 新契约 "empty project XML does not adopt .last-good"：改传非空 doc + 每测试空 doc 钉 + 新增 1 用例）；#1 io_products（#3050 Sentinel-3 识别）；#3 range cache 界 4→5 块（#3050 块整存）；#5 fabric prefetch（夹具 blockSize=4096 + 预算 oracle）；#18 geometric（#3052 `envelope(trustworthy,…)`）；#19 scheduler allowlist（4 文件补入）；#20 chunked parity（#3050 `resumeStateBase` 强制 Resumable）；#25 result_open 钉（#3053 带守卫 lambda）；#26/#27 OPS-R1-2（#3050 staged create → `FileNotWritable`）；#28–31 already_published（#3050 默认 Pipeline → 显式 `executionMode="resumable"`）；#34 spectral curves（#3050/UI3-01-F12 NaN） |
 | fixed-source | 2 | #24 `referenceInputSchemaProps` `refs` schema 补 `"items":{"type":"array"}`（嵌套数组被 registry 校验器拒）；#4 `mirror.cpp` `g_verifiedChunks` 键改纳秒 mtime（同秒同尺寸篡改绕过 sha256 复验） |
 | fixed-fixture | 1 | #12 gdal_null_band `/vsimem`→`QTemporaryDir`（#3050 staged create 不支持 /vsimem） |
@@ -654,4 +655,4 @@ vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp
 
 终态 rebase `72375aab77` 后增量重建 exit 0（23:17.58）；定向复验 41 条选择（37 原失败 + 4 条复证新红；`ctest -N -R` = 41 匹配）→ **41/41 通过（100%，158.99 s）**。本 track 全量快速套件已用满两次（认证 #1 + 复证 #2），按 GOAL 不再做第三次全量。
 
-**此后各 track 的已知红权威起点**：`origin/master` = `72375aab77` 上，本 track 定向复验的已知红 = 0（41/41 通过）；全量快速套件最近计数基线 = 复证 #2（13,557 / 13,509 passed / 8 failed / 40 skipped / 0 not run，其中 8 条在本 track 内已全部处置/归属）。
+**此后各 track 的已知红权威起点**：终态 `origin/master` = `72375aab77` 上仅做了 41 条定向复验（37 原失败 + 4 复证新红，41/41 通过），**未在终态跑全量**（本 track 全量上限两次已用满）；最近一次全量在 `579f062b28`（复证 #2：13,557 / 13,509 passed / 8 failed / 40 skipped / 0 not run，其中 8 条已全部处置/归属）。注意 cert1 基点 `5dcd616996` 早于运行时 master（#3054/#3055/#3056 已先合入 `579f062b28`）——#37 的 base-drift 由此而来，已被 rebase+复证覆盖。
