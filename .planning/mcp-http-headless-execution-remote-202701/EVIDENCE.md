@@ -260,7 +260,15 @@ LG-EXIT=1
 
 ## Phase 7 — 修复 + Rebase + PR
 
-（待填）
+- 审查修复落盘提交：
+  - `05114753ca` — `feat(mcp): --mcp-http graceful signal drain, pinned execution/push legs and post-review hardening (ADR 0227)`（15 files，`src/` 仅 `mcp_server.cpp` 与 `main.cpp` `--mcp-http` 段；WP A 新测试 + 纯追加注册；`overflowProbe` helper 恢复；r50 10 用例与准确保矩阵精确用例名；ADR 0227/0225 与 README/runbook/ledger）。
+  - `8f82c56d4d` — `docs(planning): track 04 evidence, 3 read-only reviews, decisions and archived repro scripts`（planning 全套文档与 `repro/*.mjs` 四个去敏感复现脚本）。
+- 提交前机械自检脚本（`/tmp/r50-repro/verify_before_commit.sh`）：全部 PASS，`VERIFY-BEFORE-COMMIT RESULT: FAIL=0`（占位符 0、gate 9 声明与禁名、gate 10=0、gate 11=0、ADR ledger、gate 8 字面句与匹配数、SP-2 三处一致、`tests/CMakeLists.txt` 零删除、`src` 仅两文件、用例体逐字节与 master 一致）。
+- `git fetch origin`（只读）→ `origin/master` = `579f062b2851a7f243f41c48bfad8eae03bc410a`（自 WP A–E rebase 后未再前进）。
+- `git rebase origin/master` → **exit 0**，输出：`当前分支 zcode/mcp-http-headless-execution-remote-202701 是最新的。`（零提交重写，HEAD 保持 `8f82c56d4d`；build3 二进制与该 HEAD 的 C++ 源码完全一致——`8f82c56d4d` 及 `05114753ca` 之后无 C++ 源码改动）。
+- 最终 rebase 后复跑两条存在性断言：两条输出均无 `MISSING` 行（两条 `exit=0` 之间为空输出）；gate 10 grep 计数 `0`；gate 11 计数 `0`；`git diff --name-only origin/master -- .github` 空。
+- push（runbook 第 6 步，`git push -u origin zcode/mcp-http-headless-execution-remote-202701`，**严禁 force push**）：结果见下方 Phase 7 补记。
+- PR（runbook 第 7 步，`gh pr create --base master --head … --title "feat(mcp): 远程产物通道端到端 —— 无头 HTTP 会话可执行算法、桥接侧远程端点、推送的真实一腿（ADR 0227）" --body-file …/PR_BODY.md`，**Do not merge、不读 PR 检查状态**）：结果见下方 Phase 7 补记。
 
 ## OUT_OF_SCOPE
 
