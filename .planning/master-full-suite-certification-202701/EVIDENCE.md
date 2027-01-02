@@ -279,3 +279,7 @@ chunks parsed: 68; problems: 0
 ## 关键原始日志归档（.build/logs/archive/）
 
 `ctest37_N.log` / `ctest37_run.log`（定向复跑 1：23/37）· `ctest37_run2.log`（定向复跑 2：34/37）· `ctest41_N.log` / `ctest41_run.log`（终态 41/41）· `m1..m9b_*_build.log` / `m8_result.txt`（突变检查）· `gdb_disasm.txt` / `gdb_bytes.txt`（簇 A gdb 栈与字节）。本目录位于 `.build/`（gitignored，本地留存）。
+
+### 最终树 local-gate 复跑（Phase 6 复核修正后，commit 686359f5dd）
+
+`bash scripts/local-gate.sh --fast` → **GATE_EXIT=0**（`.build/logs/local-gate-fast.exit`；日志 `.build/logs/local-gate-fast.log`；首轮日志备份 `local-gate-fast-1.log`）。摘要：configure PASS · build PASS · ctest PASS（matched 265 test(s)）· node PASS（tests 183 / pass 168 / fail 0 / skipped 15）· translations PASS · words PASS · github PASS；`exit=0 (0 all passed / 1 failures / 2 usage)`。
