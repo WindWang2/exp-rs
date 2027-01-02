@@ -137,8 +137,12 @@ as the listener is up:
 {"mcp_http_port": 53291}
 ```
 
-The entry takes no address argument — it always binds `127.0.0.1`, and the
-underlying `McpHttpBridge` refuses any non-loopback bind in its API (see
+The entry binds per `--mcp-http-host`: the default is `127.0.0.1` (loopback),
+and a NON-loopback literal IPv4/IPv6 binds only with a token source plus
+in-process TLS (`--mcp-http-tls-cert/--mcp-http-tls-key`) or the explicit
+`--mcp-http-allow-plaintext` relief valve (one stderr warning line);
+`McpHttpBridge::listen()` enforces the address/token/transport posture in
+one place and every refusal names the missing item (see
 [docs/agent/mcp-resources.md](../agent/mcp-resources.md) § HTTP 传输 for the
 endpoint/session contract, and `pi/README.md` § HTTP transport for pointing
 the Pi extension at it via `EXP_RS_MCP_HTTP`). `<port>` is a decimal literal
@@ -158,3 +162,29 @@ sicnu_geo_rs_cli run 'demo:stats' --param 'values=[1,2,3]' --json
 sicnu_geo_rs_cli workflow validate my-workflow.json
 sicnu_geo_rs_cli plugin doctor ~/.local/share/sicnu_geo_rs/plugins/org.example.cpp-operator-demo --json
 ```
+
+### Minimal `run_workflow` pipeline (documented sample)
+
+The MCP `run_workflow` tool accepts the same JSON documents as the CLI's
+`--pipeline` lane. The smallest documented sample is
+`data/pipelines/ndvi_smooth.json` — `rs:spectral_index` (NDVI) followed by
+`opencv:gaussian_blur`. Every step carries a string `id` (the validator is
+fail-closed about it, see `data/pipelines/README.md`); the second step reads
+the first step's product through the workflow placeholder `$ndvi.output`
+(the engine derives the DAG edge from the reference and substitutes the
+produced path at dispatch), and the sample's paths are workspace-RELATIVE —
+they resolve against `SICNU_MCP_WORKSPACE`, so the only preparation is
+placing `input.tif` (a 4-band GeoTIFF) in the workspace:
+
+```json
+{"tool": "run_workflow", "arguments": {"pipeline": {"name": "ndvi_smooth_lab",
+  "steps": [{"id": "ndvi", "operator": "rs:spectral_index", "params": {"input": "input.tif",
+  "output": "ndvi.tif", "index": "NDVI", "nir": 4, "red": 3}},
+  {"id": "smooth", "operator": "opencv:gaussian_blur", "params": {"input": "$ndvi.output",
+  "output": "ndvi_smooth.tif", "kernelSize": 5, "sigma": 1.0}}]}}}
+```
+
+A run answers `{pipeline_id, status, stepCount, steps}` immediately and is
+tracked — poll `get_workflow_status` (or read the run record) to convergence;
+both artifacts land under the workspace and surface as `exp-rs://outputs/…`
+resources.

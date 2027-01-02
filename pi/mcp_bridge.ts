@@ -210,13 +210,20 @@ function rawAuthorityHasExplicitPort(raw: string): boolean {
   return /:\d+$/.test(authority);
 }
 
-/** Invariant: a valid loopback URL → {endpoint, error: null}; unset/empty →
+/** Invariant: a valid URL → {endpoint, error: null}; unset/empty →
  * {endpoint: null, error: null} (stdio stays); anything else →
  * {endpoint: null, error: <typed reason>}. tls-and-push WP-B: `https://`
- * selects TLS (the loopback host/port/path rules are scheme-independent —
- * DECISIONS D-8 keeps the client loopback-only for both schemes). */
+ * selects TLS. headless-execution track (ADR 0227) supersedes the old
+ * loopback-for-both-schemes rule (tls-and-push DECISIONS D-8): `http://`
+ * stays loopback-only, while a non-loopback `https://` host is accepted
+ * ONLY when a CA file is configured (`EXP_RS_MCP_HTTP_CA_FILE` — the
+ * pinned anchor is what makes a named remote host trustworthy; hostname
+ * verification follows node:https' default rules, nothing allow-listed).
+ * A non-loopback https WITHOUT the CA file is a typed refusal so the
+ * failure never silently rides system trust. */
 export function parseHttpEndpoint(
   raw: string | undefined,
+  options: { caFileSet: boolean } = { caFileSet: false },
 ): { endpoint: URL | null; error: string | null } {
   if (raw === undefined || raw === "") return { endpoint: null, error: null };
   let url: URL;
@@ -228,14 +235,27 @@ export function parseHttpEndpoint(
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     return {
       endpoint: null,
-      error: `${HTTP_TRANSPORT_ENV} must be an http:// or https:// loopback URL (got ${url.protocol})`,
+      error: `${HTTP_TRANSPORT_ENV} must be an http:// or https:// URL (got ${url.protocol})`,
     };
   }
   if (!HTTP_LOOPBACK_HOSTS.has(url.hostname.toLowerCase())) {
-    return {
-      endpoint: null,
-      error: `${HTTP_TRANSPORT_ENV} must point at loopback (127.0.0.1, localhost, ::1); got ${url.hostname}`,
-    };
+    if (url.protocol === "https:" && options.caFileSet) {
+      // TLS + pinned CA: accept the named host. Certificate identity is
+      // checked by node:https against this CA (SAN hostname/IP), which is
+      // the only trust path — plaintext remote hosts never reach here.
+    } else if (url.protocol === "https:") {
+      return {
+        endpoint: null,
+        error: `${HTTP_TRANSPORT_ENV} points at a non-loopback https host (${url.hostname}); `
+          + `set ${HTTP_CA_FILE_ENV} to a PEM certificate/bundle that anchors it — without a `
+          + `pinned CA a named remote host is not accepted`,
+      };
+    } else {
+      return {
+        endpoint: null,
+        error: `${HTTP_TRANSPORT_ENV} must point at loopback (127.0.0.1, localhost, ::1); got ${url.hostname}`,
+      };
+    }
   }
   if (!rawAuthorityHasExplicitPort(raw)) {
     return {
@@ -524,7 +544,10 @@ export class McpBridge {
     // GOAL 01 WP D: transport selection happens at construction so a bad
     // EXP_RS_MCP_HTTP value fails every request typed (startError surfaces
     // in exprs_status) instead of spawning a child nobody asked for.
-    const httpSelection = parseHttpEndpoint(process.env[HTTP_TRANSPORT_ENV]);
+    const httpCaPath = process.env[HTTP_CA_FILE_ENV];
+    const httpSelection = parseHttpEndpoint(process.env[HTTP_TRANSPORT_ENV], {
+      caFileSet: httpCaPath !== undefined && httpCaPath !== "",
+    });
     if (httpSelection.error) {
       this.httpConfigError = httpSelection.error;
       this.startError = httpSelection.error;
@@ -565,13 +588,12 @@ export class McpBridge {
       // leaving the process, and an https endpoint NEVER falls back to
       // the system trust store (Autonomy default #2). Only meaningful for
       // https endpoints; ignored for http and stdio.
-      const caPath = process.env[HTTP_CA_FILE_ENV];
-      if (caPath !== undefined && caPath !== "" && this.httpEndpoint.protocol === "https:") {
-        const loaded = loadCaFile(caPath);
+      if (httpCaPath !== undefined && httpCaPath !== "" && this.httpEndpoint.protocol === "https:") {
+        const loaded = loadCaFile(httpCaPath);
         if (loaded.error !== null) {
           this.httpConfigError =
             `${HTTP_CA_FILE_ENV} must name a file of parseable PEM certificates ` +
-            `(got ${caPath}): ${loaded.error}`;
+            `(got ${httpCaPath}): ${loaded.error}`;
           this.httpConfigErrorCode = BRIDGE_ERRORS.HTTP_CA_INVALID;
           this.startError = this.httpConfigError;
         } else {

@@ -126,17 +126,25 @@ export EXP_RS_MCP_HTTP=http://127.0.0.1:53291
 pi                                  # the extension now drives HTTP, not stdio
 ```
 
-Accepted forms are exactly `http://127.0.0.1:<port>`, `http://localhost:<port>`
-and `http://[::1]:<port>` — loopback only, explicit port, `http` scheme.
+Accepted forms: `http://` stays loopback-only — `http://127.0.0.1:<port>`,
+`http://localhost:<port>` and `http://[::1]:<port>`, always with an explicit
+port. A REMOTE origin is accepted on `https://` only, and only when
+`EXP_RS_MCP_HTTP_CA_FILE` names a PEM certificate/bundle that anchors it
+(`https://<host>:<port>` — any host name or literal address; hostname and
+chain verification follow node:https' default rules against that pinned CA,
+nothing is allow-listed). Without the CA file a non-loopback https origin is
+a typed refusal — a named remote host is never trusted through the system
+store. Plaintext remote origins stay refused: the server side must either
+serve TLS or `--mcp-http-allow-plaintext` explicitly (ADR 0225's residual).
 The value names the server's **origin**: the bridge posts to that server's
 single `/mcp` endpoint (an empty or root path is normalized onto `/mcp`;
 the server answers any other path with 404 `unknown endpoint`). Anything
 else is a typed `HTTP_ENDPOINT_INVALID` failure at the first
-request; the bridge never silently falls back to spawning a child. The
-loopback check is on the URL text: `localhost` is resolved by the operating
-system's resolver, so a host that maps that name off loopback is outside the
-bridge's control — the `127.0.0.1` form is the one to use where that
-matters. The server side is the loopback-only `McpHttpBridge`
+request; the bridge never silently falls back to spawning a child. With the
+loopback forms the check is on the URL text: `localhost` is resolved by the
+operating system's resolver, so a host that maps that name off loopback is
+outside the bridge's control — the `127.0.0.1` form is the one to use where
+that matters. The server side is the `McpHttpBridge`
 (`docs/agent/mcp-resources.md` § HTTP 传输): one `/mcp` endpoint, the
 session id minted at `initialize` and required afterwards, `DELETE` on
 `bridge.stop()`.
@@ -178,17 +186,18 @@ client should present. `pi/test/r48_http_network_posture_e2e.test.mjs`
 drives the real entry across scopes, rotation, per-client caps and the
 origin-flag refusal (honest skip when the binary is not built).
 
-TLS and push (ADR 0225, tls-and-push track): point `EXP_RS_MCP_HTTP` at an
-`https://` loopback origin to select TLS — the loopback/port/path rules are
-scheme-independent. With https, `EXP_RS_MCP_HTTP_CA_FILE` names a PEM
-certificate (or bundle) that becomes the ONLY trust anchor for that
-endpoint: it is read and validated ONCE at construction, and a missing or
-unparseable file is a typed `HTTP_CA_INVALID` configuration error BEFORE
-any request leaves the process — the bridge never falls back to the system
-store. Server hostname and chain verification stay on. The transport runs
-on `node:http`/`node:https` (one connection per request — no keep-alive
-pool), so redirects surface as plain statuses and a pinned CA that does
-not sign the server certificate is a typed connection failure.
+TLS and push (ADR 0225, tls-and-push track; remote endpoints ADR 0227): point
+`EXP_RS_MCP_HTTP` at an `https://` origin to select TLS — loopback origins
+need no CA file; a non-loopback origin REQUIRES one (see the accepted forms
+above). With https, `EXP_RS_MCP_HTTP_CA_FILE` names a PEM certificate (or
+bundle) that becomes the ONLY trust anchor for that endpoint: it is read and
+validated ONCE at construction, and a missing or unparseable file is a typed
+`HTTP_CA_INVALID` configuration error BEFORE any request leaves the process
+— the bridge never falls back to the system store. Server hostname and chain
+verification stay on. The transport runs on `node:http`/`node:https` (one
+connection per request — no keep-alive pool), so redirects surface as plain
+statuses and a pinned CA that does not sign the server certificate is a
+typed connection failure.
 
 After the initialize handshake the bridge opens ONE SSE stream per HTTP
 session on the same `/mcp` endpoint and parses it with the stdio grammar:
