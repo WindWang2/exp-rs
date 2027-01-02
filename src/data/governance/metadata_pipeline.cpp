@@ -160,6 +160,12 @@ void MetadataPipeline::runPass( Config config, QVector<QPair<QString, QString>> 
         if ( pending.isEmpty() )
             return;
         const int count = pending.size();
+        int enrichedInBatch = 0;
+        for ( int i = 0; i < pendingStructure.size(); ++i )
+        {
+            if ( pendingStructure.at( i ) )
+                ++enrichedInBatch;
+        }
         const Result<void> write = m_service.persistAssetVerifications( pending, pendingStructure );
         pending.clear();
         pendingStructure.clear();
@@ -178,9 +184,10 @@ void MetadataPipeline::runPass( Config config, QVector<QPair<QString, QString>> 
         qWarning( "metadata_pipeline.flush_failed: %s", qUtf8Printable( warning ) );
         summary.failed += count;
         // The verification write is transactional: none of these rows is
-        // durable, so they must not remain in the verified count merely
-        // because their in-memory stat/fingerprint pass completed.
+        // durable, so they must not remain in the verified or enriched
+        // counts merely because their in-memory pass completed.
         summary.verified = qMax( 0, summary.verified - count );
+        summary.enriched = qMax( 0, summary.enriched - enrichedInBatch );
     };
 
     std::atomic<int> processed{ 0 };

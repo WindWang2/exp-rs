@@ -140,6 +140,32 @@ DataProjectSerializer::write(QDomDocument &document,
       return preflight;
   }
 
+  const sicnu::workspace::WorkspaceService &workspaceService =
+      context.workspaceService();
+  const bool liveStore = workspaceService.storeIntegrityOk();
+  const bool hasCache = workspaceService.hasCachedProjectJson();
+  const bool writeV3 = liveStore || hasCache || workspaceService.isV3Seen();
+  if (writeV3 && !liveStore && !hasCache)
+    return canWrite(context);
+
+  // toProjectJson does not cache an incomplete scan, but it still returns
+  // the partial root. Refuse before the existing extension is removed:
+  // writeProject cannot abort, so a partial document must not replace a
+  // previously good embedded one. Same refusal saveStoreAs already makes.
+  QJsonObject governedDocument;
+  if (writeV3 && liveStore) {
+    governedDocument = workspaceService.toProjectJson();
+    if (!workspaceService.lastSerializationComplete()) {
+      return data::Result<void>::failure(projectDiagnostic(
+          QStringLiteral("workspace.scan_incomplete"),
+          QStringLiteral(
+              "workspace store save refused: a governed-state scan failed "
+              "mid-save (corruption or I/O error); the partial governed "
+              "document was not written — rebuild the governance index "
+              "(re-open the project) before the next save")));
+    }
+  }
+
   for (QDomElement existing =
            root.firstChildElement(QString::fromLatin1(extensionName));
        !existing.isNull();) {
@@ -162,17 +188,6 @@ DataProjectSerializer::write(QDomDocument &document,
   //   3. v3 seen but no document recoverable -> refuse: report failure instead
   //      of rewriting a v3 project as v1 (the GUI surfaces the diagnostic;
   //      callers that ran the canWrite() preflight never reach this branch).
-  const sicnu::workspace::WorkspaceService &workspaceService =
-      context.workspaceService();
-  const bool liveStore = workspaceService.storeIntegrityOk();
-  const bool hasCache = workspaceService.hasCachedProjectJson();
-  const bool writeV3 = liveStore || hasCache || workspaceService.isV3Seen();
-  if (writeV3 && !liveStore && !hasCache) {
-    // Same downgrade_refused diagnostic as canWrite() — write() cannot be
-    // pre-empted by its caller (QgsProject::writeProject cannot abort), so
-    // the refusal stays loud here too (#1747).
-    return canWrite(context);
-  }
   extension.setAttribute(QStringLiteral("version"),
                          writeV3 ? QStringLiteral("3")
                                  : QString::fromLatin1(extensionVersion));
@@ -346,7 +361,7 @@ DataProjectSerializer::write(QDomDocument &document,
   QVector<data::Diagnostic> writeDiagnostics;
   if (writeV3) {
     const QJsonObject workspaceDocument = liveStore
-        ? workspaceService.toProjectJson()
+        ? governedDocument
         : workspaceService.cachedProjectJson();
     if (!liveStore) {
       // The store could not be serialized from (closed, read-only, or

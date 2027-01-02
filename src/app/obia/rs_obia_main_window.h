@@ -277,7 +277,12 @@ class RsObiaMainWindow : public QMainWindow
     PendingOp m_pendingOp = PendingOp::None;
     long m_pendingTaskId = -1;
     QProgressDialog *m_pendingProgress = nullptr;
-    bool m_overrideCursorActive = false;
+    void pushWaitCursor();
+    void popWaitCursor();
+    void popAllWaitCursors();
+    /// setOverrideCursor is a stack. A bool restore drops only the top
+    /// cursor when a file-dialog nested loop pushes a second WaitCursor.
+    int m_overrideCursorDepth = 0;
 
     // UI-16-F03 (#2310): task-completion rehydration reads whole label
     // rasters / feature CSVs. Doing that inside the GUI-thread slot froze

@@ -125,6 +125,15 @@ RsRoiToolMagicWand::~RsRoiToolMagicWand()
     sicnu::app::RsScanPool::instance().cancel( m_scanGeneration, this );
 }
 
+void RsRoiToolMagicWand::supersedeInFlightFill()
+{
+  ++m_requestEpoch;
+  if ( !m_scanGeneration )
+    return;
+  sicnu::app::RsScanPool::instance().cancel( m_scanGeneration, this );
+  m_scanGeneration = 0;
+}
+
 void RsRoiToolMagicWand::canvasReleaseEvent( QgsMapMouseEvent *e )
 {
   // #1791: snapshot everything the fill needs as PLAIN VALUES on the GUI
@@ -333,7 +342,7 @@ void RsRoiToolMagicWand::canvasReleaseEvent( QgsMapMouseEvent *e )
 void RsRoiToolMagicWand::landWandResult( quint64 requestId, const WandResult &result )
 {
   if ( requestId != m_requestEpoch )
-    return; // superseded by a newer click
+    return; // newer click or source change — do not emit roiDrawn
 
   if ( !result.ok )
     return;

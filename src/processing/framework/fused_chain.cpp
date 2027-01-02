@@ -143,10 +143,12 @@ std::optional<FusedStage> makeNdviStage( const Json::Value &params )
 }
 
 /// rs:threshold_raster — manual threshold method, no cleanup/MMU. Replicates
-/// ChangeDetection::changeMask: NaN input → 255 (nodata), v >= threshold → 1,
-/// else 0, written as GDT_Byte. Payload/metadata contract mirrors
-/// thresholdRasterToMask: maskedPixels/totalPixels/maskedPercent derived from
-/// the written mask (255 = NoData) and the SICNU_CHANGE_* metadata items.
+/// ChangeDetection::changeMask: non-finite input → 255 (nodata), v >= threshold
+/// → 1, else 0, written as GDT_Byte. A non-finite threshold (NaN/Inf, or a
+/// value that does not fit in float32) is refused: the comparison would force
+/// every finite pixel to 0 and the stage would still succeed. Payload/metadata
+/// contract mirrors thresholdRasterToMask: maskedPixels/totalPixels/maskedPercent
+/// derived from the written mask (255 = NoData) and the SICNU_CHANGE_* metadata items.
 std::optional<FusedStage> makeThresholdStage( const Json::Value &params )
 {
     if ( getString( params, "thresholdMethod", "manual" ) != "manual" )
@@ -157,6 +159,12 @@ std::optional<FusedStage> makeThresholdStage( const Json::Value &params )
         return std::nullopt;
 
     const double threshold = getDouble( params, "threshold", 0.5 );
+    // Same gate as RsThresholdRasterOperator: float(1e300) is undefined and,
+    // where it becomes Inf, every finite comparison is false.
+    if ( !std::isfinite( threshold )
+         || threshold > static_cast<double>( std::numeric_limits<float>::max() )
+         || threshold < static_cast<double>( std::numeric_limits<float>::lowest() ) )
+        return std::nullopt;
     const float thresholdF = static_cast<float>( threshold );
 
     FusedStage stage;
@@ -167,7 +175,7 @@ std::optional<FusedStage> makeThresholdStage( const Json::Value &params )
         const float *v = in[0];
         std::vector<float> out( static_cast<size_t>( width ) * height );
         for ( size_t i = 0; i < out.size(); ++i )
-            out[i] = std::isnan( v[i] ) ? 255.0f : ( v[i] >= thresholdF ? 1.0f : 0.0f );
+            out[i] = std::isfinite( v[i] ) ? ( v[i] >= thresholdF ? 1.0f : 0.0f ) : 255.0f;
         std::vector<std::vector<float>> planes( 1 );
         planes[0] = std::move( out );
         return planes;

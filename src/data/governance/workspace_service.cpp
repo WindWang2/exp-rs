@@ -1176,6 +1176,7 @@ QJsonObject WorkspaceService::toProjectJson() const
         o.insert( QStringLiteral( "summary" ), r.summary );
         o.insert( QStringLiteral( "definition" ), r.definition );
         o.insert( QStringLiteral( "metadata" ), r.header.metadata );
+        o.insert( QStringLiteral( "tags" ), QJsonArray::fromStringList( r.header.tags ) );
         QJsonArray outputs;
         for ( const QString &output : r.outputAssetIds )
             outputs.append( output );
@@ -1303,6 +1304,10 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     std::unique_ptr<GovernanceStore::RestoreBatch> batch;
     bool restoreOpen = false;
     bool clearFailed = false;
+    // Live rows, read before clearDocumentEntities drops runs and run_outputs.
+    // Old documents omit definition/metadata/outputs/tags; those absent keys
+    // are filled from here. A key that is present, even when empty, is explicit.
+    QHash<QString, RunRecord> preservedRuns;
     if ( !storeOpen )
     {
         diagnostics.append( Diagnostic{
@@ -1321,6 +1326,8 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     }
     else
     {
+        for ( const RunRecord &existing : m_store.runs( -1 ) )
+            preservedRuns.insert( existing.id, existing );
         // UI3-01-F02: clear and every following upsert join ONE transaction.
         // A later failure rolls the whole restore back, so the document
         // tables cannot be left empty (or half-replaced) for the next save.
@@ -1464,14 +1471,36 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
         run.startedMs = o.value( QLatin1String( "startedMs" ) ).toInteger( 0 );
         run.finishedMs = o.value( QLatin1String( "finishedMs" ) ).toInteger( 0 );
         run.summary = o.value( QLatin1String( "summary" ) ).toObject();
-        run.definition = o.value( QLatin1String( "definition" ) ).toObject();
-        run.header.metadata = o.value( QLatin1String( "metadata" ) ).toObject();
-        for ( const auto &output : o.value( QLatin1String( "outputs" ) ).toArray() )
+        const RunRecord *preserved = nullptr;
+        const auto preservedIt = preservedRuns.constFind( run.id );
+        if ( preservedIt != preservedRuns.constEnd() )
+            preserved = &preservedIt.value();
+        // Missing keys are not explicit empties: toObject()/toArray() would
+        // wipe definition, metadata, outputs, and tags that an older document
+        // never carried. A present key, including an empty object or array, clears.
+        if ( o.contains( QLatin1String( "definition" ) ) )
+            run.definition = o.value( QLatin1String( "definition" ) ).toObject();
+        else if ( preserved )
+            run.definition = preserved->definition;
+        if ( o.contains( QLatin1String( "metadata" ) ) )
+            run.header.metadata = o.value( QLatin1String( "metadata" ) ).toObject();
+        else if ( preserved )
+            run.header.metadata = preserved->header.metadata;
+        if ( o.contains( QLatin1String( "tags" ) ) )
+            run.header.tags = o.value( QLatin1String( "tags" ) ).toVariant().toStringList();
+        else if ( preserved )
+            run.header.tags = preserved->header.tags;
+        if ( o.contains( QLatin1String( "outputs" ) ) )
         {
-            const QString assetId = output.toString();
-            if ( !assetId.isEmpty() )
-                run.outputAssetIds.append( assetId );
+            for ( const auto &output : o.value( QLatin1String( "outputs" ) ).toArray() )
+            {
+                const QString assetId = output.toString();
+                if ( !assetId.isEmpty() )
+                    run.outputAssetIds.append( assetId );
+            }
         }
+        else if ( preserved )
+            run.outputAssetIds = preserved->outputAssetIds;
         if ( storeOpen && !m_store.upsertRun( run ) )
             ++failedRuns;
     }
