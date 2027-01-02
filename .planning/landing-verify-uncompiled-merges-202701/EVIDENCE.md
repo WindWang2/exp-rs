@@ -443,6 +443,30 @@ $ bash scripts/local-gate.sh --fast      # exit 0
 
 **R7 最终复验（全部修复后）**：见「Phase 5 终验」小节。
 
+
+## Phase 7（最终 rebase 与终态认证）
+
+| # | Claim | Command | Exit / Result |
+| --- | --- | --- | --- |
+| P7-1 | origin/master 在收尾前前进 | `git fetch origin`；`git log 5dcd616996..origin/master` | 新合入 3 PR：#3054 autosave-background-write、#3055 raster-histogram-page-revival、#3056 deep-review-fixes（57 文件） |
+| P7-2 | 最终 rebase | `git rebase origin/master`（27 提交） | 成功；冲突 2 处：`.gitignore`（双方 track 白名单块 → 保留两侧）、`resources/translations/sicnu_zh_CN.ts`（取上游 + lupdate 补 17 条 RsRasterHistogramWidget/后处理新串 + 填译；checker exit 0）；`tests/CMakeLists.txt` 自动合并成功 |
+| P7-3 | rebase 后的上游同解 | `git diff origin/master HEAD -- src/processing/.../raster_calculator.cpp band_math_algorithm.cpp` | 空——**#3055 已独立合入同款 slots→bandSlots 重命名**；本分支该提交 rebase 后仅余 BASELINE 勘误 |
+| P7-4 | rebase 后构建树需刷新 | `python3 scripts/dev/affected_targets.py --since 96a3e27ff^1 --build .build/linux-dev`（regen 前） | **exit 1**——R2-02 fail-closed 正确触发：新 master 的 `autosave_writer.cpp` 等新源不在旧 compile_commands → 列名拒绝（非静默） |
+| P7-5 | rebase 后 regen | `cmake --preset linux-dev` | **REGEN_EXIT=0**；重派生 `--since 96a3e27ff^1` → **144 目标** exit 0（含新 master 改动；两新头文件走同名兜底并 stderr 列名） |
+| P7-6 | 终态 144 目标构建 | `cmake --build --preset linux-dev --target <144> -- -j2 -k 0` | 运行中（/tmp/build-postrebase.log） |
+| P7-7 | 临时工作树清理 | `git worktree remove ../exp-rs-landing-base-96a3e27ff`；`git worktree remove ../exp-rs-gate-probe-572f5a5` | 两者 exit 0（未用 --force；base 先 `checkout -- .` 丢弃 bisect 补丁）；`git worktree list` 无残留 |
+| P7-8 | 存在性断言终验 | goal-template 两条命令（rebase 后重跑） | 无输出（通过） |
+| P7-9 | 工作树状态 | `git status --porcelain` | 空（干净） |
+| P7-10 | .github 零 diff | `git diff --name-only origin/master -- .github` | 空 |
+
+
+### OUT_OF_SCOPE（范围外发现）
+
+| 项 | 级别 | 事实 | 处置 |
+| --- | --- | --- | --- |
+| #3055 的 `test_raster_histogram_page` 注册在最终化器之后 | **P0 (out of scope)** | origin/master（579f062b28）自身红：`test_buildci_swarm_w2b_32::environment stamping is structural and the target-scan finaliser stays last`（注册 27211/27227 位于 qml sweep 27175 之后；#2361 族——晚注册逃逸 env 时间戳/QML 扫描） | 本 PR 最小修复：注册块原样前移至 sweeps 之前（`tests/CMakeLists.txt`）；pin 复跑 Passed；PR_BODY 顶部标注 + 重叠表 |
+| #3055 独立合入同款 slots→bandSlots | 信息 | 与 #3050 无关的巧合同解；本 track 该提交 rebase 后仅余 BASELINE 勘误 | 记录于 PR_BODY「Rebase 注记」 |
+
 ## 轮次表（内循环回填）
 
 | 轮 | 工作包 | 批次/目标 | 结果 | 退出码 | 下一步 |

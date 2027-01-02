@@ -3,7 +3,7 @@
 **未使用 CI，验收全部来自本地命令**（每条声明 ↔ 本地命令 + 退出码，见 `.planning/landing-verify-uncompiled-merges-202701/EVIDENCE.md`；全程未读取任何远端运行结果或 PR 检查状态）。PR 只创建、不合并——最终裁决权在维护者。
 
 **blocked-by-redesign：无。**
-**P0 (out of scope)：无。**
+**P0 (out of scope)：1 条——新 master（#3055）的 `test_raster_histogram_page` 注册落在 `tests/CMakeLists.txt` 的最终化器扫描之后，使 `test_buildci_swarm_w2b_32::environment stamping is structural…` 在 origin/master 自身即红（#2361 族）；本 PR 以 2 行移动（注册不变、移回扫描之前）修复，见重叠表与 EVIDENCE OUT_OF_SCOPE。**
 
 ## 背景
 
@@ -24,6 +24,8 @@
 | src/processing/providers/qgis_algorithms/algorithms/remote_sensing/band_math_algorithm.cpp:148 | 同上同型（3 处级联） | 同上 | 同上 |
 
 除上述两 TU 外，**137 目标闭包在修复后一次通过**（`cmake --build --preset linux-dev --target <137> -- -j2 -k 0` → exit 0；两个失败 TU 的下游链接随后亦全绿）。
+
+**Rebase 注记（最终态）**：合入期间新 master 前进了 3 个 PR（#3054 autosave、#3055 raster-histogram、#3056 deep-review-fixes）。其中 **#3055 已独立合入同款 `slots`→`bandSlots` 重命名**（两文件逐字同解）——本分支的该提交 rebase 后仅余 BASELINE 勘误（src 侧相对 origin/master 零 diff）。`.ts` 冲突按"取上游 + lupdate 补齐 17 条新串（RsRasterHistogramWidget 等）+ 填译"解决；`tests/CMakeLists.txt` 与 `.gitignore` 冲突保留两侧。rebase 后的终态认证见 EVIDENCE「Phase 7」。
 
 ## 运行期修复（#3050/#3051 引入的测试失败 → L2 裁决）
 
@@ -78,6 +80,7 @@ DEFAULT_CONSUMERS（原 12 目标常量逐字保留） ∪ scripts/dev/affected_
 | `tests/test_mcp_http_network_posture.cpp`（测试文件自身） | 同批 GOAL 04 主题邻域（`src/agent/mcp_http_*` 产品代码**零触碰**） | 双分支探针（POSIX/MSVC） | 若 GOAL 04 的 track 后到并 rebase 到本 PR 之上，以先合入者为准 |
 | `tests/CMakeLists.txt` | #3050 的 Qt6::Concurrent 链接修复；同批各 track 的注册行 | test_affected_targets 注册 + 187 条标签纠偏 | rebase 冲突面：保留两侧（标签纠偏为纯插入） |
 | `src/geospatial/products/product_registry.cpp` | #3050 新增的 Sentinel-3 适配器 | 一行参数（manifest→root）+ 注释 | 无冲突（#3050 已合入） |
+| `tests/CMakeLists.txt`（`test_raster_histogram_page` 注册块） | 新 master 的 #3055（raster-histogram-page-revival） | 注册块原样前移至最终化器扫描之前（修 origin/master 自身的 P0 out-of-scope 红） | #3055 已合入；若其续跑 rebase 到本 PR 之上，保留本移动 |
 
 ## 台账
 
