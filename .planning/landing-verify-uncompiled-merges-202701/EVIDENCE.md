@@ -485,3 +485,7 @@ $ bash scripts/local-gate.sh --fast      # exit 0
 ## OUT_OF_SCOPE
 
 （空 — 暂无范围外发现）
+
+---
+
+**Exit**：PR #3057 已创建（`https://github.com/WindWang2/exp-rs/pull/3057`），未合并；本 track 工作树保留至合并后清除。全程未读取任何 CI 运行结果或 PR 检查状态。
