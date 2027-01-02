@@ -453,7 +453,10 @@ $ bash scripts/local-gate.sh --fast      # exit 0
 | P7-3 | rebase 后的上游同解 | `git diff origin/master HEAD -- src/processing/.../raster_calculator.cpp band_math_algorithm.cpp` | 空——**#3055 已独立合入同款 slots→bandSlots 重命名**；本分支该提交 rebase 后仅余 BASELINE 勘误 |
 | P7-4 | rebase 后构建树需刷新 | `python3 scripts/dev/affected_targets.py --since 96a3e27ff^1 --build .build/linux-dev`（regen 前） | **exit 1**——R2-02 fail-closed 正确触发：新 master 的 `autosave_writer.cpp` 等新源不在旧 compile_commands → 列名拒绝（非静默） |
 | P7-5 | rebase 后 regen | `cmake --preset linux-dev` | **REGEN_EXIT=0**；重派生 `--since 96a3e27ff^1` → **144 目标** exit 0（含新 master 改动；两新头文件走同名兜底并 stderr 列名） |
-| P7-6 | 终态 144 目标构建 | `cmake --build --preset linux-dev --target <144> -- -j2 -k 0` | 运行中（/tmp/build-postrebase.log） |
+| P7-6 | 终态 144 目标构建 | `cmake --build --preset linux-dev --target <144> -- -j2 -k 0` | **BUILD_POSTREBASE_EXIT=0**（204 步增量，零错误） |
+| P7-11 | 终态门禁 pass-1 | `bash scripts/local-gate.sh --fast` | **exit 1**——ctest 红于 `test_buildci_swarm_w2b_32::environment stamping is structural…`（#3055 晚注册；origin/master 自身即红 → OUT_OF_SCOPE P0，见该节） |
+| P7-12 | out-of-scope 修复 | `tests/CMakeLists.txt` 注册块前移 + pin 复跑 | pin Passed；`test_raster_histogram_page` 注册语义不变 |
+| P7-13 | **终态门禁 pass-2（权威）** | `bash scripts/local-gate.sh --fast` | **FINAL_GATE_EXIT=0**；七步全 PASS（configure/build（派生 16 = 12 消费者 ∪ rs_geospatial_raster_io test_buildci_swarm_w6b_55 test_mcp_http_network_posture test_processing_swarm_w4_47）/ ctest **matched 277** / node / translations / words / github） |
 | P7-7 | 临时工作树清理 | `git worktree remove ../exp-rs-landing-base-96a3e27ff`；`git worktree remove ../exp-rs-gate-probe-572f5a5` | 两者 exit 0（未用 --force；base 先 `checkout -- .` 丢弃 bisect 补丁）；`git worktree list` 无残留 |
 | P7-8 | 存在性断言终验 | goal-template 两条命令（rebase 后重跑） | 无输出（通过） |
 | P7-9 | 工作树状态 | `git status --porcelain` | 空（干净） |
