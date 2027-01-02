@@ -817,6 +817,34 @@ def partial_row_check_definitions() -> dict:
                                    "rejected by the parser",
                                    "r49-tls-push-empty-evidence")},
         ],
+        "mcp_http_headless_execution": [
+            {"id": "real-entry-headless-execution-e2e",
+             "subitem": "真实进程无头执行端到端",
+             "title": "the real sicnu_geo_rs --mcp-http process executes a dispatched algorithm: "
+                      "tools/call rs:radiometric_calibration completes to a typed result ≤ 60 s "
+                      "with the artifact in the workspace, notifications/resources/updated for the "
+                      "artifact uri reaches the subscribed session and resources/read returns the "
+                      "artifact bytes (r50, loopback); the remote-form variant binds this host's "
+                      "non-loopback address and the bridge connects over https + pinned CA; "
+                      "SIGTERM with a task in flight drains and exits 0; stdio status payload shape "
+                      "matches HTTP; the documented run_workflow sample "
+                      "(data/pipelines/ndvi_smooth.json, step ids added) converges ≤ 30 s; "
+                      "read-only tokens are refused typed without creating a task",
+             "runner": _node_bridge_runner(
+                 ["pi/test/r50_headless_execution_e2e.test.mjs"],
+                 ["REAL PROCESS loopback: dispatched algorithm completes, "
+                  "notifications/resources/updated arrives, resources/read returns artifact bytes",
+                  "REAL PROCESS remote form: non-loopback https + pinned CA serves the same execution leg",
+                  "REAL PROCESS: SIGTERM with a task in flight runs the drain chain and exits 0 bounded",
+                  "the documented run_workflow sample (ndvi_smooth.json) converges headless within 30 s",
+                  "read-only token: execute_algorithm is a typed refusal and the session stays alive"]),
+             "evidence_level": "本机实跑（真实 sicnu_geo_rs 进程 + Pi 桥 + 自签 TLS 材料，回环与本机非回环地址）",
+             "negative": _negative("embedded-hostile",
+                                   "the r50 floors are hostile by construction (read-only token "
+                                   "refusal, wrong-CA typed failure, non-loopback plaintext "
+                                   "refusal); an empty evidence run must be rejected by the parser",
+                                   "r50-headless-execution-empty-evidence")},
+        ],
         "approval": [
             {"id": "approved-single-call-delivery",
              "subitem": "明确批准的单调用保留交付路径",
@@ -2256,6 +2284,18 @@ def preflight_rows(host: dict) -> list:
             "evidence_level": "本机实跑（真实 sicnu_geo_rs --mcp-http-tls-* 进程的 r49 e2e：TLS 握手/CA 固定/"
                               "SSE 推送/退避重连/会话隔离；降级路径由 test_mcp_http_tls 钉住）",
             "evidence_anchor": "build-logs/pi-acceptance/rows/mcp_http_tls_push.json",
+            "missing": ([] if binaries["sicnu_geo_rs"] is not None
+                        else [{"kind": "binary", "name": "sicnu_geo_rs",
+                               "remedy": _build_remedy("sicnu_geo_rs")}]),
+        }
+        yield {
+            "row": "mcp_http_headless_execution", "title": "MCP HTTP 无头执行端到端", "parent": None,
+            "verdict": "passed",
+            "evidence_level": "本机实跑（真实 sicnu_geo_rs --mcp-http 进程的 r50 e2e：无头会话内算法派发完成/"
+                              "notifications 送达/resources/read 取回字节/run_workflow 文档化样例收敛/"
+                              "非回环 https + 固定 CA 的远程形态；进程内桥接套件由 "
+                              "test_mcp_http_headless_execution 钉住）",
+            "evidence_anchor": "build-logs/pi-acceptance/rows/mcp_http_headless_execution.json",
             "missing": ([] if binaries["sicnu_geo_rs"] is not None
                         else [{"kind": "binary", "name": "sicnu_geo_rs",
                                "remedy": _build_remedy("sicnu_geo_rs")}]),

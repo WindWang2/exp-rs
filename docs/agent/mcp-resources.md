@@ -242,7 +242,22 @@ The entry takes no address argument beyond the port by default — it binds
 token source is configured, see below). Missing or non-numeric port values
 are a startup-time usage error. The Pi bridge connects to such a server by
 exporting `EXP_RS_MCP_HTTP=http://127.0.0.1:<port>` (see `pi/README.md`
-§ HTTP transport).
+§ HTTP transport). Since ADR 0227 the bridge also accepts a non-loopback
+`https://` origin when `EXP_RS_MCP_HTTP_CA_FILE` pins the server's CA —
+`http://` stays loopback-only on the client the same way plaintext remote
+binds stay refused on the server. With a reachable headless host a remote
+session can dispatch algorithms (`execute_algorithm` → `get_execution_status`
+→ committed artifact as an `exp-rs://outputs/...` resource, pushed via the
+subscribed notifications channel); the acceptance row
+`mcp_http_headless_execution` pins this leg. Lifecycle notes (ADR 0227):
+`SIGINT`/`SIGTERM` on `--mcp-http` exits through the shared drain chain
+(in-flight tasks cancelled, bounded join) with exit code `0`; `DELETE` on a
+session does **not** cancel tasks that session already submitted to the
+process-global TaskCenter. The `created` push notification for a committed
+output is emitted one event-loop turn after `assetAdded` so it observes the
+attached derivation provenance — on both `--mcp-http` and `--mcp` (previously
+this lookup ran before provenance existed and dropped the notification on
+both).
 
 Sessions/auth track additions (ADR 0222):
 

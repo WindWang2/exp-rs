@@ -2185,10 +2185,19 @@ void McpServer::flushResourceListChanged()
 
 void McpServer::handleOutputAssetAdded(sicnu::data::AssetId id)
 {
-    const std::optional<sicnu::outputs::OutputRecord> record =
-        findRecordByAssetId(outputRecordsForResources(), id.toString());
-    if (record)
-        notifyOutputEvent(outputEventForRecord(*record, "created"));
+    // OutputCommitter::commitImpl registers the asset (assetAdded, synchronous)
+    // BEFORE attachDerivationRecord() stores the provenance an OutputRecord
+    // needs, so a lookup at emission time misses and the notification is lost.
+    // Defer the lookup by one loop turn: both calls refuse off-thread callers
+    // (DataManager thread affinity), so the commit stack runs on this object's
+    // thread and has returned to the event loop before the queued call runs.
+    // Context-object lifetime drops the call if this server goes away first.
+    QMetaObject::invokeMethod(this, [this, id] {
+        const std::optional<sicnu::outputs::OutputRecord> record =
+            findRecordByAssetId(outputRecordsForResources(), id.toString());
+        if (record)
+            notifyOutputEvent(outputEventForRecord(*record, "created"));
+    }, Qt::QueuedConnection);
 }
 
 void McpServer::handleOutputAssetChanged(sicnu::data::AssetId id)

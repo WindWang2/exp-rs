@@ -3,20 +3,22 @@
   "description": "Teaching pipeline: compute NDVI then smooth with Gaussian blur",
   "steps": [
     {
+      "id": "ndvi",
       "operator": "rs:spectral_index",
       "params": {
-        "input": "data/samples/landsat_sample.tif",
-        "output": "/tmp/sicnu_ndvi.tif",
+        "input": "input.tif",
+        "output": "ndvi.tif",
         "index": "NDVI",
         "nir": 4,
         "red": 3
       }
     },
     {
+      "id": "smooth",
       "operator": "opencv:gaussian_blur",
       "params": {
-        "input": "/tmp/sicnu_ndvi.tif",
-        "output": "/tmp/sicnu_ndvi_smooth.tif",
+        "input": "$ndvi.output",
+        "output": "ndvi_smooth.tif",
         "kernelSize": 5,
         "sigma": 1.0
       }

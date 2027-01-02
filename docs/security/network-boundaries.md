@@ -229,3 +229,16 @@ bundles).
   event backlog, so events during a disconnect are not replayed (the
   header is bookkeeping, not a redelivery guarantee — "不保证补发").
   OAuth-style authorization remains a follow-up track (unchanged).
+* **ADR 0227 (headless-execution track, 2027-01) — the BRIDGE side accepts
+  remote endpoints under the same trust discipline:** `EXP_RS_MCP_HTTP`
+  (`pi/mcp_bridge.ts` `parseHttpEndpoint`) keeps `http://` loopback-only,
+  while a non-loopback `https://` origin is accepted ONLY when
+  `EXP_RS_MCP_HTTP_CA_FILE` names a parseable PEM anchor (read and
+  validated once at construction; missing/unparseable stays the typed
+  `HTTP_CA_INVALID` with zero requests). The pinned CA is what makes a
+  named remote host acceptable — hostname/chain verification ride
+  node:https' defaults, nothing is allow-listed, and a non-loopback https
+  WITHOUT the CA file is a typed refusal (never system trust). Plaintext
+  remote origins stay refused (the server must serve TLS or explicitly
+  `--mcp-http-allow-plaintext`). The acceptance-matrix row
+  `mcp_http_headless_execution` pins the wire behavior.

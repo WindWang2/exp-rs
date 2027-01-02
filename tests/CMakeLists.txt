@@ -4723,6 +4723,43 @@ target_include_directories(test_mcp_http_sessions PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_mcp_http_sessions TEST_PREFIX "test_mcp_http_sessions::")
+# Headless-execution track (GOAL 04 / ADR 0227): a task dispatched through an
+# HTTP session completes to a typed result — the leg #3037 recorded
+# not-executed. Same registration shape as test_mcp_http_sessions (loopback
+# sockets only); the real-process form is pi/test/r50_headless_execution_e2e.
+add_executable(test_mcp_http_headless_execution
+  test_mcp_http_headless_execution.cpp
+)
+set_target_properties(test_mcp_http_headless_execution PROPERTIES AUTOMOC ON)
+target_link_libraries(test_mcp_http_headless_execution PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Network
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  GDAL::GDAL
+  Sicnu::agent_ops
+  test_fixture_app_shell
+  test_fixture_dialog
+)
+if(TARGET sicnu_operators)
+  target_link_libraries(test_mcp_http_headless_execution PRIVATE sicnu_operators)
+endif()
+target_link_libraries(test_mcp_http_headless_execution PRIVATE jsoncpp)
+target_include_directories(test_mcp_http_headless_execution PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_mcp_http_headless_execution TEST_PREFIX "test_mcp_http_headless_execution::")
 # Network-posture track (GOAL 04): scopes / no-restart rotation / per-client
 # caps & 401 throttle / remote-origin allow-list contract of the bridge. Same
 # registration shape as test_mcp_http_sessions; loopback sockets only
