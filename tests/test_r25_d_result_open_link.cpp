@@ -38,8 +38,11 @@ TEST_CASE( "result-open surfaces route through the kind-inferring seam", "[r25d]
 
     SECTION( "job panel result tab opens any artifact kind" )
     {
+        // #3053 (ad507c5c9b): the result-open surfaces guard the load and
+        // report failure through the status bar; the kind-inferring seam is
+        // still loadDataLayer.
         const QRegularExpression re(
-          QStringLiteral( R"(connect\( m_jobPanel, &RsJobPanel::resultOpenRequested,\s*this,\s*&QgisDesktopWindow::(\w+) \);)" ) );
+          QStringLiteral( R"(connect\( m_jobPanel, &RsJobPanel::resultOpenRequested,\s*this,\s*\[this\]\( const QString &path \) \{\s*if \( !(\w+)\( path \) \))" ) );
         const auto match = re.match( docks );
         REQUIRE( match.hasMatch() );
         CHECK( match.captured( 1 ) == QStringLiteral( "loadDataLayer" ) );
@@ -48,7 +51,7 @@ TEST_CASE( "result-open surfaces route through the kind-inferring seam", "[r25d]
     SECTION( "task panel result summary opens any artifact kind" )
     {
         const QRegularExpression re(
-          QStringLiteral( R"(connect\( m_taskPanel, &TaskPanelHost::resultOpenRequested,\s*this,\s*&QgisDesktopWindow::(\w+) \);)" ) );
+          QStringLiteral( R"(connect\( m_taskPanel, &TaskPanelHost::resultOpenRequested,\s*this,\s*\[this\]\( const QString &path \) \{\s*if \( !(\w+)\( path \) \))" ) );
         const auto match = re.match( docks );
         REQUIRE( match.hasMatch() );
         CHECK( match.captured( 1 ) == QStringLiteral( "loadDataLayer" ) );
@@ -57,7 +60,7 @@ TEST_CASE( "result-open surfaces route through the kind-inferring seam", "[r25d]
     SECTION( "governance rows open any artifact kind" )
     {
         const QRegularExpression re(
-          QStringLiteral( R"(connect\( m_workspaceBrowserPanel, &sicnu::app::WorkspaceBrowserPanel::openPathRequested,\s*this,\s*\[this\]\( const QString &path \) \{ (\w+)\( path \); \} \);)" ) );
+          QStringLiteral( R"(connect\( m_workspaceBrowserPanel, &sicnu::app::WorkspaceBrowserPanel::openPathRequested,\s*this,\s*\[this\]\( const QString &path \) \{\s*if \( !(\w+)\( path \) \))" ) );
         const auto match = re.match( docks );
         REQUIRE( match.hasMatch() );
         CHECK( match.captured( 1 ) == QStringLiteral( "loadDataLayer" ) );

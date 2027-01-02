@@ -166,6 +166,9 @@ RunOutcome runNdvi( const QString &input, const QString &output, const QString &
     params["index"] = "NDVI";
     params["nir"] = 1;
     params["red"] = 2;
+    // #3050: the default run mode is Pipeline (no per-tile fsync); the
+    // published-claim / resume contract requires an explicit resumable run.
+    params["executionMode"] = "resumable";
 
     sicnu::operators::RSOperatorContext ctx( workDir.toStdString() );
     RunOutcome outcome;

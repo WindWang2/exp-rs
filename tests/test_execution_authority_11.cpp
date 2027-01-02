@@ -65,15 +65,26 @@ const std::set<std::string> &schedulerAllowlist()
         // in main.cpp's exit path — does not create threads or schedule work.
         "src/app/main.cpp",
         "src/app/dialogs/async_gdal_runner.cpp",
+        // QFutureWatcher + QtConcurrent::run off-GUI-thread probes/status reads
+        // (#3050 product import probe, #3052 temporal analysis status).
+        "src/app/dialogs/product_import_dialog.cpp",
+        "src/app/dialogs/temporal_analysis_dialog.cpp",
         "src/app/experiment_studio/experiment_studio_dock.cpp",
         "src/app/experiment_studio/experiment_studio_dock.h",
         "src/app/experiment_studio/study_thread_registry.cpp",
         "src/app/experiment_studio/study_thread_registry.h",
         "src/app/map_tools/rs_roi_spectrum_tool.cpp",
         "src/app/panels/data_manager_panel.cpp",
+        // Workspace health check off the GUI thread (#3053): QFutureWatcher +
+        // QtConcurrent::run.
+        "src/app/panels/workspace_browser_panel.cpp",
         "src/app/preview/asset_preview_service.cpp",
         "src/app/preview/asset_preview_service.h",
         "src/app/selecttools/qgsmaptoolselectutils.cpp",
+        // Autosave background writer (#3054, ADR 0226): one dedicated
+        // std::thread publishes autosave off the GUI thread.
+        "src/app/session/autosave_writer.cpp",
+        "src/app/session/autosave_writer.h",
         "src/app/shell/schema_form_builder.cpp",
         "src/app/shell/schema_form_builder.h",
         "src/app/teaching_admin/teaching_admin_dock.cpp",

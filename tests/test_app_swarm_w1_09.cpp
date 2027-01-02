@@ -359,9 +359,11 @@ TEST_CASE( "Spectral curves: band NoData is not folded into class means [F-S-app
   REQUIRE( curves->curves().size() == 1 );
   const RsSpectralCurveWidget::Curve &curve = curves->curves().first();
   REQUIRE( curve.bandMeans.size() == 3 );
-  // Band 1 is entirely its declared NoData value: with the fix no sample is
-  // accumulated (mean stays 0); without it the sentinel 5 polluted the mean.
-  CHECK( curve.bandMeans[0] == 0.0 );
+  // Band 1 is entirely its declared NoData value: no sample is accumulated.
+  // #3050 / UI3-01-F12: a band with no valid sample reports NaN ("no
+  // measurement") rather than a fake zero spectrum; the curve widget breaks
+  // the polyline there.
+  CHECK( std::isnan( curve.bandMeans[0] ) );
   CHECK( curve.bandMeans[1] == Approx( 10.0 ) );
   CHECK( curve.bandMeans[2] == Approx( 15.0 ) );
 }

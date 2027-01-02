@@ -276,7 +276,7 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 - 模态：optical
 - 输入：input（raster）
 - 输出：atoms（integer）、convergedFraction（numeric）、lambda（numeric）、meanError（numeric）、meanIterations（numeric）、output（raster）
-- 参数：bands（integer[]）、collinearAngleDegrees（numeric）、endmembers（string[]）、endmembersRef（string）、errorOut（raster）、lambda（numeric）、libraryMaterials（string[]）、libraryPath（string）、maxIterations（integer）、output（raster）、sumToOnePenalty（numeric）、tolerance（numeric）
+- 参数：bands（integer[]）、collinearAngleDegrees（numeric）、endmembers（any[]）、endmembersRef（string）、errorOut（raster）、lambda（numeric）、libraryMaterials（string[]）、libraryPath（string）、maxIterations（integer）、output（raster）、sumToOnePenalty（numeric）、tolerance（numeric）
 - 前置条件：Atoms must use the same band order and units as the input raster.
 - 局限：Sum-to-one is a penalty (like the FCLS solver), not a hard constraint; report mean |sum-1| via sumToOnePenalty QA if needed.；Near-duplicate atoms (below collinearAngleDegrees) refuse: an L1 split across near-identical atoms is not interpretable.
 - 适用地物：矿物丰度制图区、植被-土壤-不透水面混合区
@@ -359,7 +359,7 @@ SID-SAM 混合光谱相似度：把光谱角（形状）与信息散度（分布
 - 模态：optical
 - 输入：input（raster）
 - 输出：form（string）、infiniteScores（integer）、meanScore（numeric）、output（raster）、refs（integer）
-- 参数：bands（integer[]）、form（enum）、libraryMaterials（string[]）、libraryPath（string）、output（raster）、refs（string[]）、refsRef（string）、scoreOut（raster）
+- 参数：bands（integer[]）、form（enum）、libraryMaterials（string[]）、libraryPath（string）、output（raster）、refs（any[]）、refsRef（string）、scoreOut（raster）
 - 前置条件：References must be reflectance-like (non-negative) on the same band grid as the input.
 - 局限：Spectra with negative bands or zero norm are unlabelled (NaN score), never forced into a class.；Pixels whose spectrum carries a declared NoData sentinel are unlabelled; the first declared finite sentinel on the used bands is honoured (-9999 when none is declared).
 - 适用地物：矿物/植被光谱匹配区

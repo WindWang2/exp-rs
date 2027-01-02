@@ -416,10 +416,19 @@ TEST_CASE( "a corrupt authority recovers from the last known good state", "[miss
     writeAll( side, QByteArray( "{\"kind\":\"mission_context\",\"schema_vers" ) );
 
     MissionRuntimeState recovered;
-    REQUIRE( loadMissionRuntime( project, QDomDocument(), recovered, &err ) );
+    // #3053 (ad507c5c9b): a null project document does not adopt .last-good;
+    // recovery requires a supplied (non-null) project document.
+    QDomDocument loadDoc( QStringLiteral( "qgis" ) );
+    REQUIRE( loadMissionRuntime( project, loadDoc, recovered, &err ) );
     CHECK( recovered.recoveredFromLastGood );
     CHECK( recovered.notices.contains( QStringLiteral( "authority_recovered_from_last_good" ) ) );
     CHECK( recovered.timeline == state.timeline );
+
+    // #3053 contract pin: a null project document does not adopt .last-good.
+    MissionRuntimeState nullLoad;
+    QString nullErr;
+    CHECK_FALSE( loadMissionRuntime( project, QDomDocument(), nullLoad, &nullErr ) );
+    CHECK_FALSE( nullLoad.recoveredFromLastGood );
 
     // Saving repairs the authority; a reload no longer needs the snapshot.
     MissionRuntimeState repaired = recovered;
@@ -839,8 +848,11 @@ TEST_CASE( "last-good recovers the authority when the sidecar is absent (#1169)"
 
     // The #1149 first-publication reload: the fresh-doc load must recover
     // the authority from last-good instead of answering "nothing there".
+    // #3053 (ad507c5c9b): recovery requires a supplied (non-null) project
+    // document; a null document does not adopt .last-good.
     MissionRuntimeState recovered;
-    REQUIRE( loadMissionRuntime( project, QDomDocument(), recovered, &err ) );
+    QDomDocument loadDoc( QStringLiteral( "qgis" ) );
+    REQUIRE( loadMissionRuntime( project, loadDoc, recovered, &err ) );
     CHECK( recovered.recoveredFromLastGood );
     CHECK( recovered.authorityLoaded );
     CHECK( recovered.timeline == live.timeline );
@@ -848,4 +860,11 @@ TEST_CASE( "last-good recovers the authority when the sidecar is absent (#1169)"
     for ( const QString &n : recovered.notices )
         noticed = noticed || n.contains( QLatin1String( "last_good" ) );
     CHECK( noticed );
+
+    // #3053 contract pin: a null project document does not adopt .last-good.
+    MissionRuntimeState nullLoad;
+    QString nullErr;
+    REQUIRE( loadMissionRuntime( project, QDomDocument(), nullLoad, &nullErr ) );
+    CHECK_FALSE( nullLoad.authorityLoaded );
+    CHECK_FALSE( nullLoad.recoveredFromLastGood );
 }

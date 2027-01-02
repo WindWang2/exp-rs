@@ -275,11 +275,11 @@ TEST_CASE( "a forged same-geometry artifact with a copied stamp never claims zer
 
     // Baseline: the run publishes with its identity stamp.
     {
-        const Json::Value first = runNdvi( input, output, workDir );
+        const Json::Value first = runNdvi( input, output, workDir, "resumable" );
         REQUIRE( first["already_published"].asBool() == false );
         REQUIRE( !identityStamp( output ).empty() );
         // Untouched rerun is the honest zero-work hit.
-        const Json::Value second = runNdvi( input, output, workDir );
+        const Json::Value second = runNdvi( input, output, workDir, "resumable" );
         REQUIRE( second["already_published"].asBool() == true );
     }
 
@@ -289,7 +289,7 @@ TEST_CASE( "a forged same-geometry artifact with a copied stamp never claims zer
         REQUIRE( QFile::remove( output ) );
         forgeForeignArtifact( output, stamp, GDT_Byte, nullptr, kInputProjection );
 
-        const Json::Value res = runNdvi( input, output, workDir );
+        const Json::Value res = runNdvi( input, output, workDir, "resumable" );
         REQUIRE( res["already_published"].asBool() == false ); // rebuilt
         CHECK( reasons.mentions( "dtype" ) );
         // The rebuilt artifact is this run's REAL product again.
@@ -308,7 +308,7 @@ TEST_CASE( "a forged same-geometry artifact with a copied stamp never claims zer
         // so ONLY the affine check can refuse this forge.
         forgeForeignArtifact( output, stamp, GDT_Float32, rotated, kInputProjection );
 
-        const Json::Value res = runNdvi( input, output, workDir );
+        const Json::Value res = runNdvi( input, output, workDir, "resumable" );
         REQUIRE( res["already_published"].asBool() == false ); // rebuilt
         CHECK( reasons.mentions( "affine" ) );
         GDALDatasetH ds = GDALOpen( output.toUtf8().constData(), GA_ReadOnly );
@@ -329,7 +329,7 @@ TEST_CASE( "a forged same-geometry artifact with a copied stamp never claims zer
         const double rotatedOnly[6] = { 0, 1, 0.25, static_cast<double>( kHeight ), 0.1, -1 };
         forgeForeignArtifact( output, stamp, GDT_Float32, rotatedOnly, kInputProjection );
 
-        const Json::Value res = runNdvi( input, output, workDir );
+        const Json::Value res = runNdvi( input, output, workDir, "resumable" );
         REQUIRE( res["already_published"].asBool() == false ); // rebuilt
         CHECK( reasons.mentions( "affine" ) );
     }
@@ -342,7 +342,7 @@ TEST_CASE( "a forged same-geometry artifact with a copied stamp never claims zer
         // Float32 + NaN NoData + the input's affine: only the CRS differs.
         forgeForeignArtifact( output, stamp, GDT_Float32, aligned, kForeignProjection );
 
-        const Json::Value res = runNdvi( input, output, workDir );
+        const Json::Value res = runNdvi( input, output, workDir, "resumable" );
         REQUIRE( res["already_published"].asBool() == false ); // rebuilt
         CHECK( reasons.mentions( "CRS" ) );
     }
@@ -369,6 +369,9 @@ TEST_CASE( "dNBR resume identity distinguishes post-fire bands",
         params["swir2"] = 2;
         params["postNir"] = postNir;
         params["postSwir2"] = postSwir2;
+        // #3050: the default run mode is Pipeline; the resume-identity
+        // contract requires an explicit resumable run.
+        params["executionMode"] = "resumable";
         return op.run( params, ctx );
     };
 

@@ -1165,3 +1165,7 @@ r6_dev.cmd
 !.planning/landing-verify-uncompiled-merges-202701/
 .planning/landing-verify-uncompiled-merges-202701/*
 !.planning/landing-verify-uncompiled-merges-202701/*.md
+# Master full-suite certification track (GOAL 02: 全量构建 · 一次全量快速套件 · 失败的封闭处置与认证记录) planning notes (markdown only; logs stay local).
+!.planning/master-full-suite-certification-202701/
+.planning/master-full-suite-certification-202701/*
+!.planning/master-full-suite-certification-202701/*.md

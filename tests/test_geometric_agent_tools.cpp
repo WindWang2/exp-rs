@@ -344,9 +344,10 @@ TEST_CASE("test_geometric_agent_tools - multimodal_register refuses a flat pair 
     params.insert("source_image_path", srcPath);
     params.insert("reference_image_path", refPath);
     const QJsonObject response = tool.execute(params);
-    // The tool call succeeds (envelope contract) but the registration must
-    // carry refusal semantics.
-    REQUIRE(response.value("success").toBool());
+    // #3052 (32ed557030): an untrustworthy registration is a tool failure —
+    // "false tool successes no longer publish a bad result". The refusal
+    // evidence still rides the envelope.
+    REQUIRE_FALSE(response.value("success").toBool());
     const QJsonObject data = response.value("data").toObject();
     REQUIRE(data.value("status").toString() == QStringLiteral("refused"));
     REQUIRE_FALSE(data.value("reason").toString().isEmpty());

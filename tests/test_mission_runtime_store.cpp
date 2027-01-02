@@ -207,7 +207,9 @@ TEST_CASE( "a corrupt sidecar recovers from the last-good snapshot",
     writeSidecarBytes( project, "not json at all" );
 
     MissionRuntimeState loaded;
-    QDomDocument freshDoc;
+    // #3053 (ad507c5c9b): a null project document does not adopt .last-good;
+    // recovery requires a supplied (non-null) project document.
+    QDomDocument freshDoc( QStringLiteral( "qgis" ) );
     QString loadErr;
     REQUIRE( loadMissionRuntime( project, freshDoc, loaded, &loadErr ) );
     CHECK( loaded.authorityLoaded );
@@ -216,6 +218,12 @@ TEST_CASE( "a corrupt sidecar recovers from the last-good snapshot",
     REQUIRE( loaded.timeline.tasks().size() == 1 );
     CHECK( loaded.timeline.tasks().first().id == QStringLiteral( "task-1" ) );
     CHECK( loaded.notices.contains( QStringLiteral( "authority_recovered_from_last_good" ) ) );
+
+    // #3053 contract pin: a null project document does not adopt .last-good.
+    MissionRuntimeState nullLoad;
+    QString nullErr;
+    CHECK_FALSE( loadMissionRuntime( project, QDomDocument(), nullLoad, &nullErr ) );
+    CHECK_FALSE( nullLoad.recoveredFromLastGood );
 }
 
 TEST_CASE( "an absent sidecar with a last-good still recovers the authority",
@@ -236,17 +244,60 @@ TEST_CASE( "an absent sidecar with a last-good still recovers the authority",
     REQUIRE( QFile::remove( sidecarPath( project ) ) );
 
     MissionRuntimeState loaded;
-    QDomDocument freshDoc;
+    // #3053 (ad507c5c9b): a null project document does not adopt .last-good;
+    // recovery requires a supplied (non-null) project document.
+    QDomDocument freshDoc( QStringLiteral( "qgis" ) );
     QString loadErr;
     REQUIRE( loadMissionRuntime( project, freshDoc, loaded, &loadErr ) );
     CHECK( loaded.authorityLoaded );
     CHECK( loaded.recoveredFromLastGood );
     CHECK( loaded.timeline.tasks().size() == 1 );
 
+    // #3053 contract pin: a null project document does not adopt .last-good.
+    MissionRuntimeState nullLoad;
+    QString nullErr;
+    REQUIRE( loadMissionRuntime( project, QDomDocument(), nullLoad, &nullErr ) );
+    CHECK_FALSE( nullLoad.authorityLoaded );
+    CHECK_FALSE( nullLoad.recoveredFromLastGood );
+
     // And the recovered authority republishes a real sidecar again.
     MissionRuntimeState republished = loaded;
     REQUIRE( saveMissionRuntime( project, freshDoc, republished, &error ) );
     CHECK( QFile::exists( sidecarPath( project ) ) );
+}
+
+TEST_CASE( "an empty project document does not adopt the last-good snapshot (#3053)",
+           "[mission][runtime_store][recovery][contract]" )
+{
+    // #3053 (ad507c5c9b) contract: "An empty project XML does not adopt
+    // .last-good." A null document means the caller did not read the project
+    // XML; a newer XML authority may exist on disk, so last-good is not
+    // adopted. Recovery requires a supplied (non-null) project document.
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString project = dir.filePath( QStringLiteral( "empty-doc.qgs" ) );
+
+    MissionRuntimeState state = stateWithOneTask( project );
+    QDomDocument doc;
+    QString error;
+    REQUIRE( saveMissionRuntime( project, doc, state, &error ) );
+
+    // Corrupt sidecar + null document: refuse (authority corrupt) rather than
+    // adopting the possibly older last-good snapshot.
+    writeSidecarBytes( project, "not json at all" );
+    MissionRuntimeState corrupt;
+    QString corruptErr;
+    CHECK_FALSE( loadMissionRuntime( project, QDomDocument(), corrupt, &corruptErr ) );
+    CHECK_FALSE( corrupt.recoveredFromLastGood );
+    CHECK( corrupt.authorityCorrupt );
+
+    // Absent sidecar + null document: nothing is loaded or adopted.
+    REQUIRE( QFile::remove( sidecarPath( project ) ) );
+    MissionRuntimeState absent;
+    QString absentErr;
+    REQUIRE( loadMissionRuntime( project, QDomDocument(), absent, &absentErr ) );
+    CHECK_FALSE( absent.authorityLoaded );
+    CHECK_FALSE( absent.recoveredFromLastGood );
 }
 
 TEST_CASE( "an embedded timeline with an unknown future schema refuses the load",

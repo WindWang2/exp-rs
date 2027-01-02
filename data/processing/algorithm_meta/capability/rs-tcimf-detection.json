@@ -75,10 +75,9 @@
       [
         {
           "array" : true,
-          "item_type" : "string",
           "name" : "interference",
           "required" : false,
-          "type" : "string"
+          "type" : "any"
         },
         {
           "name" : "interferenceRef",
@@ -110,10 +109,9 @@
         },
         {
           "array" : true,
-          "item_type" : "string",
           "name" : "target",
           "required" : false,
-          "type" : "string"
+          "type" : "any"
         },
         {
           "name" : "targetRef",

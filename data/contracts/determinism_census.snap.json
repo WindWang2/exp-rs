@@ -906,7 +906,7 @@
       "operatorId" : "rs:apply_mask",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -916,8 +916,8 @@
         "class" : "RsApplyMaskOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_apply_mask_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -927,7 +927,7 @@
       "operatorId" : "rs:atmospheric_correction",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -937,8 +937,8 @@
         "class" : "RsAtmosphericCorrectionOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_atmospheric_correction_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1011,7 +1011,7 @@
       "operatorId" : "rs:band_math",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1021,8 +1021,8 @@
         "class" : "RsBandMathOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_band_math_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1053,7 +1053,7 @@
       "operatorId" : "rs:brdf_normalization",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1063,8 +1063,8 @@
         "class" : "RsBrdfNormalizationOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_brdf_normalization_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1158,7 +1158,7 @@
       "operatorId" : "rs:change_detection",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1168,8 +1168,8 @@
         "class" : "RsChangeDetectionOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_change_detection_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1347,7 +1347,7 @@
       "operatorId" : "rs:cn_product_import",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1357,8 +1357,8 @@
         "class" : "RsCnProductImportOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_cn_product_import_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1389,7 +1389,7 @@
       "operatorId" : "rs:continuum_removal",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1399,8 +1399,8 @@
         "class" : "RsContinuumRemovalOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_continuum_removal_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1494,7 +1494,7 @@
       "operatorId" : "rs:endmember_analysis",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1504,8 +1504,8 @@
         "class" : "RsEndmemberAnalysisOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_endmember_analysis_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1515,7 +1515,7 @@
       "operatorId" : "rs:endmember_extraction",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1525,8 +1525,8 @@
         "class" : "RsEndmemberExtractionOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_endmember_extraction_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1789,7 +1789,7 @@
       "operatorId" : "rs:gaofen_import",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1799,8 +1799,8 @@
         "class" : "RsGaofenImportOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_gaofen_import_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1810,7 +1810,7 @@
       "operatorId" : "rs:hj_import",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1820,8 +1820,8 @@
         "class" : "RsHjImportOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_hj_import_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1841,8 +1841,8 @@
         "class" : "RsImageEnhancementOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_image_enhancement_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1852,7 +1852,7 @@
       "operatorId" : "rs:image_fusion",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1862,8 +1862,8 @@
         "class" : "RsImageFusionOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_image_fusion_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1894,7 +1894,7 @@
       "operatorId" : "rs:kmeans_classification",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1904,8 +1904,8 @@
         "class" : "RsKmeansOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_kmeans_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1915,7 +1915,7 @@
       "operatorId" : "rs:landsat_import",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1925,8 +1925,8 @@
         "class" : "RsLandsatImportOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_landsat_import_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1936,7 +1936,7 @@
       "operatorId" : "rs:library_select",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1946,8 +1946,8 @@
         "class" : "RsLibrarySelectOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_library_select_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -1978,7 +1978,7 @@
       "operatorId" : "rs:local_rx_anomaly",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -1988,8 +1988,8 @@
         "class" : "RsLocalRxOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_local_rx_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2062,7 +2062,7 @@
       "operatorId" : "rs:mnf",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2072,8 +2072,8 @@
         "class" : "RsMnfOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_mnf_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2083,7 +2083,7 @@
       "operatorId" : "rs:mnf_inverse",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2093,8 +2093,8 @@
         "class" : "RsMnfInverseOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_mnf_inverse_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2104,7 +2104,7 @@
       "operatorId" : "rs:modis_georeference",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2114,8 +2114,8 @@
         "class" : "RsModisGeoreferenceOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_modis_georeference_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2125,7 +2125,7 @@
       "operatorId" : "rs:modis_import",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2135,8 +2135,8 @@
         "class" : "RsModisImportOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_modis_import_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2251,7 +2251,7 @@
       "operatorId" : "rs:obia_classify",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "deterministic_internal",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2261,8 +2261,8 @@
         "class" : "RsObiaClassifyOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_obia_classify_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2272,7 +2272,7 @@
       "operatorId" : "rs:obia_features",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2282,8 +2282,8 @@
         "class" : "RsObiaFeaturesOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_obia_features_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2293,7 +2293,7 @@
       "operatorId" : "rs:obia_hierarchy",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2303,8 +2303,8 @@
         "class" : "RsObiaHierarchyOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_obia_hierarchy_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2314,7 +2314,7 @@
       "operatorId" : "rs:obia_label",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2324,8 +2324,8 @@
         "class" : "RsObiaLabelOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_obia_label_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2335,7 +2335,7 @@
       "operatorId" : "rs:obia_segment",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "deterministic_internal",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2345,8 +2345,8 @@
         "class" : "RsObiaSegmentOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_obia_segment_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2377,7 +2377,7 @@
       "operatorId" : "rs:pca",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2387,8 +2387,8 @@
         "class" : "RsPcaOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_pca_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2398,7 +2398,7 @@
       "operatorId" : "rs:post_classification_change",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2408,8 +2408,8 @@
         "class" : "RsPostClassificationChangeOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_post_classification_change_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2461,7 +2461,7 @@
       "operatorId" : "rs:quality_mosaic",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2471,8 +2471,8 @@
         "class" : "RsQualityMosaicOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_quality_mosaic_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2482,7 +2482,7 @@
       "operatorId" : "rs:radiometric_calibration",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2492,8 +2492,8 @@
         "class" : "RsRadiometricCalibrationOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_radiometric_calibration_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2503,7 +2503,7 @@
       "operatorId" : "rs:radiometric_qa",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2513,8 +2513,8 @@
         "class" : "RsRadiometricQaOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_radiometric_qa_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2524,7 +2524,7 @@
       "operatorId" : "rs:rasterize",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2534,8 +2534,8 @@
         "class" : "RsRasterizeOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_rasterize_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2566,7 +2566,7 @@
       "operatorId" : "rs:register_images",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2576,8 +2576,8 @@
         "class" : "RsRegisterImagesOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_register_images_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2629,7 +2629,7 @@
       "operatorId" : "rs:rx_anomaly",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2639,8 +2639,8 @@
         "class" : "RsRxAnomalyOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_rx_anomaly_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2650,7 +2650,7 @@
       "operatorId" : "rs:sam_classify",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2660,8 +2660,8 @@
         "class" : "RsSamClassifyOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sam_classify_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2735,7 +2735,7 @@
       "operatorId" : "rs:sar_coregister",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2745,8 +2745,8 @@
         "class" : "RsSarCoregisterOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_coregister_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2756,7 +2756,7 @@
       "operatorId" : "rs:sar_coregister_local",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2766,8 +2766,8 @@
         "class" : "RsSarCoregisterLocalOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_coregister_local_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2777,7 +2777,7 @@
       "operatorId" : "rs:sar_displacement",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2787,8 +2787,8 @@
         "class" : "RsSarDisplacementOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_displacement_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2798,7 +2798,7 @@
       "operatorId" : "rs:sar_dualpol_features",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2808,8 +2808,8 @@
         "class" : "RsSarDualPolOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_dualpol_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2819,7 +2819,7 @@
       "operatorId" : "rs:sar_geocode",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2829,8 +2829,8 @@
         "class" : "RsSarGeocodeOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_geocode_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2840,7 +2840,7 @@
       "operatorId" : "rs:sar_interferogram",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2850,8 +2850,8 @@
         "class" : "RsSarInterferogramOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_interferogram_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2861,7 +2861,7 @@
       "operatorId" : "rs:sar_network_inversion",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2871,8 +2871,8 @@
         "class" : "RsSarNetworkInversionOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_network_inversion_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2882,7 +2882,7 @@
       "operatorId" : "rs:sar_pair_network",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2892,8 +2892,8 @@
         "class" : "RsSarPairNetworkOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_pair_network_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2903,7 +2903,7 @@
       "operatorId" : "rs:sar_phase_filter",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2913,8 +2913,8 @@
         "class" : "RsSarPhaseFilterOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_phase_filter_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -2924,7 +2924,7 @@
       "operatorId" : "rs:sar_polsar_decompose",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -2934,8 +2934,8 @@
         "class" : "RsSarPolsarDecomposeOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_polsar_decompose_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3009,7 +3009,7 @@
       "operatorId" : "rs:sar_temporal_events",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3019,8 +3019,8 @@
         "class" : "RsSarTemporalEventsOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_temporal_events_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3030,7 +3030,7 @@
       "operatorId" : "rs:sar_temporal_stats",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3040,8 +3040,8 @@
         "class" : "RsSarTemporalStatsOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_temporal_stats_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3093,7 +3093,7 @@
       "operatorId" : "rs:sar_terrain_masks",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3103,8 +3103,8 @@
         "class" : "RsSarTerrainMasksOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_terrain_masks_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3136,7 +3136,7 @@
       "operatorId" : "rs:sar_unwrap",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3146,8 +3146,8 @@
         "class" : "RsSarUnwrapOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sar_unwrap_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3199,7 +3199,7 @@
       "operatorId" : "rs:segment_stats",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3209,8 +3209,8 @@
         "class" : "RsSegmentStatsOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_segment_stats_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3220,7 +3220,7 @@
       "operatorId" : "rs:sentinel2_import",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3230,8 +3230,8 @@
         "class" : "RsSentinel2ImportOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sentinel2_import_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3262,7 +3262,7 @@
       "operatorId" : "rs:solar_geometry",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3272,8 +3272,8 @@
         "class" : "RsSolarGeometryOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_solar_geometry_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3283,7 +3283,7 @@
       "operatorId" : "rs:sparse_unmixing",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3293,8 +3293,8 @@
         "class" : "RsSparseUnmixingOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_sparse_unmixing_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3304,7 +3304,7 @@
       "operatorId" : "rs:spectral_band_select",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3314,8 +3314,8 @@
         "class" : "RsSpectralBandSelectOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_spectral_band_select_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3325,7 +3325,7 @@
       "operatorId" : "rs:spectral_derivative",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3335,8 +3335,8 @@
         "class" : "RsSpectralDerivativeOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_spectral_derivative_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3367,7 +3367,7 @@
       "operatorId" : "rs:spectral_resample",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3377,8 +3377,8 @@
         "class" : "RsSpectralResampleOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_spectral_resample_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3388,7 +3388,7 @@
       "operatorId" : "rs:spectral_similarity",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3398,8 +3398,8 @@
         "class" : "RsSpectralSimilarityOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_spectral_similarity_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3409,7 +3409,7 @@
       "operatorId" : "rs:spectral_spatial_fuse",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3419,8 +3419,8 @@
         "class" : "RsSpectralSpatialFuseOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_spectral_spatial_fuse_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3430,7 +3430,7 @@
       "operatorId" : "rs:spectral_unmixing",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3440,8 +3440,8 @@
         "class" : "RsSpectralUnmixingOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_spectral_unmixing_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3451,7 +3451,7 @@
       "operatorId" : "rs:stack_register",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3461,8 +3461,8 @@
         "class" : "RsStackRegisterOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_stack_register_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3472,7 +3472,7 @@
       "operatorId" : "rs:supervised_classification",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "deterministic_internal",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3482,8 +3482,8 @@
         "class" : "RsSupervisedClassificationOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_supervised_classification_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3514,7 +3514,7 @@
       "operatorId" : "rs:temporal_anomaly",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3524,8 +3524,8 @@
         "class" : "RsTemporalAnomalyOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_temporal_anomaly_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3556,7 +3556,7 @@
       "operatorId" : "rs:temporal_composite",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3566,8 +3566,8 @@
         "class" : "RsTemporalCompositeOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_temporal_composite_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3620,7 +3620,7 @@
       "operatorId" : "rs:temporal_extract_series",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3630,8 +3630,8 @@
         "class" : "RsTemporalExtractSeriesOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_temporal_extract_series_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3704,7 +3704,7 @@
       "operatorId" : "rs:temporal_index_series",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3714,8 +3714,8 @@
         "class" : "RsTemporalIndexSeriesOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_temporal_index_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3746,7 +3746,7 @@
       "operatorId" : "rs:temporal_monitor",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3756,8 +3756,8 @@
         "class" : "RsTemporalMonitorOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_temporal_monitor_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3936,7 +3936,7 @@
       "operatorId" : "rs:temporal_summary",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3946,8 +3946,8 @@
         "class" : "RsTemporalSummaryOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_temporal_summary_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3957,7 +3957,7 @@
       "operatorId" : "rs:temporal_trend",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3967,8 +3967,8 @@
         "class" : "RsTemporalTrendOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_temporal_trend_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3978,7 +3978,7 @@
       "operatorId" : "rs:terrain_analysis",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3988,8 +3988,8 @@
         "class" : "RsTerrainAnalysisOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_terrain_analysis_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -3999,7 +3999,7 @@
       "operatorId" : "rs:terrain_flow",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -4009,8 +4009,8 @@
         "class" : "RsTerrainFlowOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_terrain_flow_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -4020,7 +4020,7 @@
       "operatorId" : "rs:terrain_landform",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -4030,8 +4030,8 @@
         "class" : "RsTerrainLandformOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_terrain_landform_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -4041,7 +4041,7 @@
       "operatorId" : "rs:terrain_solar",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -4051,8 +4051,8 @@
         "class" : "RsTerrainSolarOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_terrain_solar_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -4062,7 +4062,7 @@
       "operatorId" : "rs:terrain_viewshed",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -4072,8 +4072,8 @@
         "class" : "RsTerrainViewshedOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_terrain_viewshed_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -4104,7 +4104,7 @@
       "operatorId" : "rs:topographic_correction",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -4114,8 +4114,8 @@
         "class" : "RsTopographicCorrectionOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_topographic_correction_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -4125,7 +4125,7 @@
       "operatorId" : "rs:zonal_stats",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -4135,8 +4135,8 @@
         "class" : "RsZonalStatsOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_zonal_stats_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     },
@@ -4146,7 +4146,7 @@
       "operatorId" : "rs:zy3_import",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -4156,8 +4156,8 @@
         "class" : "RsZy3ImportOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_zy3_import_operator.h",
-        "gradeOverride" : false,
-        "note" : "no explicit override up the scanned chain (framework default applies)",
+        "gradeLiteral" : "bit-exact",
+        "gradeOverride" : true,
         "runtimeOverride" : false
       }
     }

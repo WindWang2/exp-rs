@@ -82,10 +82,9 @@
         },
         {
           "array" : true,
-          "item_type" : "string",
           "name" : "target",
           "required" : false,
-          "type" : "string"
+          "type" : "any"
         },
         {
           "name" : "targetRef",

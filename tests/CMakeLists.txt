@@ -14151,7 +14151,7 @@ sicnu_link_jsoncpp(test_provenance_projection_11)
 
 # Harness session checkpoint/resume with stale invalidation + budgeted
 # deterministic tool shortlist.
-sicnu_add_test(test_context_checkpoint)
+sicnu_add_test(test_context_checkpoint TEST_PREFIX "test_context_checkpoint::")
 sicnu_link_jsoncpp(test_context_checkpoint)
 sicnu_add_test(test_tool_shortlist)
 sicnu_link_jsoncpp(test_tool_shortlist)
@@ -14563,7 +14563,7 @@ target_link_libraries(test_recipe_validator PRIVATE
   Catch2::Catch2WithMain
   sicnu_recipes
 )
-sicnu_discover_tests(test_recipe_validator)
+sicnu_discover_tests(test_recipe_validator TEST_PREFIX "test_recipe_validator::")
 
 add_executable(test_recipe_registry test_recipe_registry.cpp)
 target_link_libraries(test_recipe_registry PRIVATE
