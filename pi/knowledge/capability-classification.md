@@ -196,7 +196,7 @@ K-Means 非监督分类：按光谱聚类自动划分地物类别，无需训练
 - 模态：optical、sar、multimodal
 - 输入：input（raster）
 - 输出：bands（integer）、classes（integer）、output（raster）
-- 参数：angleOut（raster）、bands（integer[]）、libraryMaterials（string[]）、libraryPath（string）、metric（enum）、output（raster）、refs（string[]）、refsRef（string）
+- 参数：angleOut（raster）、bands（integer[]）、libraryMaterials（string[]）、libraryPath（string）、metric（enum）、output（raster）、refs（any[]）、refsRef（string）
 - 前置条件：Reference spectra must use the same band order and units as the input raster.
 - 局限：SID requires non-negative reflectance-like spectra (a zero or negative band invalidates the pair).；Bands without a declared NoData are matched on non-finite values only (NaN-only policy): a -9999 sample in an undeclared band is treated as data, not a void. This deliberately differs from rs:spectral_similarity's family fallback (-9999 voids when no band declares a sentinel) — declare NoData explicitly to unify both paths.
 - 适用地物：矿物、植被、目标光谱

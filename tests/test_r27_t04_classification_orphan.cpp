@@ -199,7 +199,11 @@ TEST_CASE( "Classification: merge rollback keeps class definitions (source contr
   REQUIRE( applyCall >= 0 );
   REQUIRE( sidecar > applyCall );
 
-  const qsizetype failMsg = text.indexOf( QStringLiteral( "Post-processing failed:" ) );
+  // #3056 added earlier "Post-processing failed: the result … is not a valid
+  // layer" messages in the post-process path; the failure-branch contract
+  // this pin tracks is the task-failure message ("Post-processing failed: %1",
+  // which follows the m_pendingClassMerge = {} clear).
+  const qsizetype failMsg = text.indexOf( QStringLiteral( "Post-processing failed: %1" ) );
   REQUIRE( failMsg >= 0 );
   const qsizetype pendingClear = text.lastIndexOf( QStringLiteral( "m_pendingClassMerge" ), failMsg );
   REQUIRE( pendingClear >= 0 );

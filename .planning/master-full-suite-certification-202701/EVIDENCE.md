@@ -164,3 +164,53 @@ chunks parsed: 68; problems: 0
 ## OUT_OF_SCOPE
 
 （空——无范围外发现时保持为空）
+
+## R3–R6 失败封闭处置（37 条）
+
+**流程**：认证运行（5dcd616996+track 提交）→ rebase 到 `579f062b28`（#3054/#3055/#3056）→ 增量重建（26:37.48 exit 0）→ 逐条归因 → 处置 → 定向重建 → 复跑 37 条选择（`ctest -N -R <regex>` = **37** 匹配，无多无漏）。定向复跑 1（第一轮处置后）23/37 过；定向复跑 2（第二轮处置后）**34/37 过**，剩 3 条均为 `deferred-owned-by-3057`（#2/#8/#35）。
+
+### 处置总表（37 条）
+
+| # | 失败用例（chunk） | 处置 | 根因与修改 | 定向复验 |
+| --- | --- | --- | --- | --- |
+| 6,7,9,10,11,14,36 | 簇 A：7 条 SIGSEGV（search_tools：`Capability ranking…`/`MCP Server tests`/`Every projected meta…`/`AgentToolCatalog: Search Capabilities`/`Spatial Scientist Benchmark suite`/`Product host excludes…`/`test_a1_w2::AG3-02-F12…`） | **closed-as-passing** | 构建产物损坏：`agent_tool_catalog.cpp.o` 单字节翻转（`48 89 d6`→`58 89 d6`：`mov %rdx,%rsi` 变 `pop %rax` + 32 位截断）→ `searchTools` 的 `stable_sort` move 段 SIGSEGV。重编（ccache 好条目 + `CCACHE_DISABLE=1` 复证）→ bad=0 good=1 → relink → 原崩溃用例全过 | 7/7 通过（复跑 1、2） |
+| 16,17,22,23,32,33 | 簇 B：6 条 mission runtime last-good 恢复 | **fixed-test** | #3053（ad507c5c9b）有意改契约（"An empty project XML does not adopt .last-good"）：`loadMissionRuntime` 的 last-good 回退加 `xmlSupplied` 门。6 条测试传空 `QDomDocument` → 改传非空 `QDomDocument("qgis")` 保留恢复断言 + 每条加"空 doc 不采纳 last-good"新契约钉 + 新增 1 条独立契约用例（`an empty project document does not adopt the last-good snapshot (#3053)`） | 7/7 通过（复跑 1、2） |
+| 12 | `Production writeBandWindow rejects an invalid band after a valid write` | **fixed-fixture** | #3050（EN-07-F09）给 `GdalDatasetWrapper::create` 加 staged 发布（fsync+rename 真实 FS）→ `/vsimem` 目标无法 publish。夹具改 `QTemporaryDir` 真实路径（保留并发隔离） | 通过（复跑 1、2） |
+| 15,21 | `committed census snapshot byte-matches…` / `committed snapshots equal…` | **fixed-derived** | 生成器（census builder）新增 `gradeLiteral`/`gradeOverride`/`schemaGrade` 字段而 committed 快照未再生成。`contract_inventory --source-root . --census-out data/contracts/determinism_census.snap.json` 再生成（197 条；`--census-check` exit 0） | 2/2 通过 |
+| 24 | `teaching_cockpit_smoke: smoke: lab operator params pass the runtime registry validator` | **fixed-source**（真实产品缺陷） | `referenceInputSchemaProps` 的 inline `refs` schema 只有 `"type":"array"` 无 `items` → adapter 默认 `itemType=String` → 运行时校验器拒绝 `rs:sam_classify` 的嵌套数组 refs（lab10 新 params）。修：schema 补 `"items":{"type":"array"}`（经 X-AG-06 `typeStringToDataType("array")`→`Any`）；另 `checked` 普查 19→28（#3050 给 lab9/lab10 加 params） | 通过（复跑 2；复跑 1 时仍卡 19 计数） |
+| 4 | `test_io_fabric_replay_11::offline misses are honest, corrupted chunks are misses, expiry is controlled` | **fixed-source**（真实产品缺陷） | #3050 的 `g_verifiedChunks` sha256 证明缓存以秒级 `st_mtime`+size 为键 → 同秒内同尺寸原地篡改命中缓存、跳过 sha256 复验。修：`fileMtimeNanoseconds()`（POSIX `st_mtim` 纳秒 / macOS `st_mtimespec` / Windows 秒级保持） | 通过（复跑 2） |
+| 1 | `test_io_products::generic rasters take only declared metadata; unknown adapters fail structured` | **fixed-test** | #3050 新增 Sentinel-3 SAFE 族识别（"Import preflight recognizes additional published satellite packages"）→ `detectProductKind(S3A…/manifest.safe)` = `Sentinel3Safe`（非 GenericRaster）。oracle 更新 | 通过（复跑 2） |
+| 3 | `test_io_range_cache::concurrent readers of one resource share the origin fetch` | **fixed-test** | #3050 短读延长到块边界（`fetchStart+blockSize`，块整存）→ 4 个 128×128 tile（跨 5 块）实测 330744 B（原界 4 块+32K=288K）。界更新为 5 块+32K（仍 ≪ 无去重 ~1.3 MB） | 通过（复跑 2） |
+| 5 | `test_io_fabric_plan::prefetch pulls REAL origin bytes through the range cache and honors a byte budget` | **fixed-test** | #3050 块整存后，~18 KB 夹具在默认 64 KB 块下一次 metadata open 即整文件缓存 → prefetch 全 cache-hit。夹具 install 改 `blockSize=4096`（多块）；默认预算下实际拉取 ~12.7 KB < 16 KB 预算 → `budgetExhausted == false`（预算跳过由 starved 运行覆盖） | 通过（复跑 2） |
+| 18 | `test_geometric_agent_tools - multimodal_register refuses a flat pair instead of guessing` | **fixed-test** | #3052 把 `multimodalRegister` 的 `envelope(true,…)` 改为 `envelope(trustworthy,…)`（"false tool successes no longer publish a bad result"）→ 拒绝时 `success=false`。oracle 更新 | 通过（复跑 1、2） |
+| 19 | `Scheduler-forming constructs are frozen to the audited allowlist` | **fixed-test** | 新 scheduler 构造需补冻结 allowlist：#3050 `product_import_dialog.cpp`、#3052 `temporal_analysis_dialog.cpp`、#3053 `workspace_browser_panel.cpp`（QtConcurrent::run + QFutureWatcher）；#3054 `autosave_writer.{cpp,h}`（专用 std::thread，ADR 0226） | 通过（复跑 2） |
+| 20 | `Chunked Operator Parity: Pipeline vs Resumable Execution Modes` | **fixed-test** | #3050 契约：非空 `resumeStateBase` 是 resume 请求 → 强制 Resumable。pipeline 跑法不再传 `resumeStateBase`（`removeMember`） | 通过（复跑 2） |
+| 25 | `test_r25_d_result_open_link::result-open surfaces route through the kind-inferring seam` | **fixed-test** | #3053 把 result-open 连接从成员指针改为 lambda（`if (!loadDataLayer(path)) statusBar()->showMessage(...)`）。三处源码钉更新为带守卫的 lambda 形态 | 通过（复跑 1、2） |
+| 26,27 | `swarm fix OPS-R1-2: apply_mask / post_classification_change fails truthfully on a close-time flush failure…` | **fixed-test** | #3050 staged `create()` 内部 `closeDatasetFailClosed()` → 预置 close-flush 故障在 create 触发 → 抛 `FileNotWritable`(2002)（旧 oracle 钉末段 `GdalError`(3000)）。oracle 更新为 `FileNotWritable` + 消息含 `close-time flush failure` | 2/2 通过（复跑 1、2） |
+| 28,29,30,31 | 4 条 already_published claim 测试（r29_t02 / r33_t04 ×2 / r30_t04） | **fixed-test** | #3050 默认运行模式从 Resumable 降为 Pipeline（"only an explicit resumable mode or a resume base keeps the checkpointed run"）→ 未显式请求 resumable 时无 `.published` 命中。4 条测试 helper/调用显式 `executionMode="resumable"` | 4/4 通过（复跑 2） |
+| 34 | `Spectral curves: band NoData is not folded into class means [F-S-app-classification-02-02]` | **fixed-test** | #3050/UI3-01-F12 契约：无有效样本 band 报 NaN（"no measurement"），非假零。oracle 更新 `std::isnan` | 通过（复跑 2） |
+| 37 | `r23_e_merge_registration_integrity` | **closed-as-passing** | base-drift：#3054/#3055 在 master 新增 `test_autosave_background`/`test_raster_histogram_page`，认证树（5dcd616996）缺失 → 伪红。rebase 后通过 | 通过（复跑 1、2） |
+| 13 | `test_contract_rulings_w1_wms::EN-20-F11: an oversized GetFeatureInfo answer is aborted at the receive-stage cap` | **closed-as-passing** | 认证时（宿主加载其它会话构建）服务器发出 102 MiB > 64 MiB+8 MiB 界；两次定向复跑均通过（60.68s）——负载/时序敏感，未能复现；源码零改动 | 2/2 通过（复跑 1、2） |
+| 2,8,35 | `test_io_product_registry::Sentinel-3 SAFE, DIMAP and VIIRS register as their own families` / `test_mcp_http_network_posture::per-origin connection slots…` / `test_processing_swarm_w4_47::W4-47…` | **deferred-owned-by-3057** | 均落在开放 PR #3057（`zcode/landing-verify-uncompiled-merges-202701`）文件：`src/geospatial/products/product_registry.cpp`（Sentinel3 platform 修复）、`tests/test_mcp_http_network_posture.cpp`（还原竞态改写）、`tests/test_processing_swarm_w4_47.cpp`（needle 更新） | 仍红（归属 #3057） |
+
+**计数**：closed-as-passing 9（簇 A 7 + #13 + #37）· fixed-test 20（簇 B 6 + #1/#3/#5/#18/#19/#20/#25/#26/#27/#28/#29/#30/#31/#34 = 20）· fixed-source 2（#4、#24）· fixed-fixture 1（#12）· fixed-derived 2（#15/#21）· deferred-owned-by-3057 3（#2/#8/#35）· flaky-contained 0。合计 9+20+2+1+2+3 = 37。**deferred + flaky = 3 ≤ 18.5（37 之半）**；改跳过的条数 = 0。
+
+### 突变检查记录（gate 4：源码临时回退/突变 → 测试失败 → 还原 → 通过）
+
+| 项 | 覆盖用例 | 源码突变（临时） | 突变结果 | 还原结果 |
+| --- | --- | --- | --- | --- |
+| M1 | 簇 B 6 条 + 新钉 | `mission_runtime_store.cpp` 去掉 `xmlSupplied &&`（回退 #3053） | 7 条全失败（store 2+2+5 assertions；persist 2+2；sidecar 2+2） | `git checkout` + 重建 → 7/7 通过 |
+| M2 | #25 | `main_window_docks.cpp` jobPanel lambda → 旧成员指针连接 | `test_r25_d_result_open_link` 失败（1/1） | 还原 → 通过（13 assertions） |
+| M3 | #19 | allowlist 删 `src/app/session/autosave_writer.cpp` | `test_execution_authority_11` 失败（NEW scheduler…） | 还原 → 通过（4 assertions） |
+| M4 | #26/#27 | apply_mask/post_classification_change 的 create 失败码 `FileNotWritable`→`GdalError` | 2 条失败（3000 != 2002） | 还原 → 通过（19 assertions） |
+| M5 | #18 | `geometric_tool.cpp` `envelope(trustworthy,…)`→`envelope(true,…)` | 失败（test_geometric_agent_tools:350） | 还原 → 通过（6 assertions） |
+| M6 | #34 | `qgsclassificationmainwindow.cpp` NaN 分支→0.0 | 失败（CHECK std::isnan） | 还原 → 通过 |
+| M7 | #1 | `product_adapters.cpp` detectProductKind Sentinel-3 分支禁用 | 失败（33 == 5） | 还原 → 通过 |
+| M8 | #20 + #28–31 | `resumable_tile_run.cpp` `writeMarker()` 提前 return | 5/5 失败（0% passed） | 还原 → 5/5 通过 |
+| M9a | #3 | `range_cache.cpp` 两处 dedup tryServe 禁用 | 失败（fetched 991466 超界、dedup_hits=0） | 还原 → 通过 |
+| M9b | #5 | `prefetch.cpp` 预算跳过检查禁用 | 失败（skippedBudget/budgetExhausted） | 还原 → 通过 |
+
+## R7 复证准备 — 修复后发现期复核
+
+`ctest -N`（`.build/logs/ctest-N-full3.log` exit 0 + `ctest-N3.json` exit 0）：总数 **13,686**（13,685 + 1 条新增 #3053 契约钉用例）；`_NOT_BUILT` **0**；重名 **0**；标签 FAST 13,530 / SLOW 118 / LONG_RUN 5 / tier=platform 6；快速套件人口 **13,557**。
+复证全量 #2/2：`python3 scripts/dev/run_fast_suite.py --log-root .build/linux-dev/build-logs/fast-suite-cert2`（认证 #1 产物已备份 `fast-suite-cert1`），独占（前后 pgrep 证据：`.build/logs/cert2-pgrep-before.txt` / `cert2-pgrep-after.txt`）。结果待回填。

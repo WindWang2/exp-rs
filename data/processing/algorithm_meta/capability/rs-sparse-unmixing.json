@@ -114,10 +114,9 @@
         },
         {
           "array" : true,
-          "item_type" : "string",
           "name" : "endmembers",
           "required" : false,
-          "type" : "string"
+          "type" : "any"
         },
         {
           "name" : "endmembersRef",

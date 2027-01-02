@@ -12,7 +12,7 @@
 - 模态：optical
 - 输入：background（raster）、input（raster）
 - 输出：output（raster）
-- 参数：libraryMaterials（string[]）、libraryPath（string）、output（raster）、target（string[]）、targetRef（string）
+- 参数：libraryMaterials（string[]）、libraryPath（string）、output（raster）、target（any[]）、targetRef（string）
 - 前置条件：'target' must have one finite value per input band.
 - 局限：Pixels with degenerate whitened norm (no variance along any direction) score NaN.
 - 适用地物：矿物、人工目标
@@ -31,7 +31,7 @@
 - 模态：optical
 - 输入：background（raster）、input（raster）
 - 输出：output（raster）
-- 参数：libraryMaterials（string[]）、libraryPath（string）、loading（numeric）、output（raster）、target（string[]）、targetRef（string）
+- 参数：libraryMaterials（string[]）、libraryPath（string）、loading（numeric）、output（raster）、target（any[]）、targetRef（string）
 - 前置条件：'target' must have one finite value per input band.；At least 2*B+2 valid background pixels (B+1 when 'loading' > 0) — under-sampled scenes are refused.
 - 局限：Background statistics come from the input scene by default; 'background' accepts an independent background raster (spectral statistics only — no spatial co-registration required).
 - 适用地物：人工目标、自然背景
@@ -112,7 +112,7 @@
 - 模态：optical
 - 输入：background（raster）、input（raster）
 - 输出：output（raster）
-- 参数：libraryMaterials（string[]）、libraryPath（string）、output（raster）、target（string[]）、targetRef（string）
+- 参数：libraryMaterials（string[]）、libraryPath（string）、output（raster）、target（any[]）、targetRef（string）
 - 前置条件：'target' must have one finite value per input band.
 - 局限：Background statistics come from the input scene by default; 'background' accepts an independent background raster (spectral statistics only — no spatial co-registration required).
 - 适用地物：矿物、植被胁迫目标
@@ -150,7 +150,7 @@ MNF 最小噪声分离变换：按信噪比排序的正交变换，先白化噪�
 - 模态：optical
 - 输入：input（raster）
 - 输出：output（raster）
-- 参数：interference（string[]）、interferenceRef（string）、libraryMaterials（string[]）、libraryPath（string）、output（raster）、target（string[]）、targetRef（string）
+- 参数：interference（any[]）、interferenceRef（string）、libraryMaterials（string[]）、libraryPath（string）、output（raster）、target（any[]）、targetRef（string）
 - 前置条件：'target' must have one finite value per input band.；'interference' (or 'interferenceRef') must resolve to at least one finite, non-zero spectrum per input band, linearly independent of the others.
 - 局限：A target that lies (numerically) inside the undesired subspace is refused — no filter can suppress the interference and keep the target at the same time.
 - 适用地物：人工目标、自然背景
@@ -229,7 +229,7 @@ RX 异常检测（Reed-Xiaoli）：以背景统计检测与局部背景显著不
 - 模态：optical
 - 输入：input（raster）
 - 输出：endmembers（integer）、meanError（numeric）、output（raster）
-- 参数：bands（integer[]）、endmembers（string[]）、endmembersRef（string）、errorOut（raster）、libraryMaterials（string[]）、libraryPath（string）、method（enum）、output（raster）
+- 参数：bands（integer[]）、endmembers（any[]）、endmembersRef（string）、errorOut（raster）、libraryMaterials（string[]）、libraryPath（string）、method（enum）、output（raster）
 - 前置条件：Endmembers must use the same band order and units as the input raster.；需要端元光谱（rs:endmember_extraction 或外部库）。
 - 局限：Abundances are least-squares estimates clipped to [0,1] and renormalized to unit sum (approximate fully constrained unmixing).
 - 适用地物：矿物、稀疏植被、城市混合区
@@ -249,7 +249,7 @@ RX 异常检测（Reed-Xiaoli）：以背景统计检测与局部背景显著不
 - 模态：optical
 - 输入：background（raster）、input（raster）
 - 输出：output（raster）
-- 参数：interference（string[]）、interferenceRef（string）、libraryMaterials（string[]）、libraryPath（string）、loading（numeric）、output（raster）、target（string[]）、targetRef（string）
+- 参数：interference（any[]）、interferenceRef（string）、libraryMaterials（string[]）、libraryPath（string）、loading（numeric）、output（raster）、target（any[]）、targetRef（string）
 - 前置条件：'target' must have one finite value per input band.；At least 2*B+2 valid background pixels (B+1 when 'loading' > 0) — under-sampled scenes are refused.；'interference' (or 'interferenceRef') must resolve to at least one finite, non-zero spectrum per input band.
 - 局限：Background statistics come from the input scene by default; 'background' accepts an independent background raster (spectral statistics only — no spatial co-registration required).；Interference spectra must be linearly independent under the background metric; a target inside the interference span is refused.
 - 适用地物：人工目标、自然背景
