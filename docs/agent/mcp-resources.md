@@ -242,7 +242,14 @@ The entry takes no address argument beyond the port by default — it binds
 token source is configured, see below). Missing or non-numeric port values
 are a startup-time usage error. The Pi bridge connects to such a server by
 exporting `EXP_RS_MCP_HTTP=http://127.0.0.1:<port>` (see `pi/README.md`
-§ HTTP transport).
+§ HTTP transport). Since ADR 0227 the bridge also accepts a non-loopback
+`https://` origin when `EXP_RS_MCP_HTTP_CA_FILE` pins the server's CA —
+`http://` stays loopback-only on the client the same way plaintext remote
+binds stay refused on the server. With a reachable headless host a remote
+session can dispatch algorithms (`execute_algorithm` → `get_execution_status`
+→ committed artifact as an `exp-rs://outputs/...` resource, pushed via the
+subscribed notifications channel); the acceptance row
+`mcp_http_headless_execution` pins this leg.
 
 Sessions/auth track additions (ADR 0222):
 
