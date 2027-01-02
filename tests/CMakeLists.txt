@@ -27188,6 +27188,31 @@ if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
 endif()
 # --- end goal-01 p2p3-inline-c c3 registration ---
 
+# GOAL 05 (raster-histogram-page-revival-202701, VD-07-F03): QPainter raster
+# histogram page — numeric correctness, lifecycle safety and theme seams.
+# landing-verify-uncompiled-merges-202701 (P0 out-of-scope repair): the
+# registration originally landed AFTER the finaliser sweeps below — a late
+# registration escapes the QML-scan suppression and modal-watchdog injection
+# (#2361 family) and turns test_buildci_swarm_w2b_32 red on master; moved
+# before the sweeps, registration itself unchanged.
+add_executable(test_raster_histogram_page test_raster_histogram_page.cpp)
+target_link_libraries(test_raster_histogram_page PRIVATE
+  Catch2::Catch2
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  Qt6::Concurrent
+  qgis_core
+  qgis_gui
+)
+target_include_directories(test_raster_histogram_page PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/gui
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_raster_histogram_page TEST_PREFIX "test_raster_histogram_page::")
+
 # Finaliser sweeps (#2361 / #2355) — kept after EVERY registration in this file.
 get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
@@ -27222,23 +27247,3 @@ if(TARGET sicnu_test_modal_watchdog)
   endforeach()
 endif()
 
-
-# GOAL 05 (raster-histogram-page-revival-202701, VD-07-F03): QPainter raster
-# histogram page — numeric correctness, lifecycle safety and theme seams.
-add_executable(test_raster_histogram_page test_raster_histogram_page.cpp)
-target_link_libraries(test_raster_histogram_page PRIVATE
-  Catch2::Catch2
-  Qt6::Core
-  Qt6::Gui
-  Qt6::Widgets
-  Qt6::Test
-  Qt6::Concurrent
-  qgis_core
-  qgis_gui
-)
-target_include_directories(test_raster_histogram_page PRIVATE
-  ${CMAKE_SOURCE_DIR}/src
-  ${CMAKE_SOURCE_DIR}/src/gui
-  ${CMAKE_BINARY_DIR}
-)
-sicnu_discover_tests(test_raster_histogram_page TEST_PREFIX "test_raster_histogram_page::")
