@@ -21472,6 +21472,23 @@ if(UNIX)
     LABELS SLOW)
 endif()
 
+# landing-verify-uncompiled-merges-202701 L3: unit tests for
+# scripts/dev/affected_targets.py (the gate's build-step derivation).
+# Hermetic — throwaway git fixtures + a fake ninja on PATH, no build tree,
+# no network. PYTHONHOME/PYTHONPATH are stripped because the ctest harness
+# pins the managed CPython prefix, which breaks a distro python3 (same
+# reason test_local_gate_semantics strips them inside its gate calls).
+if(UNIX)
+  add_test(NAME test_affected_targets
+    COMMAND env -u PYTHONHOME -u PYTHONPATH python3
+            -m unittest tests/test_affected_targets.py --verbose
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+  set_tests_properties(test_affected_targets PROPERTIES
+    TIMEOUT 300
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    LABELS SLOW)
+endif()
+
 # GOAL-02 I1 (#3002 §6): PRE_TEST discovery writes the shared per-binary
 # registries inside every ctest process; concurrent ctests on one tree raced
 # writers/readers and burned two full-suite baselines. SicnuCatchAddTests now
@@ -26150,7 +26167,7 @@ foreach(_sicnu_w4_production_test IN ITEMS
     elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_30")
       sicnu_add_science_contract_test(${_sicnu_w4_production_test})
     else()
-      sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300)
+      sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300 LABELS SLOW)
     endif()
   endif()
 endforeach()
@@ -26879,7 +26896,7 @@ target_link_libraries(test_data_w2_r2 PRIVATE SQLite::SQLite3)
 sicnu_add_test(test_runtime_w2_r2 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_runtime_w2_r2::")
 target_link_libraries(test_runtime_w2_r2 PRIVATE sicnu_runtime)
 # wave-2 R6: dataset contract guards + raster read budget + source pins.
-sicnu_add_io_test(test_w2_r6 TIMEOUT 300)
+sicnu_add_io_test(test_w2_r6 TIMEOUT 300 LABELS SLOW)
 target_link_libraries(test_w2_r6 PRIVATE Sicnu::dataset SQLite::SQLite3)
 # wave-2 R7: leakage/split manifest guards + diff probe + corrupt-row naming.
 sicnu_add_test(test_dataset_w2_r7 TIMEOUT 300 LABELS SLOW TEST_PREFIX "test_dataset_w2_r7::")
