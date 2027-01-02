@@ -57,7 +57,7 @@ FAILED: [code=1] src/processing/CMakeFiles/rs_processing_providers_qgis.dir/prov
 
 **not-executed**：C2 认证运行被 C1 构建退出码（1）阻断（GOAL 明文：C2 在 C1 退出码 0 之后才开始）。全量快速套件在本 track 中**一次都未运行**（两次限额未消耗）。认证**未完成**。
 
-## 收尾报告（runbook 步骤 9；本 track 终态）
+## 收尾报告（runbook 步骤 9；**已被用户续跑指示取代** —— 见下节「续跑」）
 
 | 项 | 值 |
 | --- | --- |
@@ -69,9 +69,17 @@ FAILED: [code=1] src/processing/CMakeFiles/rs_processing_providers_qgis.dir/prov
 | 后续路径 | 等 01 合入修复后重发本 track（GOAL/BASELINE/工具链已就绪：worktree `../exp-rs-master-full-suite-certification-202701` 保留，核验脚本 `.build/logs/tools/verify_fast_suite.py` 已备好，Phase 0 证据可复用） |
 | 未执行项清单 | 发现期健全性（构建未完成）；认证运行；失败处置；复证；认证记录；local-gate；三份审查；push；PR |
 
+## 续跑（用户指示「继续」；D-6）
+
+用户指示「继续」时核查：`origin/master` 未动（`5dcd616996`）、01 分支未 push、01 的 PR 未建（01 按规则只建 PR 不自行合并——等其合入无确定时间）。按 D-6：
+
+- 在 `origin/master` 基线上**逐字复用 01 分支的两 TU 修复**（`slots`→`bandSlots`）：`raster_calculator.cpp`（162/172/190）+ `band_math_algorithm.cpp`（148/163/189）各 3 处；`diff` 对照 01 分支 diff → `DIFF_IDENTICAL_TO_01`。commit **`8ebb93d803`**。
+- 续跑构建（ninja 增量续跑，从 [1575/12323] 续）：日志 `.build/logs/build-resume.log`、退出码 `.build/logs/build-resume.exit`（`$?` 捕获已修正为先存 `rc` 再写两处）、资源采样 `.build/logs/resource-log-build2.csv`。
+- 若续跑构建暴露更多编译红（`#3050`/`#3051` 之外）：按 GOAL「登记为新的编译红」+ 用户继续指示，最小修复并逐条披露于 PR_BODY。
+
 ## 资源日志（构建期间 60s 采样）
 
-`.build/logs/resource-log.csv`（60s 采样；首次监控因中文 locale `free` 标签不匹配空值作废，行号取值版重启）。峰值：mem 29.3% / load1 16.08，均未触发降档线。
+`.build/logs/resource-log.csv`（60s 采样；首次监控因中文 locale `free` 标签不匹配空值作废，行号取值版重启）。峰值：mem 29.3% / load1 16.08，均未触发降档线。续跑构建的采样见 `.build/logs/resource-log-build2.csv`。
 
 ## 资源日志（构建期间 60s 采样）
 
