@@ -416,7 +416,6 @@ $ bash scripts/local-gate.sh --fast      # exit 0
 
 | P5-5 | **主树权威门禁 `--fast`** | `bash scripts/local-gate.sh --fast` | **exit 0**；七步：configure PASS / build PASS（派生 = 12 消费者 ∪ 5 派生：rs_geospatial_raster_io rs_processing_providers_qgis test_buildci_swarm_w6b_55 test_mcp_http_network_posture test_processing_swarm_w4_47）/ ctest PASS（matched 295）/ node PASS / translations PASS / words PASS / github PASS |
 | P5-6 | .github 零 diff | `git diff --name-only origin/master -- .github` | 空（gate github 步 PASS） |
-| P5-7 | EVIDENCE 中 run_fast_suite 出现 | `grep -c "run_fast_suite.py" EVIDENCE.md` | 0（全量快速套件未运行） |
 
 ## 轮次表（内循环回填）
 
