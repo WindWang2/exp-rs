@@ -320,8 +320,10 @@ struct GovernanceStore::Impl
     // clear and each upsert lock it again on the same thread (UI3-01-F02).
     mutable std::recursive_mutex mutex;
     // 0 = no write transaction. 1 = the outer BEGIN IMMEDIATE. Deeper levels
-    // are SAVEPOINTs joined into that outer transaction.
-    int txnDepth = 0;
+    // are SAVEPOINTs joined into that outer transaction. Mutable: FULL,
+    // IOERR, NOMEM, BUSY, and INTERRUPT make SQLite roll the transaction
+    // back itself, and a const exec has to drop a depth SQLite already closed.
+    mutable int txnDepth = 0;
     QString schemaVersion;
     bool readOnly = false;
     // R15-B (TSan): written under Impl::mutex by every reader, read by
@@ -352,6 +354,16 @@ struct GovernanceStore::Impl
         qWarning( "governance_store.prepare_failed(%s): %s", where, qUtf8Printable( lastError ) );
     }
 
+    // SQLite returns to autocommit on its own after FULL/IOERR/NOMEM/BUSY/
+    // INTERRUPT. A stale txnDepth would make the next beginWrite emit
+    // SAVEPOINT, and RELEASE would then commit. Non-zero get_autocommit
+    // means no transaction is open.
+    void closeTxnDepthIfAutocommit() const
+    {
+        if ( db && sqlite3_get_autocommit( db ) != 0 )
+            txnDepth = 0;
+    }
+
     bool exec( const char *sql ) const
     {
         char *err = nullptr;
@@ -359,6 +371,7 @@ struct GovernanceStore::Impl
         {
             lastError = err ? QString::fromUtf8( err ) : QStringLiteral( "unknown sqlite error" );
             sqlite3_free( err );
+            closeTxnDepthIfAutocommit();
             return false;
         }
         lastError.clear();
@@ -377,6 +390,7 @@ struct GovernanceStore::Impl
         if ( !SICNU_FAULT_POINT( "governance_store.commit" ) && exec( "COMMIT" ) )
             return true;
         exec( "ROLLBACK" );
+        closeTxnDepthIfAutocommit();
         return false;
     }
 
@@ -384,6 +398,7 @@ struct GovernanceStore::Impl
     // connection. A lone writer still gets its own BEGIN IMMEDIATE / COMMIT.
     bool beginWrite()
     {
+        closeTxnDepthIfAutocommit();
         if ( txnDepth > 0 )
         {
             const QByteArray sql = "SAVEPOINT gov_" + QByteArray::number( txnDepth );
@@ -400,6 +415,8 @@ struct GovernanceStore::Impl
 
     bool commitWrite()
     {
+        // RELEASE with no open transaction commits the next implicit one.
+        closeTxnDepthIfAutocommit();
         if ( txnDepth <= 0 )
             return false;
         if ( txnDepth == 1 )
@@ -419,18 +436,24 @@ struct GovernanceStore::Impl
 
     void rollbackWrite()
     {
+        closeTxnDepthIfAutocommit();
         if ( txnDepth <= 0 )
             return;
         if ( txnDepth == 1 )
         {
             txnDepth = 0;
             exec( "ROLLBACK" );
+            closeTxnDepthIfAutocommit();
             return;
         }
         const QByteArray to = "ROLLBACK TO gov_" + QByteArray::number( txnDepth - 1 );
         const QByteArray rel = "RELEASE gov_" + QByteArray::number( txnDepth - 1 );
         exec( to.constData() );
         exec( rel.constData() );
+        // An auto-rollback inside either exec already zeroed the depth.
+        // Do not decrement that into a fake nested transaction.
+        if ( txnDepth <= 0 )
+            return;
         --txnDepth;
     }
 
@@ -799,7 +822,7 @@ struct GovernanceStore::Impl
         r.header.createdAtMs = s.i64( 13 );
         r.header.updatedAtMs = s.i64( 14 );
         {
-            StmtView i( cached( "SELECT asset_id, revision, role FROM result_inputs WHERE result_id=?" ) );
+            StmtView i( cached( "SELECT asset_id, revision, role FROM result_inputs WHERE result_id=?" ), db );
             if ( i )
             {
                 i.bind( 1, r.id.toString() );
@@ -813,7 +836,9 @@ struct GovernanceStore::Impl
                 }
                 noteScan( i, "readResult.inputs" ); // R15-B (B07 tail)
             }
-            StmtView a( cached( "SELECT path, role, digest, size_bytes FROM result_artifacts WHERE result_id=?" ) );
+            else
+                notePrepareFailed( "readResult.inputs" );
+            StmtView a( cached( "SELECT path, role, digest, size_bytes FROM result_artifacts WHERE result_id=?" ), db );
             if ( a )
             {
                 a.bind( 1, r.id.toString() );
@@ -828,6 +853,8 @@ struct GovernanceStore::Impl
                 }
                 noteScan( a, "readResult.artifacts" ); // R15-B (B07 tail)
             }
+            else
+                notePrepareFailed( "readResult.artifacts" );
         }
         return r;
     }
@@ -847,7 +874,7 @@ struct GovernanceStore::Impl
         r.header.tags = tagsFromText( s.text( 9 ) );
         r.header.updatedAtMs = s.i64( 10 );
         {
-            StmtView o( cached( "SELECT asset_id FROM run_outputs WHERE run_id=?" ) );
+            StmtView o( cached( "SELECT asset_id FROM run_outputs WHERE run_id=?" ), db );
             if ( o )
             {
                 o.bind( 1, r.id );
@@ -855,6 +882,8 @@ struct GovernanceStore::Impl
                     r.outputAssetIds.append( o.text( 0 ) );
                 noteScan( o, "readRun.outputs" ); // R15-B (B07 tail)
             }
+            else
+                notePrepareFailed( "readRun.outputs" );
         }
         return r;
     }
@@ -870,7 +899,7 @@ struct GovernanceStore::Impl
         e.header.createdAtMs = s.i64( 5 );
         e.header.updatedAtMs = s.i64( 6 );
         {
-            StmtView v( cached( "SELECT variant_key, variant_json FROM experiment_variants WHERE experiment_id=?" ) );
+            StmtView v( cached( "SELECT variant_key, variant_json FROM experiment_variants WHERE experiment_id=?" ), db );
             if ( v )
             {
                 v.bind( 1, e.id.toString() );
@@ -883,7 +912,9 @@ struct GovernanceStore::Impl
                 }
                 noteScan( v, "readExperiment.variants" ); // R15-B (B07 tail)
             }
-            StmtView r( cached( "SELECT run_id FROM experiment_runs WHERE experiment_id=?" ) );
+            else
+                notePrepareFailed( "readExperiment.variants" );
+            StmtView r( cached( "SELECT run_id FROM experiment_runs WHERE experiment_id=?" ), db );
             if ( r )
             {
                 r.bind( 1, e.id.toString() );
@@ -891,6 +922,8 @@ struct GovernanceStore::Impl
                     e.runIds.append( r.text( 0 ) );
                 noteScan( r, "readExperiment.runs" ); // R15-B (B07 tail)
             }
+            else
+                notePrepareFailed( "readExperiment.runs" );
         }
         return e;
     }

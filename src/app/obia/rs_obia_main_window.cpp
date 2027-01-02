@@ -240,6 +240,26 @@ RsObiaMainWindow::RsObiaMainWindow( QWidget *parent )
              this, &RsObiaMainWindow::onObiaTaskUpdated );
 }
 
+void RsObiaMainWindow::pushWaitCursor()
+{
+    QGuiApplication::setOverrideCursor( Qt::WaitCursor );
+    ++m_overrideCursorDepth;
+}
+
+void RsObiaMainWindow::popWaitCursor()
+{
+    if ( m_overrideCursorDepth <= 0 )
+        return;
+    QGuiApplication::restoreOverrideCursor();
+    --m_overrideCursorDepth;
+}
+
+void RsObiaMainWindow::popAllWaitCursors()
+{
+    while ( m_overrideCursorDepth > 0 )
+        popWaitCursor();
+}
+
 RsObiaMainWindow::~RsObiaMainWindow()
 {
   // #650: the app-global WaitCursor override installed by the task launchers
@@ -249,13 +269,10 @@ RsObiaMainWindow::~RsObiaMainWindow()
   // task silently ran to completion. cancelActiveTask() cancels the task and
   // restores the cursor before member teardown destroys the progress dialog.
   // Rehydration clears m_pendingTaskId before the pool read finishes, so
-  // cancel returns without finishPendingUi() and the WaitCursor stays on.
+  // cancel returns without finishPendingUi() and any WaitCursor it pushed
+  // is still on the stack. Pop every cursor this window pushed.
   cancelActiveTask();
-  if ( m_overrideCursorActive )
-  {
-    QGuiApplication::restoreOverrideCursor();
-    m_overrideCursorActive = false;
-  }
+  popAllWaitCursors();
 
   // WP-D settle-before-detach (#1389): wind down the canvas render and any
   // registered external job while the session layers are still alive, so
@@ -662,16 +679,14 @@ bool RsObiaMainWindow::loadRasterFile( const QString &path )
         }
     }
 
-    // Supersede in-flight rehydration before the new layer is shown.
-    // onRehydrateFinished applies a result only when the generation matches;
-    // the cancel path already does this bump, load did not. The WaitCursor
-    // belongs to rehydration only after the task id has been cleared.
-    ++m_rehydrateGeneration;
-    if ( m_overrideCursorActive && m_pendingTaskId < 0 )
-    {
-        QGuiApplication::restoreOverrideCursor();
-        m_overrideCursorActive = false;
-    }
+    // An in-flight operator task still owns m_pendingTaskId. Bumping the
+    // rehydrate generation does not stop its completion from calling
+    // startRehydration on the path discardPendingScratch is about to delete.
+    if ( m_pendingTaskId >= 0 )
+        cancelActiveTask();
+    else
+        ++m_rehydrateGeneration;
+    popAllWaitCursors();
 
     // Clear previous session display layers (store takes ownership after add).
     if ( m_sessionMap )
@@ -810,8 +825,7 @@ long RsObiaMainWindow::startSegmentationTask( const SegmentOptions &opts )
     progress->setValue( 0 );
     progress->show();
 
-    QGuiApplication::setOverrideCursor( Qt::WaitCursor );
-    m_overrideCursorActive = true;
+    pushWaitCursor();
     statusBar()->showMessage( progress->labelText() );
 
     m_pendingOp = PendingOp::Segmentation;
@@ -924,11 +938,7 @@ QString RsObiaMainWindow::levelLabelsPath( int level ) const
 
 void RsObiaMainWindow::finishPendingUi()
 {
-    if ( m_overrideCursorActive )
-    {
-        QGuiApplication::restoreOverrideCursor();
-        m_overrideCursorActive = false;
-    }
+    popWaitCursor();
     if ( m_pendingProgress )
     {
         m_pendingProgress->reset();
@@ -1004,12 +1014,10 @@ bool RsObiaMainWindow::startRehydration( PendingOp op, bool usedOtb )
         connect( m_rehydrateWatcher, &QFutureWatcher<RehydrateResult>::finished,
                  this, &RsObiaMainWindow::onRehydrateFinished );
     }
+    // Always push: a nested file-dialog loop may already hold a cursor,
+    // and onRehydrateFinished restores exactly one.
+    pushWaitCursor();
     m_rehydrateWatcher->setFuture( QtConcurrent::run( std::move( worker ) ) );
-    if ( !m_overrideCursorActive )
-    {
-        QGuiApplication::setOverrideCursor( Qt::WaitCursor );
-        m_overrideCursorActive = true;
-    }
     statusBar()->showMessage( tr( "Loading operator outputs..." ), 3000 );
     return true;
 }
@@ -1021,11 +1029,7 @@ void RsObiaMainWindow::onRehydrateFinished()
     RehydrateResult result = m_rehydrateWatcher->result();
     if ( result.generation != m_rehydrateGeneration )
         return; // cancelled/superseded — the cancel path already reset state
-    if ( m_overrideCursorActive )
-    {
-        QGuiApplication::restoreOverrideCursor();
-        m_overrideCursorActive = false;
-    }
+    popWaitCursor();
     if ( !result.ok )
     {
         discardPendingScratch();
@@ -1180,9 +1184,12 @@ void RsObiaMainWindow::cancelActiveTask()
 {
     if ( m_pendingTaskId >= 0 )
     {
-        sicnu::TaskCenter::instance().cancelTask( m_pendingTaskId );
+        const long taskId = m_pendingTaskId;
+        // Clear the id before cancelTask. A synchronous terminal signal
+        // must not match and call startRehydration on a discarded path.
         m_pendingTaskId = -1;
         m_pendingOp = PendingOp::None;
+        sicnu::TaskCenter::instance().cancelTask( taskId );
         m_pendingSegMap = RsSegmentMap();
         m_pendingSegUsedOtb = false;
         m_pendingHierarchy.clear();
@@ -1192,6 +1199,9 @@ void RsObiaMainWindow::cancelActiveTask()
         discardPendingScratch(); // R2-13: cancel clears the pending path bookkeeping
         ++m_rehydrateGeneration; // invalidate any in-flight rehydration completion
         finishPendingUi();
+        // The generation bump drops an in-flight rehydration result, so its
+        // finish path will not pop. Clear every cursor this window pushed.
+        popAllWaitCursors();
         statusBar()->showMessage( tr( "OBIA task cancelled" ), 3000 );
     }
 }
@@ -1551,8 +1561,7 @@ long RsObiaMainWindow::startFeaturesTask( int level, bool afterHierarchyBuild )
     progress->setWindowModality( Qt::WindowModal );
     progress->setMinimumDuration( 0 );
     progress->show();
-    QGuiApplication::setOverrideCursor( Qt::WaitCursor );
-    m_overrideCursorActive = true;
+    pushWaitCursor();
     statusBar()->showMessage( progress->labelText() );
 
     if ( afterHierarchyBuild )
@@ -1702,8 +1711,7 @@ long RsObiaMainWindow::startHierarchyTask( int spatialRadius, double rangeRadius
     progress->setWindowModality( Qt::WindowModal );
     progress->setMinimumDuration( 0 );
     progress->show();
-    QGuiApplication::setOverrideCursor( Qt::WaitCursor );
-    m_overrideCursorActive = true;
+    pushWaitCursor();
     statusBar()->showMessage( progress->labelText() );
 
     m_pendingOp = PendingOp::Hierarchy;
@@ -1845,8 +1853,7 @@ void RsObiaMainWindow::runClassification()
     }
 
     statusBar()->showMessage( tr( "Classifying objects (%1)..." ).arg( operatorId ) );
-    QGuiApplication::setOverrideCursor( Qt::WaitCursor );
-    m_overrideCursorActive = true;
+    pushWaitCursor();
 
     auto *progress = new QProgressDialog(
         tr( "Classifying objects (%1)..." ).arg( operatorId ), tr( "Cancel" ), 0, 0, this );
@@ -1926,8 +1933,7 @@ void RsObiaMainWindow::importRoiLabels()
     progress->setWindowModality( Qt::WindowModal );
     progress->setMinimumDuration( 0 );
     progress->show();
-    QGuiApplication::setOverrideCursor( Qt::WaitCursor );
-    m_overrideCursorActive = true;
+    pushWaitCursor();
     statusBar()->showMessage( progress->labelText() );
 
     submitOperatorTask( QStringLiteral( "rs:obia_label" ), params, tr( "OBIA ROI labeling" ) );

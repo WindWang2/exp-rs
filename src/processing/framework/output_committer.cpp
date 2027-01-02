@@ -475,12 +475,57 @@ CommitResult OutputCommitter::reconcilePublishedImpl( const AlgorithmOutputReque
   // X-DATA-01-F03 / X-EN-04-F12: the publish-then-swap parks the previous
   // stable file at "<stable>.old" BEFORE the replacement rename lands, so a
   // crash inside that window leaves the stable path ABSENT with the
-  // last-good bytes intact at the sibling. Reconcile is the restart entry —
-  // heal the state here instead of reporting a loss the operator would have
-  // to recover by hand.
+  // last-good bytes intact at the sibling. Sidecars are swapped first, so
+  // the same crash can leave the new .tfw/.prj/.dbf (and the rest of the
+  // publish vocabulary) beside that sibling while the previous sidecars sit
+  // at "<sidecar>.old". Reconcile is the restart entry — heal the whole
+  // dataset here instead of registering the old raster with the new sidecars.
   const QString stableBackup = request.stablePath + QStringLiteral( ".old" );
   if ( !QFile::exists( request.stablePath ) && QFile::exists( stableBackup ) )
   {
+    // Restore sidecars before the main file so a failed sidecar move leaves
+    // the main .old in place for a retry. A sidecar.old is the only copy
+    // when the stable sidecar is missing — move it back, never delete it.
+    // A present stable sidecar in this window is the crash replacement, not
+    // the recovered good copy, so it must not drop its .old; the publish
+    // path may drop a .old only once the stable file is that good copy.
+    const QFileInfo stableInfo( request.stablePath );
+    const QString stableBase = stableInfo.absolutePath() + QLatin1Char( '/' )
+      + stableInfo.completeBaseName();
+    const QStringList sidecarSuffixes = {
+      QStringLiteral( ".shx" ), QStringLiteral( ".dbf" ), QStringLiteral( ".prj" ),
+      QStringLiteral( ".cpg" ), QStringLiteral( ".sbn" ), QStringLiteral( ".sbx" ),
+      QStringLiteral( ".qix" ), QStringLiteral( ".shp.xml" ), QStringLiteral( ".tfw" ),
+      QStringLiteral( ".aux" ) };
+    QStringList sidecars;
+    sidecars.reserve( sidecarSuffixes.size() + 1 );
+    for ( const QString &suffix : sidecarSuffixes )
+      sidecars.append( stableBase + suffix );
+    sidecars.append( request.stablePath + QStringLiteral( ".aux.xml" ) );
+    for ( const QString &sidecar : sidecars )
+    {
+      const QString sidecarBackup = sidecar + QStringLiteral( ".old" );
+      if ( !QFile::exists( sidecarBackup ) )
+        continue;
+      if ( QFile::exists( sidecar ) && !QFile::remove( sidecar ) )
+      {
+        return CommitResult::failure( diagnostic(
+          QStringLiteral( "output.reconcile_missing" ),
+          QStringLiteral( "Published output sidecar could not be restored from "
+                          "its .old backup: %1" )
+            .arg( sidecar ) ) );
+      }
+      // Stable sidecar is absent. sidecar.old is the only copy — rename it
+      // back. Never delete the backup on this path.
+      if ( QFile::exists( sidecar ) || !QFile::rename( sidecarBackup, sidecar ) )
+      {
+        return CommitResult::failure( diagnostic(
+          QStringLiteral( "output.reconcile_missing" ),
+          QStringLiteral( "Published output sidecar could not be restored from "
+                          "its .old backup: %1" )
+            .arg( sidecar ) ) );
+      }
+    }
     if ( !QFile::rename( stableBackup, request.stablePath ) )
     {
       return CommitResult::failure( diagnostic(
