@@ -2185,23 +2185,19 @@ void McpServer::flushResourceListChanged()
 
 void McpServer::handleOutputAssetAdded(sicnu::data::AssetId id)
 {
-    // The commit stack emits assetAdded from OutputCommitter::commitImpl's
-    // registerSource() BEFORE attachDerivationRecord() writes the provenance
-    // a record snapshot needs (the execution identity comes from the
-    // provenance task reference). A lookup at emission time therefore misses
-    // — the notification never fires and a subscribed session never learns
-    // the artifact exists (observed live: resources/list sees the record
-    // moments later while zero notifications/* had been delivered). Defer
-    // the lookup by one loop turn: the commit stack always completes before
-    // a queued call runs, so the provenance (and the governance mirror row)
-    // is in place. Context-object lifetime drops the call if this session
-    // goes away first.
-    QMetaObject::invokeMethod( this, [this, id] {
+    // OutputCommitter::commitImpl registers the asset (assetAdded, synchronous)
+    // BEFORE attachDerivationRecord() stores the provenance an OutputRecord
+    // needs, so a lookup at emission time misses and the notification is lost.
+    // Defer the lookup by one loop turn: both calls refuse off-thread callers
+    // (DataManager thread affinity), so the commit stack runs on this object's
+    // thread and has returned to the event loop before the queued call runs.
+    // Context-object lifetime drops the call if this server goes away first.
+    QMetaObject::invokeMethod(this, [this, id] {
         const std::optional<sicnu::outputs::OutputRecord> record =
-            findRecordByAssetId( outputRecordsForResources(), id.toString() );
-        if ( record )
-            notifyOutputEvent( outputEventForRecord( *record, "created" ) );
-    }, Qt::QueuedConnection );
+            findRecordByAssetId(outputRecordsForResources(), id.toString());
+        if (record)
+            notifyOutputEvent(outputEventForRecord(*record, "created"));
+    }, Qt::QueuedConnection);
 }
 
 void McpServer::handleOutputAssetChanged(sicnu::data::AssetId id)

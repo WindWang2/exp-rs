@@ -262,6 +262,7 @@ backfilled: new ADRs take max + 1, never a historical gap number.
 | 0223 | [`0223-mcp-http-scopes-rotation-origins.md`](0223-mcp-http-scopes-rotation-origins.md) | ADR 0223: MCP HTTP — per-token scopes, no-restart rotation, per-client caps, remote Origin allow-list |
 | 0224 | [`0224-product-contract-rulings-2026-12.md`](0224-product-contract-rulings-2026-12.md) | ADR 0224: Product contract rulings — the 13 pending-product-ruling ledger entries resolved with provisional default readings |
 | 0226 | [`0226-autosave-background-write.md`](0226-autosave-background-write.md) | ADR 0226: Autosave background write — serialize on the GUI thread, publish on a worker (lands ADR 0224 ruling #12(c), closes UI3-02-F13) |
+| 0227 | [`0227-mcp-http-headless-execution.md`](0227-mcp-http-headless-execution.md) | ADR 0227: MCP HTTP — headless task execution pinned by tests, documented run_workflow sample, remote bridge endpoints under a pinned CA, committed-output notification after provenance |
 | agent | [`agent-atomic-audit.md`](agent-atomic-audit.md) | ADR 0121 / Agent Atomic Audit: Algorithm Atomicity Audit & Primitive Decomposition |
 
 ## Related survey assets (review/r6, 2026-12-03 census)

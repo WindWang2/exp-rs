@@ -13,30 +13,35 @@
  *   2. (gate 5) REAL PROCESS loopback: initialize → subscribe
  *      exp-rs://outputs/<executionId> → tools/call execute_algorithm
  *      rs:radiometric_calibration → poll get_execution_status to a typed
- *      completed result ≤ 60 s → notifications/* reach the session →
- *      resources/read returns the artifact bytes (sha256 verified);
+ *      completed result ≤ 60 s → `notifications/resources/updated` for the
+ *      artifact uri (kind "created") reaches the session → resources/read
+ *      returns the artifact bytes (sha256 verified);
  *   3. (gate 5, remote form) the same leg with the process bound to this
- *      host's non-loopback address and the bridge on https + pinned CA
- *      (typed skip when the host has no non-loopback address);
+ *      host's non-loopback address and the bridge on https + pinned CA;
  *   4. (gate 3) the DOCUMENTED run_workflow sample
  *      (data/pipelines/ndvi_smooth.json — only the documented path edits)
  *      converges headless ≤ 30 s and lands both artifacts;
  *   5. (gate 6) a read-only token gets the typed refusal for
- *      execute_algorithm and the session stays alive (no task can be
- *      observed from a refused submission).
+ *      execute_algorithm and the session stays alive;
+ *   6. (parity) the SAME request over stdio yields the same status payload
+ *      shape as the HTTP leg (the two host forms share the execution face);
+ *   7. (gate 2, exit) SIGTERM with a task in flight leaves app->exec(), runs
+ *      the drain chain and exits 0 (bounded).
  *
- * Test TLS material is minted IN the test with the openssl CLI into throwaway
- * temp dirs; the input rasters are generated with the gdal_create CLI. Cases
- * needing either CLI or the binary skip TYPED (not-executed, never counted as
- * pass). Connections target THIS HOST only: 127.0.0.1 and its own
- * non-loopback addresses.
+ * Test TLS material is minted IN the test with the openssl CLI, bearer tokens
+ * with crypto.randomBytes, the input rasters with the gdal_create CLI — all
+ * throwaway. Cases needing a CLI or the binary skip TYPED (not-executed,
+ * never counted as pass); a case that cannot run here says so through the
+ * `skip:` option, never through a bare return. Connections target THIS HOST
+ * only: 127.0.0.1 and its own non-loopback addresses (refusal cases name a
+ * TEST-NET literal that is never dialed).
  *
  * Run: node --test pi/test/r50_headless_execution_e2e.test.mjs
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -65,7 +70,8 @@ const appCandidates = [
   join(repoRoot, "build-dev", "sicnu_geo_rs"),
   join(repoRoot, "build", "sicnu_geo_rs"),
 ];
-const realApp = appCandidates.find((candidate) => candidate && existsSync(candidate)) ?? "";
+const realApp = appCandidates.find((candidate) => existsSync(candidate)) ?? "";
+const NO_BINARY = "sicnu_geo_rs binary missing — NOT_EXECUTED here";
 
 function cliAvailable(name, args) {
   try {
@@ -77,8 +83,25 @@ function cliAvailable(name, args) {
 }
 const HAVE_OPENSSL = cliAvailable("openssl", ["version"]);
 const HAVE_GDAL_CREATE = cliAvailable("gdal_create", ["--version"]);
+/** Real-process legs need both the binary and the raster CLI. */
+const REAL_SKIP = !realApp
+  ? NO_BINARY
+  : HAVE_GDAL_CREATE
+    ? false
+    : "gdal_create CLI missing — NOT_EXECUTED here";
+/** TLS real-process legs additionally need the openssl CLI. */
+const TLS_REAL_SKIP = !realApp
+  ? NO_BINARY
+  : !HAVE_OPENSSL
+    ? "openssl CLI missing — TLS cases not-executed"
+    : !HAVE_GDAL_CREATE
+      ? "gdal_create CLI missing — NOT_EXECUTED here"
+      : false;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const TERMINAL = new Set(["completed", "failed", "canceled"]);
+/** RFC 5737 documentation address: a non-loopback literal that is never dialed. */
+const TEST_NET_HOST = "203.0.113.10";
 
 async function until(predicate, timeoutMs = 8000, stepMs = 100) {
   const deadline = Date.now() + timeoutMs;
@@ -101,6 +124,17 @@ function nonLoopbackAddresses() {
     }
   }
   return seen;
+}
+/** IPv4 literal forms only (the only shape the real-process remote leg binds). */
+const REMOTES = nonLoopbackAddresses().filter((a) => !a.includes(":"));
+const NO_REMOTE = "no non-loopback address on this host — NOT_EXECUTED";
+
+/** A fresh bearer for this run; test material, never logged or asserted on. */
+const freshToken = () => randomBytes(32).toString("hex");
+
+function writeToken(path, line) {
+  writeFileSync(path, `${line}\n`, { mode: 0o600 });
+  return path;
 }
 
 // ── test TLS material (openssl CLI, throwaway dirs) ─────────────────────
@@ -134,7 +168,7 @@ class FakeTlsMcpServer {
     this.sessions = new Map(); // sessionId → { res, counter }
     this.nextId = 1;
     this.server = createHttpsServer(
-      { cert: readText(certPath), key: readText(keyPath) },
+      { cert: readFileSync(certPath), key: readFileSync(keyPath) },
       (req, res) => this.route(req, res),
     );
   }
@@ -196,39 +230,54 @@ class FakeTlsMcpServer {
   }
 }
 
-function readText(path) {
-  return readFileSync(path);
-}
+// ── the REAL process (HTTP form and stdio form) ──────────────────────────
 
-/** Spawns the real sicnu_geo_rs (TLS + token flags); resolves the announced
- * port; captures stderr for diagnostics. Mirrors r49's helper. */
-function startRealServer(dir, extraArgs) {
+/** Headless host environment: isolated HOME/XDG dirs, the workspace sandbox,
+ * offscreen Qt. Shared by both transport forms. */
+function headlessEnv(dir) {
   const home = join(dir, "home");
   mkdirSync(home, { recursive: true });
+  return {
+    ...process.env,
+    QT_QPA_PLATFORM: "offscreen",
+    SICNU_MCP_WORKSPACE: dir,
+    HOME: home,
+    XDG_CONFIG_HOME: join(home, ".config"),
+    XDG_DATA_HOME: join(home, ".local", "share"),
+    XDG_CACHE_HOME: join(home, ".cache"),
+    XDG_STATE_HOME: join(home, ".local", "state"),
+  };
+}
+
+/** Resolves on process exit with { code, signal }; the kill fallback is
+ * armed by waitForExit. */
+function trackExit(child) {
+  return new Promise((resolve) =>
+    child.once("exit", (code, signal) => resolve({ code, signal })));
+}
+
+/** SIGTERM → the host must leave app->exec() through the drain chain and
+ * exit 0 (ADR 0227); SIGKILL after 15 s only as the test's own safety net. */
+async function waitForExit(child, exited, stderrTail) {
+  const started = Date.now();
+  child.kill("SIGTERM");
+  const killer = setTimeout(() => child.kill("SIGKILL"), 15000);
+  const exit = await exited;
+  clearTimeout(killer);
+  return { ...exit, elapsedMs: Date.now() - started, stderrTail: stderrTail() };
+}
+
+/** Spawns the real sicnu_geo_rs in --mcp-http mode (TLS + token flags ride
+ * extraArgs); resolves the announced port; captures stderr for diagnostics. */
+function startRealServer(dir, extraArgs) {
   const child = spawn(realApp, ["--mcp-http", "0", ...extraArgs], {
     stdio: ["ignore", "pipe", "pipe"],
-    env: {
-      ...process.env,
-      QT_QPA_PLATFORM: "offscreen",
-      SICNU_MCP_WORKSPACE: dir,
-      HOME: home,
-      XDG_CONFIG_HOME: join(home, ".config"),
-      XDG_DATA_HOME: join(home, ".local", "share"),
-      XDG_CACHE_HOME: join(home, ".cache"),
-      XDG_STATE_HOME: join(home, ".local", "state"),
-    },
+    env: headlessEnv(dir),
   });
   let stderrTail = "";
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk) => { stderrTail = (stderrTail + chunk).slice(-4000); });
-  const exited = new Promise((resolve) => child.once("exit", (code) => resolve(code)));
-  const waitForExit = async () => {
-    child.kill("SIGTERM");
-    const killer = setTimeout(() => child.kill("SIGKILL"), 10000);
-    const code = await exited;
-    clearTimeout(killer);
-    return code;
-  };
+  const exited = trackExit(child);
   const portPromise = new Promise((resolve, reject) => {
     let buffered = "";
     const deadline = setTimeout(
@@ -257,21 +306,87 @@ function startRealServer(dir, extraArgs) {
       }
     });
   });
-  return { portPromise, waitForExit, stderrTail: () => stderrTail, child };
+  return {
+    portPromise,
+    waitForExit: () => waitForExit(child, exited, () => stderrTail),
+  };
 }
+
+/** Minimal newline-delimited JSON-RPC client for the stdio host form. */
+function startStdioServer(dir) {
+  const child = spawn(realApp, ["--mcp"], {
+    stdio: ["pipe", "pipe", "pipe"],
+    env: headlessEnv(dir),
+  });
+  let stderrTail = "";
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk) => { stderrTail = (stderrTail + chunk).slice(-4000); });
+  const exited = trackExit(child);
+  let nextId = 1;
+  const pending = new Map();
+  let buffered = "";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk) => {
+    buffered += chunk;
+    let lineAt = buffered.indexOf("\n");
+    while (lineAt >= 0) {
+      const line = buffered.slice(0, lineAt).trim();
+      buffered = buffered.slice(lineAt + 1);
+      if (line) {
+        try {
+          const message = JSON.parse(line);
+          if (message.id !== undefined && pending.has(message.id)) {
+            pending.get(message.id)(message);
+            pending.delete(message.id);
+          }
+        } catch {}
+      }
+      lineAt = buffered.indexOf("\n");
+    }
+  });
+  const rpc = (method, params) => {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`stdio ${method} timeout`)), 60000);
+      pending.set(id, (message) => { clearTimeout(timer); resolve(message); });
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+  };
+  return {
+    rpc,
+    async initialize() {
+      const init = await rpc("initialize", {
+        protocolVersion: "2025-06-18", capabilities: {},
+        clientInfo: { name: "r50-stdio-parity", version: "0" },
+      });
+      assert.ok(init.result?.protocolVersion, "stdio initialize answers");
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+    },
+    /** stdin EOF is the stdio host's own exit trigger (StdinReader → quit). */
+    async waitForExit() {
+      child.stdin.end();
+      const killer = setTimeout(() => child.kill("SIGKILL"), 15000);
+      const exit = await exited;
+      clearTimeout(killer);
+      return { ...exit, stderrTail };
+    },
+  };
+}
+
+// ── inputs and tool-result helpers ───────────────────────────────────────
 
 /** Generates the DN input + minimal Landsat-style MTL for
  * rs:radiometric_calibration (1-band) or the 4-band NDVI input. */
-function makeInputRaster(ws, { bands }) {
-  const inputPath = join(ws, bands === 4 ? "input_ndvi.tif" : "input_dn.tif");
+function makeInputRaster(ws, { bands, name = "input_dn", size = 16 }) {
+  const inputPath = join(ws, `${name}.tif`);
   execFileSync("gdal_create", [
-    "-ot", "Float32", "-of", "GTiff", "-outsize", "16", "16", "-bands", String(bands),
+    "-ot", "Float32", "-of", "GTiff", "-outsize", String(size), String(size), "-bands", String(bands),
     "-a_srs", "EPSG:4326", "-a_ullr", "116.0", "39.01", "116.01", "39.0",
     "-burn", "100", inputPath,
   ], { stdio: "ignore" });
   const artifacts = { inputPath };
   if (bands === 1) {
-    const mtlPath = join(ws, "input_dn_MTL.txt");
+    const mtlPath = join(ws, `${name}_MTL.txt`);
     writeFileSync(
       mtlPath,
       "GROUP = LANDSAT_METADATA_FILE\n"
@@ -292,24 +407,35 @@ function parseToolText(requestResult) {
   try { return JSON.parse(text); } catch { return { __unparsed: text }; }
 }
 
+/** Status payload shape (executionStatusResponse): `result` = the operator's
+ * own payload with the DECLARED output; top-level `asset_id` names the
+ * committed asset; the committer's stable file is `<base>_committed.tif`. */
+function committedPathOf(info, ws) {
+  const declaredPath = info?.result?.output;
+  assert.ok(declaredPath && declaredPath.startsWith(ws), "the declared output sits in the workspace");
+  return join(dirname(declaredPath), `${basename(declaredPath).replace(/\.[^.]+$/, "")}_committed.tif`);
+}
+
+async function pollTerminal(callStatus, executionId, timeoutMs = 60000) {
+  const deadline = Date.now() + timeoutMs;
+  let info = null;
+  while (Date.now() < deadline) {
+    info = await callStatus(executionId);
+    if (TERMINAL.has(String(info.status))) break;
+    await sleep(250);
+  }
+  assert.equal(info?.status, "completed", `the task reaches a typed terminal state (got ${info?.status})`);
+  return info;
+}
+
 /** The full E4 leg over one live REAL process + REAL bridge. `notifications`
- * is the bridge's onNotification sink (declared by the caller). Returns the
- * collected evidence for the caller's assertions. */
-async function runExecutionLeg(bridge, ws, notifications) {
-  const evidence = { resourcesRead: null };
-
-  // The input: generated DN raster + MTL (gdal_create; typed skip upstream)
-  const { inputPath } = makeInputRaster(ws, { bands: 1 });
-
-  const submitted = parseToolText(await bridge.request("tools/call", {
-    name: "execute_algorithm",
+ * is the bridge's onNotification sink. Returns the collected evidence. */
+async function runExecutionLeg(bridge, { ws, inputPath, outputName, notifications }) {
+  const evidence = {};
+  const submitted = parseToolText(await bridge.request("tools/call", {    name: "execute_algorithm",
     arguments: {
       algorithm_id: "rs:radiometric_calibration",
-      parameters: {
-        input: inputPath,
-        output: join(ws, "calibrated.tif"),
-        unit: "radiance",
-      },
+      parameters: { input: inputPath, output: join(ws, outputName), unit: "radiance" },
     },
   }));
   evidence.submitted = submitted;
@@ -321,55 +447,59 @@ async function runExecutionLeg(bridge, ws, notifications) {
   const subscribed = await bridge.request("resources/subscribe", {
     uri: `exp-rs://outputs/${executionId}`,
   });
-  evidence.subscribed = subscribed;
+  assert.equal(typeof subscribed, "object", "resources/subscribe answers with a result");
 
   // Poll to a typed terminal result (≤ 60 s per Autonomy default #4).
-  const deadline = Date.now() + 60000;
-  let info = null;
-  while (Date.now() < deadline) {
-    info = parseToolText(await bridge.request("tools/call", {
-      name: "get_execution_status",
-      arguments: { execution_id: executionId },
-    }));
-    if (["completed", "failed", "canceled"].includes(String(info.status))) break;
-    await sleep(250);
-  }
+  const info = await pollTerminal(
+    (id) => bridge.request("tools/call", {
+      name: "get_execution_status", arguments: { execution_id: id },
+    }).then(parseToolText),
+    executionId,
+  );
   evidence.info = info;
-  assert.equal(info.status, "completed", `the task completes (got ${info.status})`);
-  // Status payload shape (executionStatusResponse): `result` = the operator's
-  // own payload with the DECLARED output; top-level `asset_id` names the
-  // committed asset; the committer's stable file is `<base>_committed.tif`.
-  const result = info.result ?? {};
-  const declaredPath = result.output;
-  assert.ok(declaredPath && declaredPath.startsWith(ws), "the declared output sits in the workspace");
-  const base = basename(declaredPath).replace(/\.[^.]+$/, "");
-  const committedPath = join(dirname(declaredPath), `${base}_committed.tif`);
-  assert.ok(existsSync(committedPath), "the committed artifact exists on disk");
-  const assetId = info.asset_id ?? result.assetId;
+  const assetId = info.asset_id ?? info.result?.assetId;
   assert.ok(assetId, "the committed asset id rides the status");
+  const committedPath = committedPathOf(info, ws);
+  assert.ok(existsSync(committedPath), "the committed artifact exists on disk");
 
-  // notifications/* reach the subscribed session (push, not just polling).
-  const gotPush = await until(() => notifications.length > 0, 10000, 100);
-  evidence.gotPush = gotPush;
-
-  // resources/read returns the artifact BYTES (blob ≤ 8 MiB + sha256).
+  // The push leg: `notifications/resources/updated` for THIS artifact (kind
+  // "created") reaches the subscribed session — a bare list_changed does not
+  // satisfy it.
   const uri = `exp-rs://outputs/${executionId}/${assetId}`;
-  const read = await bridge.request("resources/read", { uri });
   evidence.uri = uri;
+  const gotPush = await until(
+    () => notifications.some((n) => n?.method === "notifications/resources/updated"
+      && n.params?.uri === uri),
+    10000, 100,
+  );
+  const updated = notifications.find((n) => n?.method === "notifications/resources/updated"
+    && n.params?.uri === uri);
+  evidence.updated = updated ?? null;
+  assert.ok(
+    gotPush,
+    "notifications/resources/updated arrives for the artifact uri; got notifications: "
+      + JSON.stringify(notifications.map((n) => ({ method: n?.method, params: n?.params }))),
+  );
+  assert.equal(String(updated.params.kind), "created");
+  assert.equal(String(updated.params.assetId), String(assetId));
+
+  // resources/read returns the artifact BYTES (blob + mimeType + sha256).
+  const read = await bridge.request("resources/read", { uri });
   evidence.resourcesRead = read;
   const contents = read?.contents ?? [];
   assert.ok(contents.length >= 1, "resources/read answers with content");
   const entry = contents[0];
   assert.equal(entry.uri, uri);
-  if (entry.blob) {
-    const bytes = Buffer.from(entry.blob, "base64");
-    evidence.byteCount = bytes.length;
-    evidence.sha256 = createHash("sha256").update(bytes).digest("hex");
-    evidence.fileSha256 = createHash("sha256").update(readFileSync(committedPath)).digest("hex");
-  } else {
-    // manifest form (>8 MiB) is structurally valid but wrong for a 16x16 file
-    assert.fail("expected the blob form for a tiny artifact");
-  }
+  assert.equal(entry.mimeType, "image/tiff");
+  // manifest form (>8 MiB) is structurally valid but wrong for a tiny artifact
+  assert.ok(entry.blob, "expected the blob form for a tiny artifact");
+  const bytes = Buffer.from(entry.blob, "base64");
+  evidence.byteCount = bytes.length;
+  evidence.sha256 = createHash("sha256").update(bytes).digest("hex");
+  evidence.fileSha256 = createHash("sha256").update(readFileSync(committedPath)).digest("hex");
+  assert.equal(evidence.sha256, evidence.fileSha256,
+    "resources/read bytes match the on-disk artifact (sha256)");
+  assert.ok(evidence.byteCount > 0);
   return evidence;
 }
 
@@ -377,12 +507,10 @@ async function runExecutionLeg(bridge, ws, notifications) {
 
 test(
   "https + correct CA on a NON-LOOPBACK local address: handshake and roundtrip succeed",
-  { skip: HAVE_OPENSSL ? false : "openssl CLI missing — TLS cases not-executed" },
+  { skip: !HAVE_OPENSSL ? "openssl CLI missing — TLS cases not-executed" : REMOTES.length ? false : NO_REMOTE },
   async () => {
-    const remotes = nonLoopbackAddresses().filter((a) => !a.includes(":")); // IPv4 literal form
-    if (remotes.length === 0) return; // typed skip by construction (nothing to bind)
     const dir = mkdtempSync(join(tmpdir(), "r50-nonloop-"));
-    const host = remotes[0];
+    const host = REMOTES[0];
     const material = generateMaterial(dir, [`IP:${host}`, "IP:127.0.0.1", "DNS:localhost"]);
     const server = new FakeTlsMcpServer(material);
     const port = await server.listen(host);
@@ -411,39 +539,32 @@ test(
 
 test(
   "https non-loopback WITHOUT a CA file: typed refusal and ZERO requests",
-  { skip: HAVE_OPENSSL ? false : "openssl CLI missing — TLS cases not-executed" },
   async () => {
-    const remotes = nonLoopbackAddresses().filter((a) => !a.includes(":"));
-    if (remotes.length === 0) return;
-    const dir = mkdtempSync(join(tmpdir(), "r50-noca-"));
-    const host = remotes[0];
-    const material = generateMaterial(dir, [`IP:${host}`]);
-    const server = new FakeTlsMcpServer(material);
-    const port = await server.listen(host);
+    // Decided at endpoint admission (before any dial): a TEST-NET literal is
+    // enough, so this case never depends on the host's addresses or on a
+    // listening server.
+    process.env[HTTP_TRANSPORT_ENV] = `https://${TEST_NET_HOST}:59999`;
+    delete process.env[HTTP_CA_FILE_ENV];
+    const bridge = new McpBridge("unused-bin", [], { startupTimeoutMs: 8000 });
     try {
-      process.env[HTTP_TRANSPORT_ENV] = `https://${host}:${port}`;
-      delete process.env[HTTP_CA_FILE_ENV];
-      const bridge = new McpBridge("unused-bin", [], { startupTimeoutMs: 8000 });
-      try {
-        await assert.rejects(
-          () => bridge.request("ping", {}),
-          (err) => {
-            const message = err?.message ?? "";
-            return err?.bridgeError === BRIDGE_ERRORS.HTTP_ENDPOINT_INVALID
-              && /EXP_RS_MCP_HTTP_CA_FILE/.test(message)
-              && /non-loopback/.test(message);
-          },
-          "the refusal names the CA env var and the non-loopback rule",
-        );
-        assert.equal(server.requestCount, 0, "no request may leave the process");
-      } finally {
-        bridge.stop();
-        delete process.env[HTTP_TRANSPORT_ENV];
-        delete process.env[HTTP_CA_FILE_ENV];
-      }
+      const started = Date.now();
+      await assert.rejects(
+        () => bridge.request("ping", {}),
+        (err) => {
+          const message = err?.message ?? "";
+          return err?.bridgeError === BRIDGE_ERRORS.HTTP_ENDPOINT_INVALID
+            && /EXP_RS_MCP_HTTP_CA_FILE/.test(message)
+            && /non-loopback/.test(message);
+        },
+        "the refusal names the CA env var and the non-loopback rule",
+      );
+      // A dial to 203.0.113.10 would wait on the connect timeout; the typed
+      // refusal must come from the parser, i.e. before any request.
+      assert.ok(Date.now() - started < 5000, "refused before any dial");
     } finally {
-      await server.close();
-      rmSync(dir, { recursive: true, force: true });
+      bridge.stop();
+      delete process.env[HTTP_TRANSPORT_ENV];
+      delete process.env[HTTP_CA_FILE_ENV];
     }
   },
 );
@@ -451,28 +572,21 @@ test(
 test(
   "http non-loopback: typed loopback-only refusal (plaintext stays local) and ZERO requests",
   async () => {
-    const remotes = nonLoopbackAddresses().filter((a) => !a.includes(":"));
-    if (remotes.length === 0) return;
-    const dir = mkdtempSync(join(tmpdir(), "r50-plain-"));
     // A plaintext non-loopback endpoint is refused before any dial — there is
     // nothing to listen on; the refusal must come from the admission rule.
+    process.env[HTTP_TRANSPORT_ENV] = `http://${TEST_NET_HOST}:59999`;
+    delete process.env[HTTP_CA_FILE_ENV];
+    const bridge = new McpBridge("unused-bin", [], { startupTimeoutMs: 8000 });
     try {
-      process.env[HTTP_TRANSPORT_ENV] = `http://${remotes[0]}:59999`;
-      delete process.env[HTTP_CA_FILE_ENV];
-      const bridge = new McpBridge("unused-bin", [], { startupTimeoutMs: 8000 });
-      try {
-        await assert.rejects(
-          () => bridge.request("ping", {}),
-          (err) => /loopback/.test(err?.message ?? ""),
-          "the plaintext non-loopback refusal names the loopback rule",
-        );
-      } finally {
-        bridge.stop();
-        delete process.env[HTTP_TRANSPORT_ENV];
-        delete process.env[HTTP_CA_FILE_ENV];
-      }
+      await assert.rejects(
+        () => bridge.request("ping", {}),
+        (err) => /loopback/.test(err?.message ?? ""),
+        "the plaintext non-loopback refusal names the loopback rule",
+      );
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      bridge.stop();
+      delete process.env[HTTP_TRANSPORT_ENV];
+      delete process.env[HTTP_CA_FILE_ENV];
     }
   },
 );
@@ -481,17 +595,11 @@ test(
   "https non-loopback with an UNPARSEABLE CA file: typed HTTP_CA_INVALID and ZERO requests",
   { skip: HAVE_OPENSSL ? false : "openssl CLI missing — TLS cases not-executed" },
   async () => {
-    const remotes = nonLoopbackAddresses().filter((a) => !a.includes(":"));
-    if (remotes.length === 0) return;
     const dir = mkdtempSync(join(tmpdir(), "r50-badca-"));
-    const host = remotes[0];
-    const material = generateMaterial(dir, [`IP:${host}`]);
-    const server = new FakeTlsMcpServer(material);
-    const port = await server.listen(host);
     const badCa = join(dir, "bad.pem");
     writeFileSync(badCa, "this is not a PEM certificate\n");
     try {
-      process.env[HTTP_TRANSPORT_ENV] = `https://${host}:${port}`;
+      process.env[HTTP_TRANSPORT_ENV] = `https://${TEST_NET_HOST}:59999`;
       process.env[HTTP_CA_FILE_ENV] = badCa;
       const bridge = new McpBridge("unused-bin", [], { startupTimeoutMs: 8000 });
       try {
@@ -500,14 +608,12 @@ test(
           (err) => err?.bridgeError === BRIDGE_ERRORS.HTTP_CA_INVALID,
           "the unparseable CA file is the typed HTTP_CA_INVALID",
         );
-        assert.equal(server.requestCount, 0, "no request may leave the process");
       } finally {
         bridge.stop();
         delete process.env[HTTP_TRANSPORT_ENV];
         delete process.env[HTTP_CA_FILE_ENV];
       }
     } finally {
-      await server.close();
       rmSync(dir, { recursive: true, force: true });
     }
   },
@@ -516,28 +622,19 @@ test(
 // ── gate 5: REAL PROCESS, loopback, full execution leg ───────────────────
 
 test(
-  "REAL PROCESS loopback: dispatched algorithm completes, notifications/* arrive, resources/read returns artifact bytes",
-  {
-    skip: realApp
-      ? (HAVE_OPENSSL && HAVE_GDAL_CREATE
-          ? false
-          : `missing CLI: ${!HAVE_OPENSSL ? "openssl" : "gdal_create"} — NOT_EXECUTED here`)
-      : "sicnu_geo_rs binary missing — NOT_EXECUTED here",
-    timeout: 240000,
-  },
+  "REAL PROCESS loopback: dispatched algorithm completes, notifications/resources/updated arrives, resources/read returns artifact bytes",
+  { skip: TLS_REAL_SKIP, timeout: 240000 },
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "r50-real-"));
     const material = generateMaterial(dir, ["IP:127.0.0.1", "DNS:localhost"]);
-    const token = "3f81c2a95b6e4d07a5c9f18e26b34a70c81d5e9230fa64b71c98e052d47bfa16";
-    const tokenPath = join(dir, "mcp.token");
-    writeFileSync(tokenPath, `${token}\n`, { mode: 0o600 });
-
+    const tokenPath = writeToken(join(dir, "mcp.token"), freshToken());
     const server = startRealServer(dir, [
       "--mcp-http-host", "127.0.0.1",
       "--mcp-http-token-file", tokenPath,
       "--mcp-http-tls-cert", material.certPath,
       "--mcp-http-tls-key", material.keyPath,
     ]);
+    let exit;
     try {
       const port = await server.portPromise;
       process.env[HTTP_TRANSPORT_ENV] = `https://127.0.0.1:${port}`;
@@ -554,19 +651,11 @@ test(
         assert.ok(bridge.serverInfo, "initialize over TLS");
         const tools = await bridge.request("tools/list", {});
         assert.ok(Array.isArray(tools?.tools) && tools.tools.length > 100);
-        const evidence = await runExecutionLeg(bridge, dir, notifications);
-        // gate 5: the push leg is REAL — at least one notifications/* frame
-        // for this execution reached the bridge channel.
-        assert.ok(
-          evidence.gotPush && notifications.length > 0,
-          "notifications/* arrived over the SSE channel",
-        );
-        assert.ok(
-          notifications.some((n) => String(n?.method ?? "").startsWith("notifications/")),
-        );
-        assert.equal(evidence.sha256, evidence.fileSha256,
-          "resources/read bytes match the on-disk artifact (sha256)");
-        assert.ok(evidence.byteCount > 0);
+        // 800x800 (~2.5 MB artifact, under the 8 MiB blob cap): long enough
+        // (~0.2-0.5 s) that resources/subscribe always lands before completion,
+        // never racing the push leg — subscriptions cannot precede knowing taskId.
+        const { inputPath } = makeInputRaster(dir, { bands: 1, size: 800 });
+        await runExecutionLeg(bridge, { ws: dir, inputPath, outputName: "calibrated.tif", notifications });
       } finally {
         bridge.stop();
         delete process.env[HTTP_TRANSPORT_ENV];
@@ -574,9 +663,10 @@ test(
         delete process.env[HTTP_TOKEN_FILE_ENV];
       }
     } finally {
-      await server.waitForExit();
+      exit = await server.waitForExit();
       rmSync(dir, { recursive: true, force: true });
     }
+    assert.equal(exit.code, 0, `the host exits through the drain chain on SIGTERM\n${exit.stderrTail}`);
   },
 );
 
@@ -585,31 +675,23 @@ test(
 test(
   "REAL PROCESS remote form: non-loopback https + pinned CA serves the same execution leg",
   {
-    skip: (() => {
-      if (!realApp) return "sicnu_geo_rs binary missing — NOT_EXECUTED here";
-      if (!HAVE_OPENSSL) return "openssl CLI missing — TLS cases not-executed";
-      if (!HAVE_GDAL_CREATE) return "gdal_create CLI missing — NOT_EXECUTED here";
-      const remotes = nonLoopbackAddresses().filter((a) => !a.includes(":"));
-      if (remotes.length === 0) return "no non-loopback address on this host — NOT_EXECUTED";
-      return false;
-    })(),
+    skip: TLS_REAL_SKIP === false
+      ? (REMOTES.length ? false : NO_REMOTE)
+      : TLS_REAL_SKIP,
     timeout: 240000,
   },
   async () => {
-    const remotes = nonLoopbackAddresses().filter((a) => !a.includes(":"));
-    const host = remotes[0];
+    const host = REMOTES[0];
     const dir = mkdtempSync(join(tmpdir(), "r50-remote-"));
     const material = generateMaterial(dir, [`IP:${host}`, "IP:127.0.0.1", "DNS:localhost"]);
-    const token = "8a42d1e7c50b9364f12e78ab50c3d9167e2f4a80b19d63c57e0fa2b48d91c735";
-    const tokenPath = join(dir, "mcp.token");
-    writeFileSync(tokenPath, `${token}\n`, { mode: 0o600 });
-
+    const tokenPath = writeToken(join(dir, "mcp.token"), freshToken());
     const server = startRealServer(dir, [
       "--mcp-http-host", host,
       "--mcp-http-token-file", tokenPath,
       "--mcp-http-tls-cert", material.certPath,
       "--mcp-http-tls-key", material.keyPath,
     ]);
+    let exit;
     try {
       const port = await server.portPromise;
       process.env[HTTP_TRANSPORT_ENV] = `https://${host}:${port}`;
@@ -624,9 +706,11 @@ test(
       try {
         await bridge.start();
         assert.ok(bridge.serverInfo, "initialize over the remote form");
-        const evidence = await runExecutionLeg(bridge, dir, notifications);
+        const { inputPath } = makeInputRaster(dir, { bands: 1, size: 800 });
+        const evidence = await runExecutionLeg(bridge, {
+          ws: dir, inputPath, outputName: "calibrated.tif", notifications,
+        });
         assert.equal(evidence.info.status, "completed");
-        assert.equal(evidence.sha256, evidence.fileSha256);
       } finally {
         bridge.stop();
         delete process.env[HTTP_TRANSPORT_ENV];
@@ -634,9 +718,153 @@ test(
         delete process.env[HTTP_TOKEN_FILE_ENV];
       }
     } finally {
-      await server.waitForExit();
+      exit = await server.waitForExit();
       rmSync(dir, { recursive: true, force: true });
     }
+    assert.equal(exit.code, 0, `the host exits through the drain chain on SIGTERM\n${exit.stderrTail}`);
+  },
+);
+
+// ── gate 2 (exit): SIGTERM with a task in flight ─────────────────────────
+
+test(
+  "REAL PROCESS: SIGTERM with a task in flight runs the drain chain and exits 0 bounded",
+  { skip: REAL_SKIP, timeout: 120000 },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "r50-exit-"));
+    const tokenPath = writeToken(join(dir, "mcp.token"), freshToken());
+    const server = startRealServer(dir, [
+      "--mcp-http-host", "127.0.0.1",
+      "--mcp-http-token-file", tokenPath,
+    ]);
+    let exit;
+    try {
+      const port = await server.portPromise;
+      process.env[HTTP_TRANSPORT_ENV] = `http://127.0.0.1:${port}`;
+      process.env[HTTP_TOKEN_FILE_ENV] = tokenPath;
+      delete process.env[HTTP_CA_FILE_ENV];
+      const bridge = new McpBridge(realApp, [], {
+        startupTimeoutMs: 60000,
+        requestTimeoutMs: 60000,
+      });
+      try {
+        await bridge.start();
+        assert.ok(bridge.serverInfo, "initialize over plaintext loopback");
+        // A 2048² raster keeps the calibration in flight long after the
+        // submission answers (16 MiB to read and write).
+        const { inputPath } = makeInputRaster(dir, { bands: 1, size: 2048 });
+        const submitted = parseToolText(await bridge.request("tools/call", {
+          name: "execute_algorithm",
+          arguments: {
+            algorithm_id: "rs:radiometric_calibration",
+            parameters: { input: inputPath, output: join(dir, "big.tif"), unit: "radiance" },
+          },
+        }));
+        assert.equal(submitted.status, "running");
+        const before = parseToolText(await bridge.request("tools/call", {
+          name: "get_execution_status",
+          arguments: { execution_id: submitted.execution_id },
+        }));
+        assert.equal(before.status, "running", "the task is still in flight when the signal lands");
+      } finally {
+        bridge.stop();
+        delete process.env[HTTP_TRANSPORT_ENV];
+        delete process.env[HTTP_TOKEN_FILE_ENV];
+      }
+    } finally {
+      exit = await server.waitForExit();
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // The drain: TaskCenter cancel-all + bounded (5 s) engine join, then the
+    // normal return from main — exit code 0, not the 143 of a killed process.
+    assert.equal(exit.signal, null, `not killed by a signal\n${exit.stderrTail}`);
+    assert.equal(exit.code, 0, `the host exits through the drain chain\n${exit.stderrTail}`);
+    assert.ok(exit.elapsedMs <= 10000, `drain bounded (took ${exit.elapsedMs} ms)`);
+  },
+);
+
+// ── parity: stdio and HTTP share the execution face ──────────────────────
+
+test(
+  "stdio parity: the same request yields the same get_execution_status payload shape over stdio and HTTP",
+  { skip: TLS_REAL_SKIP, timeout: 240000 },
+  async () => {
+    // One workspace per host form: the two processes never share a
+    // governance store; only the request and the payload shape are compared.
+    const httpDir = mkdtempSync(join(tmpdir(), "r50-parity-http-"));
+    const stdioDir = mkdtempSync(join(tmpdir(), "r50-parity-stdio-"));
+    const material = generateMaterial(httpDir, ["IP:127.0.0.1", "DNS:localhost"]);
+    const tokenPath = writeToken(join(httpDir, "mcp.token"), freshToken());
+    // 800x800 so the task cannot complete before resources/subscribe lands.
+    const httpInput = makeInputRaster(httpDir, { bands: 1, size: 800 }).inputPath;
+    const stdioInput = makeInputRaster(stdioDir, { bands: 1, size: 800 }).inputPath;
+    const notifications = [];
+    const http = startRealServer(httpDir, [
+      "--mcp-http-host", "127.0.0.1",
+      "--mcp-http-token-file", tokenPath,
+      "--mcp-http-tls-cert", material.certPath,
+      "--mcp-http-tls-key", material.keyPath,
+    ]);
+    const stdio = startStdioServer(stdioDir);
+    let httpExit;
+    let stdioExit;
+    try {
+      const port = await http.portPromise;
+      process.env[HTTP_TRANSPORT_ENV] = `https://127.0.0.1:${port}`;
+      process.env[HTTP_CA_FILE_ENV] = material.certPath;
+      process.env[HTTP_TOKEN_FILE_ENV] = tokenPath;
+      const bridge = new McpBridge(realApp, [], {
+        startupTimeoutMs: 60000,
+        requestTimeoutMs: 60000,
+        onNotification: (notification) => notifications.push(notification),
+      });
+      try {
+        await bridge.start();
+        await stdio.initialize();
+
+        const httpLeg = await runExecutionLeg(bridge, {
+          ws: httpDir, inputPath: httpInput, outputName: "calibrated.tif", notifications,
+        });
+
+        // The SAME request over stdio: execute → poll to terminal.
+        const stdioCall = async (name, args) => parseToolText(
+          (await stdio.rpc("tools/call", { name, arguments: args })).result,
+        );
+        const stdioSubmitted = await stdioCall("execute_algorithm", {
+          algorithm_id: "rs:radiometric_calibration",
+          parameters: { input: stdioInput, output: join(stdioDir, "calibrated.tif"), unit: "radiance" },
+        });
+        assert.equal(stdioSubmitted.status, "running");
+        const stdioInfo = await pollTerminal(
+          (id) => stdioCall("get_execution_status", { execution_id: id }),
+          stdioSubmitted.execution_id,
+        );
+        assert.ok(existsSync(committedPathOf(stdioInfo, stdioDir)), "the stdio artifact lands too");
+
+        // Payload SHAPE parity: same keys, same result keys, same terminal
+        // status and unit; both name a committed asset.
+        const shape = (info) => ({
+          keys: Object.keys(info).sort(),
+          resultKeys: Object.keys(info.result ?? {}).sort(),
+          status: info.status,
+          unit: info.result?.unit,
+          hasAssetId: Boolean(info.asset_id),
+        });
+        assert.deepEqual(shape(httpLeg.info), shape(stdioInfo));
+      } finally {
+        bridge.stop();
+        delete process.env[HTTP_TRANSPORT_ENV];
+        delete process.env[HTTP_CA_FILE_ENV];
+        delete process.env[HTTP_TOKEN_FILE_ENV];
+      }
+    } finally {
+      httpExit = await http.waitForExit();
+      stdioExit = await stdio.waitForExit();
+      rmSync(httpDir, { recursive: true, force: true });
+      rmSync(stdioDir, { recursive: true, force: true });
+    }
+    assert.equal(httpExit.code, 0, `HTTP host exits through the drain chain\n${httpExit.stderrTail}`);
+    assert.equal(stdioExit.code, 0, `stdio host exits cleanly on stdin EOF\n${stdioExit.stderrTail}`);
   },
 );
 
@@ -644,24 +872,16 @@ test(
 
 test(
   "the documented run_workflow sample (ndvi_smooth.json) converges headless within 30 s",
-  {
-    skip: realApp
-      ? (HAVE_GDAL_CREATE
-          ? false
-          : "gdal_create CLI missing — NOT_EXECUTED here")
-      : "sicnu_geo_rs binary missing — NOT_EXECUTED here",
-    timeout: 120000,
-  },
+  { skip: REAL_SKIP, timeout: 120000 },
   async () => {
     // Loopback, no TLS: the leg under test is the workflow execution face.
     const dir = mkdtempSync(join(tmpdir(), "r50-workflow-"));
-    const token = "5b93e7a1c84d206f93b5a17e40c28d63f7104be85a29c67413d0fb5e29a71c84";
-    const tokenPath = join(dir, "mcp.token");
-    writeFileSync(tokenPath, `${token}\n`, { mode: 0o600 });
+    const tokenPath = writeToken(join(dir, "mcp.token"), freshToken());
     const server = startRealServer(dir, [
       "--mcp-http-host", "127.0.0.1",
       "--mcp-http-token-file", tokenPath,
     ]);
+    let exit;
     try {
       const port = await server.portPromise;
       process.env[HTTP_TRANSPORT_ENV] = `http://127.0.0.1:${port}`;
@@ -682,11 +902,7 @@ test(
         const sample = JSON.parse(
           readFileSync(join(repoRoot, "data", "pipelines", "ndvi_smooth.json"), "utf8"),
         );
-        execFileSync("gdal_create", [
-          "-ot", "Float32", "-of", "GTiff", "-outsize", "16", "16", "-bands", "4",
-          "-a_srs", "EPSG:4326", "-a_ullr", "116.0", "39.01", "116.01", "39.0",
-          "-burn", "100", join(dir, "input.tif"),
-        ], { stdio: "ignore" });
+        makeInputRaster(dir, { bands: 4, name: "input" });
         const submitted = parseToolText(await bridge.request("tools/call", {
           name: "run_workflow",
           arguments: { pipeline: sample },
@@ -704,7 +920,7 @@ test(
           }));
           steps = status.steps ?? [];
           const states = steps.map((s) => String(s.status));
-          if (states.length > 0 && states.every((s) => ["completed", "failed", "canceled"].includes(s))) {
+          if (states.length > 0 && states.every((s) => TERMINAL.has(s))) {
             assert.deepEqual(
               states,
               states.map(() => "completed"),
@@ -724,9 +940,10 @@ test(
         delete process.env[HTTP_CA_FILE_ENV];
       }
     } finally {
-      await server.waitForExit();
+      exit = await server.waitForExit();
       rmSync(dir, { recursive: true, force: true });
     }
+    assert.equal(exit.code, 0, `the host exits through the drain chain on SIGTERM\n${exit.stderrTail}`);
   },
 );
 
@@ -734,24 +951,20 @@ test(
 
 test(
   "read-only token: execute_algorithm is a typed refusal and the session stays alive",
-  {
-    skip: realApp ? false : "sicnu_geo_rs binary missing — NOT_EXECUTED here",
-    timeout: 120000,
-  },
+  { skip: REAL_SKIP, timeout: 120000 },
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "r50-readonly-"));
-    const token = "a071c49f35b82e6d9041c75ba28e13f6b509d7c24ae38f0516cb92d70e4a8139";
+    const token = freshToken();
     // SERVER file carries the scope suffix (multi-line contract); the CLIENT
     // file carries the bare token only (the bridge's byte contract refuses
     // the space).
-    const tokenPath = join(dir, "mcp.token");
-    writeFileSync(tokenPath, `${token} read-only\n`, { mode: 0o600 });
-    const clientTokenPath = join(dir, "client.token");
-    writeFileSync(clientTokenPath, `${token}\n`, { mode: 0o600 });
+    const tokenPath = writeToken(join(dir, "mcp.token"), `${token} read-only`);
+    const clientTokenPath = writeToken(join(dir, "client.token"), token);
     const server = startRealServer(dir, [
       "--mcp-http-host", "127.0.0.1",
       "--mcp-http-token-file", tokenPath,
     ]);
+    let exit;
     try {
       const port = await server.portPromise;
       process.env[HTTP_TRANSPORT_ENV] = `http://127.0.0.1:${port}`;
@@ -788,8 +1001,9 @@ test(
         delete process.env[HTTP_TOKEN_FILE_ENV];
       }
     } finally {
-      await server.waitForExit();
+      exit = await server.waitForExit();
       rmSync(dir, { recursive: true, force: true });
     }
+    assert.equal(exit.code, 0, `the host exits through the drain chain on SIGTERM\n${exit.stderrTail}`);
   },
 );

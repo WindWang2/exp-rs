@@ -62,7 +62,9 @@ the bridge deliberately opened no SSE channel, so consumers fell back to
 3. **Bridge TLS client (WP-B).** `https://` selects TLS in
    `EXP_RS_MCP_HTTP` (loopback-only rules are scheme-independent — the
    bridge client deliberately still refuses non-loopback endpoints, the
-   #3024 recorded limitation stands). The transport moved from global
+   #3024 recorded limitation stands; **superseded for `https://` with a
+   pinned `EXP_RS_MCP_HTTP_CA_FILE` by ADR 0227 Decision 3** — `http://`
+   non-loopback stays refused). The transport moved from global
    `fetch` to `node:http`/`node:https` (built-in modules only — global
    fetch cannot take a runtime CA without a third-party dependency; the
    default agent is disabled per request because node's keep-alive pool

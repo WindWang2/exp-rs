@@ -29,6 +29,13 @@
 #include <cstdio>
 #include <memory>
 #include <vector>
+#ifndef Q_OS_WIN
+#include <arpa/inet.h>
+#include <cerrno>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 using Catch::Matchers::ContainsSubstring;
 
@@ -158,9 +165,10 @@ HttpReply httpRequest( const QHostAddress &addr, quint16 port, const QByteArray 
 /// reply.
 bool overflowProbe( quint16 port, int timeoutMs, QByteArray &reply )
 {
+#ifdef Q_OS_WIN
     // Partial POST that never finishes Content-Length, so the accept-time
     // overflow path can answer 503 while this connection is still open.
-    // QTcpSocket (not POSIX sockets) so the same bytes are sent on MSVC.
+    // QTcpSocket on MSVC (Winsock keeps the queued reply across close).
     QTcpSocket socket;
     socket.connectToHost( QHostAddress::LocalHost, port );
     QDeadlineTimer deadline( timeoutMs );
@@ -190,6 +198,52 @@ bool overflowProbe( quint16 port, int timeoutMs, QByteArray &reply )
     }
     socket.disconnectFromHost();
     return !reply.isEmpty();
+#else
+    // Raw POSIX socket (restored after 90181ed25c's QTcpSocket port broke the
+    // contract stated in the TEST_CASE comment below): connect() completes in
+    // the kernel even when the server 503s and closes within the accept batch,
+    // and non-blocking recv() returns the queued 503 bytes before any pending
+    // reset from closing with unread request bytes is reported. QTcpSocket on
+    // Linux transitions through socket-error/close handling and drops its
+    // read buffer before bytesAvailable() observes the 503.
+    const int fd = ::socket( AF_INET, SOCK_STREAM, 0 );
+    if ( fd < 0 )
+        return false;
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons( port );
+    address.sin_addr.s_addr = htonl( INADDR_LOOPBACK );
+    if ( ::connect( fd, reinterpret_cast<const sockaddr *>( &address ), sizeof( address ) ) != 0
+         && errno != EINPROGRESS )
+    {
+        ::close( fd );
+        return false;
+    }
+    const char partialPost[] =
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 99\r\n\r\n{x";
+    QDeadlineTimer deadline( timeoutMs );
+    bool sent = false;
+    while ( !deadline.hasExpired() )
+    {
+        QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+        if ( !sent && ::send( fd, partialPost, sizeof( partialPost ) - 1, MSG_DONTWAIT ) >= 0 )
+            sent = true;
+        char buffer[2048];
+        const ssize_t received = ::recv( fd, buffer, sizeof( buffer ), MSG_DONTWAIT );
+        if ( received > 0 )
+        {
+            reply.append( buffer, static_cast<int>( received ) );
+            if ( reply.contains( " 503 " ) )
+                break;
+        }
+        else if ( received == 0 && !reply.isEmpty() )
+        {
+            break; // clean FIN with everything read
+        }
+    }
+    ::close( fd );
+    return !reply.isEmpty();
+#endif
 }
 
 /// Sends from the SECOND loopback origin (source bound to 127.0.0.2).

@@ -20,6 +20,7 @@
 #include <QIcon>
 #include <QSettings>
 #include <QRegularExpression>
+#include <QSocketNotifier>
 #include <QStandardPaths>
 #include <QDateTime>
 #include <QLocale>
@@ -29,10 +30,14 @@
 #include <QSplitter>
 #include <QDockWidget>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#ifdef Q_OS_UNIX
+#include <unistd.h>
+#endif
 
 #include "application_language.h"
 #include "workbench/mission_tool_host_install.h"
@@ -166,6 +171,24 @@ static QString validateAllowedOrigin(const QString &origin)
         return QStringLiteral("--mcp-http-allowed-origin expects a non-empty host");
     return QString();
 }
+
+#ifdef Q_OS_UNIX
+// --mcp-http graceful exit (ADR 0227): the stdio host leaves app->exec()
+// when stdin closes; the HTTP host has no transport-side end, so SIGINT and
+// SIGTERM are its only exit triggers. On the default disposition the process
+// dies with tasks still in flight and the drain chain after exec() (bounded
+// TaskCenter join, cancel on timeout) never runs. The handler is
+// async-signal-safe: one byte into the pipe, then the default disposition
+// back so a second signal ends the process at once even mid-drain.
+static int g_mcpHttpExitPipe[2] = { -1, -1 };
+extern "C" void mcpHttpExitSignalHandler( int )
+{
+    const ssize_t written = ::write( g_mcpHttpExitPipe[1], "x", 1 );
+    Q_UNUSED( written );
+    std::signal( SIGINT, SIG_DFL );
+    std::signal( SIGTERM, SIG_DFL );
+}
+#endif
 
 int main(int argc, char *argv[])
 {
@@ -783,7 +806,31 @@ int main(int argc, char *argv[])
                 }
                 std::printf( "{\"mcp_http_port\": %u}\n", static_cast<unsigned>( bridge.port() ) );
                 std::fflush( stdout );
+#ifdef Q_OS_UNIX
+                // SIGINT/SIGTERM → quit() → the shared drain chain below. The
+                // handler only writes to the pipe; the notifier does the Qt
+                // work on the main thread.
+                QSocketNotifier *exitNotifier = nullptr;
+                if ( ::pipe( g_mcpHttpExitPipe ) == 0 )
+                {
+                    exitNotifier = new QSocketNotifier( g_mcpHttpExitPipe[0], QSocketNotifier::Read, app );
+                    QObject::connect( exitNotifier, &QSocketNotifier::activated, app, [exitNotifier, app]() {
+                        exitNotifier->setEnabled( false );
+                        app->quit();
+                    } );
+                    std::signal( SIGINT, mcpHttpExitSignalHandler );
+                    std::signal( SIGTERM, mcpHttpExitSignalHandler );
+                }
+#endif
                 result = app->exec();
+#ifdef Q_OS_UNIX
+                delete exitNotifier;
+                if ( g_mcpHttpExitPipe[0] >= 0 )
+                {
+                    ::close( g_mcpHttpExitPipe[0] );
+                    ::close( g_mcpHttpExitPipe[1] );
+                }
+#endif
             }
             // The bridge closes the listener, every connection and the
             // session in its destructor. End its lifetime before shutting

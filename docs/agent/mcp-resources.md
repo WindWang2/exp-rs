@@ -249,7 +249,15 @@ binds stay refused on the server. With a reachable headless host a remote
 session can dispatch algorithms (`execute_algorithm` → `get_execution_status`
 → committed artifact as an `exp-rs://outputs/...` resource, pushed via the
 subscribed notifications channel); the acceptance row
-`mcp_http_headless_execution` pins this leg.
+`mcp_http_headless_execution` pins this leg. Lifecycle notes (ADR 0227):
+`SIGINT`/`SIGTERM` on `--mcp-http` exits through the shared drain chain
+(in-flight tasks cancelled, bounded join) with exit code `0`; `DELETE` on a
+session does **not** cancel tasks that session already submitted to the
+process-global TaskCenter. The `created` push notification for a committed
+output is emitted one event-loop turn after `assetAdded` so it observes the
+attached derivation provenance — on both `--mcp-http` and `--mcp` (previously
+this lookup ran before provenance existed and dropped the notification on
+both).
 
 Sessions/auth track additions (ADR 0222):
 

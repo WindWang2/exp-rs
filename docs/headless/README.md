@@ -154,6 +154,20 @@ either MCP mode. The same headless dependency set as `--mcp` applies
 (workspace sandbox via `SICNU_MCP_WORKSPACE`, governance store, headless
 data tools only).
 
+Exit and session lifetime (ADR 0227): `--mcp-http` leaves its event loop on
+`SIGINT` or `SIGTERM` and runs the shared teardown chain — in-flight tasks
+are cancelled and the job engine is joined with a bounded deadline (default
+5 s; tasks past the deadline are cancelled and finalized) — then exits with
+code `0` on normal drain (a second signal terminates immediately via the
+default disposition). Deleting a session (`DELETE /mcp` with
+`Mcp-Session-Id`) closes that session and drops its subscriptions and
+pending HTTP requests, but **does not cancel tasks it already submitted**:
+they continue in the process-global TaskCenter and their committed outputs
+remain readable by any session that knows the `execution_id`. Committed
+outputs push `notifications/resources/updated` (`kind: "created"`) to
+subscribed sessions of both `--mcp-http` and `--mcp` (the lookup runs one
+event-loop turn after `assetAdded`, after derivation provenance is attached).
+
 ## Examples
 
 ```bash

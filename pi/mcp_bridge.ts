@@ -585,9 +585,11 @@ export class McpBridge {
       // tls-and-push WP-B: the CA file is read and validated ONCE here.
       // A missing or unparseable file is a typed constructor error on the
       // same channel as a bad endpoint — every request fails before
-      // leaving the process, and an https endpoint NEVER falls back to
-      // the system trust store (Autonomy default #2). Only meaningful for
-      // https endpoints; ignored for http and stdio.
+      // leaving the process, and when a CA file IS set an https endpoint
+      // never falls back to the system trust store (Autonomy default #2;
+      // a loopback https endpoint with NO CA file set uses the default
+      // trust store — pre-existing ADR 0225 behavior). Only meaningful
+      // for https endpoints; ignored for http and stdio.
       if (httpCaPath !== undefined && httpCaPath !== "" && this.httpEndpoint.protocol === "https:") {
         const loaded = loadCaFile(httpCaPath);
         if (loaded.error !== null) {
