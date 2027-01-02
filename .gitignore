@@ -1133,10 +1133,12 @@ r6_dev.cmd
 !.planning/mcp-http-tls-and-push-202612/
 .planning/mcp-http-tls-and-push-202612/*
 !.planning/mcp-http-tls-and-push-202612/*.md
-# MCP HTTP headless-execution + remote-endpoint track (GOAL 04: headless task completion / remote https endpoint / push e2e) planning notes (markdown only).
+# MCP HTTP headless-execution + remote-endpoint track (GOAL 04: headless task completion / remote https endpoint / push e2e) planning notes and Phase-0 repro scripts.
 !.planning/mcp-http-headless-execution-remote-202701/
 .planning/mcp-http-headless-execution-remote-202701/*
 !.planning/mcp-http-headless-execution-remote-202701/*.md
+!.planning/mcp-http-headless-execution-remote-202701/repro/
+!.planning/mcp-http-headless-execution-remote-202701/repro/*.mjs
 
 # p2p3-inline-c-xcut-and-processing-202612 track (GOAL 01: 横切与 processing/operators 中从未认领的 43 条 P2/P3 wave 3) planning notes (markdown only).
 !.planning/p2p3-inline-c-xcut-and-processing-202612/
