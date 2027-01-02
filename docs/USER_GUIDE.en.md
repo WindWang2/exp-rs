@@ -114,6 +114,30 @@ Multiple map views are supported (`command.workbench.georefDual`). View linking
 commands operate on the active view group; group zoom applies to the whole
 active group, not just one canvas (R30 #2054 F1).
 
+
+### Raster layer properties and the histogram page
+
+Open a raster layer's properties dialog (right-click the layer, or `Ctrl+I`)
+to find the **Histogram** page: it shows the pixel-value distribution of the
+selected band, which is the natural starting point for choosing a stretch
+range and for spotting nodata runs or outlier peaks.
+
+- **Band and bins.** Pick the band at the top; the bin count switches between
+  16 / 32 / 64 / 128 / 256 (default 64). Every change recomputes in the
+  background — the UI stays responsive.
+- **Statistics table.** Minimum, maximum, mean, standard deviation and the
+  valid pixel count come from the raster provider's statistics interface (the
+  same source the Information page uses). NoData pixels are excluded from
+  both the histogram and the statistics.
+- **Background computation.** Statistics and histogram run on a worker
+  thread with chunked, cancellable provider reads; removing the layer or
+  closing the dialog cancels pending work and discards unfinished results.
+- **Theming.** The chart draws with the stylesheet's palette roles, so it
+  follows both the light and the dark theme.
+
+If the provider cannot report its size (some streaming sources), the page is
+disabled or removed automatically.
+
 The cartography workbench separates the editable MapSpec draft, the check
 report, the compiled project-owned layout and the submitted TaskCenter request.
 Only a successfully compiled layout enables actions that depend on it. A

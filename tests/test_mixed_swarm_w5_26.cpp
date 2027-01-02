@@ -132,8 +132,10 @@ TEST_CASE( "raster minmax widget honors stored extent and raster file comments m
   requireContains( minMax, QStringLiteral( "                         qgsrasterminmaxwidget.cpp" ) );
   requireContains( minMax, QStringLiteral( "  else\n    return mExtent;" ) );
 
-  const QString histogram = readRepoText( QStringLiteral( "src/gui/raster/qgsrasterhistogramwidget.h" ) );
-  requireContains( histogram, QStringLiteral( "                         qgsrasterhistogramwidget.h" ) );
+  // VD-07-F03: the Qwt-based header was replaced by the QPainter widget; the
+  // pin follows the file that now owns the raster histogram surface.
+  const QString histogram = readRepoText( QStringLiteral( "src/gui/raster/rsrasterhistogramwidget.h" ) );
+  requireContains( histogram, QStringLiteral( "                         rsrasterhistogramwidget.h" ) );
 
   const QString singleBandGray = readRepoText( QStringLiteral( "src/gui/raster/qgssinglebandgrayrendererwidget.cpp" ) );
   requireContains( singleBandGray, QStringLiteral( "                         qgssinglebandgrayrendererwidget.cpp" ) );

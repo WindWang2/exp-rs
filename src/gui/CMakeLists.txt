@@ -19,7 +19,9 @@ set(QGIS_GUI_SRCS
   raster/qgsrasterattributetablemodel.cpp
   raster/qgsrasterbandcombobox.cpp
   raster/qgsrastercontourrendererwidget.cpp
-  raster/qgsrasterhistogramwidget.cpp
+  # RsRasterHistogramWidget (VD-07-F03): QPainter raster histogram page that
+  # replaced the Qwt-based raster/qgsrasterhistogramwidget.cpp below.
+  raster/rsrasterhistogramwidget.cpp
   raster/qgsrasterlabelingwidget.cpp
   raster/qgsrasterlabelsettingswidget.cpp
   raster/qgsrasterlayerproperties.cpp
@@ -1576,7 +1578,7 @@ set(QGIS_GUI_HDRS
   raster/qgsrasterattributetablemodel.h
   raster/qgsrasterbandcombobox.h
   raster/qgsrastercontourrendererwidget.h
-  raster/qgsrasterhistogramwidget.h
+  raster/rsrasterhistogramwidget.h
   raster/qgsrasterlabelingwidget.h
   raster/qgsrasterlabelsettingswidget.h
   raster/qgsrasterminmaxwidget.h
@@ -1933,12 +1935,14 @@ function(antigravity_remove_checked _list)
 endfunction()
 
 # ANTIGRAVITY: remove QWT-dependent sources (QWT not installed; stub headers provided)
+# VD-07-F03: raster/qgsrasterhistogramwidget.cpp left this list — the Qwt-based
+# class was replaced by the QPainter-based rsrasterhistogramwidget (same track);
+# the stub TU entry for it was removed from antigravity_codeeditor_stubs.cpp.
 antigravity_remove_checked(QGIS_GUI_SRCS
   symbology/qgsgraduatedhistogramwidget.cpp
   qgshistogramwidget.cpp
   qgscurveeditorwidget.cpp
   qgsgradientcolorrampdialog.cpp
-  raster/qgsrasterhistogramwidget.cpp
 )
 # ANTIGRAVITY: remove QScintilla (codeeditor) sources — stub headers only
 # Also remove files that use raw Scintilla SCI_* messages or SendScintilla

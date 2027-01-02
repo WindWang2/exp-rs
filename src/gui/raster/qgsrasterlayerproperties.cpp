@@ -57,7 +57,7 @@
 #include "qgsrasterbandstats.h"
 #include "qgsrastercontourrendererwidget.h"
 #include "qgsrasterdataprovider.h"
-#include "qgsrasterhistogramwidget.h"
+#include "rsrasterhistogramwidget.h"
 #include "qgsrasterlabelingwidget.h"
 #include "qgsrasterlayer.h"
 #include "qgsrasterlayertemporalpropertieswidget.h"
@@ -420,15 +420,17 @@ QgsRasterLayerProperties::QgsRasterLayerProperties( QgsMapLayer *lyr, QgsMapCanv
 #endif
   }
 
-  // ANTIGRAVITY: creating QgsRasterHistogramWidget currently produces a
-  // corrupted object because of the QwtPlot stub/vtable workaround. Keep the
-  // widget null, and disable/hide the dead Histogram page instead of
-  // presenting an empty enabled tab.
-  mHistogramWidget = nullptr;
-  if ( mOptsPage_Histogram )
+  // ANTIGRAVITY: the Qwt-based QgsRasterHistogramWidget produced a corrupted
+  // object on the stub QwtPlot headers; it is replaced by the QPainter-based
+  // RsRasterHistogramWidget, which computes provider statistics on a worker
+  // thread. The page stays visible; construction is skipped for size-less
+  // providers, and the sync() cleanup below still removes the page when
+  // histograms are not computable.
+  if ( provider && ( provider->capabilities() & Qgis::RasterInterfaceCapability::Size )
+       && mOptsPage_Histogram && mHistogramStackedWidget )
   {
-    mOptsPage_Histogram->hide();
-    mOptsPage_Histogram->setEnabled( false );
+    mHistogramWidget = new RsRasterHistogramWidget( mRasterLayer, mOptsPage_Histogram );
+    mHistogramStackedWidget->addWidget( mHistogramWidget );
   }
 
   // Add Spectral Information tab
@@ -808,10 +810,13 @@ void QgsRasterLayerProperties::sync()
   {
     if ( mOptsPage_Histogram )
     {
-      delete mOptsPage_Histogram;
-      mOptsPage_Histogram = nullptr;
+      // the widget is parented under the page (via mHistogramStackedWidget) —
+      // delete it BEFORE the page so the page's cascading destruction cannot
+      // leave a dangling member behind (review R1)
       delete mHistogramWidget;
       mHistogramWidget = nullptr;
+      delete mOptsPage_Histogram;
+      mOptsPage_Histogram = nullptr;
     }
   }
 
@@ -1187,7 +1192,6 @@ void QgsRasterLayerProperties::syncToLayer()
 void QgsRasterLayerProperties::optionsStackedWidget_CurrentChanged( int index )
 {
   QgsLayerPropertiesDialog::optionsStackedWidget_CurrentChanged( index );
-
   if ( !mHistogramWidget )
     return;
 

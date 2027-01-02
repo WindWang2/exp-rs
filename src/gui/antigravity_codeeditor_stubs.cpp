@@ -975,34 +975,6 @@ void QgsGradientColorRampDialog::plotMouseRelease( QPointF ) {}
 void QgsGradientColorRampDialog::selectedStopChanged( const QgsGradientStop & ) {}
 void QgsGradientColorRampDialog::showHelp() {}
 
-// --- QgsRasterHistogramWidget ---
-#include "raster/qgsrasterhistogramwidget.h"
-
-QgsRasterHistogramWidget::QgsRasterHistogramWidget( QgsRasterLayer *layer, QWidget *parent )
-  : QgsMapLayerConfigWidget( layer, nullptr, parent )
-{
-  setLayout( new QVBoxLayout( this ) );
-}
-bool QgsRasterHistogramWidget::histoSaveAsImage( const QString &, int, int, int ) { return false; }
-void QgsRasterHistogramWidget::setRendererWidget( const QString &, QgsRasterRendererWidget * ) {}
-void QgsRasterHistogramWidget::setActive( bool ) {}
-bool QgsRasterHistogramWidget::computeHistogram( bool ) { return false; }
-void QgsRasterHistogramWidget::histoAction( const QString &, bool ) {}
-void QgsRasterHistogramWidget::setSelectedBand( int ) {}
-void QgsRasterHistogramWidget::refreshHistogram() {}
-void QgsRasterHistogramWidget::apply() {}
-void QgsRasterHistogramWidget::mSaveAsImageButton_clicked() {}
-void QgsRasterHistogramWidget::cboHistoBand_currentIndexChanged( int ) {}
-void QgsRasterHistogramWidget::applyHistoMin() {}
-void QgsRasterHistogramWidget::applyHistoMax() {}
-void QgsRasterHistogramWidget::btnHistoMin_toggled() {}
-void QgsRasterHistogramWidget::btnHistoMax_toggled() {}
-void QgsRasterHistogramWidget::histoPickerSelected( QPointF ) {}
-void QgsRasterHistogramWidget::histoPickerSelectedQwt5( QwtDoublePoint ) {}
-void QgsRasterHistogramWidget::histoActionTriggered( QAction * ) {}
-void QgsRasterHistogramWidget::updateHistoMarkers() {}
-void QgsRasterHistogramWidget::btnHistoCompute_clicked() {}
-
 // --- QgsSQLComposerDialog ---
 #include "qgssqlcomposerdialog.h"
 

@@ -11292,18 +11292,6 @@ Do you want to continue?</source>
         <translation>栅格属性表不可编辑。</translation>
     </message>
     <message>
-        <source>Raster Histogram</source>
-        <translation>栅格直方图</translation>
-    </message>
-    <message>
-        <source>Pixel Value</source>
-        <translation>像素值</translation>
-    </message>
-    <message>
-        <source>Frequency</source>
-        <translation>频数</translation>
-    </message>
-    <message>
         <source>Nearest Neighbour</source>
         <translation>最近邻</translation>
     </message>
@@ -77267,101 +77255,6 @@ Click on help button to get valid creation options for this format.</source>
     </message>
 </context>
 <context>
-    <name>QgsRasterHistogramWidget</name>
-    <message>
-        <source>Min/Max options</source>
-        <translation>最小/最大值选项</translation>
-    </message>
-    <message>
-        <source>Always show min/max markers</source>
-        <translation>始终显示最小/最大值标记</translation>
-    </message>
-    <message>
-        <source>Zoom to min/max</source>
-        <translation>缩放到最小/最大值</translation>
-    </message>
-    <message>
-        <source>Update style to min/max</source>
-        <translation>将样式更新为最小/最大值</translation>
-    </message>
-    <message>
-        <source>Visibility</source>
-        <translation>可见性</translation>
-    </message>
-    <message>
-        <source>Show all bands</source>
-        <translation>显示所有波段</translation>
-    </message>
-    <message>
-        <source>Show RGB/Gray band(s)</source>
-        <translation>显示 RGB/灰度波段</translation>
-    </message>
-    <message>
-        <source>Show selected band</source>
-        <translation>显示所选波段</translation>
-    </message>
-    <message>
-        <source>Display</source>
-        <translation>显示</translation>
-    </message>
-    <message>
-        <source>Draw as lines</source>
-        <translation>绘制为线</translation>
-    </message>
-    <message>
-        <source>Draw as lines (only int layers)</source>
-        <translation>绘制为线（仅限整数图层）</translation>
-    </message>
-    <message>
-        <source>Actions</source>
-        <translation>操作</translation>
-    </message>
-    <message>
-        <source>Reset</source>
-        <translation>重置</translation>
-    </message>
-    <message>
-        <source>Load min/max</source>
-        <translation>加载最小/最大值</translation>
-    </message>
-    <message>
-        <source>Estimate (faster)</source>
-        <translation>估计（较快）</translation>
-    </message>
-    <message>
-        <source>Actual (slower)</source>
-        <translation>实际（较慢）</translation>
-    </message>
-    <message>
-        <source>Current extent</source>
-        <translation>当前范围</translation>
-    </message>
-    <message>
-        <source>Use stddev (1.0)</source>
-        <translation>使用标准差 (1.0)</translation>
-    </message>
-    <message>
-        <source>Use stddev (custom)</source>
-        <translation>使用标准差（自定义）</translation>
-    </message>
-    <message>
-        <source>Load for each band</source>
-        <translation>为每个波段加载</translation>
-    </message>
-    <message>
-        <source>Recompute Histogram</source>
-        <translation>重新计算直方图</translation>
-    </message>
-    <message>
-        <source>Band %1</source>
-        <translation>波段 %1</translation>
-    </message>
-    <message>
-        <source>Choose a file name to save the map image as</source>
-        <translation>选择用于保存地图图像的文件名</translation>
-    </message>
-</context>
-<context>
     <name>QgsRasterHistogramWidgetBase</name>
     <message>
         <source>Pick Max value on graph</source>
@@ -95098,6 +94991,53 @@ Object labels already assigned to this class are not cleared automatically and c
     <message>
         <source>Post-processing %1</source>
         <translation>后处理 %1</translation>
+    </message>
+</context>
+<context>
+    <name>RsRasterHistogramWidget</name>
+    <message>
+        <source>Band</source>
+        <translation>波段</translation>
+    </message>
+    <message>
+        <source>Bins</source>
+        <translation>桶数</translation>
+    </message>
+    <message>
+        <source>Select a band to display its histogram.</source>
+        <translation>选择波段后显示直方图。</translation>
+    </message>
+    <message>
+        <source>Statistic</source>
+        <translation>统计项</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>值</translation>
+    </message>
+    <message>
+        <source>Minimum</source>
+        <translation>最小值</translation>
+    </message>
+    <message>
+        <source>Maximum</source>
+        <translation>最大值</translation>
+    </message>
+    <message>
+        <source>Mean</source>
+        <translation>均值</translation>
+    </message>
+    <message>
+        <source>Standard deviation</source>
+        <translation>标准差</translation>
+    </message>
+    <message>
+        <source>Valid pixels</source>
+        <translation>像元数</translation>
+    </message>
+    <message>
+        <source>Computing histogram…</source>
+        <translation>正在计算直方图…</translation>
     </message>
 </context>
 <context>
