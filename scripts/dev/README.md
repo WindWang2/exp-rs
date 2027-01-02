@@ -100,9 +100,11 @@ to the same-named `.cpp` **and are listed on stderr**), and the registration
 text in `tests/**/CMakeLists.txt` for test targets newer than the last
 configure (the #3025/#3050 incident shape). Fail-closed: a missing/unparsable
 `compile_commands.json`, an unknown output shape, a failed `ninja -t deps`,
-a changed `tests/` source no target compiles, or a gate script without
-`DEFAULT_CONSUMERS` is a non-zero exit with the reason on stderr — the gate
-turns that into a build-step FAIL, never a silent fallback.
+a **live** changed source (tests/ or src/) that no configured target compiles
+(the post-configure new-file / rename shape — reconfigure and rerun), or a
+gate script without `DEFAULT_CONSUMERS` is a non-zero exit with the reason on
+stderr — the gate turns that into a build-step FAIL, never a silent fallback.
+Deleted sources are skipped with a trace.
 
 ```bash
 python3 scripts/dev/affected_targets.py --build .build/linux-dev --base origin/master

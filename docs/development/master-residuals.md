@@ -600,8 +600,8 @@ vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp
 ## wave 4 · #3050 / #3051 未经编译合入的落地验证与修复（`landing-verify-uncompiled-merges-202701`）
 
 > **范围**：2027-01-01 20:46 / 21:06 合入的 #3050（真实 diff 153 文件——GitHub files API 在 100 处截断）与 #3051（4 文件）的落地验证。合并前基点 `96a3e27ff^1` = `bf9990b1`（空构建树 configure exit 0、基点闭包构建 exit 0——合入前主干是绿的）。逐条证据在 `.planning/landing-verify-uncompiled-merges-202701/EVIDENCE.md`。
-> **复验命令**：受影响目标 = `python3 scripts/dev/affected_targets.py --since 96a3e27ff^1 --build .build/linux-dev`（133 个）；构建 `cmake --build --preset linux-dev --target <133> -- -j2`（exit 0）；测试逐目标 `ctest -N -R '<用例名交替>'` + 定向运行（36 个测试目标全部裁决，见 R3 终表：**33 pass · 2 fixed · 1 assertion-updated · 0 baseline-red · 0 timeout**）。
-> **附带发现**：#3050 正文自称"没有新增或修改任何测试"，真实 diff 含 **12 个测试源文件（+255 行）**——这批测试自身也是未经编译/运行即合入的；其中 2 个在其自身并入时即红（下表 1、2 行）。
+> **复验命令**：受影响目标 = `python3 scripts/dev/affected_targets.py --since 96a3e27ff^1 --build .build/linux-dev`（终版 137 个）；构建 `cmake --build --preset linux-dev --target <133> -- -j2`（exit 0）；测试逐目标 `ctest -N -R '<用例名交替>'` + 定向运行（49 个测试目标全部裁决，见 EVIDENCE R3 终表 + R3 补充：**45 pass · 2 fixed · 2 assertion-updated · 0 baseline-red · 0 timeout**）。
+> **附带发现**：#3050 正文自称"没有新增或修改任何测试"，真实 diff 含 **12 个测试源文件（+255 行）**——这批测试自身也是未经编译/运行即合入的；其中 2 个在其自身并入时即红（下表 Sentinel-3 与 mcp 探针两行）。
 
 | 项 | 现象 | 根因 | 状态 | 修复 |
 |---|---|---|---|---|
@@ -610,6 +610,6 @@ vendored（A3）仅加最小守卫；本 track 为 vendored 改动新增 `// exp
 | mcp overflow probe 竞态 | `test_mcp_http_network_posture::per-origin connection slots…` 3/3 确定性红（bf9990b1 3/3 绿；半分定位 #3050） | #3050 把 overflowProbe 从内核级 POSIX socket 改写为 QTcpSocket（"MSVC 可移植"），重新引入该测试注释明示规避的事件序竞态；不在 #3050 正文任何意图内 | fixed（`c68daabd0f`，还原 96a3e27ff^1 逐字版本） | 11/11 绿 |
 | W4-47 band-math 源钉失效 | `test_processing_swarm_w4_47` 红：needle `loadedBands` 在 HEAD 0 命中 | #3050 用 BandSlot 向量替换计数器而未更新 #3023 的源码钉 | assertion-updated（同 `c68daabd0f`） | needle → `loaded.insert( bandIndex )` + `allReferencedPresent`（同一"先失败不静默"契约的新家）；16/16 绿 |
 | 翻译门禁主干即红 | `check_translation_freshness.py` exit 1（21 问题：3 stale + 18 新未翻译） | #3036/#3043 起累积的 37 条 tr() 串未进 .ts（checker 对 stale 仅 WARN） | fixed（`7491ded9c5` + canonical `-no-obsolete` sweep） | lupdate 再生成 + 37 条 zh_CN 填译；checker exit 0；`test_i18n` 3/3 绿 |
-| 分层标签漂移 | 184 条登记显式 `TIMEOUT ≥ 300` 却落默认 FAST（SLOW = minutes-scale 的词表被违反） | 历次登记只写 TIMEOUT 未写 LABELS | fixed（`876f565f6d`） | 184 条补 `LABELS SLOW`（64→248 SLOW 出现次数，纯新增）；复查普查 0 |
+| 分层标签漂移 | 187 条登记显式 `TIMEOUT ≥ 300` 却落默认 FAST（SLOW = minutes-scale 的词表被违反） | 历次登记只写 TIMEOUT 未写 LABELS | fixed（`876f565f6d` + `99860ca9e7` + `a32c32865e`） | 184 字面 + 2 helper/参数化（w2_r6、w4 循环 ×23）+ 1 set_tests_properties 别名（platform_tier ×5）补/改 `LABELS SLOW`；行级审计 252 处显式 TIMEOUT≥300 残留 0 |
 
-> 门禁自举（防复发）：`scripts/dev/affected_targets.py`（改动文件 → compile_commands.json file→output→目标名；头文件经 `ninja -t deps` 反查；新注册测试目标经 CMake 文本兜底；派生失败 → 门禁构建步 FAIL，绝不静默回退默认清单——这正是放行 #3050/#3051 的洞）。拦截实验：故意编不过的测试目标在无 `--targets` 时被派生进构建并使门禁 exit 1；`compile_commands.json` 不可读时构建步 FAIL 且带原因。单测 `tests/test_affected_targets.py`（14 例）+ 门禁语义自测扩展（29 例）。本 wave 共 6 行（上表）。
+> 门禁自举（防复发）：`scripts/dev/affected_targets.py`（改动文件 → compile_commands.json file→output→目标名；头文件经 `ninja -t deps` 反查；新注册测试目标经 CMake 文本兜底；派生失败 → 门禁构建步 FAIL，绝不静默回退默认清单——这正是放行 #3050/#3051 的洞）。拦截实验：故意编不过的测试目标在无 `--targets` 时被派生进构建并使门禁 exit 1；`compile_commands.json` 不可读时构建步 FAIL 且带原因。单测 `tests/test_affected_targets.py`（14 例）+ 门禁语义自测扩展（29 例）。本 wave 共 6 行（上表）。复核轮修正：集合 S 经三次勘误定版 157 文件 / 137 目标（GitHub files API 在 100 处截断；真实 diff 含 12 个测试源文件 +255 行——与 #3050 正文"没有新增或修改任何测试"矛盾）。

@@ -56,3 +56,18 @@ GOAL Autonomy default #1 明示"原样保留"。L3 只改构建步的目标**来
 - **构建步目标来源**：`--targets` 显式覆盖 > 派生（默认消费者 ∪ 推导目标）> 派生失败 → 构建步 FAIL（fail-closed，绝不静默回退）。`--full` 语义不变。
 - **失败透传**：脚本退出码与 stderr 原因逐字进入门禁输出（自测 6c 锁定）。
 
+
+## D-11 · gate-4 的 `test_workspace_services::` 字面选择器 0 匹配（既有家族无 TEST_PREFIX）
+
+- **背景**：GOAL Completion gate 4 写 `ctest -N -R 'test_workspace_services::'` ≥ 1；实测 0——该既有家族经 `sicnu_add_test` 注册且无 `TEST_PREFIX`，用例按 Catch2 英文标题注册（`::` 约定只约束"新增测试目标登记"）。
+- **裁决**：不改既有家族注册（会破坏外部 `-R` 消费者）；以等价用例名选择器验收——`ctest -N -R "failed document restore keeps the previous governed rows"` = 1；`test_workspace_services` 28/28 全绿且含 `keep-me` 用例。偏差在 EVIDENCE gate-4 声明与 PR_BODY 如实记录。
+
+## D-12 · 存活的无编译记录改动源 → fail-closed（审查 #2 R2-02 后的策略）
+
+- **背景**：compile_commands.json 只反映上次 configure 的源集合；配置后新增/重命名的 src 源在旧映射里查不到。初版只对 `tests/` 源 fail-closed，src 源静默略过——正是 #3050 的形态（新 src 文件）。
+- **裁决**：存活（磁盘上存在）且无编译记录的改动源（tests/ 或 src/）一律派生失败（exit 1，stderr 列名并提示 reconfigure/register）；已删除的源（磁盘不存在）跳过并留 `deleted` 迹。补救路径 = 门禁自带的 configure 步（或 `cmake --preset linux-dev`）刷新 compile_commands 后重跑。deleted/重命名的边界写进单测（19 例）。
+
+## D-13 · mcp overflowProbe 双平台分支（审查 #2 R2-04）
+
+- **背景**：还原 POSIX 探针修复 Linux 竞态，但撤销了 #3050 的 MSVC 可移植性改动（MSVC 无 POSIX socket 头）。
+- **裁决**：`#ifdef _WIN32` 双分支——POSIX 构建用内核级 socket（原评审设计，规避 connect-completion 竞态）；Windows 构建保留 #3050 的 QTcpSocket 形式。两平台意图兼得；Linux 重建 11/11 通过。

@@ -265,14 +265,14 @@ test_workspace_stress                         TIMEOUT=900 LABELS=FAST via sicnu_
 | # | Claim | Command | Exit / Result |
 | --- | --- | --- | --- |
 | R1-1 | 集合 S → 目标映射 | python 解析 worktree compile_commands.json | 86 文件 → 37 目标；18 文件无编译记录（docs/skills/json/py + qobjectuniqueptr.h 待 deps 反查）；映射表入 BASELINE §7.5 |
-| R1-2 | 37 目标批构建启动 | `cmake --build --preset linux-dev --target <37> -- -j2 -k 0` | 运行中（/tmp/build-r1b.log；首条错误即修） |
+| R1-2（终态见 R1-16/R1-17） | 37 目标批构建启动 | `cmake --build --preset linux-dev --target <37> -- -j2 -k 0` | 终态：exit 1，仅 2 个已修 TU 失败（R1-16） |
 | R1-3 | ccache 跨 worktree 不共享（环境事实） | `ccache -p`（base_dir 空）+ 20s hits delta | delta=0，全 miss；AGENTS.md 的共享预期在本 host 不成立（D-5） |
 | R1-4 | 资源日志 | /tmp/reslog-r1.txt 每 60s | load 6.7–13.1（<24 阈值）、RSS 16–18%（<70% 阈值），-j2 未降级 |
-| R1-5 | i18n 37 条翻译落地（L4 前半，提前完成） | lupdate（无 -no-obsolete）+ 37 条 zh_CN 填译 | checker **FRESHNESS GATE: PASS, exit 0**（unfinished=0, new=0）；diff = 167 插入 + 3 行 vanished 属性标注（译文文本逐字保留）；commit `7491ded9c5` |
+| R1-5（**已被 R3-6/D-7 推翻**——初版保留 vanished，后回归 canonical -no-obsolete） | i18n 37 条翻译落地（L4 前半，提前完成） | lupdate（无 -no-obsolete）+ 37 条 zh_CN 填译 | checker **FRESHNESS GATE: PASS, exit 0**（unfinished=0, new=0）；diff = 167 插入 + 3 行 vanished 属性标注（译文文本逐字保留）；commit `7491ded9c5` |
 | R1-6 | 门禁构建步自举（L3 主体，提前落地） | local-gate.sh 构建步改 DEFAULT_CONSUMERS ∪ 派生，fail-closed | 脚本缺席干跑 → build FAIL + 原因 + gate exit 1 |
 | R1-7 | 门禁自测扩展（L3） | tests/test_local_gate_semantics.sh 新增 6a/6b/6c | **29 passed, 0 failed**（含 8 条新断言） |
-| R1-8 | 基点工作树预建（D-8） | `git worktree add ../exp-rs-landing-base-96a3e27ff --detach bf9990b1` | 已建；configure exit 0，37 目标构建后台进行中 |
-| R1-9 | affected_targets.py 落地（L3 主体） | `python3 -m unittest tests/test_affected_targets.py` | **12 tests OK, exit 0**（hermetic：临时 git 仓 + 假 ninja；补测 untracked 目录展开、deps 兜底显名、union 语义） |
+| R1-8 | 基点工作树预建（D-8） | `git worktree add ../exp-rs-landing-base-96a3e27ff --detach bf9990b1` | configure **exit 0**；37 目标闭包构建 **BUILD_BASE_EXIT=0**（4803 步）；133 目标扩展构建 **BUILD_BASE2_EXIT=0**（289 步）——合入前主干构建全绿 |
+| R1-9（测试数随后增长至 19：R6 加 2、R7 复核加 3） | affected_targets.py 落地（L3 主体） | `python3 -m unittest tests/test_affected_targets.py` | **12 tests OK, exit 0**（hermetic：临时 git 仓 + 假 ninja；补测 untracked 目录展开、deps 兜底显名、union 语义） |
 | R1-10 | 真树冒烟（gate-6 路径） | `python3 scripts/dev/affected_targets.py --build .build/linux-dev --base origin/master` | 输出恰为 12 个 DEFAULT_CONSUMERS，stderr 空，exit 0，耗时 0.5 s |
 | R1-11 | 拦截实验工作树预建 | `git worktree add ../exp-rs-gate-probe-572f5a5 --detach 572f5a5897`（分支双检出被 git 拒绝 → detached 方案，记 DECISIONS D-8 附注） | configure + 12 消费者闭包预构建后台进行中 |
 | R1-12 | L3 脚本与单测提交 | commit `ebe40a106d`（含 D-9 形态） | 门禁壳 commit `572f5a5897` 此前已入 |
@@ -282,13 +282,13 @@ test_workspace_stress                         TIMEOUT=900 LABELS=FAST via sicnu_
 | R1-15 | 修复 #1：变量重命名 | `slots` → `bandSlots`（两文件各 3 处，行为零变化） | 已 commit（`fix(processing): rename local 'slots' variables…`）；PR 正文意图锚点：#3050 的 import-preflight / labs-grading 管线 |
 
 | R1-16 | 主构建 pass-1 收官（37 目标清单，-k 0） | `cmake --build --preset linux-dev --target <37> -- -j2 -k 0` → exit 1 | 3497/4510 步干净；**仅**已修复的 2 TU 失败（其下游链接中止）；其余集合 S TU（operators 全段、gui、data 段）零错误 |
-| R1-17 | pass-2 启动：修复 + 60 目标全量 | `cmake --build --preset linux-dev --target <60> -- -j2 -k 0` | 运行中（/tmp/build-r1c.log；重编 2 修复 TU + 23 新目标 + 下游链接） |
+| R1-17（终态见 R1-21） | pass-2：修复 + 60 目标全量 | `cmake --build --preset linux-dev --target <60> -- -j2 -k 0` | **BUILD_R1C_EXIT=0**（1164 步，零错误） |
 
 | R1-18 | **L3 拦截实验 fail-leg 达成** | 探针（detached @ track HEAD）加入编不过的 `tests/test_gate_probe_broken.cpp` + `sicnu_add_test` 注册 → `bash scripts/local-gate.sh --fast`（**无 --targets**） | 派生行含 `test_gate_probe_broken`；`build FAIL`（`this_function_does_not_exist` 未声明，`FAILED: …/test_gate_probe_broken.cpp.o`）；**gate exit=1**（完整摘要 /tmp/gate-probe-fail.log，粘入 Phase 5 小节） |
 | R1-19 | deps 反向映射 bug（自审发现） | 交叉核对：`qobjectuniqueptr.h` 在 deps 日志中存在但 owners==0 | `load_dep_map` 记录了空块集而非 output——键对值空，所有头文件静默降级同名兜底；修复为 `add(output)`（commit `08d5754fd8`） |
 | R1-20 | 修复后权威推导（gate-1 形态） | `python3 scripts/dev/affected_targets.py --since 96a3e27ff^1 --build .build/linux-dev` | **133 目标，零 unresolved，exit 0，4.4 s**；单测 14/14 OK |
-| R1-21 | 133 目标闭包构建 | `cmake --build --preset linux-dev --target <133> -- -j2 -k 0` | 运行中（差量 141 步） |
-| R1-22 | 拦截实验 pass-leg | 移除断点目标后同一命令 | 运行中（期望 exit 0） |
+| R1-21（终态） | 133 目标闭包构建（R7 后终版为 137 目标，见 P7） | `cmake --build --preset linux-dev --target <133> -- -j2 -k 0` | **BUILD_R1D_EXIT=0**（141 步，零错误） |
+| R1-22（终态见 R6 终表 pass-leg） | 拦截实验 pass-leg | 移除断点目标后同一命令 | **exit=0**（7/7 PASS，295 tests） |
 
 ## R3（L2 测试运行与裁决，进行中）
 
@@ -299,7 +299,7 @@ test_workspace_stress                         TIMEOUT=900 LABELS=FAST via sicnu_
 | R3-3 | 裁决 1：`test_io_product_registry`（fixed） | 归因：用例为 #3050 新增（API 清单截断漏报的第 12 个测试文件），断言即正文意图（"Import preflight recognizes Sentinel-3, DIMAP, VIIRS…"） | 产品侧一行修复：`Sentinel3Adapter::enumerate` 把 manifest 路径改为包根传给 readSentinel3（名字字段在 manifest 文件名中不存在）；修复后 **11/11 100% passed**（SENTINEL-3A/OLCI/L1） |
 | R3-4 | 裁决 2：`test_mcp_http_network_posture`（fixed，还原） | 归因：三点半分（bf9990b1 通过 3/3 → 96a3e27ff+slots-fix 失败 3/3 → 6d6d8ddb9 失败 3/3）→ #3050 引入；#3050 把 overflowProbe 从内核级 POSIX socket 改写为 QTcpSocket，重新引入该测试注释明示规避的事件序竞态；此改动不在 #3050 正文任何一条意图内 | 还原该文件至 96a3e27ff^1 逐字版本；修复后 **11/11 100% passed**（3 连跑通过） |
 | R3-5 | 裁决 3：`test_processing_swarm_w4_47`（assertion-updated） | `grep -c loadedBands` = 0 @ HEAD；#3050 用 BandSlot 向量替换计数器而未更新 #3023 的源码钉 | 旧 needle `loadedBands`/omit `(void)loadedBands` → 新 needle `loaded.insert( bandIndex )` + `allReferencedPresent` / omit `(void)allReferencedPresent`（同一契约的新家：引用带必须载入且缺失即失败）；修复后 **16/16 100% passed** |
-| R3-6 | 裁决 4：`test_i18n` 完备性用例（fixed，D-7 作废） | `CHECK(unfinished == 0)` 计任何 `type=` 属性（含 vanished）→ D-7 的"保留 vanished"使 oracle 必红（探针实测） | 回到 canonical `-no-obsolete` 流程：3 条死源条目随流程清除；checker PASS（unfinished=0, new=0）；`test_i18n` 3 用例 **100% passed**（正确选择器复跑）；.ts diff 现含 3 处死源删除 + 37 处新增（PR_BODY 如实声明） |
+| R3-6 | 裁决 4：`test_i18n` 完备性用例（fixed，D-7 作废） | `CHECK(unfinished == 0)` 计任何 `type=` 属性（含 vanished）→ D-7 的"保留 vanished"使 oracle 必红（探针实测） | 回到 canonical `-no-obsolete` 流程：3 条死源条目随流程清除；checker PASS（unfinished=0, new=0）；`test_i18n` **6 用例 100% passed**（全量选择器复跑，R7 复核补跑全部 6 例）；.ts diff 现含 3 处死源删除 + 37 处新增（PR_BODY 如实声明） |
 | R3-7 | **集合 S 第三次勘误**：#3050 实际改动 12 个测试源文件（+255 行），与其正文"没有新增或修改任何测试"矛盾 | `git diff --name-only 96a3e27ff^1 6d6d8ddb9 -- tests/` | tests/CMakeLists.txt + 11 个 .cpp；这批测试自身也是"未经编译/未经运行即合入"的内容 |
 
 ## R6（L3 补充证据）
@@ -322,7 +322,7 @@ test_workspace_stress                         TIMEOUT=900 LABELS=FAST via sicnu_
 | test_explain_step_panel | 16 | pass 100% | — |
 | test_georef_dual_window_workbench | 7 | pass 100% | — |
 | test_gui_wave8_short_help_dialog | 1 | pass 100% | — |
-| test_i18n（3 用例，修正选择器后） | 3 | pass 100% | R3-6（.ts 回归 canonical 流程） |
+| test_i18n（6 用例，全量选择器；审查 #1 P1-3 后补齐） | 6 | pass 100% | R3-6（.ts 回归 canonical 流程；6/6 复跑输出见 R7 复核） |
 | test_i18n_migrated_translations | 1 | pass 100% | — |
 | test_io_product_registry | 11 | pass 100% | **fixed**（R3-3，产品侧一行） |
 | test_m2_batch_b_dialogs | 19 | pass 100% | — |
@@ -389,7 +389,7 @@ Gate-4 偏差声明：字面选择器 `ctest -N -R 'test_workspace_services::'` 
 
 ## R6 终表（L3 拦截实验：两条腿均达成）
 
-**fail-leg**（临时工作树 `../exp-rs-gate-probe-572f5a5`，detached @ track HEAD；加入编不过的 `tests/test_gate_probe_broken.cpp` + `sicnu_add_test` 注册；**不传 --targets**）：
+**fail-leg**（临时工作树 `../exp-rs-gate-probe-572f5a5`，detached @ track HEAD；加入编不过的 `tests/test_gate_probe_broken.cpp` + `sicnu_add_test` 注册；**不传 --targets**；以下为脚本逐字行摘录，审查 #2 R2-10 后按原文重录）：
 
 ```
 $ bash scripts/local-gate.sh --fast      # exit 1
@@ -416,6 +416,32 @@ $ bash scripts/local-gate.sh --fast      # exit 0
 
 | P5-5 | **主树权威门禁 `--fast`** | `bash scripts/local-gate.sh --fast` | **exit 0**；七步：configure PASS / build PASS（派生 = 12 消费者 ∪ 5 派生：rs_geospatial_raster_io rs_processing_providers_qgis test_buildci_swarm_w6b_55 test_mcp_http_network_posture test_processing_swarm_w4_47）/ ctest PASS（matched 295）/ node PASS / translations PASS / words PASS / github PASS |
 | P5-6 | .github 零 diff | `git diff --name-only origin/master -- .github` | 空（gate github 步 PASS） |
+
+
+**words 步口径说明（审查 #2 R2-09）**：`local-gate.sh` 的 words 步检查的是 `.planning/run-history-cross-project-and-bridge-sync-202612`（脚本硬编码的既有目录，本 track 不改其语义）。本 track 规划目录同命令过滤后命中 0（两处字面命中均位于检查命令自身行）。
+
+
+## R7（Phase 6 复核轮：三份审查发现 → 逐条修复）
+
+| # | 审查发现 | 处置 | 证据 |
+| --- | --- | --- | --- |
+| R7-1 | 审查 #3 P1-1：2 条登记（helper 转发 `sicnu_add_io_test(test_w2_r6 TIMEOUT 300)`、参数化循环 `sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300)` ×23）落默认 FAST | **fixed**（`99860ca9e7`） | 两行补 `LABELS SLOW` |
+| R7-2 | 自查续挖（同型）：`set_tests_properties(platform_tier_${NAME} … LABELS "FAST;tier=platform" TIMEOUT 600)` ×5 别名 | **fixed**（`a32c32865e`） | 改 `"SLOW;tier=platform"`（tier=platform lane 选取不受影响） |
+| R7-3 | 标签最终审计（三形态合并）：行级显式 `TIMEOUT ≥ 300` 全扫 | `tests/CMakeLists.txt` 非注释行 252 处显式 TIMEOUT≥300 | **残留 0**（10 候选逐一核：9 处 LABELS 在前一行属窗口假阳性、1 处 platform_tier 已修）。累计纠偏 **187**（184 字面 + 2 helper/参数化 + 1 set_tests_properties 别名）。注：ctest 注册表 JSON 的生效值普查含默认注入的 300（D-2 已否决该口径，不作判据） |
+| R7-4 | 审查 #1/#2 P1：`test_affected_targets` 注册行未提交 | **fixed**（`99860ca9e7`） | `git show HEAD:tests/CMakeLists.txt \| grep -c test_affected_targets` = 3 |
+| R7-5 | 审查 #2 P1 R2-02：非 tests 存活未知源静默丢弃 | **fixed**（`7d395468ca`） | 存活无编译记录源 → fail-closed 列名 exit 1；已删源 → 跳过留痕；wrapper（sicnu_add_*test*）入 stem map；单测 16→**19 tests OK**（新增 3：存活 fail-closed / 删除跳过 / wrapper 映射） |
+| R7-6 | 审查 #2 P2 R2-04：mcp 探针还原使 MSVC 编不过 | **fixed**（`7d395468ca`） | `#ifdef _WIN32` 双分支（POSIX 内核 socket / MSVC QTcpSocket 保留 #3050 意图）；Linux 重建后 **11/11 passed** |
+| R7-7 | 审查 #3 P3-1/P2 R2-11e：usage 截断、stderr head -3 | **fixed**（`7d395468ca`） | `--help` 现含 Budget 段；head -10 |
+| R7-8 | 审查 #1 P2-2：deps 块规则 Windows 盘符 | **fixed**（`7d395468ca`） | `^(.+): #deps \d+` + 空格反转义；新增单测（盘符块解析） |
+| R7-9 | 审查 #1 P3-1：stem_map 函数定义伪条目 | **fixed**（`7d395468ca`） | 跳过 `function(`/`macro(` 定义；新增单测 |
+| R7-10 | 审查 #1 P1-3：test_i18n 用例数 3→6 | **fixed** | 全量选择器 6 匹配，**6/6 passed**（含此前未跑的 audited modules / QT_TRANSLATE_NOOP / SicnuDialogHelp 三例） |
+| R7-11 | 审查 #1 P1-1：BASELINE §7.7 过期（133→137；9 头文件行少列） | **fixed** | §7.7 于最终 HEAD 重生成：137 目标、157/157 文件、unresolved=0（mcp 双分支编辑后重新偏离基点、回到 --since 视图） |
+| R7-12 | 审查 #1 P2-1 / #3 P2-2/P2-5：数字与分类不一致 | **fixed** | 49 目标终表：45 pass（含 test_i18n 经 .ts 修复转绿）/ 2 fixed / 2 assertion-updated；136→137 全部文档同步 |
+| R7-13 | 审查 #2 R2-05/R2-06/R2-07/R2-08：PR_BODY 引用错配 | **fixed** | slots 行依据改 "UI and full-scene paths no longer keep whole rasters on the GUI thread."；mcp 行如实声明无正文依据；W4-47 行按 R1-processing-P3-146 进度计数史实改写；"Page 1 / 1" 注明仅注释命中 |
+| R7-14 | 审查 #2 R2-10：R6 摘要压缩改写 | **fixed** | 摘要按脚本逐字行重录；DERIVATION_FAILED 完整输出见 R6-3 小节（/tmp/gate-cc-unreadable.log 原文摘录） |
+| R7-15 | 审查 #2 R2-12：REVIEW_LOG.md 缺失 | **fixed** | 见 REVIEW_LOG.md（三份审查全文 + 处置表） |
+
+**R7 最终复验（全部修复后）**：见「Phase 5 终验」小节。
 
 ## 轮次表（内循环回填）
 
