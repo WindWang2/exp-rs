@@ -53,6 +53,12 @@ ad507c5c9b fix(ui): stop success messages that fire before the work succeeds
 
 **n/a**——构建探针 exit 1（Phase 0 步骤 5 失败路径），C2 认证运行未开始（GOAL：C2 在 C1 退出码 0 之后才开始）。失败清单为空；无处置、无归属、无移交项。错误与归属证据见 EVIDENCE.md「构建探针」节（#3050 / `90181ed25c` / `slots` 宏，归同批 01）。
 
-## 发现期健全性
+## 发现期健全性（C1）
 
-**not-executed**——构建 exit 1，测试注册表不完整，`ctest -N` 无可信输出（不出具部分清单）。
+| 项 | 值 |
+| --- | --- |
+| 用例总数 | **13,665**（首轮与修复后复核一致） |
+| `_NOT_BUILT` | **0** |
+| 重名 | 首轮 1 对（`Stage vocabulary is closed` ×2：test_context_checkpoint / test_recipe_validator 缺 TEST_PREFIX）→ `fixed-registration` 补前缀 → 复核 **0** |
+| 标签 | FAST 13,509 · SLOW 118 · LONG_RUN 5 · tier=platform 6（无标签 30） |
+| 快速套件人口 | **13,536**（`-LE SLOW\|LONG_RUN\|tier=platform`） |

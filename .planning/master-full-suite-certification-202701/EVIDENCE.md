@@ -49,9 +49,25 @@ FAILED: [code=1] src/processing/CMakeFiles/rs_processing_providers_qgis.dir/prov
 
 资源监控（60s 采样，`.build/logs/resource-log.csv`，全程 build 行）：**峰值 mem 29.3%（触发线 70%）、峰值 load1 16.08（触发线 24 = 1.5×16）——两触发线均未触发，全程保持 `-j2` 无需降档**。宿主注记：load 上行段主要来自同批 01 会话在另一构建树的并行构建；本树自身 205% cpu ≈ 2 核，符合 `-j2`。
 
-## 发现期健全性
+## 发现期健全性（R1/C1）
 
-**not-executed**：`ctest -N` 的有效前提是测试注册表生成完毕（构建产物）；构建 exit 1 → 不存在可信的用例总数 / `_NOT_BUILT` / 重名 / 标签分布。部分清单反而误导，不出具。
+**首次全量 `ctest -N`**（构建 exit 0 后；`.build/logs/ctest-N-full.log`，exit 0）：
+
+| 项 | 值 |
+| --- | --- |
+| 用例总数 | **13,665**（较 #3019 的 13,259 +406） |
+| `_NOT_BUILT` 占位 | **0** ✓ |
+| 重名（排序相邻重复） | **1 对**：`Stage vocabulary is closed` ×2 — `test_context_checkpoint`（#7162）与 `test_recipe_validator`（#7679）两二进制均缺 house 惯例的 `TEST_PREFIX`（历史已知 quirk：#3019 曾以逐块计数绕过；#3023 I3 只修了 `test_faultlab_params_r8`） |
+| 标签分布（json-v1 properties.LABELS） | **FAST 13,509 / SLOW 118 / LONG_RUN 5 / tier=platform 6**（无标签 30；三类互斥无重叠：13,665−129=13,536） |
+| 快速套件人口（`-LE SLOW\|LONG_RUN\|tier=platform`） | **13,536** |
+
+**处置（C1 发现期缺陷，fixed-registration）**：`tests/CMakeLists.txt` 两处注册行补 `TEST_PREFIX`（#3023 I3 同型；不改 TEST_CASE 源名、不改标签、无脚本按裸名选择——全仓 grep 仅文档引用）：
+- `sicnu_add_test(test_context_checkpoint TEST_PREFIX "test_context_checkpoint::")`（L14089）
+- `sicnu_discover_tests(test_recipe_validator TEST_PREFIX "test_recipe_validator::")`（L14501）
+
+验证：`cmake --preset linux-dev` 重配 exit 0（41.2s）；`ctest -N -R "Stage vocabulary"` → 2 条匹配，新名 `test_context_checkpoint::Stage vocabulary is closed`（#7162）与 `test_recipe_validator::Stage vocabulary is closed`（#7679）；`cmake --build --preset linux-dev` 增量 1813 步 exit 0（重配触发的 custom targets）。
+
+**修复后全量复核**（`.build/logs/ctest-N-full2.log` exit 0 + `.build/logs/ctest-N2.json` exit 0）：总数 **13,665**（不变）；`_NOT_BUILT` **0**；**重名 0**（`uniq -d` 空）；标签分布不变（FAST 13,509 / SLOW 118 / LONG_RUN 5 / tier=platform 6；快速套件人口 13,536）；新前缀名在位（`test_context_checkpoint::` 6 例、`test_recipe_validator::` 9 例）。
 
 ## FAST_SUITE 认证节
 
@@ -76,6 +92,8 @@ FAILED: [code=1] src/processing/CMakeFiles/rs_processing_providers_qgis.dir/prov
 - 在 `origin/master` 基线上**逐字复用 01 分支的两 TU 修复**（`slots`→`bandSlots`）：`raster_calculator.cpp`（162/172/190）+ `band_math_algorithm.cpp`（148/163/189）各 3 处；`diff` 对照 01 分支 diff → `DIFF_IDENTICAL_TO_01`。commit **`8ebb93d803`**。
 - 续跑构建（ninja 增量续跑，从 [1575/12323] 续）：日志 `.build/logs/build-resume.log`、退出码 `.build/logs/build-resume.exit`（`$?` 捕获已修正为先存 `rc` 再写两处）、资源采样 `.build/logs/resource-log-build2.csv`。
 - 若续跑构建暴露更多编译红（`#3050`/`#3051` 之外）：按 GOAL「登记为新的编译红」+ 用户继续指示，最小修复并逐条披露于 PR_BODY。
+
+**续跑构建结果**：`BUILD_EXIT=0`，[10750/10750] 全部完成，**0 error / 0 FAILED**，耗时 **1:30:36.97**（9607.54s user / 210% cpu）。累计全量构建耗时 = 37:07.81 + 1:30:36.97 = **2:07:44.78（127.7 min ≤ 180 min 包线）**。两次构建合计覆盖全部 12,323 个 ninja 步（首跑 1575 步 + 续跑 10750 步 ≈ 12325，含两 TU 重编）。资源峰值（build2 采样）：mem 峰值见 CSV（≤30%）、load1 ≤ 5 区间（01 会话并行构建已结束）——降档线从未触发，全程 `-j2`。
 
 ## 资源日志（构建期间 60s 采样）
 
