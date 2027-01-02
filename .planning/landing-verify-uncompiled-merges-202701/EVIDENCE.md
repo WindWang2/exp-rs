@@ -386,6 +386,33 @@ Gate-4 偏差声明：字面选择器 `ctest -N -R 'test_workspace_services::'` 
 | P5-3 | 133 目标终验构建 | `cmake --build --preset linux-dev --target <133> -- -j2` | exit 0（68 步 relink 后全绿） |
 | P5-4 | rebase 状态 | `git fetch origin` + `git log HEAD..origin/master` | 空输出——origin/master 未动，当前 HEAD 即最终 rebase 态；开放 PR 仍 0 |
 
+
+## R6 终表（L3 拦截实验：两条腿均达成）
+
+**fail-leg**（临时工作树 `../exp-rs-gate-probe-572f5a5`，detached @ track HEAD；加入编不过的 `tests/test_gate_probe_broken.cpp` + `sicnu_add_test` 注册；**不传 --targets**）：
+
+```
+$ bash scripts/local-gate.sh --fast      # exit 1
+[gate]   affected targets (derived): cli_history_export_fixture cli_history_fixture rs_processing_providers_qgis sicnu_geo_rs_cli surface_mcp_host test_cli_history_dispatch test_gate_probe_broken test_run_history_cross_project test_run_history_dialog test_run_record test_run_record_export test_run_record_store test_run_rerun test_theme_selector_parity
+[gate] build: FAIL
+[gate]     FAILED: [code=1] tests/CMakeFiles/test_gate_probe_broken.dir/test_gate_probe_broken.cpp.o
+[gate]     ../../tests/test_gate_probe_broken.cpp:3:23: error: ‘this_function_does_not_exist’在此作用域中尚未声明
+[gate] ctest: FAIL
+[gate] configure PASS / build FAIL / ctest FAIL / node PASS / translations PASS / words PASS / github PASS
+[gate] exit=1
+```
+
+**pass-leg**（移除断点目标 + 按 pin-impact 自身补救命令补建 13 个被钉目标与 sicnu_i18n 后，同一命令）：
+
+```
+$ bash scripts/local-gate.sh --fast      # exit 0
+[gate]   matched 295 test(s)
+[gate] configure PASS / build PASS / ctest PASS / node PASS / translations PASS / words PASS / github PASS
+[gate] exit=0 (0 all passed / 1 failures / 2 usage)
+```
+
+（探针迭代 4 轮的失败链全部由门禁自身的补救契约解决：pin-impact NOT_BUILT 占位 → 按检查器列出的目标补建；i18n/W4-47 红 → 主树修复提交后快进探针——每条都在本 EVIDENCE 的前序小节有原始记录。）
+
 ## 轮次表（内循环回填）
 
 | 轮 | 工作包 | 批次/目标 | 结果 | 退出码 | 下一步 |
