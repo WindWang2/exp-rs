@@ -81,9 +81,11 @@ SPLIT_SPECS: List[Dict[str, object]] = [
         # added src/agent/mcp_http_auth.cpp (+2 headers) to rs_app_shell_core.
         # 246->247, maptools 32->33: teaching-magic-wand-and-background-export-
         # 202612 added src/app/map_tools/rs_magic_wand_tool.cpp (UI3-03-F04).
-        "expected_tu_count": 247,
+        # 247->248, shell_core 20->21: autosave-background-write-202701 added
+        # src/app/session/autosave_writer.cpp (ADR 0226 background publish).
+        "expected_tu_count": 248,
         "subtargets": {
-            "rs_app_shell_core": 20,
+            "rs_app_shell_core": 21,
             "rs_app_shell_workbench": 34,
             "rs_app_shell_dialogs": 41,
             "rs_app_shell_maptools": 33,
